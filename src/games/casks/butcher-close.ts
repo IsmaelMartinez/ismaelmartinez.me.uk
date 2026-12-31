@@ -1,6 +1,7 @@
 /** What is looked at from closer to: a slice with a lighthouse through it, and half of somebody's bread. */
 import { hash01 } from '../engine';
 import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
+import { clasp } from './clasp';
 import { huge, hung } from './closer';
 import type { LineKey } from './lines/en';
 import { mouthAt } from './figure';
@@ -11,8 +12,8 @@ import { LOFT, paintFar, paintLoft } from './scene';
 import type { Speaker, Story } from './story';
 import { mix } from './tones';
 
-export type Near = 'thin' | 'huge' | 'bread' | 'door' | 'hand';
-const NEAR_BY: Partial<Record<LineKey, Near>> = { 'cut.thin': 'thin', 'cut.hamish': 'huge', 'crumb.half': 'bread', 'crumb.who': 'bread', 'crumb.you': 'bread', 'tue.ten': 'door', 'tue.tide': 'door', 'tue.queue': 'door', 'week.hand': 'hand', 'week.quim': 'hand' };
+export type Near = 'thin' | 'huge' | 'bread' | 'door' | 'hand' | 'clasp';
+const NEAR_BY: Partial<Record<LineKey, Near>> = { 'cut.thin': 'thin', 'cut.hamish': 'huge', 'crumb.half': 'bread', 'crumb.who': 'bread', 'crumb.you': 'bread', 'tue.ten': 'door', 'tue.tide': 'door', 'tue.queue': 'door', 'own.holding': 'clasp', 'week.hand': 'hand', 'week.quim': 'hand' };
 /** Which of them a line is told with, if any. */
 export const closing = (f: { story: Story; line: { key: LineKey; age: number } | null }): Near | null => (f.story.place === 'butcher' && !f.story.away && f.line && NEAR_BY[f.line.key]) || null;
 
@@ -22,6 +23,7 @@ export function nearMouth(who: Speaker, near: Near, camera: number): Mouth | nul
   if (near === 'huge') return { x: camera + 200, y: 92 };
   // The hand has the top of the picture to itself: what is told goes at the foot of it, and what he says beside his cap.
   if (near === 'hand') return who === 'title' ? { x: camera + W / 2, y: 292, below: true } : { x: camera + 226, y: 118, to: camera + 262, beside: true };
+  if (near === 'clasp') return { x: camera + 480, y: 66 };
   if (near === 'door') return { x: camera + 112, y: 206 };
   return { x: camera + (who === 'nuria' ? 190 : 450), y: 74 };
 }
@@ -384,7 +386,18 @@ const STOPS = 1.3;
 const EATING = [[0.72, 134, 34, '#b7a48c', '#a39080'], [0.95, 158, 46, '#9d897e', '#877270'], [1.25, 196, 66, '#806a70', '#675264']] as const;
 /** What is on their heads, so that no two who stand together are the same. */
 const TOPS = ['hair', 'cap', 'bun', 'bald', 'beret', 'hood', 'child'] as const;
+let shopful: HTMLCanvasElement | null = null;
+/** They do not move, so they are painted once. */
 function eating(ctx: Ctx): void {
+  if (!shopful) {
+    shopful = Object.assign(document.createElement('canvas'), { width: W / PIXEL, height: H / PIXEL });
+    const c = shopful.getContext('2d')!;
+    c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
+    paintEating(c);
+  }
+  stamp(ctx, shopful, 0, 0, 0, 0);
+}
+function paintEating(ctx: Ctx): void {
   EATING.forEach(([size, y, wide, lit, dark], row) => {
     for (let i = -1; i <= W / wide + 1; i++) {
       const salt = i + row * 37;
@@ -707,6 +720,59 @@ function hand(ctx: Ctx, f: Frame, t: number, says: (who: Speaker) => boolean): v
   heads(2);
 }
 
+/** The pocket itself, on the slant, with its flap up, and a hand in it to the wrist that is so far along, or none. */
+function pocket(c: Ctx, roots: number | null): void {
+  const p = (color: string, ...pts: number[]) => poly(c, color, ...pts.map((_, i) => (i % 2 ? pts[i] + pts[i - 1] * 0.24 : pts[i] - pts[i + 1] * 0.12)));
+  // The flap, turned up, and what is on the inside of a flap.
+  p('#2f3b30', -56, -8, -52, -34, 52, -34, 56, -8);
+  p('#a8925e', -52, -10, -49, -31, 49, -31, 52, -10);
+  p('#cbb47c', -52, -10, -49, -31, 10, -31, -8, -10);
+  // As dark in there as it has been since they were married.
+  p('#1e1a26', -52, -10, 52, -10, 54, 16, -54, 16);
+  if (roots !== null) {
+    const h = (color: string, ...pts: number[]) => p(color, ...pts.map((v, i) => (i % 2 ? v : v + roots)));
+    const [S, s, d, D] = ['#ffd3ae', '#e6a884', '#b4705c', '#7c4648'];
+    // A sleeve and a cuff from over the picture, then a wrist, and the back of a hand that is not coming out without it.
+    h('#2f3b30', -8, -48, 40, -56, 78, -112, 10, -112);
+    h('#53664a', -4, -51, 38, -58, 74, -112, 12, -112);
+    h('#7f9868', -4, -51, 12, -54, 34, -112, 12, -112);
+    h('#8c7c86', -8, -36, 36, -44, 40, -58, -10, -50);
+    h('#fff6e2', -6, -39, 34, -47, 37, -56, -8, -49);
+    h('#cfc3c6', 18, -43, 34, -47, 37, -56, 20, -53);
+    h(D, -8, -38, 34, -46, 42, -20, 38, 22, -28, 22, -26, -14);
+    h(s, -5, -36, 32, -43, 39, -20, 35, 20, -25, 20, -23, -13);
+    h(S, -5, -36, 14, -40, 8, -20, -2, -6, -23, -4, -23, -13);
+    h(d, 32, -43, 39, -20, 35, 20, 24, 20, 28, -16, 24, -40);
+    // Three tendons, working.
+    for (const x of [-12, 4, 18]) {
+      h(d, x + 5, -22, x + 8, -20, x + 5, -2, x, -3);
+      h(S, x + 1, -22, x + 5, -22, x + 1, -3, x - 4, -4);
+    }
+    // Knuckles, at the edge of the dark.
+    for (const x of [-22, -6, 10, 25]) {
+      h(D, x - 2, -2, x + 6, -6, x + 14, -2, x + 14, 10, x - 2, 10);
+      h(s, x, 0, x + 6, -4, x + 12, 0, x + 12, 10, x, 10);
+      h(S, x, 0, x + 6, -4, x + 8, 0, x + 4, 6, x, 6);
+    }
+  }
+  // The front of it: a hem with two rows of stitches, and whatever is going on behind the cloth.
+  p('#2f3b30', -58, 6, 58, 6, 54, 62, 40, 74, -42, 74, -56, 62);
+  p('#5f7350', -55, 9, 55, 9, 51, 61, 38, 71, -40, 71, -53, 61);
+  p('#7f9868', -55, 9, 55, 9, 54, 20, -55, 20);
+  p('#46583f', 55, 20, 51, 61, 38, 71, 18, 71, 38, 52, 42, 20);
+  p('#3b4a3a', -55, 20, 54, 20, 54, 23, -55, 23);
+  for (const y of [12, 17]) for (let x = -50; x < 50; x += 8) p('#e4d6a0', x, y, x + 5, y, x + 5, y + 2, x, y + 2);
+  for (let x = -44; x < 44; x += 8) p('#8fa678', x, 65, x + 4, 65, x + 4, 67, x, 67);
+  if (roots === null) return;
+  for (const [x, y] of [[-26, 40], [-9, 48], [8, 46], [23, 38]]) {
+    // Where it is looking.
+    const at = x + roots * 1.6;
+    p('#3b4a3a', at - 1, 26, at + 14, 26, at + 15, y + 4, at + 8, y + 11, at, y + 6);
+    p('#6d835a', at - 2, 26, at + 9, 26, at + 10, y + 2, at + 5, y + 7, at - 1, y + 3);
+    p('#93ac7c', at, y - 8, at + 5, y - 9, at + 5, y, at + 1, y);
+  }
+}
+
 /** How long his hand is on its way, and when what lived in there is let out. */
 export const PAYS = { finds: 1.5, opens: 2.3 } as const;
 /** Quim's pocket, in a frame of its own, for as long as he is paying: the hand goes in, it is a while, and it comes out with somebody. */
@@ -719,36 +785,40 @@ export function pays(ctx: Ctx, f: Frame, x: number, y: number): void {
   within(ctx, x, y, w, h, () => {
     ctx.save();
     ctx.translate(x, y);
-    // His good jacket, which has been to every meeting there was, and the pocket.
-    slab(ctx, '#5f7350', 0, 0, w, h);
-    for (let j = 0; j < 12; j++) for (let i = 0; i < 9; i++) slab(ctx, (i + j) % 2 ? '#6d835a' : '#53664a', i * 22 + (j % 2) * 8, j * 15, 8, 2);
-    poly(ctx, '#3b4a3a', 0, 0, 40, 0, 26, 70, 34, h, 0, h);
-    poly(ctx, '#7f9868', 36, 0, 42, 0, 30, 70, 38, h, 32, h, 24, 70);
+    // His good jacket, which has been to every meeting there was, hung on somebody standing with one hip out, and the pocket.
     const out = age > PAYS.finds;
-    const roots = out || f.still ? 0 : Math.round(Math.sin(age * 9)) * 6;
-    inked(ctx, 'quim pocket', 0, 110, 118, [70, 20, 74, 66], c => {
-      poly(c, '#53664a', -60, 0, 64, 0, 62, 60, -58, 60);
-      poly(c, '#7f9868', -62, -10, 66, -10, 64, 4, -60, 4);
-      slab(c, '#b8a878', -54, 8, 112, 2);
-    });
-    const [SK, sk, d] = ['#f0bd98', '#d99a78', '#a8685c'];
+    const roots = out ? 0 : Math.round(Math.sin(age * 9)) * 3;
+    slab(ctx, '#5f7350', 0, 0, w, h);
+    for (let j = -4; j < 13; j++) for (let i = 0; i < 9; i++) slab(ctx, (i + j) % 2 ? '#6d835a' : '#53664a', i * 24 + (j % 2) * 8, j * 16 + i * 6, 8, 2);
+    // Open down the front, with last night's jumper in it, and creased where he bends.
+    poly(ctx, '#8d4a40', 0, 0, 34, 0, 8, 84, 16, h, 0, h);
+    poly(ctx, '#3b4a3a', 34, 0, 58, 0, 28, 84, 38, h, 14, h, 8, 84);
+    poly(ctx, '#7f9868', 50, 0, 62, 0, 32, 84, 42, h, 34, h, 26, 84);
+    for (const y of [40, 112]) {
+      slab(ctx, '#3a2424', 24 + (y > 90 ? 0 : 8), y, 12, 12, 4);
+      slab(ctx, '#c08a50', 26 + (y > 90 ? 0 : 8), y, 6, 6, 2);
+    }
+    poly(ctx, '#46583f', w, 34, w, 60, 142, 46, 128, 52, 150, 38);
+    poly(ctx, '#46583f', w, 132, w, h, 160, h, 168, 150);
+    inked(ctx, 'quim pocket', (roots + 10) * (out ? 0 : 1), 112, 92, [72, 92, 72, 80], c => pocket(c, out ? null : roots));
     if (!out) {
-      // In as far as the wrist, and looking.
-      inked(ctx, 'quim roots', roots, 116 + roots, 106, [40, 100, 70, 6], c => {
-        poly(c, sk, -24, 2, -20, -34, 18, -40, 26, 2);
-        poly(c, SK, -24, 2, -20, -34, -2, -38, 0, 2);
-        poly(c, '#3f4f3c', -30, -34, 24, -44, 66, -96, 0, -96);
-        poly(c, '#7f9868', -30, -34, -6, -39, 20, -96, 0, -96);
-        poly(c, '#fff6e2', -26, -30, 24, -40, 25, -34, -25, -25);
-      });
-      for (const s of [-1, 1]) slab(ctx, '#3b4a3a', 116 + roots + s * 34, 130 + (roots ? 4 : 0), 4, 20);
       ctx.restore();
       return;
     }
+    const [SK, sk, d, DD] = ['#ffd3ae', '#e6a884', '#b4705c', '#7c4648'];
     const open = age > PAYS.opens;
     inked(ctx, 'quim purse', open ? 1 : 0, 92, 112, [80, 60, 100, 70], c => {
-      poly(c, d, 40, 40, 58, -6, 92, 10, 98, 66, 50, 66);
-      poly(c, sk, 42, 38, 58, -4, 88, 12, 92, 62, 52, 62);
+      // The palm of it goes behind, with a cuff and a sleeve on the end of it.
+      poly(c, DD, 36, 34, 48, -16, 66, -26, 84, -14, 92, 20, 84, 46, 44, 50);
+      poly(c, sk, 39, 33, 50, -14, 66, -23, 81, -12, 89, 20, 81, 43, 46, 47);
+      poly(c, SK, 50, -14, 66, -23, 81, -12, 84, 2, 66, -8, 54, 6);
+      poly(c, d, 89, 20, 81, 43, 46, 47, 44, 40, 70, 34, 80, 14);
+      poly(c, '#8c7c86', 42, 44, 88, 36, 94, 52, 44, 62);
+      poly(c, '#fff6e2', 45, 46, 87, 39, 90, 50, 47, 59);
+      poly(c, '#cfc3c6', 72, 42, 87, 39, 90, 50, 75, 53);
+      poly(c, '#2f3b30', 40, 60, 98, 48, 98, 70, 38, 70);
+      poly(c, '#7f9868', 43, 62, 70, 56, 66, 70, 42, 70);
+      poly(c, '#53664a', 70, 56, 98, 51, 98, 70, 66, 70);
       if (open) {
         poly(c, '#7c4c2c', -56, -30, 0, -20, 56, -30, 56, 28, 0, 38, -56, 28);
         poly(c, '#a8703f', -54, -28, -2, -18, -2, 36, -54, 26);
@@ -764,10 +834,13 @@ export function pays(ctx: Ctx, f: Frame, x: number, y: number): void {
         poly(c, '#a8703f', -28, -22, 34, -22, 34, 4, -28, 4);
         slab(c, '#f0c04c', 2, 0, 8, 8);
       }
-      for (let i = 0; i < 4; i++) {
-        slab(c, d, 34 + i * 2, -14 + i * 12, 26, 11, 4);
-        slab(c, SK, 35 + i * 2, -13 + i * 12, 22, 7, 4);
-      }
+      // And the thumb in front, keeping it shut for as long as it can.
+      const [n, m] = open ? [6, 6] : [0, 0];
+      poly(c, DD, 22 + n, 2 + m, 30 + n, -6 + m, 50 + n, -8, 72, 4, 70, 26, 48 + n, 14 + m, 30 + n, 13 + m, 22 + n, 9 + m);
+      poly(c, sk, 25 + n, 3 + m, 31 + n, -3 + m, 50 + n, -5, 72, 6, 70, 22, 49 + n, 11 + m, 31 + n, 10 + m, 25 + n, 8 + m);
+      poly(c, SK, 25 + n, 3 + m, 31 + n, -3 + m, 50 + n, -5, 72, 6, 66, 10, 50 + n, 2 + m, 34 + n, 3 + m);
+      poly(c, d, 48 + n, -4, 51 + n, -4, 53 + n, 8 + m, 49 + n, 7 + m);
+      poly(c, '#ffe9da', 26 + n, 2 + m, 31 + n, -2 + m, 38 + n, -2 + m, 36 + n, 3 + m, 28 + n, 5 + m);
     });
     if (open) {
       // Nine years of it, and it does not even look back.
@@ -791,6 +864,7 @@ export function close(ctx: Ctx, f: Frame, near: Near, t: number, says: (who: Spe
   ctx.save();
   ctx.translate(f.camera, 0);
   if (near === 'thin') thin(ctx, f, t);
+  else if (near === 'clasp') clasp(ctx, f, t);
   else if (near === 'hand') hand(ctx, f, t, says);
   else if (near === 'huge') huge(ctx, f, t, says('hamish'));
   else bread(ctx, f, t, says);

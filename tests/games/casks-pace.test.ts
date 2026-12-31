@@ -110,7 +110,7 @@ describe('Two Casks: long conversations', () => {
     expect(said(off).filter(l => l.startsWith('bye.')).length).toBeLessThan(6);
     expect(s.talk).toBe('wave');
     const there = ids(s).length;
-    expect(pick(s, 'dolors')).toContain('bye.dolors2');
+    expect(pick(s, 'gerald')).toContain('bye.gerald');
     expect(ids(s)).toHaveLength(there - 1);
     expect(s.flags.done).toBeUndefined();
     expect(onward(s)).toEqual(expect.arrayContaining(['bye.hamish', 'sail.sit', 'sail.pause']));

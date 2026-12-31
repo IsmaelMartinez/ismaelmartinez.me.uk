@@ -123,7 +123,7 @@ function upThere(s: Story): Goal {
   if (f.washed && !f.against && (s.place === 'butcher' || f.tide || f.sawButcher || s.items.includes('key') || s.asked.includes('regular.one') || s.asked.includes('news.steak'))) {
     if (!f.sawButcher) return s.items.includes('key') ? at('shut', 'square', 'use', 'stall', 'key') : at('key', 'pub', 'talk', 'quim');
     if (f.packed && !f.aired) return at('air', 'butcher', 'moan', 'sky');
-    if (!f.aired) return { ...at('hide', 'butcher', 'use', 'hams'), weather: ['fog'] };
+    if (!f.aired) return { ...at('hide', 'butcher', 'use', 'hams'), weather: ['fog'], ...(s.weather === 'fog' && { plain: 'hint.hideFog' as const }) };
     if (f.vegFed) return at('steak', 'butcher', 'use', 'steak');
     if (s.items.includes('sandwich')) return at('veg', 'butcher', 'give', 'nuria', 'sandwich');
     // All of it first, and then his hands do it by themselves.
@@ -244,7 +244,8 @@ function reply(s: Story): Step {
     case 'tomato': return on('cut', 'rub');
     case 'weather': {
       const { hint, weather = hint === 'warm' ? (['sun'] as const) : [] } = errand(s) ?? goal(s);
-      return on('order', weather.find(w => open.includes(w)) ?? 'bye');
+      // Wanting the fog there is already is no use to whoever is stood on the beach, with the way off it gone.
+      return on('order', weather.find(w => open.includes(w)) ?? (s.weather === 'fog' ? 'sun' : 'bye'));
     }
     case 'dolors':
       if (excuse === 'final') return on('last', 'pay');

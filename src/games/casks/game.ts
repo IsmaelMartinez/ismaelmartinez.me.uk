@@ -26,13 +26,13 @@ import { BLUNT, NIGHTS, VERSES, act, begin, choices, choose, combine, createStor
 import { paintTitle } from './title';
 import { ASIDES, BRIDGE_LOSE, BRIDGE_WIN, hears } from './bridge';
 import { createStanding, verdictOf } from './verdict';
-import { riddles, serene } from './ferry';
+import { backAshore, riddles, serene } from './ferry';
 import { scorecard, type Foe } from './marks';
 import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { onThePhone } from './mum';
 import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
-import { MANY, asking, itemName, unseen, laidOut, questionOf, words } from './question';
+import { MANY, asking, itemName, unseen, laidOut, questionOf, whereabouts, words } from './question';
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
 import { landed } from './ways';
 import { sentence } from './words';
@@ -67,6 +67,8 @@ const COW = 1006;
 const SMALL = 40;
 /** How many things are tried for nothing new before the hint button makes itself noticed: more while he is still looking about him. */
 const STUCK = 12;
+/** Two presses closer together than this were meant for one, in milliseconds. */
+const HASTY = 700;
 const STUCK_AT_FIRST = 20;
 
 /** Lines of words to a balloon. What takes more is said in two. */
@@ -459,7 +461,7 @@ export function initCasksGame(): void {
         b.dataset.choice = c.id;
         const aside = verse && ASIDES.includes(c.id);
         b.append(rhymed(lines[c.line], !verse || aside ? false : isVerse(c.id) ? pick(c.id) : false));
-        b.classList.toggle('is-aside', aside || c.id === 'how');
+        b.classList.toggle('is-aside', aside || c.id === 'how' || (story.talk === 'weather' && c.id === 'bye'));
         // Nor does saying nothing at all.
         b.classList.toggle('is-hush', c.id === 'wait' && hears(story));
         // What rhymes with nothing is mostly short, and two go in the room of one.
@@ -1078,10 +1080,7 @@ export function initCasksGame(): void {
     const back = load();
     down.hidden = !back;
     if (back) {
-      back.story.count.ended = (back.story.count.ended ?? 0) + 1;
-      // Whoever goes back has not been asked yet whether he is sure of leaving.
-      back.story.talk = null;
-      store(back.story, back.at);
+      store(backAshore(back.story, story), back.at);
     }
     tally();
     el('end-overlay').style.display = '';
@@ -1537,30 +1536,35 @@ export function initCasksGame(): void {
     on.hidden = false;
     on.addEventListener('click', () => begins(() => saved));
     el('start-btn').textContent = lines['ui.again'];
+    // He knows how it begins, and may well not remember where he had got to.
+    el('start-lead').textContent = lines[whereabouts(saved.story)];
     story = saved.story;
   }
   panel.inert = spotBox.inert = true;
   measure();
   settle(saved?.at ?? null);
-  // Everything there is to lose is lost with one press, so it takes two, and looking away is a no.
-  const twice = (button: HTMLElement, then: () => void): void => {
+  // Everything there is to lose is lost with one press, so it takes two, and looking away is a no. It is asked
+  // over the buttons, which stay where they are, and whoever has pressed it twice in a hurry has pressed it once.
+  const twice = (button: HTMLElement, question: HTMLElement, then: () => void): void => {
     const asks = lines['ui.again'];
     let sure = false;
+    let since = 0;
     const again = (on: boolean) => {
       sure = on;
-      button.textContent = lines[on ? 'ui.sure' : 'ui.again'];
+      since = performance.now();
+      question.textContent = on ? lines['ui.sure'] : '';
     };
     button.addEventListener('click', () => {
-      if (sure || !load() || button.textContent !== asks) {
-        if (sure) again(false);
-        return then();
-      }
-      again(true);
+      if (!load() || button.textContent !== asks) return then();
+      if (!sure) return again(true);
+      if (performance.now() - since < HASTY) return;
+      again(false);
+      then();
     });
     button.addEventListener('blur', () => sure && again(false));
   };
-  twice(el('start-btn'), () => begins(() => null));
-  twice(el('again-btn'), () => start(null));
+  twice(el('start-btn'), el('start-sure'), () => begins(() => null));
+  twice(el('again-btn'), el('end-sure'), () => start(null));
   el('on-btn').addEventListener('click', goOn);
   el('down-btn').addEventListener('click', () => start(load()));
   /** All of it goes quiet, and once it is, whatever has to be done to it can be done without a click. */

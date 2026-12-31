@@ -2,6 +2,7 @@
 import { expect } from 'vitest';
 import { CALLERS, HAM_SAYS } from '../../src/games/casks/butcher';
 import { hint, step, type Move } from '../../src/games/casks/hints';
+import { SINK_WIN } from '../../src/games/casks/uphill';
 import { type LineKey } from '../../src/games/casks/lines/en';
 import { type Place, type Spot } from '../../src/games/casks/places';
 import {
@@ -266,7 +267,7 @@ export function uphill(s: Story): void {
       }
     }
     play(s, 'talk', 'avia');
-    for (let i = 0; i < 4; i++) pick(s, flat(s));
+    for (let i = 0; i < SINK_WIN; i++) pick(s, flat(s));
     expect(s.flags.washed).toBe(true);
   }
   if (s.place === 'night') lastBeach(s);

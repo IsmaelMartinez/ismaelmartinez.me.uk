@@ -53,14 +53,18 @@ const towns = new Map<'harbour' | 'square', HTMLCanvasElement>();
 function town(c: Ctx, stage: 'harbour' | 'square', x: number, y: number): void {
   let made = towns.get(stage);
   if (!made) {
-    made = document.createElement('canvas');
-    [made.width, made.height] = [WIDTH[stage] / PIXEL, H / PIXEL];
-    const m = made.getContext('2d', { willReadFrequently: true })!;
-    m.imageSmoothingEnabled = false;
-    m.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
-    paintPlace(m, stage, 'sun');
-    m.globalCompositeOperation = 'destination-over';
-    paintFar(m, stage, 'sun');
+    // A sheet each, as on the road: whatever is far off is painted sky first, and the light is laid over the place alone.
+    const sheet = (paint: typeof paintPlace) => {
+      const own = Object.assign(document.createElement('canvas'), { width: WIDTH[stage] / PIXEL, height: H / PIXEL });
+      const m = own.getContext('2d', { willReadFrequently: true })!;
+      m.imageSmoothingEnabled = false;
+      m.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
+      paint(m, stage, 'sun');
+      return own;
+    };
+    made = sheet(paintFar);
+    made.getContext('2d')!.setTransform(1, 0, 0, 1, 0, 0);
+    made.getContext('2d')!.drawImage(sheet(paintPlace), 0, 0);
     towns.set(stage, made);
   }
   c.imageSmoothingEnabled = false;
@@ -93,6 +97,40 @@ function quay(c: Ctx, key: LineKey, t: number): void {
     person(c, x, FEET - 10, passer(who), { face: x < 0 ? 1 : -1, clock: t + who, arms: waves ? 'up' : 'down' });
   });
   slab(c, HAZE, -R, -R, R * 2, R * 2);
+}
+
+/*
+ * Whoever is shouting, from twice as near: every corner of the drawing is cut
+ * again for the pixels there are now, so that nobody is made of bricks.
+ */
+let small: HTMLCanvasElement | null = null;
+let large: HTMLCanvasElement | null = null;
+function nearer(c: Ctx, [x, y]: readonly [x: number, y: number], draw: (c: Ctx) => void): void {
+  const n = R;
+  if (!small || !large) [small, large] = [n, n * 2].map(side => Object.assign(document.createElement('canvas'), { width: side, height: side }));
+  const s = small.getContext('2d', { willReadFrequently: true })!;
+  s.setTransform(1, 0, 0, 1, 0, 0);
+  s.clearRect(0, 0, n, n);
+  s.imageSmoothingEnabled = false;
+  s.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, n / 2, n / 2);
+  draw(s);
+  const from = new Uint32Array(s.getImageData(0, 0, n, n).data.buffer);
+  const l = large.getContext('2d')!;
+  const image = l.createImageData(n * 2, n * 2);
+  const to = new Uint32Array(image.data.buffer);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const at = j * n + i;
+    const p = from[at];
+    const [up, right, left, down] = [j ? from[at - n] : 0, i < n - 1 ? from[at + 1] : 0, i ? from[at - 1] : 0, j < n - 1 ? from[at + n] : 0];
+    const o = j * 4 * n + i * 2;
+    const flat = up === down || left === right;
+    to[o] = !flat && left === up ? up : p;
+    to[o + 1] = !flat && up === right ? right : p;
+    to[o + n * 2] = !flat && down === left ? left : p;
+    to[o + n * 2 + 1] = !flat && right === down ? down : p;
+  }
+  l.putImageData(image, 0, 0);
+  c.drawImage(large, x - n * 2, y - n * 2, n * 4, n * 4);
 }
 
 const NOTE = ['♪', '♪'];
@@ -205,19 +243,23 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   }
   quay(c, key, t);
   if (key === 'bye.quim') {
-    // One for the road, and the other hand has nearly found his wallet.
-    slab(c, '#6a4030', 20, 12, 46, 46);
-    slab(c, '#a86a44', 22, 14, 42, 44);
-    slab(c, '#d9955e', 18, 8, 50, 6);
-    person(c, -16, FEET, CAST.quim, { face: 1, clock: t, talking, arms: talking ? 'hold' : 'up' });
-    const drunk = Math.min(6, Math.floor(age * 1.6));
-    for (let i = 0; i < 3; i++) {
-      const [x, y] = [22 + i * 14, -8];
-      slab(c, '#4a3050', x - 1, y - 1, 12, 18, 2);
-      slab(c, i < drunk - 1 ? '#c8dce4' : '#a8582c', x + 1, y + 1, 8, 14);
-      slab(c, '#fff6e4', x + 1, y + (i < drunk - 1 ? 11 : -1), 8, 4);
-      slab(c, '#ffffff', x + 2, y + 3, 2, 8);
-    }
+    // One for the road, and one for whoever is not here to have his.
+    nearer(c, [0, 10], n => {
+      person(n, 0, FEET, CAST.quim, { face: 1, clock: t, talking, arms: 'up' });
+      for (const side of [-1, 1]) {
+        const [x, y] = [side * 24 - 6, -34];
+        slab(n, '#4a3050', x - 2, y - 2, 16, 22);
+        slab(n, '#e09a34', x, y + 4, 12, 14);
+        slab(n, '#ffc862', x, y + 4, 4, 14);
+        slab(n, '#a8622c', x + 10, y + 4, 2, 14);
+        slab(n, '#fff6e4', x, y, 12, 4);
+        // Four fingers round it.
+        slab(n, '#4a3050', x - 2, y + 11, 16, 9);
+        slab(n, '#eab08c', x, y + 12, 12, 7);
+        slab(n, '#ffd2b0', x, y + 12, 12, 2);
+        slab(n, '#b87458', x + 2, y + 15, 10, 1);
+      }
+    });
   } else if (key === 'bye.donkey') {
     // Three steps, and a turn, with as much of a partner as there is.
     const beat = Math.floor(t * 2.4) % 6;
@@ -233,91 +275,107 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) slab(c, '#ffffff', x - 64 + dx, y - 2 + dy, 6, 5);
     slab(c, '#ffd35c', x - 63, y - 1, 4, 4);
   } else if (key === 'bye.gerald2') {
-    person(c, -20, FEET, GERALD.shop, { face: 1, clock: t, talking, arms: 'up' });
-    slab(c, '#5a2036', 6, -46, 56, 34, 2);
-    slab(c, '#c04a50', 8, -44, 52, 30);
-    slab(c, '#e8836c', 8, -44, 52, 4);
-    picture(c, BROGUE, { b: '#9a5a30', B: '#c9854a', d: '#5c341d', w: '#f6e6c8', k: '#33202c' }, 21, -36 - Math.max(0, Math.round(Math.sin(t * 5))) * 2);
+    nearer(c, [-16, 36], c => {
+      person(c, -20, FEET, GERALD.shop, { face: 1, clock: t, talking, arms: 'up' });
+      slab(c, '#5a2036', -4, -46, 56, 34, 2);
+      slab(c, '#c04a50', -2, -44, 52, 30);
+      slab(c, '#e8836c', -2, -44, 52, 4);
+      picture(c, BROGUE, { b: '#9a5a30', B: '#c9854a', d: '#5c341d', w: '#f6e6c8', k: '#33202c' }, 11, -36 - Math.max(0, Math.round(Math.sin(t * 5))) * 2);
+    });
   } else if (key === 'bye.lawyer') {
     // Upright, which takes some getting used to for everybody.
     const up = Math.min(1, age / 0.9);
-    person(c, -8, FEET + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
-    // What it comes to so far.
-    const long = 26 + Math.round(Math.min(1, age / 3) * 24) * 2;
-    slab(c, '#5a4a56', 27, -44, 30, long + 4);
-    slab(c, '#fffaea', 29, -42, 26, long);
-    for (let y = -36; y < -46 + long; y += 6) slab(c, y > -48 + long ? '#b23f3c' : '#8a7f96', 32, y, 12 + ((y * 7) % 9 + 9) % 9, 2);
-    slab(c, '#b23f3c', 32, -50 + long, 20, 4);
+    nearer(c, [-36, 14], c => {
+      person(c, -8, FEET + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
+      // What it comes to so far.
+      const long = 26 + Math.round(Math.min(1, age / 3) * 24) * 2;
+      slab(c, '#5a4a56', 27, -44, 30, long + 4);
+      slab(c, '#fffaea', 29, -42, 26, long);
+      for (let y = -36; y < -46 + long; y += 6) slab(c, y > -48 + long ? '#b23f3c' : '#8a7f96', 32, y, 12 + ((y * 7) % 9 + 9) % 9, 2);
+      slab(c, '#b23f3c', 32, -50 + long, 20, 4);
+    });
   } else if (key === 'bye.butcher') {
     // Nobody has ever seen any of them before.
-    for (let i = 0; i < 5; i++) person(c, (i - 2) * 34, FEET + (i % 2) * 6, passer(i + 3), { face: i < 2 ? 1 : -1, clock: t + i, talking, arms: i % 2 ? 'fold' : 'hold' });
-    for (let i = 0; i < 4; i++) {
-      const y = 6 + Math.round(Math.sin(i * 1.9 + t * 2) * 1.5) * 2;
-      picture(c, PLUM, { r: '#b0443c', R: '#f09a7c', d: '#6e2230' }, -70 + i * 34, y);
-      slab(c, '#5a2a34', -70 + i * 34 - 2, y + 3, 4, 2);
-    }
+    nearer(c, [0, -4], c => {
+      for (let i = 0; i < 5; i++) person(c, (i - 2) * 34, FEET + (i % 2) * 6, passer(i + 3), { face: i < 2 ? 1 : -1, clock: t + i, talking, arms: i % 2 ? 'fold' : 'hold' });
+      for (let i = 0; i < 4; i++) {
+        const y = 16 + Math.round(Math.sin(i * 1.9 + t * 2) * 1.5) * 2;
+        picture(c, PLUM, { r: '#b0443c', R: '#f09a7c', d: '#6e2230' }, -70 + i * 34, y);
+        slab(c, '#5a2a34', -70 + i * 34 - 2, y + 3, 4, 2);
+      }
+    });
   } else if (key === 'bye.fisher2') {
-    person(c, 0, FEET, SINGLE, { face: 1, clock: t, talking, arms: 'up' });
-    // He has gone the colour of his hat.
-    for (let i = 0; i < 2; i++) {
-      const k = (t * 0.5 + i / 2) % 1;
-      slab(c, k < 0.6 ? '#ffffff' : '#e2f4f4', 22 + i * 10 + k * 8, -52 - k * 22, 4, 4);
-    }
-    drawBoat(c, 46, 30 + Math.round(Math.sin(t * 2)) * 2);
+    drawBoat(c, 56, 40 + Math.round(Math.sin(t * 2)) * 2);
+    nearer(c, [-10, 22], c => {
+      person(c, 0, FEET, SINGLE, { face: 1, clock: t, talking, arms: 'up' });
+      // He has gone the colour of his hat.
+      for (let i = 0; i < 2; i++) {
+        const k = (t * 0.5 + i / 2) % 1;
+        slab(c, k < 0.6 ? '#ffffff' : '#e2f4f4', 22 + i * 10 + k * 8, -52 - k * 22, 4, 4);
+      }
+    });
   } else if (key === 'bye.fisher' || key === 'bye.fisher3') {
     slab(c, '#5a4a56', -66, 44, 14, 16, 3);
     slab(c, '#8a7a84', -64, 44, 4, 14, 2);
     oval(c, '#5a4a56', -59, 43, 10, 4);
-    person(c, 4, FEET, JAUME, { face: 1, clock: t, talking });
-    // The other one of a pair. There is always another one.
-    picture(c, WELLY, { g: '#4fa65e', G: '#2f7040', e: '#8fd08a', k: '#1d3a2a' }, -30, -50 - Math.round(Math.sin(t * 6)), j => (Math.sin(t * 6) > 0 ? 0 : j < 4 ? 1 : 0));
+    nearer(c, [8, 34], c => {
+      person(c, 4, FEET, JAUME, { face: 1, clock: t, talking });
+      // The other one of a pair. There is always another one.
+      picture(c, WELLY, { g: '#4fa65e', G: '#2f7040', e: '#8fd08a', k: '#1d3a2a' }, -30, -50 - Math.round(Math.sin(t * 6)), j => (Math.sin(t * 6) > 0 ? 0 : j < 4 ? 1 : 0));
+    });
   } else if (key === 'bye.dolors' || key === 'bye.dolors2') {
     const cries = key === 'bye.dolors2';
     drawDonkey(c, cries ? 64 : 76, FEET - 4, false, t, cries ? 'down' : 'easy');
-    person(c, -14, FEET, CAST.dolors, { face: 1, clock: t, talking, arms: cries ? 'fold' : 'up' });
-    if (cries) {
-      // Two fountains, and the town has only the one.
-      for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
-        const k = (t * 1.1 + i / 12) % 1;
-        slab(c, i % 3 ? '#5fb8e0' : '#e2f8ff', -10 + side * (8 + k * 44), -34 - Math.sin(k * 2.6) * 34 + k * 90, k < 0.2 ? 4 : 6, k < 0.2 ? 4 : 6);
+    nearer(c, cries ? [20, 10] : [44, 36], c => {
+      person(c, -14, FEET, CAST.dolors, { face: 1, clock: t, talking, arms: cries ? 'fold' : 'up' });
+      if (cries) {
+        // Two fountains, and the town has only the one.
+        for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
+          const k = (t * 1.1 + i / 12) % 1;
+          slab(c, i % 3 ? '#5fb8e0' : '#e2f8ff', -10 + side * (8 + k * 44), -34 - Math.sin(k * 2.6) * 34 + k * 90, k < 0.2 ? 4 : 6, k < 0.2 ? 4 : 6);
+        }
+        for (const [x, w] of [[-52, 16], [28, 18]]) {
+          oval(c, '#5fb0d0', x, FEET + 6, w + Math.sin(t * 5) * 2, 4);
+          oval(c, '#a8e0f0', x - 2, FEET + 5, w * 0.6, 2);
+        }
       }
-      for (const [x, w] of [[-52, 16], [28, 18]]) {
-        oval(c, '#5fb0d0', x, FEET + 6, w + Math.sin(t * 5) * 2, 4);
-        oval(c, '#a8e0f0', x - 2, FEET + 5, w * 0.6, 2);
-      }
-    }
-    const lean = Math.round(Math.sin(t * 8) * 2);
-    picture(c, GLOVE, GLOVES, cries ? -10 : -54, cries ? -2 : -54, cries ? undefined : j => Math.round((lean * (9 - j)) / 9));
+      const lean = Math.round(Math.sin(t * 8) * 2);
+      picture(c, GLOVE, GLOVES, cries ? -10 : -44, cries ? -2 : -50, cries ? undefined : j => Math.round((lean * (9 - j)) / 9));
+    });
   } else if (key === 'bye.plumber') {
     // All of him, and the towel.
     drawVan(c, 60, FEET - 8, t);
-    person(c, -20, FEET + 8, PLUMBER.waves, { face: 1, clock: t, talking });
-    const swing = Math.round(Math.sin(t * 7) * 4);
-    picture(c, TOWEL, { w: '#fff6e0', W: '#d8c9b8', r: '#d9443f' }, 6, -32 - Math.abs(swing), j => Math.round((swing * j) / 9));
+    nearer(c, [22, 24], c => {
+      person(c, -20, FEET + 8, PLUMBER.waves, { face: 1, clock: t, talking });
+      const swing = Math.round(Math.sin(t * 7) * 4);
+      picture(c, TOWEL, { w: '#fff6e0', W: '#d8c9b8', r: '#d9443f' }, 6, -32 - Math.abs(swing), j => Math.round((swing * j) / 9));
+    });
   } else if (key === 'bye.gerald') {
     // As far as there is quay.
     const run = Math.min(1, age / 1.3);
-    const x = -104 + run * 118;
-    const skid = run === 1;
-    if (!skid) person(c, x, FEET, GERALD.shop, { face: 1, clock: t, stride: age * 15, talking });
-    else person(c, x, FEET, GERALD.shop, { face: 1, clock: t, talking });
-    for (let i = 0; i < 4; i++) {
-      const k = skid && age < 2 ? (age - 1.3) / 0.7 : skid ? 1 : (t * 2 + i / 4) % 1;
-      if (k < 1) oval(c, '#f6ecd4', x - 22 - i * 9 - k * 10, FEET - 2 - k * 8, 7 * (1 - k * 0.7), 5 * (1 - k * 0.7));
-    }
-    // A spare. He has had it with him since the morning.
-    const [bx, by] = [x + 36, 4 + Math.round(Math.sin(t * 7)) * 2];
-    oval(c, '#5c1a28', bx, by, 17);
-    oval(c, '#b8323a', bx, by, 15);
-    oval(c, '#e8564a', bx - 1, by - 2, 13);
-    oval(c, '#c43c40', bx, by, 9);
-    for (const [dx, dy] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) slab(c, '#4a1420', bx + dx - 1.5, by + dy - 1.5, 4, 4);
-    slab(c, '#ffc0a8', bx - 8, by - 12, 8, 2);
+    nearer(c, [-52, 26], c => {
+      const x = -104 + run * 118;
+      const skid = run === 1;
+      if (!skid) person(c, x, FEET, GERALD.shop, { face: 1, clock: t, stride: age * 15, talking });
+      else person(c, x, FEET, GERALD.shop, { face: 1, clock: t, talking });
+      for (let i = 0; i < 4; i++) {
+        const k = skid && age < 2 ? (age - 1.3) / 0.7 : skid ? 1 : (t * 2 + i / 4) % 1;
+        if (k < 1) oval(c, '#f6ecd4', x - 22 - i * 9 - k * 10, FEET - 2 - k * 8, 7 * (1 - k * 0.7), 5 * (1 - k * 0.7));
+      }
+      // A spare. He has had it with him since the morning.
+      const [bx, by] = [x + 36, 4 + Math.round(Math.sin(t * 7)) * 2];
+      oval(c, '#5c1a28', bx, by, 17);
+      oval(c, '#b8323a', bx, by, 15);
+      oval(c, '#e8564a', bx - 1, by - 2, 13);
+      oval(c, '#c43c40', bx, by, 9);
+      for (const [dx, dy] of [[-4, -4], [4, -4], [-4, 4], [4, 4]]) slab(c, '#4a1420', bx + dx - 1.5, by + dy - 1.5, 4, 4);
+      slab(c, '#ffc0a8', bx - 8, by - 12, 8, 2);
+    });
   } else if (key === 'bye.piper') {
     const beat = t * 9;
-    person(c, 48, FEET - 6, CAST.horn, { face: -1, clock: t, arms: Math.sin(beat) > 0 ? 'hold' : 'down' });
-    person(c, -50, FEET - 4, CAST.drummer, { face: 1, clock: t, arms: Math.sin(beat) > 0 ? 'up' : 'hold' });
-    person(c, 0, FEET + 4, CAST.piper, { face: 1, clock: t, talking, stride: talking ? undefined : t * 4 });
+    person(c, 62, FEET - 8, CAST.horn, { face: -1, clock: t, arms: Math.sin(beat) > 0 ? 'hold' : 'down' });
+    person(c, -64, FEET - 8, CAST.drummer, { face: 1, clock: t, arms: Math.sin(beat) > 0 ? 'up' : 'hold' });
+    nearer(c, [0, 6], c => person(c, 0, FEET + 4, CAST.piper, { face: 1, clock: t, talking, stride: talking ? undefined : t * 4 }));
     for (let i = 0; i < 5; i++) {
       const k = (t * 0.45 + i / 5) % 1;
       words(c, NOTE[i % 2], -60 + i * 28 + Math.sin(k * 7 + i) * 7, -26 - k * 46, 15, ['#a83a4c', '#2f5f8a', '#6a3f8a'][i % 3]);
@@ -329,9 +387,11 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     // To show that it can be done.
     const turn = t % 3.2;
     const up = Math.max(0, turn - 1);
-    person(c, -26, FEET, turn < 0.7 ? HAMISH.winds : turn < 1 ? HAMISH.heaves : CAST.hamish, { face: 1, clock: t, talking, arms: 'up' });
-    if (turn < 1) drawSheep(c, 14, turn < 0.7 ? 22 : 6, Math.sin(turn * 14) * 0.2);
-    else drawSheep(c, 12 + up * 58, -4 - up * 96 + up * up * 30, up * 6);
+    nearer(c, [44, 56], c => {
+      person(c, -26, FEET, turn < 0.7 ? HAMISH.winds : turn < 1 ? HAMISH.heaves : CAST.hamish, { face: 1, clock: t, talking, arms: 'up' });
+      if (turn < 1) drawSheep(c, 14, turn < 0.7 ? 22 : 6, Math.sin(turn * 14) * 0.2);
+      else drawSheep(c, 12 + up * 58, -4 - up * 96 + up * up * 30, up * 6);
+    });
     drawSheep(c, 60, FEET - 8, 0);
   } else {
     // Everybody else, and what they have agreed that he is called.

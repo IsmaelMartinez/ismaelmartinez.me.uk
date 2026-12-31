@@ -1,5 +1,6 @@
 import { ITEMS, type Item, type Speaker, type Story, type Talker } from './beats';
 import type { Pose } from './figure';
+import { meantFor } from './gaze';
 import type { LineKey } from './lines/en';
 import { headIn } from './places';
 
@@ -102,7 +103,7 @@ const CUED: Partial<Record<Act, string[]>> = {
     dance.again speech.tax moan.sun5 sail.paco sink.done`),
   whisper: list(`ask.fisher.hinge sail.monday shut.hello crumb.hello steak.learn tide.made goat.chat4 goat.chat rcall.know look.trollMild ask.angels.bye talk.donkey dol.ask ask.captain.left ask.fisher.night ask.fisher.her ask.captain.luck ask.hamish.kilt look.granny take.trumpet law.under ask.tomato.slice ask.captain.msg moan.cow talk.statue ask.donkey.waltz ask.granny.free
     door.fog door.rule look.till ask.form1.no use.till look.lawyer piper.know look2.father sliced.nothing use.drawers look2.donkey take.pound2 feed.while wash.film notyet.2 look.captainLips look.boothTwo ask.nuria.top show.ham.bread look.fisherTwo look.captainTwo take.till item.tomato.look house.meat ferran.tell dog.nose plate.hide`),
-  handsOnHips: list(`water.me water.wash2 use.van crumb.minute take.goat moan.lane look.copper still.leave look.hookFull hook.done ask.angels.job afirst.now take.first path.casks no.take3 talk.crab look.thistle moan.sign look.towel moan.towel quim.sport use.ferry door.rule up.why look.hamish moan.phone take.towel ask.captain.fare bill.all2 ask.nuria.strike
+  handsOnHips: list(`water.me water.wash2 use.van crumb.minute take.goat moan.lane look.copper still.leave look.hookFull hook.done ask.angels.job afirst.now take.first path.casks path.cask no.take3 talk.crab look.thistle moan.sign look.towel moan.towel quim.sport use.ferry door.rule up.why look.hamish moan.phone take.towel ask.captain.fare bill.all2 ask.nuria.strike
     hat.how an.pay money.party take.bootsMore moan.bottles moan.sink take.chair use.castle no.takeHeld shoe.back sport.far talk.castle speech.wallet use.ferryNo top.scared make.table plate.full1 sink.again`),
   armsFolded: list(`moan.signpost patch.full pane.fog look.nuria look.full use.sea no.give2 look2.portrait take.gull moan.quim an.granny use.fishy item.fishy.look use.boot moan.statue no.take5 no.with1 notyet.3 forty.work moan.portrait
     look.gerald take.trumpet use.rubbed moan.castle ask.fisher.bye moan.fire no.with7 dog.no plate.full4 ask.sure1.no`),
@@ -263,9 +264,9 @@ export function createActing(): (f: Moment) => Acted {
     if (has || f.clock - since > STEP) held = has;
     if (who && who !== 'paco' && who !== 'fernando' && who !== 'title') last = who;
     if (key && WATCHED[key]) last = WATCHED[key];
-    // Pointing at somebody in a crowd, he looks at them as well.
-    const blamed = key?.match(/^ask\.others\.(?!all)(\w+)$/)?.[1] as Speaker | undefined;
-    const to = blamed ?? (s.talk && s.talk !== 'tomato' && who === 'paco' ? (PARTNER[s.talk] ?? (s.talk as Speaker)) : last);
+    // Pointing at somebody in a crowd, or on the quay, he looks at them as well.
+    const blamed = key?.match(/^ask\.(?:others|wave)\.(?!all|bye)(\w+)$/)?.[1] as Speaker | undefined;
+    const to = blamed ?? (who === 'paco' && key ? meantFor(key) : null) ?? (s.talk && s.talk !== 'tomato' && who === 'paco' ? (PARTNER[s.talk] ?? (s.talk as Speaker)) : last);
     const head = key && to ? headIn(s, to as Parameters<typeof headIn>[1]) : undefined;
     if (head && Math.abs(head[0] - f.paco.x) > 12) turned = head[0] > f.paco.x ? 1 : -1;
     const into = f.still ? 3 : Math.min(3, 1 + Math.floor(Math.max(0, f.clock - since) / STEP));
@@ -279,7 +280,7 @@ const HABITS: Partial<Record<Speaker, { usual: readonly Arms[] } & Partial<Recor
   // Out with a palm, a hand on his heart, both up, a fist in his eye, and two that could hold a tree.
   hamish: {
     usual: ['down', 'hips'],
-    up: list('throw.hup throw.hup2 throw.hup3 hat.down throw.catch'),
+    up: list('throw.hup throw.hup2 throw.hup3 throw.hup4 hat.down throw.catch'),
     fold: list('tell.hamish.night caber.crying throw.deal show.hamish.sandwich tell.hamish.speech tell.hamish.caber hamish.hello show.hamish.full moan.hamishBack'),
     hold: list('sq.hamish caber.weigh sport.straight throw.writing show.hamish.any2 throw.habit throw.wind')
   },
@@ -292,7 +293,7 @@ const HABITS: Partial<Record<Speaker, { usual: readonly Arms[] } & Partial<Recor
     usual: ['hips', 'hold', 'hips', 'hold', 'fold'],
     up: list('bill.all dol.pay pay.before news.fed bill.hat'),
     hips: list('dol.beat dol.lost take.loafNo take.ham take.bottles pub.sink wash.missed'),
-    hold: list('dol.volumes dol.again pub.dolors show.dolors.empty show.dolors.full bill.donkey')
+    hold: list('glass.same dol.volumes dol.again pub.dolors show.dolors.empty show.dolors.full bill.donkey')
   },
   quim: { usual: ['hold'], up: list('duel.pay show.quim.pound quim.after show.quim.sandwich news.tea dol.prompt') },
   fisher: { usual: ['fold', 'hold'], hips: list('fish.hello fish.again idle.fisher her.you trade.seen trade.booth fish.after'), hold: list('trade.boot trade.lies idle.fisher1 bite.fish trade.look boots.trade') },

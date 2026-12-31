@@ -21,6 +21,8 @@ import { EARLY, FOUND, LATE, flat, staged, wander } from './casks-play';
 describe('Two Casks: everything there is to say', () => {
   const COUNTED = [...QUIPPED, 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...AGAIN.map(spot => `look.${spot}`), ...VERBS.map(v => `no.${v}`), 'no.with'];
   const ASKED = Object.keys(SPITE).map(w => `moan.${w}`);
+  /** Everything done so many times, which nobody changes: whatever changes a story is given one of its own first. */
+  const TIMES = Array.from({ length: 9 }, (_, turn) => Object.freeze(Object.fromEntries(COUNTED.map(what => [what, turn])))) as Story['count'][];
   /** The news he is bringing, as if everybody had already had what is older than the last of it. */
   const OLD_NEWS = Object.keys(en).filter(k => /^stir\.(bridge|angels|dinner|dishes)\.[a-z]+$/.test(k));
   /** Every question that has been put to somebody. */
@@ -43,6 +45,10 @@ describe('Two Casks: everything there is to say', () => {
     };
     listen(begin());
     // Everything done to everything, early and late, and every conversation followed down.
+    const byTurn = Array.from({ length: 9 }, (_, turn) => ({
+      turn, count: Object.freeze({ ...TIMES[turn], moans: [0, 4, 8, 9, 12, 16, 20, 24][turn] }) as Story['count'],
+      asked: turn > 2 ? [...ASKED, 'fisher.bite', ...(turn > 5 ? KNOWN : [])] : []
+    }));
     const few = FOUND.filter(i => i !== 'list' && i !== 'bread' && i !== 'boot');
     const before: [Flag[], Item[]][] = [
       [[], ['button']], [['cowGone'], ['button', 'receipt']], [['cowGone'], ['empty', 'towel', 'list']], [['quest', 'bill'], ['boot', 'rubbed', 'oil']], [['cowGone', 'quest', 'cowSeen', 'tasted'], ['boot', 'towel', 'empty', 'full', 'oil']],
@@ -65,11 +71,7 @@ describe('Two Casks: everything there is to say', () => {
           const every = (turns: readonly number[], then: (s: Story) => Beat[]) => {
             // The first times, and the later ones, when he has done it all before and asked it all.
             for (const turn of turns) {
-              const s = staged(place, weather, flags, items);
-              s.turn = turn;
-              for (const what of COUNTED) s.count[what] = turn;
-              s.count.moans = [0, 4, 8, 9, 12, 16, 20, 24][turn];
-              if (turn > 2) s.asked.push(...ASKED, 'fisher.bite', ...(turn > 5 ? KNOWN : []));
+              const s = Object.assign(staged(place, weather, flags, items), byTurn[turn]);
               where = s;
               listen(then(s));
             }
@@ -93,7 +95,7 @@ describe('Two Casks: everything there is to say', () => {
       for (const weather of Object.keys(SPITE) as Weather[]) {
         for (const items of [[], ['bread', 'tomato', 'rubbed', 'fishy', 'goodoil', 'sandwich', 'button', 'full']] as Item[][]) {
           for (const place of ['butcher', 'square', 'harbour'] as const) {
-            const stage = (turn: number) => Object.assign(staged(place, weather, flags, items), { turn, count: Object.fromEntries(COUNTED.map(what => [what, turn])) });
+            const stage = (turn: number) => Object.assign(staged(place, weather, flags, items), { turn, count: TIMES[turn] });
             for (const spot of visible(stage(0))) {
               for (let turn = 0; turn < 4; turn++) {
                 for (const verb of VERBS) for (const item of [undefined, ...items]) {
@@ -443,7 +445,7 @@ describe('Two Casks: everything there is to say', () => {
         if (place === 'wreck' && !flags.includes('sawWreck')) continue;
         for (const weather of Object.keys(SPITE) as Weather[]) {
           for (let turn = 0; turn < 4; turn++) {
-            const stage = () => Object.assign(staged(place, weather, flags, items), { asked: [...asked], turn, count: { ...Object.fromEntries(COUNTED.map(what => [what, turn])), service: turn } });
+            const stage = () => Object.assign(staged(place, weather, flags, items), { asked: [...asked], turn, count: { ...TIMES[turn], service: turn } });
             for (const spot of visible(stage())) {
               for (const verb of VERBS) once(stage(), s => act(s, verb, spot));
               if (turn < 2) for (const item of items) once(stage(), s => act(s, 'give', spot, item));
@@ -569,6 +571,22 @@ describe('Two Casks: everything there is to say', () => {
     once(Object.assign(staged('wreck', 'sun', LATE, []), { asked: ['waiter'] }), s => act(s, 'use', 'tables'));
     once(Object.assign(staged('harbour', 'sun', LATE, ['full', 'table']), { count: { ended: 1 } }), s => landed(s));
     for (const half of ['bread', 'tomato'] as const) once(Object.assign(staged('butcher', 'sun', LATE, ['full', 'table', half]), { count: { ended: 1 } }), s => act(s, 'give', 'carme', half));
+    // The hundredth shout at each of them, from whoever only came out to shout.
+    for (const weather of Object.keys(SPITE) as Weather[]) for (let moans = 0; moans < 40; moans += 2) {
+      once(Object.assign(staged('harbour', weather, ['quest']), { talk: 'weather', asked: [...ASKED, 'order'], count: { moans } }), s => choose(s, 'shout'));
+    }
+    // What can be heard from the road and by a candle, what is said again another way, and somebody small.
+    for (const heard of [[], ['news.supper'], ['news.supper', 'news.supper2']]) once(Object.assign(staged('square', 'sun', ['quest', 'hat', 'down', 'crossed', 'sawHill'], ['boot']), { asked: [...OLD_NEWS.filter(id => !id.startsWith('news.supper')), ...heard] }), s => act(s, 'use', 'hill'));
+    once(Object.assign(staged('harbour', 'sun', LATE, ['boot']), { asked: [...OLD_NEWS, ...['served', 'round', 'tea', 'unpacked', 'wink', 'shod', 'fed', 'splash', 'troll', 'whole'].map(id => `news.${id}`)] }), s => act(s, 'use', 'door'));
+    for (let n = 0; n < 2; n++) once(Object.assign(staged('square', 'sun', ['quest'], []), { asked: KNOWN.filter(id => id !== 'nuria.night'), count: { 'idle.hamish': n } }), s => act(s, 'talk', 'hamish'));
+    once(staged('house', 'sun', LATE, []), s => act(s, 'take', 'coats'));
+    once(Object.assign(staged('wreck', 'sun', LATE, ['button', 'pound']), { asked: ['tipped', 'waiter'], count: { 'enough.waiter': 1 } }), s => act(s, 'give', 'waiter', 'pound'));
+    once(Object.assign(staged('beach', 'sun', ['cowGone', 'quest'], ['button']), { asked: ['captain.home', 'wreck', 'captain.case'], count: { pushed: 1 } }), s => act(s, 'use', 'wreck', 'button'));
+    once(staged('harbour', 'sun', LATE, ['button']), s => act(s, 'give', 'snail', 'button'));
+    for (let n = 0; n < 4; n++) once(Object.assign(staged('square', 'sun', LATE.filter(f => !['against'].includes(f)), []), { count: { 'byes.hamish': n }, asked: OLD_NEWS }), s => act(s, 'talk', 'hamish'));
+    for (let n = 0; n < 4; n++) once(Object.assign(staged('square', 'sun', LATE, []), { talk: 'hamish', count: { flights: n } }), s => choose(s, 'beach'));
+    once(Object.assign(staged('hill', 'sun', LATE, []), { talk: 'ramon', count: { 'byes.ramon': 1 } }), s => choose(s, 'bye'));
+    for (const [flags, asked] of [[LATE, []], [LATE.filter(f => !['against', 'courted'].includes(f)), ['sink.won']], [[...LATE], ['sink.won']]] as [Flag[], string[]][]) for (const ended of [0, 1]) once(Object.assign(staged('harbour', 'sun', flags, ['table']), { talk: 'captain', asked, count: { ended } }), s => choose(s, 'todo'));
     const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot|hint|fernando)\./.test(k) && !/^item\.\w+$/.test(k));
     expect(spoken.filter(k => !heard.has(k))).toEqual([]);
     expect([...heard].filter(k => !(k in en))).toEqual([]);

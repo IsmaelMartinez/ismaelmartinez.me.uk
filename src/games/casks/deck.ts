@@ -6,7 +6,7 @@
 import { hash01 } from '../engine';
 import type { PacoPose } from './people';
 import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
-import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, oilskin, RUBBER, SUEDE } from './crew';
+import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, OIL, oilskin, RUBBER, SUEDE } from './crew';
 import { arm, farOf, hand, leg, shoe, tonesOf } from './limbs';
 import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk';
 import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
@@ -33,8 +33,8 @@ export const STERN = { paco: 262, cask: 322, captain: 394, table: 466, floor: 31
 /** At the rail, when there is only the sea to look at. */
 const RAIL = 312;
 
-const HOUR: Partial<Record<LineKey, number>> = {
-  'sail.paco': 1, 'sail.fernando': 1, 'sail.yes': 1, 'sail.sit': 1, 'sail.litres': 1, 'sail.damp': 1, 'sail.knock': 2, 'sail.new': 2, 'sail.knows': 2, 'sail.arm': 3, 'sail.nolook': 3, 'sail.ready': 2, 'sail.years': 2, 'sail.home': 3, 'sail.1974': 3,
+export const HOUR: Partial<Record<LineKey, number>> = {
+  'sail.paco': 1, 'sail.fernando': 1, 'sail.yes': 1, 'sail.sit': 1, 'sail.litres': 1, 'sail.damp': 1, 'sail.seat': 1, 'sail.sunset': 1, 'sail.tuesday': 1, 'sail.settles': 2, 'sail.peg': 3, 'sail.knock': 2, 'sail.new': 2, 'sail.knows': 2, 'sail.arm': 3, 'sail.nolook': 3, 'sail.ready': 2, 'sail.years': 2, 'sail.home': 3, 'sail.1974': 3,
   'sail.sea': 4, 'sail.why': 4, 'sail.dontknow': 4, 'sail.pause': 5, 'sail.fine': 5, 'sail.this': 6, 'sail.side': 6, 'sail.ofsea': 6, 'sail.island': 7
 };
 /** From here on they have their backs to us. */
@@ -261,7 +261,7 @@ const SHIRT_BACK = rowsOf(`
   ..KKKKKKKKKKKKK..
   ..oOOOOKKKKKKKK..
   ..oOOOq..........`);
-/** And of hers, with the plait down the middle of it. */
+/** And of hers: a cap, what hair there is under it drawn over to one side for the plait, the nape it leaves bare, and a collar. */
 const CAP_BACK = rowsOf(`
   .....11222222....
   ..111222222222...
@@ -271,13 +271,14 @@ const CAP_BACK = rowsOf(`
   ..33333333333333.
   ..gGGGGGGGGGGGgg.
   ..33333333333333.
-  ..WWWwwWWWwwwxxx.
-  .WWwWWWwwWWWwwxx.
-  .WWWWwWWWWwWWwwx.
-  .wWWwWWWwWWWwwxx.
-  ..wwWWWWWWWwwxx..
-  ...swwWWwwwwds...
-  ....sssddddd.....`);
+  .sWWWWwWWWwwwxds.
+  .sWWWwWWWwwxxdds.
+  ..WWwWWwwxxsddd..
+  ..WwWwwxxsssdd...
+  ..wwwxsssssddd...
+  ..YYYYYYYYyyyoo..
+  .YYyyyyyyyyyyooO.
+  .OOooooooooooOOO.`);
 const TRESS = rowsOf(`
   .WWw.
   WWwwx
@@ -370,8 +371,8 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
     draw(s, CAPTAIN_PAINT, of.mouth ? [...CAPTAIN.slice(0, 12), ...CAPTAIN_MOUTH[of.mouth], ...CAPTAIN.slice(12 + CAPTAIN_MOUTH[of.mouth].length)] : CAPTAIN, -9, up - 13);
     draw(s, CAPTAIN_PAINT, TRESS, -9, up + 1);
   } else {
-    draw(s, CAPTAIN_PAINT, CAP_BACK, -9, up - 13);
-    draw(s, CAPTAIN_PAINT, TRESS, -3, up);
+    draw(s, of.coat ? COAT_PAINT : CAPTAIN_PAINT, CAP_BACK, -9, up - 13);
+    draw(s, CAPTAIN_PAINT, TRESS, -9, up - 1);
   }
 });
 
@@ -448,7 +449,8 @@ function smoke(ctx: Ctx, t: number, hour: number, casting: number): void {
 
 /** The road back, which the ship makes and the sea takes up again. */
 function wake(ctx: Ctx, t: number, hour: number, x: number, much: number): void {
-  const [white, blue] = hour > 4 ? [LIGHTS[hour].gold[0], LIGHTS[hour].sea[2]] : hour ? ['#fff3d8', LIGHTS[hour].sea[2]] : ['#ffffff', '#8fd4dc'];
+  // Once the sun is low there is one road of light on the water, and this is not it.
+  const [white, blue] = hour > 2 ? [LIGHTS[hour].sea[1], LIGHTS[hour].sea[2]] : hour ? ['#fff3d8', LIGHTS[hour].sea[2]] : ['#ffffff', '#8fd4dc'];
   for (let y = LINE + 6, r = 0; y < SIDE; y += 2 + (y - LINE) * 0.05, r++) {
     const k = (y - LINE) / (SIDE - LINE);
     const middle = x + (330 - x) * k ** 0.8;
@@ -520,6 +522,7 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   }
   const arms = armsOf('captain', f);
   person(c, cx, floor, herLook(f.story), { face: -1, talking: says('captain'), clock: own('captain'), arms: arms === 'up' ? 'up' : 'hips' });
+  const key = f.line?.key;
   // Something in there has manners.
   const back = f.line?.key === 'sail.knock' && !f.still ? KNOCKS.back.findIndex(at => f.line!.age > at && f.line!.age < at + 0.22) : -1;
   drawCask(c, cask + (back < 0 ? 0 : Math.floor(f.line!.age * 18) % 2 ? 2 : -2), floor + 2, 0.75, notYet, smudgeOf(f.story));
@@ -535,6 +538,12 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
     // Twice, with a knuckle, and then he waits.
     Object.assign(him, { face: 1, act: age < 1.1 ? 'receive' : 'recoil', was: 'receive', into: 3, held: null, stride: 0 });
     drawPaco(c, px + (age < 1.1 ? (hits ? 14 : 10) : 0), floor, him);
+    return;
+  }
+  if (key === 'sail.settles') {
+    // The one that nobody else has been let sit on.
+    Object.assign(him, { face: -1, act: 'rest', held: null, stride: 0, sitting: true });
+    drawPaco(c, cask + 4, floor - 52, him);
     return;
   }
   drawPaco(c, px, floor, him);

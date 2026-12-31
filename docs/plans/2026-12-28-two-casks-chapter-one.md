@@ -1,6 +1,6 @@
 # Two Casks and I Don't Know Why
 
-Chapter one of a point-and-click adventure. Second draft, to read and argue with. The beach and the harbour are built as a first taste (`src/games/casks/`), on dev and previews only; see the end for where they differ.
+Chapter one of a point-and-click adventure. The second draft, kept as it was written. All of the chapter is built (`src/games/casks/`), on dev and previews only; see the end for where it differs.
 
 ## The story in one breath
 
@@ -373,4 +373,8 @@ The first version was the beach and the harbour. The owner found it basic and as
 - Then the owner asked for four things more, and has them: lines that wait for a click, real pixel art, real music and recorded sound.
 - Everybody else and every place were then drawn again to the standard of the second Paco, and his head made smaller.
 - There are hints, which the first plan did not have and its author missed at once. Fernando gives them, since he is the only one who remembers last night. The letter in the bottle says not to trust him, and so far he has been right about everything.
-- Still to come: the distillery, dinner at Can MacPuig, the dishes and the ferry.
+- Then came the rest of the chapter: the troll's bridge, which is crossed by being rude in rhyme, the distillery and its angels, dinner at Can MacPuig, the dishes and the ferry.
+- And more than was planned. There is an evening played as Fernando, on the beach, on the night that nobody remembers the same way. There is a wrecked ferry with a crab for a waiter, and a suitcase that was packed for one weekend in 1974. And there is a butcher's, on an island where everybody voted to give up meat so as not to upset the others.
+- After the ending one can go back for ten loose ends.
+- It was played from beginning to end by testers in all three languages, round after round, and mended after each. It takes three hours or so for somebody who looks at everything, by their estimate, and about half that for somebody who only follows the hints.
+- The private jokes are still empty, waiting for the author.

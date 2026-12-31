@@ -7,6 +7,7 @@ import { moonOf } from '../../src/games/casks/lastbeach-art';
 import { en, type LineKey } from '../../src/games/casks/lines/en';
 import { ENTRY, HEADS, PLACES, spotIn, type Spot } from '../../src/games/casks/places';
 import { VERBS, act, choices, choose, combine, handle, plain, restore, run, visible, type Flag, type Item, type Story } from '../../src/games/casks/story';
+import { SINK_WIN } from '../../src/games/casks/uphill';
 import { flat, follow, join, lastBeach, pick, play, said, staged, wander } from './casks-play';
 
 /** At the sink, with everything won but the last plate. */
@@ -20,7 +21,7 @@ function washUp(): { s: Story; heard: string[] } {
   s.asked.push('avia.table');
   play(s, 'talk', 'avia');
   let heard: string[] = [];
-  for (let i = 0; i < 4; i++) heard = pick(s, flat(s));
+  for (let i = 0; i < SINK_WIN; i++) heard = pick(s, flat(s));
   return { s, heard };
 }
 
@@ -180,7 +181,7 @@ describe("Two Casks: Fernando's turn", () => {
     const sink = staged('house', 'wind', DINED, DAYTIME);
     sink.asked.push('avia.table');
     play(sink, 'talk', 'avia');
-    for (let i = 0; i < 3; i++) pick(sink, flat(sink));
+    for (let i = 0; i < SINK_WIN - 1; i++) pick(sink, flat(sink));
     const beats = choose(sink, flat(sink));
     let some = 0;
     for (let n = 1; n < beats.length; n++) {

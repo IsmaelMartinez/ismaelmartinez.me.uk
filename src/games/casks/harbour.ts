@@ -5,7 +5,8 @@ import { lighthouse, manor } from './beach';
 import { rgb, towards, type Paint } from './figure';
 import type { Shapes } from './fog';
 import { H, WIDTH } from './places';
-import { boardFor, signed } from './signs';
+import { accented, boardFor, signed } from './signs';
+import { PIXEL } from './pixels';
 import { picture } from './tones';
 
 const WIDE = WIDTH.harbour;
@@ -150,6 +151,17 @@ function port(ctx: Ctx, x: number, y: number, lit: boolean): void {
 function weep(ctx: Ctx, x: number, y: number, long: number, wide = 2): void {
   slab(ctx, 'rgba(172,92,44,0.75)', x, y, wide * 2, long * 0.45);
   slab(ctx, 'rgba(150,72,40,0.6)', x, y + long * 0.45, 2, long * 0.55);
+}
+
+/** Her name, on a plate as wide and as high as the word is in the language of the page. */
+export function plate(ctx: Ctx, red: string): void {
+  const wide = boardFor(23, 2, 'ferry') * PIXEL;
+  const up = accented('ferry') ? 2 : 0;
+  slab(ctx, tone(red, -0.42), 1168, 189 - up, wide, 20 + up);
+  slab(ctx, '#f7edd4', 1166, 187 - up, wide, 20 + up);
+  slab(ctx, '#ffffff', 1166, 187 - up, wide, 2);
+  weep(ctx, 1170, 203, 6, 1);
+  words(ctx, signed('ferry'), 1166 + wide / 2, 203, 9, '#7a2436');
 }
 
 function rail(ctx: Ctx, x0: number, x1: number, y: number): void {
@@ -330,12 +342,7 @@ export function ferry(ctx: Ctx): void {
   slab(ctx, '#c98d74', 1395, 202, 6, 2);
   picture(ctx, ANCHOR, { l: '#8d9aa4', d: '#4a4a5c' }, 1220, 196);
   weep(ctx, 1224, 212, 12);
-  const wide = boardFor(46, 2, 'ferry');
-  slab(ctx, tone(red, -0.42), 1168, 189, wide, 20);
-  slab(ctx, '#f7edd4', 1166, 187, wide, 20);
-  slab(ctx, '#ffffff', 1166, 187, wide, 2);
-  weep(ctx, 1170, 203, 6, 1);
-  words(ctx, signed('ferry'), 1166 + wide / 2, 203, 9, '#7a2436');
+  plate(ctx, red);
   rail(ctx, 1158, 1212, 183);
 }
 

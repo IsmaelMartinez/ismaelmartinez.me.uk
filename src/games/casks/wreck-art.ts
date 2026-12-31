@@ -178,6 +178,20 @@ function sunny(ctx: Ctx): void {
   });
 }
 
+/** What comes in at the three of them after it has been in the sea: a patch each on the carpet, which will not lie still. */
+function swims(ctx: Ctx, t: number): void {
+  PANES.forEach((_, n) => {
+    const [x, y] = [264 + n * 78, 325];
+    for (let j = -5; j <= 5; j++) {
+      const wide = Math.round(17 * (1 - (Math.abs(j) / 6) ** 2)) * 2;
+      const dx = Math.round(Math.sin(t * 1.1 + j * 0.8 + n * 2) * 2 + j * 1.6) * 2;
+      slab(ctx, 'rgba(255,226,170,0.17)', x + dx - wide, y + j * 2, wide * 2, 2);
+      // Where two ripples cross there is more of it.
+      for (const [q, w] of [[Math.sin(t * 0.9 + j * 0.7 + n), 8], [Math.sin(t * 1.4 - j * 0.9 + n * 1.7), 5]]) slab(ctx, 'rgba(255,240,196,0.34)', x + dx + Math.round((q * (wide - 8)) / 2) * 2 - w, y + j * 2, w * 2, 2);
+    }
+  });
+}
+
 /** What to do in the event. It is all in pictures, so as not to alarm anybody. */
 function notice(ctx: Ctx, straight: boolean): void {
   const [x, y] = [218, 126 + down(218)];
@@ -304,7 +318,7 @@ function withTheCase(age: number): Post & { bare?: boolean } {
 const AT_WORK: readonly LineKey[] = ['aboard.slant', 'aboard.laid', 'aboard.who'];
 
 /** Where he is and what he is doing there. */
-function postOf(f: Frame, t: number): Post & { bare?: boolean } {
+export function postOf(f: Frame, t: number): Post & { bare?: boolean } {
   const { story: s } = f;
   const key = f.line?.key;
   const age = f.still ? 9 : (f.line?.age ?? 9);
@@ -326,6 +340,8 @@ function postOf(f: Frame, t: number): Post & { bare?: boolean } {
     case 'tip.pound': return toTheTill(age);
     case 'tip.change': return { ...idle, duty: 'stands' };
     case 'tip.tomato': return { ...idle, duty: 'takes' };
+    // It comes to him rubbed already, and all there is to do is put it to bed.
+    case 'tip.rubbed': return { ...idle, duty: age < 0.9 ? 'stands' : 'rubbed' };
     case 'tip.rubs': return { ...idle, duty: age < 2.6 ? 'rubs' : 'rubbed', k: ([0, 1, 2, 1] as const)[Math.floor(age * 7) % 4] };
     case 'tip.here': return { ...idle, duty: 'rubbed' };
     case 'tip.case': return withTheCase(age);
@@ -361,7 +377,8 @@ export function drawWreck(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   winkles(ctx, t, (s.count['look.porthole'] ?? 0) > 1 || key === 'look2.porthole');
   notice(ctx, s.asked.includes('straight'));
   if (weather === 'sun') sunny(ctx);
-  const rubbing = key === 'tip.rubs' || key === 'tip.here';
+  if (weather === 'sun') aslant(ctx, () => swims(ctx, t));
+  const rubbing = key === 'tip.rubs' || key === 'tip.here' || (key === 'tip.rubbed' && age > 0.9);
   breakfast(ctx, rubbing ? null : s.asked.includes('rubbed') ? 'red' : 'plain');
   const post = postOf(f, t);
   const served = s.asked.includes('tipped');
@@ -373,5 +390,14 @@ export function drawWreck(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
     // One more place, with a card.
     if (served && key !== 'tip.case') drawPlaced(ctx, TABLES[3] + 12, TOP + 5, !!s.flags.weekend);
     else if (key !== 'tip.case') laid(ctx, TABLES[3] + 14, TOP + 5);
+    // Out of twelve tables, one fork that is having a good day.
+    const k = f.still ? 0.5 : (t * 0.35) % 1;
+    const s_ = k < 0.3 || k > 0.7 ? 0 : k < 0.4 || k > 0.6 ? 2 : 4;
+    const [gx, gy] = [TABLES[1] - 18, TOP - 5];
+    slab(ctx, '#ffffff', gx, gy, 2, 6);
+    if (s_) {
+      slab(ctx, '#ffffff', gx - s_, gy, s_ * 2 + 2, 2);
+      slab(ctx, '#ffffff', gx, gy - s_, 2, s_ * 2 + 2);
+    }
   });
 }

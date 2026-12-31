@@ -12,21 +12,21 @@
  */
 import { again, ask, asked, paco, say, times, type Beat, type Item, type Speaker, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
-import type { Spot } from './places';
+import type { Place, Spot } from './places';
 import { knowsHat } from './talk';
 
 type Flat = 'take' | 'use' | 'talk' | 'moan' | 'give';
 
 const spots = (all: string): Spot[] => all.trim().split(/\s+/) as Spot[];
 const ONE: Record<Flat, readonly Spot[]> = {
-  take: spots(`sea prints castle camp light path wreck rules slept back shop door tally up phone bollard fisher ferry sign booth captain van
+  take: spots(`snail sea prints castle camp light path wreck rules slept back shop door tally up phone bollard fisher ferry sign booth captain van
     out portrait pipes fire menu sink lawyer donkey dolors quim down band stall statue tower hamish church banner shopdoor father calendar slate counter scales urn porthole hatch`),
-  use: spots(`prints camp light crab rules thistle gull slept pots boots tomatoes fisher sign portrait fire bottles loaf eggs lawyer donkey dolors quim ham
+  use: spots(`snail prints camp light crab rules thistle gull slept pots boots tomatoes fisher sign portrait fire bottles loaf eggs lawyer donkey dolors quim ham
     band tower hamish nuria hat banner father calendar gerald shelf tenant`),
   talk: spots(`sea prints chair camp trumpet light hill path wreck rules thistle towel slept back shop tally poster up pots boots tomatoes ferry sign van
     out pipes fire menu bottles loaf eggs sink ham down stall fountain church hat banner shopdoor drawers father calendar till shelf
     burn bridge signpost still yard copper samples book hook slate counter scales urn block belts notice case tables service roll teapot porthole heap gate`),
-  moan: spots('prints trumpet tenant back bollard van out loaf down'),
+  moan: spots('snail prints trumpet tenant back bollard van out loaf down'),
   give: spots('donkey cow cat gull bollard goat dog waiter')
 };
 /** Whoever is offered nothing at all has something to say about it. */
@@ -116,11 +116,16 @@ const CLIMBS = ['up', 'down', 'lane'] as const;
 type Climb = (typeof CLIMBS)[number];
 const met = (s: Story): number => CLIMBS.filter(at => asked(s, `snail.${at}`)).length;
 export const snailAt = (s: Story, at: Climb): boolean => !asked(s, `snail.${at}`);
+const STEPS: Partial<Record<Place, Climb>> = { harbour: 'up', square: 'down', hill: 'lane' };
+/** Whether he is there to be pressed himself, and not only the steps he is on. */
+export const snailHere = (s: Story): boolean => s.weather !== 'fog' && !!STEPS[s.place] && snailAt(s, STEPS[s.place]!);
 /** He is always there first. */
 function snail(s: Story, verb: Verb, spot: Spot): Beat[] | null {
-  const at = CLIMBS.find(c => c === spot);
-  if (!at || (verb !== 'look' && verb !== 'talk') || !snailAt(s, at)) return null;
-  return [...paco(...(verb === 'look' ? [`look.${at}` as LineKey] : []), (['snail.first', 'snail.second', 'snail.third'] as const)[met(s)]), ask(`snail.${at}`)];
+  const at = spot === 'snail' ? STEPS[s.place] : CLIMBS.find(c => c === spot);
+  if (!at || (verb !== 'look' && verb !== 'talk')) return null;
+  // Each of his places has its own once, and there is nothing else to be said to him.
+  if (!snailAt(s, at)) return spot === 'snail' ? paco('quip.moan.snail') : null;
+  return [...paco(...(verb === 'look' && spot !== 'snail' ? [`look.${at}` as LineKey] : []), (['snail.first', 'snail.second', 'snail.third'] as const)[met(s)]), ask(`snail.${at}`)];
 }
 
 /** Whose they are: on a shelf, behind a door and in a jar. */
@@ -133,13 +138,15 @@ function teeth(s: Story, verb: Verb, spot: Spot): Beat[] | null {
   const [, ...keys] = bite;
   return [...keys.flatMap(key => say(key === 'teeth.church2' ? 'title' : 'paco', key)), ask(`teeth.${spot}`)];
 }
-const bitten = (s: Story): number => ['shelf', 'church', 'eggs'].filter(at => asked(s, `teeth.${at}`)).length;
 
 /** Whichever of the two is waiting in what he has just looked at or spoken to. */
 export const running = (s: Story, verb: Verb, spot: Spot): Beat[] | null => snail(s, verb, spot) ?? teeth(s, verb, spot);
 
-/** From the steeple, to whoever has seen where they are and somewhere that they are missed. */
+/** What is said of either of them on the way out, which is told once however often he sails. */
+export const PAID: readonly string[] = ['teeth.home', 'snail.home'];
+
+/** From the steeple, to whoever has seen where they are. */
 export const wishes = (s: Story): Beat[] =>
-  !asked(s, 'teeth.shelf') || bitten(s) < 2 || asked(s, 'teeth.home') ? [] : [...say('title', 'teeth.sail'), ...paco('teeth.sail2'), ...say('title', 'teeth.sail3'), ask('teeth.home')];
+  !asked(s, 'teeth.shelf') || asked(s, 'teeth.home') ? [] : [...say('title', 'teeth.sail'), ...paco('teeth.sail2'), ...say('title', 'teeth.sail3'), ask('teeth.home')];
 /** Who has got to the boat before him. */
 export const aboardFirst = (s: Story): Beat[] => (met(s) < 2 || asked(s, 'snail.home') ? [] : [...say('title', 'snail.sail'), ...paco('snail.sail2'), ask('snail.home')]);

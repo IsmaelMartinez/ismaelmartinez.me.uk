@@ -847,7 +847,7 @@ export function createManor(): Manor {
       const claps = line === 'scr.hit3';
       const gazes = line === 'gap.hands';
       const does: Guest = claps ? 'claps' : gazes ? 'hands' : stands || bears ? 'stands' : washed ? 'full' : 'inside';
-      if (!stands) ferran(does, GHOST.sink, claps ? 276 : gazes ? 278 : bears ? 292 - (f.still || line === 'gap.holds' ? 6 : Math.min(3, Math.floor(age * 6)) * PIXEL) : 292, line?.startsWith('gap.') ? -1 : sees, shows);
+      if (!stands) ferran(does, GHOST.sink, claps ? 276 : gazes ? 278 : bears ? 292 - (f.still || line === 'gap.holds' ? 6 : Math.min(3, Math.floor(age * 6)) * PIXEL) : 292, line?.startsWith('gap.') ? -1 : line === 'sink.ferran' ? (f.paco.x > GHOST.sink ? 1 : -1) : sees, shows);
       // It would be deafening.
       if (claps) for (const [dx, dy, w, h] of [[-34, 226, 10, 2], [-30, 212, 8, 2], [50, 226, 10, 2], [46, 212, 8, 2], [6, 194, 2, 8]]) if (f.still || Math.sin(t * 12) > 0) slab(ctx, '#e4f6fb', GHOST.sink + dx, dy, w, h);
       once(ctx, 'net', 1016, 254, 92, 70, net);

@@ -12,7 +12,7 @@ import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 export type Job = 'peeks' | 'stands' | 'turns' | 'wet' | 'washes' | 'coat' | 'waves';
 
 /*
- * C c K  his cap, and its peak    S s d n  skin that has had no sun since 1998    b  brows    w k  eyes
+ * C c K  his cap, and its peak    S s d n  skin that has had no sun since 1998, in the shade of the peak, with bags under it    b  brows    w k  eyes
  * M m u  a moustache that has been left to itself    h j  hair    p  a nose with a life of its own    t T  the mouth under all that
  */
 export const PLUMBER_HEAD = `
@@ -22,31 +22,31 @@ export const PLUMBER_HEAD = `
   .Ccccckcccccccck
   .ccccccccccckkkk
   .hhjKKKKKKKKKKKK
-  .hjdSSSSSSSSKKK.
-  .hjdSbbbSSbbbS..
-  hhjsSSbSSSSbSS..
-  hSjsSwwkSSwwkS..
-  SdSsSwwkSnnwkS..
-  sdSsSSSSSpnnSS..
-  .dssSSSSpppnnS..
-  ..dsSmMMpppMMMm.
-  ..dsmMMMMMMMMMMm
-  ..dsmMMmuuumMMMm
-  ...dmmmSSSSSumm.
-  ...ddsuSSSSSSu..
-  ....ddssSSSSs...
-  .....dddsss.....`;
+  .hjddddddddddKK.
+  .hjdsbbbssdbbd..
+  hhjssdwksssdwk..
+  hSjssdwkSSndwk..
+  SdSssdddSSnpdd..
+  sdSssSSdSSnnpp..
+  .dssSnSSdSnnpppp
+  ..dssSSsMMppppd.
+  ..ddssMMMMMMMMMm
+  ..dddMMMuuumMMMm
+  ...dddmmdSSSumm.
+  ...dddssssSSsu..
+  ....dddsssSSs...
+  .....dddddss....`;
 const OPEN: Record<1 | 2, string> = {
   1: `
-  ...dmmmtttttumm.
-  ...ddsuSttSSSu..
-  ....ddssSSSSs...
-  .....dddsss.....`,
+  ...dddmttttttmm.
+  ...dddssdttSsu..
+  ....dddsssSSs...
+  .....dddddss....`,
   2: `
-  ...dmmmtttttumm.
-  ...ddsutTTTtSu..
-  ....ddsstttSs...
-  .....dddsss.....`
+  ...dddmttttttmm.
+  ...dddsdtTTTtu..
+  ....dddssttts...
+  .....dddddss....`
 };
 /*
  * W w v  shirt    B b D  the bib and its braces    y  what they are done up with    r R  a rule in his pocket    q  a cloth
@@ -92,14 +92,14 @@ const COAT = `
   .GGgggee.gggge.
   ..Ggge....gge..`;
 const PAINT: Record<string, Paint> = Object.fromEntries(Object.entries({
-  C: '#9fae8a', c: '#6f8068', k: '#241a30', K: '#46544c', S: '#f8dcc6', s: '#e2b9a2', d: '#b5837a', n: '#ffeedd', b: '#8a7f7c', w: '#fffdf6', M: '#efe6d8', m: '#c4b5a8', u: '#8f7f80', h: '#d2c6bb', j: '#9a8b8a', p: '#e88f7a', t: '#5c1828', T: '#d66262',
+  C: '#9fae8a', c: '#6f8068', k: '#241a30', K: '#46544c', S: '#f3cfb2', s: '#d8a68c', d: '#a0706a', n: '#ffe8cf', b: '#8a7f7c', w: '#fffdf6', M: '#efe6d8', m: '#c4b5a8', u: '#8f7f80', h: '#d2c6bb', j: '#9a8b8a', p: '#e88f7a', t: '#5c1828', T: '#d66262',
   W: '#fffaf0', v: '#a9a3b8', B: '#7ea6cf', D: '#2f4b78', y: '#ffd95c', r: '#e6503c', R: '#a83040', G: '#a5825c', g: '#7a5a44', e: '#4e3638'
 }).map(([q, v]) => [q, rgb(v)]));
 const SUIT: Record<string, Paint> = { ...PAINT, b: rgb('#4f78ab'), w: rgb('#ddd6da'), r: rgb('#ffd27a'), R: rgb('#b9803a') };
 
 const SHIRT: Ramp = [rgb('#fffaf0'), rgb('#ddd6da'), rgb('#a39ab2')];
 const TWEED: Ramp = [rgb('#a5825c'), rgb('#7a5a44'), rgb('#4e3638')];
-const SKIN: Ramp = [rgb('#fbe0ca'), rgb('#ecbfa6'), rgb('#b07a6e')];
+const SKIN: Ramp = [rgb('#f3cfb2'), rgb('#d8a68c'), rgb('#a0706a')];
 const TROUSERS: Ramp = [rgb('#7ea6cf'), rgb('#4f78ab'), rgb('#2f4b78')];
 const LEATHER = ramp('#5a4a52', '#352a38');
 const [STEEL, DULL, INK, DROP] = ['#eef3f4', '#93a5b2', '#33283c', '#8ed8ec'].map(rgb);
@@ -138,7 +138,7 @@ export function plumber(m: Moment, job: Job): Picture {
   draw(sheet, coated ? PAINT : SUIT, rowsOf(coated ? COAT : TRUNK), -7, up - 1);
   const rows = rowsOf(PLUMBER_HEAD);
   if (m.mouth) rows.splice(-4, 4, ...rowsOf(OPEN[m.mouth as 1 | 2]));
-  if (m.blink || job === 'turns') for (const j of [9, 10]) rows[j] = rows[j].replace(/[wk]/g, j === 10 ? 'd' : 'S');
+  if (m.blink || job === 'turns') for (const j of [8, 9]) rows[j] = rows[j].replace(/[wk]/g, j === 9 ? 'd' : 's');
   const nod = job === 'washes' ? 1 : 0;
   draw(sheet, PAINT, rows, -8 + nod, up - rows.length + 1 + nod - m.breath);
 

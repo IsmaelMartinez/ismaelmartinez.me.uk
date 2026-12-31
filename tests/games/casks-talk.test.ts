@@ -96,7 +96,7 @@ describe('Two Casks: whoever is ready to leave can still talk', () => {
       s.count.ended = ended;
       goTo(s, 'harbour');
       play(s, 'talk', 'captain');
-      expect(choices(s).map(c => c.id)).toEqual([...(ended ? ['last'] : []), 'all', 'else', 'not']);
+      expect(choices(s).map(c => c.id)).toEqual(['all', 'else', ...(ended ? ['last'] : []), 'not']);
       expect(pick(s, 'else')).toEqual(['ask.leaving.else', 'else.captain']);
       expect(choices(s).map(c => c.id)).toEqual(expect.arrayContaining(['night', 'luck', 'speech', 'insult', 'bye']));
       everything(s);
@@ -138,8 +138,9 @@ describe('Two Casks: whoever is ready to leave can still talk', () => {
     const s = against();
     goTo(s, 'harbour');
     expect(topics(s, 'fisher')).not.toContain('ninety');
-    play(s, 'talk', 'captain');
-    expect(pick(s, 'not')).toContain('pend.tea');
+    // She says it before anybody can say yes, and once is as often as she can.
+    expect(play(s, 'talk', 'captain')).toContain('pend.tea');
+    expect(pick(s, 'not')).not.toContain('pend.tea');
     play(s, 'talk', 'fisher');
     expect(pick(s, 'ninety')).toContain('ninety.kettle');
     pick(s, 'bye');

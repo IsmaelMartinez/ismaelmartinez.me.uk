@@ -136,11 +136,11 @@ export function choices(s: Story): Choice[] {
   }
   if (who === 'notes') return notes(s);
   // What he begs it not to do, and it hears that as well. He has two ways of putting each.
-  if (who === 'weather') return [...onOrder(s).map(id => ({ id, line: `ask.weather.${id}${times(s, `order.${id}`) % 2 ? 2 : ''}` as LineKey })), { id: 'bye', line: (['ask.weather.bye', 'ask.weather.bye2', 'ask.weather.bye3'] as const)[times(s, 'order') % 3] }];
+  if (who === 'weather') return [...onOrder(s).map(id => ({ id, line: `ask.weather.${id}${times(s, `order.${id}`) % 2 ? 2 : ''}` as LineKey })), { id: 'shout', line: 'ask.weather.shout' }, { id: 'bye', line: 'ask.weather.bye' }];
   // What has flattened one of hers has been said, and she never says the same thing twice in a bout.
   if (who === 'washing') return [...EXCUSES.filter(id => id === s.duel.excuse || !s.duel.song?.includes(id)).map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, ...(s.duel.excuse === 'final' ? [] : [{ id: 'how', line: 'ask.washing.how' as const }])];
   // Whoever has sailed before may go straight to the last of it.
-  if (who === 'leaving') return [...(times(s, 'ended') ? ['last'] : []), 'all', ...(askable(s) ? ['case'] : []), ...(topics(s, 'captain').some(id => id !== 'case') ? ['else'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
+  if (who === 'leaving') return ['all', ...(askable(s) ? ['case'] : []), ...(topics(s, 'captain').some(id => id !== 'case') ? ['else'] : []), ...(times(s, 'ended') ? ['last'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
   if (who === 'steeple') return (asked(s, 'steeple.bow') ? ['speak', 'none'] : ['speak', 'bow', 'none']).filter(id => id !== 'speak' || SPEECH.some(w => asked(s, `${w}.speech`))).map(id => ({ id, line: id === 'none' ? 'speech.none' : (`ask.steeple.${id}` as LineKey) }));
   if (who === 'wave') return waves(s).map(id => ({ id, line: `ask.wave.${id}` as LineKey }));
   if (NIGHT_SAYS[who]) return NIGHT_SAYS[who].filter(id => !asked(s, `${who}.${id}`)).map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
@@ -417,11 +417,15 @@ const ANSWERS: Record<string, readonly (readonly [Speaker, ...LineKey[]])[]> = {
   'champion.party': [['dolors', 'tell.champion.party'], ['paco', 'party.donkey'], ['dolors', 'party.best']]
 };
 
-/** Two ways of saying goodbye, turn about, for those whom one says it to all day. */
-const parts = (s: Story, who: 'captain' | 'fisher' | 'nuria' | 'hamish', now: LineKey, other: LineKey): LineKey => (times(s, `byes.${who}`) % 2 ? other : now);
+/** More than one way of saying goodbye, turn about, for those whom one says it to all day. */
+const OFTEN: readonly Talker[] = ['captain', 'fisher', 'nuria', 'hamish', 'ramon'];
+const parts = (s: Story, who: Talker, ...ways: LineKey[]): LineKey => ways[times(s, `byes.${who}`) % ways.length];
+/** Whoever has said both twice over only nods, but for now and again. */
+const nods = (s: Story, who: Talker): boolean => times(s, `byes.${who}`) > 3 && times(s, `byes.${who}`) % 4 > 0;
 /** Whoever has something else to say at the door, now that things have changed. */
 const PART_AS: Partial<Record<Talker, (s: Story) => LineKey | false>> = {
-  captain: s => parts(s, 'captain', 'tell.captain.bye', 'tell.captain.bye2'),
+  captain: s => parts(s, 'captain', 'tell.captain.bye', 'tell.captain.bye2', 'tell.captain.bye3'),
+  ramon: s => parts(s, 'ramon', 'tell.ramon.bye', 'tell.ramon.bye2'),
   fisher: s => parts(s, 'fisher', s.flags.shod ? 'tell.fisher.bye2' : 'tell.fisher.bye', 'tell.fisher.bye3'),
   nuria: s => parts(s, 'nuria', s.flags.fed ? 'tell.nuria.bye2' : 'tell.nuria.bye', 'tell.nuria.bye3'),
   hamish: s => parts(s, 'hamish', s.flags.hat ? 'tell.hamish.bye2' : 'tell.hamish.bye', 'tell.hamish.bye3'),
@@ -478,7 +482,7 @@ export function choose(s: Story, id: string): Beat[] {
   if (NIGHT_SAYS[who]) return nightTalk(s, id);
   const put = paco(choices(s).find(c => c.id === id)!.line);
   if (who === 'weather') return begged(s, put, id);
-  if (id === 'bye') return who === 'mum' ? hangUp(s, put) : [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' ? [] : say(faceOf(who), PART_AS[who]?.(s) || (`tell.${who}.bye` as LineKey))), ...(['captain', 'fisher', 'nuria', 'hamish'].includes(who) ? [again(`byes.${who}`)] : []), ...(who === 'champion' ? [asked(s, 'step') ? change(x => void (x.asked = x.asked.filter(a => a !== 'step'))) : ask('step')] : [])];
+  if (id === 'bye') return who === 'mum' ? hangUp(s, put) : [...put, talk(null), ...(who === 'tomato' || who === 'message' || who === 'donkey' || nods(s, who) ? [] : say(faceOf(who), PART_AS[who]?.(s) || (`tell.${who}.bye` as LineKey))), ...(OFTEN.includes(who) ? [again(`byes.${who}`)] : []), ...(who === 'champion' ? [asked(s, 'step') ? change(x => void (x.asked = x.asked.filter(a => a !== 'step'))) : ask('step')] : [])];
   const topic = `${who}.${id}`;
   const answer = (from = topic): Beat[] => {
     const told = ANSWERS[from].map(([speaker, ...lines]) => say(speaker, ...lines));
@@ -530,7 +534,7 @@ export function choose(s: Story, id: string): Beat[] {
         ...put, ask(topic), ...say('dolors', 'tell.champion.dance'),
         change(x => void (x.dance = 'dolors'), 'dance'),
         ...say('dolors', 'waltz.hum'), ...say('lawyer', 'waltz.law'), ...say('granny', 'waltz.mine'),
-        ...say('dolors', 'waltz.led'), ...paco('waltz.best'), ...say('dolors', 'waltz.alone'),
+        ...say('dolors', s.flags.waltz ? 'waltz.led' : 'waltz.led2'), ...paco(s.flags.waltz ? 'waltz.best' : 'waltz.best2'), ...say('dolors', 'waltz.alone'),
         ...recall(s, 'champion'),
         ...say('fernando', 'waltz.sorry'),
         change(x => void (x.dance = null)), flag('danced'), talk(null),
@@ -538,7 +542,7 @@ export function choose(s: Story, id: string): Beat[] {
       ];
     case 'donkey.waltz':
       return [
-        ...put, change(x => void (x.dance = 'donkey'), 'dance'), ...paco('dance.four', 'dance.led', 'dance.steps'),
+        ...put, change(x => void (x.dance = 'donkey'), 'dance'), ...paco('dance.four', 'dance.led', s.flags.danced ? 'dance.steps2' : 'dance.steps'),
         change(x => void (x.dance = null)), flag('waltz'), talk(null), cue('bray'), ...say('donkey', 'donkey.says')
       ];
     case 'granny.free':
@@ -564,8 +568,8 @@ export function choose(s: Story, id: string): Beat[] {
     case 'hamish.hill': {
       const [there, ...news] = goTo(s, id as 'harbour' | 'beach' | 'hill');
       return [
-        ...put, talk(null), ...(times(s, 'hup') ? [] : say('hamish', 'hup.delivery')), ...say('hamish', (['throw.hup2', 'throw.hup3', 'throw.hup'] as const)[times(s, 'flights') % 3]), cue('throw'), again('flown'), again('flights'),
-        there, ...(id === 'hill' ? caught(s) : inTurn(s, 'hup', ...(id === 'beach' ? HUP_BEACH : HUP_HARBOUR))), ...news
+        ...put, talk(null), ...(times(s, 'hup') ? [] : say('hamish', 'hup.delivery')), ...say('hamish', (['throw.hup2', 'throw.hup3', 'throw.hup'] as const)[times(s, 'flights')] ?? 'throw.hup4'), cue('throw'), again('flown'), again('flights'),
+        there, ...(id === 'hill' ? caught(s) : brisk(s) ? [again('hup')] : inTurn(s, 'hup', ...(id === 'beach' ? HUP_BEACH : HUP_HARBOUR))), ...news
       ];
     }
     case 'tomato.rub':
@@ -585,13 +589,15 @@ export function choose(s: Story, id: string): Beat[] {
   return [...put, ask(topic), ...answer()];
 }
 
+/** After three of them it is a way of getting about, and nobody makes a speech at a bus stop. */
+const brisk = (s: Story): boolean => times(s, 'flights') >= 3;
 /** What he makes of it when he gets there: his feet know the steps as well as anybody's by now. */
 const HUP_HARBOUR = ['hup.steps', 'hup.quicker', 'hup.gulls'] as const;
 const HUP_BEACH = ['hup.sand', 'hup.quicker', 'hup.gulls'] as const;
 /** Over the hill there is somebody with the arms for it, who has only ever had things thrown AT him. */
 function caught(s: Story): Beat[] {
   const down: Beat[] = [cue('putDown'), again('hup')];
-  if (times(s, 'caught')) return [cue('caught'), again('caught'), ...say('troll', times(s, 'caught') % 2 ? 'hup.wave' : 'hup.spot'), ...down];
+  if (times(s, 'caught')) return [cue('caught'), again('caught'), ...(brisk(s) && times(s, 'caught') > 2 ? [] : say('troll', times(s, 'caught') % 2 ? 'hup.wave' : 'hup.spot')), ...down];
   return [
     cue('caught'), again('caught'), ...say('troll', 'hup.mine'), ...paco('hup.bride'), ...say('troll', 'hup.thrown'), ...paco('hup.keep'), ...say('troll', 'hup.minute'), ...say('goat', 'goat.meh'),
     ...down, ...say('title', 'hup.score')

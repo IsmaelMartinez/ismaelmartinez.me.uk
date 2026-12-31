@@ -15,7 +15,7 @@ import { mix, picture } from './tones';
 
 export type Angel = 'gordon' | 'remei';
 export type Attitude =
-  | 'sits' | 'head' | 'shout' | 'drinks' | 'point' | 'palm' | 'two' | 'feels' | 'shame' | 'bless' | 'shush' | 'offers' | 'offered' | 'wakes'
+  | 'sits' | 'head' | 'shout' | 'drinks' | 'point' | 'palm' | 'two' | 'feels' | 'shame' | 'bless' | 'shush' | 'offers' | 'emptied' | 'offered' | 'wakes'
   | 'cross0' | 'cross1' | 'cross2' | 'cross3';
 
 /*
@@ -193,6 +193,7 @@ export const POSES: Readonly<Record<Attitude, Pose>> = {
   bless: { near: [9, 5, 18, -6, 'two'], far: [3, 5, 7, 8, 'fist'], mien: 'glad', bottle: 'far', wings: 0.35 },
   shush: { near: [9, 7, 16, 0, 'point'], far: [3, 5, 7, 8, 'fist'], head: [0, 1], bottle: 'far' },
   offers: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 1], mien: 'glad' },
+  emptied: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 1], mien: 'glad' },
   offered: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 2], mien: 'glad' },
   wakes: { near: [-6, -2, -5, -11, 'fist'], far: [8, 1, 12, -6, 'open'], head: [0, 0], mien: 'pained', wings: 1 },
   // One hand does it, and the other goes on holding whatever it has. His is the one with the bottle in it.
@@ -401,10 +402,10 @@ function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
   }
   if (over) arm('far', farSkin);
   arm('near', skin);
-  if (how === 'offers') {
+  if (how === 'offers' || how === 'emptied') {
     const [x, y] = [-shoulder + 19, up + 6];
     sheet.next();
-    DRAM.forEach((r, j) => [...r].forEach((c, i) => c !== '.' && sheet.dot(x + 1 + i, y - 5 + j, rgb(DRAM_PAINT[c as keyof typeof DRAM_PAINT]))));
+    DRAM.forEach((r, j) => [...r].forEach((c, i) => c !== '.' && sheet.dot(x + 1 + i, y - 5 + j, rgb(DRAM_PAINT[how === 'emptied' && 'aA'.includes(c) ? 'w' : (c as keyof typeof DRAM_PAINT)]))));
   }
   return sheet.finish();
 }
@@ -434,6 +435,8 @@ const DOES: Record<Angel, Partial<Record<LineKey, Attitude>>> = {
     'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head', 'pour.wants': 'point', 'pour.polite': 'palm', 'pour.done': 'head'
   }
 };
+/** How long a glass takes to get up there, on nothing but its own smell. */
+export const COMES = 1.5;
 const CROSSES: readonly Attitude[] = ['cross0', 'cross1', 'cross2', 'cross3'];
 
 export function attitude(who: Angel, line: LineKey | null, age: number, t: number, still: boolean): Attitude {
@@ -445,6 +448,8 @@ export function attitude(who: Angel, line: LineKey | null, age: number, t: numbe
   // It was louder than he meant.
   if (line === 'wake.fernando' && who === 'gordon') return age < 1.1 && !still ? 'shout' : 'head';
   if (line === 'tell.angels.drink' && who === 'remei' && (age > 1.2 || still)) return 'offered';
+  // He has a hand out for it before it has thought of coming.
+  if (line === 'pour.share' && who === 'gordon') return still || age > COMES + 1 ? 'emptied' : age < COMES ? 'point' : 'offers';
   const does = line && DOES[who][line];
   if (does) return does;
   // With nobody looking he has a drop, to see whether it helps.

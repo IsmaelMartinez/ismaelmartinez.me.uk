@@ -16,6 +16,7 @@ import type { Frame } from './render';
 import { LIGHT } from './scene';
 import type { Speaker, Weather } from './story';
 import { picture } from './tones';
+import { turnedTo } from './gaze';
 import { drawHalo, drawPlumbing, plumbing } from './later';
 
 /** The bill comes down the front of the bar for so long and goes along the floor after that, as far as the door. */
@@ -249,7 +250,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     walksOff(ctx, f, line);
     // Regulars along the wall, who have not gone home since the speech.
     for (const [x, i] of [[222, 2], [346, 5], [540, 8], [556, 3]] as const) {
-      person(ctx, x, 288 - hop(x), passer(i), { face: turn(x, x < 400 ? 1 : -1), clock: hush || kiss ? 0 : own('crowd'), arms: good || hop(x) || (x < 400 && slammed) ? 'up' : 'hold', talking: says('crowd') });
+      person(ctx, x, 288 - hop(x), passer(i), { face: s.dance || watching ? turn(x, 1) : turnedTo(f, 'crowd', x, x < 400 ? 1 : -1), clock: hush || kiss ? 0 : own('crowd'), arms: good || hop(x) || (x < 400 && slammed) ? 'up' : 'hold', talking: says('crowd') });
     }
     // Table four.
     if (!unlit) ring(ctx, t, f.still);
@@ -284,7 +285,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     if (gloved(line)) drawHer(ctx, line, age, f.still, says('dolors'), f.clock);
     else if (!away) {
       person(ctx, leans ? 722 : 734, leans ? 240 : 236, hers ? FIGHTS.dolors[hers] : CAST.dolors, {
-        face: -1, clock: own('dolors'), talking: says('dolors'), sitting: true, arms: lifts ? 'up' : leans ? 'fold' : hush ? 'down' : armsOf('dolors', f) ?? 'hold'
+        face: turnedTo(f, 'dolors', 734, -1), clock: own('dolors'), talking: says('dolors'), sitting: true, arms: lifts ? 'up' : leans ? 'fold' : hush ? 'down' : armsOf('dolors', f) ?? 'hold'
       });
     } else if (holding !== null && holding < LEAVES) {
       // Round the end of the bar and by behind Quim.
@@ -313,7 +314,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const seat = stool();
     stamp(ctx, seat.canvas, 596, 298, seat.ox, seat.oy);
     const his = boutOf(f, 'quim', line);
-    person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : 1, clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
+    person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : duel ? 1 : turnedTo(f, 'quim', 596, 1), clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
     if (duel) limelight(ctx, bout > 0.18 || f.still);
     if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
     else if (s.flags.paid && s.flags.bill) rolledUp(ctx);
@@ -325,7 +326,9 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
       dim(ctx);
       ctx.restore();
     }
-    const { boot, talking, hat = false, casks } = f.paco;
+    const { shod, talking, hat = false, casks } = f.paco;
+    // Whoever has had his own back has not come to dance in a boot.
+    const boot = f.paco.boot && !shod;
     if (holding !== null && !meets(ctx, f, s.dance, holding)) return;
     const open = holding === null ? 0 : 1 - Math.min(1, Math.max(0, (holding - HOLDING[s.dance] + 0.75) / 0.6));
     drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, hat, casks, clock: f.still && !talking && !says(s.dance) ? 0 : clock });

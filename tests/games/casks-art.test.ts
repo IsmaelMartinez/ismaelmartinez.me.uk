@@ -29,7 +29,7 @@ import { FERNANDO } from '../../src/games/casks/fernando';
 import { FACES, HATS } from '../../src/games/casks/faces';
 import { FIESTA } from '../../src/games/casks/fiesta';
 import { ICONS, paintIcon } from '../../src/games/casks/icons';
-import { canWrite, wideOf } from '../../src/games/casks/letters';
+import { canWrite, letters, wideOf } from '../../src/games/casks/letters';
 import { nightTalk } from '../../src/games/casks/lastbeach';
 import { LINES } from '../../src/games/casks/lines';
 import { bedsFor, playCue, playLine, underfoot, type Shot } from '../../src/games/casks/sound';
@@ -46,7 +46,9 @@ import { unpack } from '../../src/games/casks/weekend';
 import { hatOf } from '../../src/games/casks/wreck-out';
 import { PACO_PAINT, PACO_ROWS, POSTURES } from '../../src/games/casks/paco';
 import { FOLK } from '../../src/games/casks/people';
-import { WRITTEN } from '../../src/games/casks/signs';
+import { signsIn, WRITTEN } from '../../src/games/casks/signs';
+import { plate } from '../../src/games/casks/harbour';
+import { menu } from '../../src/games/casks/inside';
 import { SHOUTS } from '../../src/games/casks/spyglass';
 import type { Drawing } from '../../src/games/casks/puppet';
 import { createStory, type Cue, type Weather } from '../../src/games/casks/story';
@@ -206,6 +208,17 @@ describe('the pixels', () => {
     }
   });
 
+  it('writes the little ring of N.º as a ring and not as an equals sign', () => {
+    const rows = new Map<number, Set<number>>();
+    const ink = (x: number, y: number, w: number, h: number): void => {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) rows.set(j, (rows.get(j) ?? new Set()).add(i));
+    };
+    letters({ getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }), setTransform() {}, save() {}, restore() {}, fillRect: ink } as unknown as CanvasRenderingContext2D, 'º', 20, 20, '#000000');
+    const [top, middle, bottom] = [...rows.keys()].sort((a, b) => a - b).map(y => [...rows.get(y)!].sort((a, b) => a - b));
+    expect(bottom).toEqual(top);
+    expect(middle).toEqual([top[0] - 1, top[0] + 1]);
+  });
+
   it('has a board as wide as every sign, in every language', () => {
     expect(new Set(WRITTEN.map(sign => sign.lang)).size).toBe(3);
     expect(canWrite('A: 1')).toBe(true);
@@ -213,6 +226,27 @@ describe('the pixels', () => {
       expect(canWrite(text), `${what} ${lang}: ${text}`).toBe(true);
       expect(wideOf(text), `${what} ${lang}: ${text}`).toBeLessThanOrEqual(room);
     }
+  });
+
+  it('keeps a word and its accents clear of the edge of what it is painted on', () => {
+    /** How far the ink of one colour stays inside the last thing painted in another, in pixels. */
+    const spare = (paint: (ctx: CanvasRenderingContext2D) => void, board: string, ink: string): number => {
+      const boxes: [string, number, number, number, number][] = [];
+      const m = { a: 0.5, b: 0, c: 0, d: 0.5, e: 0, f: 0 };
+      const pen = new Proxy({ fillStyle: '', canvas: { width: 1000, height: 400 } } as Record<string, unknown>, { get: (o, k) => k in o ? o[k as string]
+        : k === 'getTransform' ? () => m
+        : k === 'fillRect' ? (x: number, y: number, w: number, h: number) => boxes.push([o.fillStyle as string, x, y, w, h]) : () => {} });
+      paint(pen as unknown as CanvasRenderingContext2D);
+      const round = (color: string) => { const own = boxes.filter(b => b[0] === color); return [Math.min(...own.map(b => b[1])), Math.min(...own.map(b => b[2])), Math.max(...own.map(b => b[1] + b[3])), Math.max(...own.map(b => b[2] + b[4]))]; };
+      const [on, word] = [round(board), round(ink)];
+      return Math.min(word[0] - on[0], word[1] - on[1], on[2] - word[2], on[3] - word[3]);
+    };
+    for (const lang of ['en', 'es', 'ca']) {
+      signsIn(lang);
+      expect(spare(ctx => plate(ctx, '#a03030'), '#f7edd4', '#7a2436'), `ferry ${lang}`).toBeGreaterThanOrEqual(1);
+      expect(spare(menu, '#2b3a3c', '#f7e2a0'), `menu ${lang}`).toBeGreaterThanOrEqual(0);
+    }
+    signsIn('en');
   });
 
   it('paints on the lid what he says he paints, and leaves of it what the line says is left', () => {

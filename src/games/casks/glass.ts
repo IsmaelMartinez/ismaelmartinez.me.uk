@@ -59,7 +59,8 @@ export function sipped(s: Story): Beat[] {
   const n = times(s, 'sips');
   return [
     swap('water', 'glass'), again('sips'), ...say('title', n ? 'sip.gone2' : 'sip.gone'),
-    ...(n === 0 ? paco('sip.share') : n === 1 ? [...paco('sip.gordon'), ...say('title', 'sip.told')] : n === 2 ? paco('sip.sun') : [])
+    // Why it goes is worth knowing the first time, or he goes and does it all again.
+    ...(n === 0 ? [...paco('sip.share'), ...say('title', 'sip.told')] : n === 1 ? paco('sip.gordon') : n === 2 ? paco('sip.sun') : [])
   ];
 }
 

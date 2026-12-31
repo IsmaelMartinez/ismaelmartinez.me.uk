@@ -257,14 +257,15 @@ export function laid(ctx: Ctx, x: number, top: number, boats = '', plate = true)
 }
 
 function tables(ctx: Ctx): void {
-  // Four against the wall, four in the middle and four in front, which is twelve.
-  for (let i = 0; i < 4; i++) table(ctx, 246 + i * 68, 208, 264, 18, -0.24);
-  for (let i = 0; i < 4; i++) {
-    const x = 310 + i * 68;
-    table(ctx, x, 216, 276, 23, -0.1);
-    picture(ctx, BOAT, { w: '#f2eef0', s: '#a9aec6' }, x - 9, 203 + down(x));
+  // Eight along the wall and four in front, which is twelve, and carpet between the two rows for somebody of his width.
+  for (let i = 0; i < 8; i++) {
+    const x = 250 + i * 37;
+    table(ctx, x, 217, 286, 14, i % 2 ? -0.2 : -0.16);
+    // Folded once for each of them, small, and all the same way.
+    poly(ctx, '#8d90a8', x - 5, 216, x, 208, x + 5, 216);
+    poly(ctx, '#e8e4e4', x - 5, 216, x, 208, x, 216);
   }
-  TABLES.forEach(x => table(ctx, x, TOP, 296, 30));
+  TABLES.forEach(x => table(ctx, x, TOP, 304, 28));
 }
 
 /** Where the salt and the spare spoons live, and a till that has not been asked a question since. */
@@ -305,85 +306,104 @@ function sideboard(ctx: Ctx): void {
   oval(ctx, '#c0503c', tx + 26, ty - 22, 3);
 }
 
-/** Whatever was not nailed down, getting on with one another in the corner. */
+/** Whatever was not nailed down, getting on with one another in the corner: the most of it dark, one chair that has come out on top, three hats, and a shoe. */
 function heap(ctx: Ctx): void {
-  const chair = (x: number, y: number, c: string, way: 1 | -1, tilt: number) => {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(tilt);
-    ctx.scale(way, 1);
-    const [d, l] = [tone(c, -0.36), tone(c, 0.3)];
-    for (const [px, py, pw, ph] of [[-16, -50, 6, 50], [12, -22, 5, 22], [-10, -50, 0, 0]] as const) if (pw) {
-      slab(ctx, INK, px - 2, py - 2, pw + 4, ph + 4);
-      slab(ctx, c, px, py, pw, ph);
-      slab(ctx, l, px, py, 2, ph);
-    }
-    slab(ctx, INK, -18, -28, 40, 12);
-    slab(ctx, '#d98a3c', -16, -26, 36, 6);
-    slab(ctx, '#f2b868', -16, -26, 36, 2);
-    slab(ctx, d, -16, -20, 36, 2);
-    for (const by of [-48, -40]) {
-      slab(ctx, INK, -12, by - 2, 24, 8);
-      slab(ctx, c, -10, by, 20, 4);
-      slab(ctx, l, -10, by, 20, 2);
-    }
-    slab(ctx, INK, 10, -52, 8, 38);
-    slab(ctx, c, 12, -50, 4, 34);
-    ctx.restore();
-  };
-  oval(ctx, 'rgba(38,16,46,0.36)', 794, HIGH + 12, 76, 9);
-  chair(838, 250, '#8a4c34', -1, -0.5);
-  chair(806, 226, '#a8623c', 1, 0.55);
-  // A tray on its edge, and two that lie down.
-  oval(ctx, INK, 846, 214, 20, 26, 0.3);
-  oval(ctx, '#9fb0bc', 846, 214, 17, 23, 0.3);
-  oval(ctx, '#d3e0e6', 844, 212, 12, 17, 0.3);
-  chair(784, 292, '#8a4c34', 1, 0.24);
-  chair(836, 296, '#a8623c', -1, 0.12);
-  poly(ctx, INK, 758, 258, 814, 250, 816, 257, 759, 265);
-  poly(ctx, '#d8503c', 760, 259, 812, 252, 813, 255, 760, 262);
-  poly(ctx, INK, 762, 250, 806, 244, 808, 251, 763, 257);
-  poly(ctx, '#6fa0a4', 764, 251, 805, 246, 806, 249, 764, 255);
-  // Hats: one with a feather that has kept its spirits up.
-  oval(ctx, INK, 786, 240, 20, 6);
-  oval(ctx, '#5c4a6c', 786, 239, 18, 4);
-  slab(ctx, INK, 774, 222, 24, 17, 6);
-  slab(ctx, '#75608a', 776, 224, 20, 14, 5);
-  slab(ctx, '#e0b04c', 775, 233, 22, 4);
-  poly(ctx, INK, 792, 234, 804, 212, 808, 216, 797, 236);
-  poly(ctx, '#e8604c', 794, 233, 804, 214, 806, 217, 797, 234);
-  oval(ctx, INK, 826, 190, 15, 7);
-  oval(ctx, '#e6d6b0', 826, 188, 13, 5);
-  slab(ctx, '#e6d6b0', 817, 177, 18, 12, 5);
-  slab(ctx, '#8a3a44', 817, 185, 18, 3);
-  // One shoe, looking for its own.
-  poly(ctx, INK, 736, 300, 736, 283, 749, 283, 753, 292, 768, 295, 769, 304, 736, 304);
-  poly(ctx, '#3f3a5c', 738, 299, 738, 285, 747, 285, 752, 294, 766, 297, 767, 300);
-  slab(ctx, '#8d88b0', 739, 286, 7, 2);
-  slab(ctx, '#d9a05c', 738, 300, 29, 2);
-  // The game that was called a draw: forty squares with nobody on them, and a crowd in the corner.
+  const [DARK, DIM, EDGE] = ['#50364a', '#7e5058', '#a87464'];
+  poly(ctx, 'rgba(38,16,46,0.44)', 716, HIGH + 8, 742, HIGH - 2, 870, HIGH - 2, 884, HIGH + 14, 850, HIGH + 24, 740, HIGH + 22);
+  // The body of it, in which there are chairs, for whoever looks for them.
+  poly(ctx, DARK, 744, 298, 750, 268, 764, 262, 762, 242, 780, 232, 784, 214, 838, 208, 856, 226, 858, 250, 878, 262, 884, 302);
+  for (const pts of [
+    [752, 292, 760, 268, 766, 269, 760, 292], [776, 290, 778, 262, 784, 262, 784, 290], [752, 276, 792, 270, 792, 275, 752, 281],
+    [770, 252, 804, 262, 802, 268, 768, 258], [786, 226, 812, 222, 812, 228, 787, 232], [788, 240, 814, 235, 814, 241, 789, 246],
+    [828, 232, 852, 240, 850, 246, 826, 238], [824, 246, 848, 254, 846, 260, 822, 252], [846, 228, 852, 230, 842, 266, 836, 264],
+    [838, 276, 876, 270, 876, 276, 838, 282], [866, 272, 872, 272, 876, 298, 870, 298]
+  ]) poly(ctx, DIM, ...pts);
+  for (const [x, y, w] of [[752, 276, 26], [772, 252, 12], [787, 226, 20], [789, 240, 16], [839, 276, 20]]) slab(ctx, EDGE, x, y, w, 2);
+  // A tray in there, of which there is nothing but the shine.
+  poly(ctx, '#46303f', 826, 262, 838, 252, 856, 254, 864, 266, 858, 280, 842, 284, 828, 276);
+  poly(ctx, '#b9c8d4', 834, 262, 842, 256, 846, 257, 832, 272, 830, 268);
+  poly(ctx, '#f4fbff', 836, 262, 842, 257, 844, 258, 834, 268);
+  poly(ctx, '#7c8ba0', 846, 278, 858, 262, 860, 265, 850, 279);
+  // On top of everybody, on its back, with its legs in the air: one whole chair.
   ctx.save();
-  ctx.translate(0, -12);
-  poly(ctx, INK, 770, 300, 826, 300, 838, 324, 762, 324);
-  poly(ctx, '#d9a86a', 772, 302, 824, 302, 834, 321, 766, 321);
+  ctx.translate(808, 212);
+  ctx.rotate(-0.16);
+  const wood = (x: number, y: number, w: number, h: number, dark = false) => {
+    slab(ctx, INK, x - 2, y - 2, w + 4, h + 4);
+    slab(ctx, dark ? '#8a4c34' : '#c07a48', x, y, w, h);
+    slab(ctx, dark ? '#a8623c' : '#f0b878', x, y, w > h ? w : 2, w > h ? 2 : h);
+  };
+  // The two far legs, the back of it, going down among the others, then the near ones.
+  wood(-10, -44, 4, 40, true);
+  wood(20, -44, 4, 40, true);
+  wood(-10, -24, 34, 4, true);
+  wood(-18, 4, 5, 38);
+  wood(13, 4, 5, 38);
+  wood(-13, 14, 26, 5);
+  wood(-13, 26, 26, 5);
+  slab(ctx, INK, -22, -6, 50, 14);
+  poly(ctx, '#e8a458', -20, -4, 26, -4, 22, 2, -20, 2);
+  slab(ctx, '#ffd48c', -20, -4, 44, 2);
+  slab(ctx, '#9c5c38', -20, 2, 42, 4);
+  wood(-18, -48, 5, 42);
+  wood(13, -48, 5, 42);
+  ctx.restore();
+  // A straw one, hung up by somebody with manners on the nearest thing to a peg.
+  ctx.save();
+  ctx.translate(784, 168);
+  ctx.rotate(-0.3);
+  poly(ctx, INK, -20, 2, -10, -2, -9, -14, 10, -14, 11, -2, 20, 2, 18, 8, -18, 8);
+  poly(ctx, '#e8c266', -17, 3, -8, 0, 9, 0, 17, 3, 15, 6, -15, 6);
+  poly(ctx, '#ffeaa8', -17, 3, -8, 0, 2, 0, -4, 6, -15, 6);
+  poly(ctx, '#e8c266', -7, -12, 8, -12, 9, 0, -8, 0);
+  poly(ctx, '#ffeaa8', -7, -12, 0, -12, -1, 0, -8, 0);
+  slab(ctx, '#c8443c', -8, -4, 17, 4);
+  ctx.restore();
+  // One with a feather that has kept its spirits up.
+  poly(ctx, INK, 750, 258, 748, 252, 762, 248, 764, 226, 790, 224, 794, 246, 806, 248, 806, 254);
+  poly(ctx, '#3f7f7c', 751, 255, 764, 250, 792, 248, 803, 250, 803, 252, 752, 256);
+  poly(ctx, '#3f7f7c', 766, 228, 788, 226, 791, 246, 765, 248);
+  poly(ctx, '#7cc0b0', 766, 228, 775, 227, 774, 247, 765, 248);
+  poly(ctx, '#2a5560', 783, 227, 788, 226, 791, 246, 785, 247);
+  poly(ctx, '#f0c04c', 765, 242, 791, 240, 791, 245, 765, 247);
+  poly(ctx, INK, 784, 244, 794, 214, 804, 206, 806, 214, 796, 236, 790, 246);
+  poly(ctx, '#e8604c', 787, 242, 796, 216, 803, 209, 804, 214, 794, 235);
+  poly(ctx, '#ffa078', 788, 238, 796, 216, 802, 210, 794, 226);
+  // And a cap, which has fallen off somebody who was in a hurry.
+  poly(ctx, INK, 846, 246, 848, 234, 858, 226, 876, 228, 884, 238, 884, 246, 868, 252, 840, 254);
+  poly(ctx, '#8c4a86', 849, 246, 851, 236, 859, 229, 875, 231, 881, 239, 881, 245, 866, 248);
+  poly(ctx, '#c484b4', 849, 246, 851, 236, 859, 229, 866, 230, 860, 240, 858, 247);
+  poly(ctx, '#5c3060', 844, 250, 850, 246, 866, 248, 864, 251);
+  // The game that was called a draw: forty squares with nobody on them, and a crowd in the corner.
+  poly(ctx, INK, 778, 290, 834, 290, 846, 314, 770, 314);
+  poly(ctx, '#d9a86a', 780, 292, 832, 292, 842, 311, 774, 311);
   for (let r = 0; r < 4; r++) {
     for (let i = 0; i < 8; i++) {
       if ((r + i) % 2) continue;
-      const at = (row: number, col: number) => { const k = row / 4; const l = 773 - 6 * k; return l + (col / 8) * (50 + 16 * k); };
-      const y0 = 303 + r * 4.4;
+      const at = (row: number, col: number) => { const k = row / 4; const l = 781 - 6 * k; return l + (col / 8) * (50 + 16 * k); };
+      const y0 = 293 + r * 4.4;
       poly(ctx, '#7a4030', at(r, i), y0, at(r, i + 1), y0, at(r + 1, i + 1), y0 + 4.4, at(r + 1, i), y0 + 4.4);
     }
   }
-  ctx.restore();
   for (let i = 0; i < 13; i++) {
-    const px = 802 + (i % 5) * 6 + (i % 2);
-    const py = 294 + Math.floor(i / 5) * 5;
+    const px = 810 + (i % 5) * 6 + (i % 2);
+    const py = 296 + Math.floor(i / 5) * 5;
     const c = i % 3 ? '#fff3d6' : '#3a2638';
     slab(ctx, INK, px - 1, py - 11, 6, 13);
     slab(ctx, c, px, py - 9, 4, 10);
     slab(ctx, tone(c, i % 3 ? -0.3 : 0.4), px + (i % 3 ? 2 : 0), py - 8, 2, 8);
     if (i === 6) slab(ctx, '#fff3d6', px, py - 13, 4, 2);
   }
+  // One shoe, by itself, at the foot of it, in what light there is, looking for its own.
+  poly(ctx, 'rgba(38,16,46,0.5)', 724, 316, 768, 316, 774, 320, 730, 322);
+  poly(ctx, INK, 722, 318, 722, 294, 738, 292, 743, 303, 760, 306, 765, 311, 765, 319);
+  poly(ctx, '#4a63a0', 725, 312, 725, 297, 736, 295, 741, 306, 758, 309, 762, 313, 725, 314);
+  poly(ctx, '#86a4dc', 725, 310, 725, 297, 731, 296, 733, 306, 746, 309, 738, 312);
+  poly(ctx, '#2c2440', 726, 296, 736, 294, 737, 298, 727, 300);
+  slab(ctx, '#fff3d6', 737, 303, 6, 2);
+  slab(ctx, '#fff3d6', 742, 306, 6, 2);
+  slab(ctx, '#e0a868', 724, 314, 39, 3);
+  slab(ctx, '#7a4030', 724, 316, 10, 3);
 }
 
 /** Sand, where a broom gives up: along the skirting and in the corner. */

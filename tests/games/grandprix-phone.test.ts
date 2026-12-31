@@ -174,6 +174,22 @@ describe('on a phone', () => {
     expect([was, at()]).toEqual(['30px', '65px']);
   });
 
+  it.each([['for the way down to the car', false], ['at once for whoever cuts them short', true]])('has the pads off its opening films, and back %s', async (_, cut) => {
+    finger('pointerdown');
+    press(T.newSeason);
+    press(T.raceFrom.split('{')[0].trim());
+    await wait(1300);
+    const pads = root().querySelector<HTMLElement>('.gp-touch')!;
+    expect(pads.hidden).toBe(true);
+    if (cut) finger('pointerdown');
+    else {
+      await wait(1000);
+      expect(pads.hidden).toBe(true);
+      await wait(3000);
+    }
+    expect(pads.hidden).toBe(false);
+  });
+
   it('sound starts with whichever part of a press the browser takes for one', async () => {
     finger('pointerdown');
     await wait(50);

@@ -77,10 +77,9 @@ export const circuitOf = (c: Career): CircuitId => SEASON[Math.min(c.round, SEAS
 
 export const seasonOver = (c: Career): boolean => c.round >= SEASON.length;
 
-/** The reigning champion carries number 1, and whoever had it takes the champion's old one. */
+/** The reigning champion carries number 1, which nobody has otherwise. */
 function numbered(d: Driver, c: Career): Driver {
-  if (!c.crowned || (d.id !== PLAYER.id && d.number !== 1)) return d;
-  return { ...d, number: d.id === PLAYER.id ? 1 : PLAYER.number };
+  return c.crowned && d.id === PLAYER.id ? { ...d, number: 1 } : d;
 }
 
 export function entriesOf(c: Career): Entry[] {

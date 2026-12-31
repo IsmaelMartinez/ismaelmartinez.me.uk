@@ -1,12 +1,12 @@
 /** What the player does in the car after the flag: the programme by itself, and then on the arms of the car it is drawn with. */
-import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { boneOf, createFingers } from '../../src/games/grandprix/gl/fingers';
 import { createGlad, jointsOf, type GladPose, type Joy } from '../../src/games/grandprix/glad';
 import { answer, createLine, dice } from '../../src/games/grandprix/keys';
+import { TEAM_IDS } from '../../src/games/grandprix/teams';
+import { carFile } from './grandprix-model';
 
 const DT = 1 / 60;
 /** For as long as the picture stays on him after a win, and some more. */
@@ -123,12 +123,11 @@ describe('a driver who is glad', () => {
     }
     expect(least).toBeLessThan(2);
   });
-  it('puts no arm through the side of the cockpit: over the rim or behind it, on the car it is drawn with', async () => {
-    const file = readFileSync(new URL('../../src/games/grandprix/assets/car.glb', import.meta.url));
-    const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(file[0] === 0x1f ? gunzipSync(file) : file).buffer, '');
+  it('puts no arm through the side of the cockpit: over the rim or behind it, on any team\'s car', async () => {
+    const { scene } = await new GLTFLoader().parseAsync(carFile(), '');
     scene.updateMatrixWorld(true);
     const sides: THREE.Mesh[] = [];
-    scene.getObjectByName('body')!.traverse(o => void ((o as THREE.Mesh).isMesh && sides.push(o as THREE.Mesh)));
+    for (const name of ['body', ...TEAM_IDS.map(id => `body_${id}`)]) scene.getObjectByName(name)!.traverse(o => void ((o as THREE.Mesh).isMesh && sides.push(o as THREE.Mesh)));
     // How high the car is beside him, every two centimetres.
     const ray = new THREE.Raycaster();
     const tops = new Map<string, number>();

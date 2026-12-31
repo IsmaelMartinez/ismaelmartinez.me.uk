@@ -36,6 +36,8 @@ export interface GladPose {
   arms: [ArmPose, ArmPose];
   /** The helmet: turned to the right, nose up, and over to the right, radians. */
   turn: number; nod: number; tip: number;
+  /** The first two fingers of each hand off the rim while the hand stays on it, 0 to 1. */
+  flick?: [number, number];
 }
 export interface Glad {
   /** What was drawn for this race, in order: what it is, from when to when, and with which hand (2 for both). */

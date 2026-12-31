@@ -48,15 +48,15 @@ vi.mock('../../src/games/grandprix/gl/sky', async () => {
 });
 vi.mock('../../src/games/grandprix/gl/cars', async () => {
   const { Group } = await import('three');
-  return { createFleet: (_: unknown, kit: { figure: object }) => (void kit.figure, { group: new Group(), views: [], later: () => [], dispose: () => void log.push('fleet') }) };
+  return { createFleet: (_: unknown, kit: { figure: object; car: Map<string, object> }) => (void kit.figure, log.push(`field of ${kit.car.size}`), { group: new Group(), views: [], later: () => [], update: () => {}, small: () => {}, dispose: () => void log.push('fleet') }) };
 });
 vi.mock('../../src/games/grandprix/gl/crew', async () => {
   const { Group } = await import('three');
-  return { createCrews: (_: unknown, __: unknown, figure: object) => (log.push(figure ? 'crew' : 'nobody'), { group: new Group(), dispose: () => {} }) };
+  return { createCrews: (_: unknown, __: unknown, figure: object) => (log.push(figure ? 'crew' : 'nobody'), { group: new Group(), update: () => {}, dispose: () => {} }) };
 });
 vi.mock('../../src/games/grandprix/gl/fx', async () => {
   const { Group } = await import('three');
-  return { createFx: () => ({ group: new Group(), dispose: () => {}, clear: () => {} }) };
+  return { createFx: () => ({ group: new Group(), update: () => {}, dispose: () => {}, clear: () => {} }) };
 });
 vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }));
 vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async () => {} }));
@@ -70,7 +70,16 @@ vi.mock('../../src/games/grandprix/gl/camera', async () => {
 vi.mock('../../src/games/grandprix/gl/podium', () => ({ createPodium: () => dull(), atBox: () => null }));
 
 const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
-const stock = async (): Promise<never> => ({ sky: async (id: string) => void log.push(`picture ${id}`), figure: {} }) as never;
+/** The model of the cars, as `assets.ts` has it: there from `unpack` until `putAway`. */
+const box = { car: new Map<string, object>() };
+const model = (kit: object): object => {
+  box.car = new Map();
+  return Object.defineProperty(Object.assign(kit, {
+    unpack: async () => { await new Promise(r => setTimeout(r)); if (!box.car.size) log.push('model out'); box.car = new Map([['body', {}]]); },
+    putAway: () => { if (box.car.size) log.push('model away'); box.car = new Map(); }
+  }), 'car', { get: () => box.car });
+};
+const stock = async (): Promise<never> => model({ sky: async (id: string) => void log.push(`picture ${id}`), figure: {} }) as never;
 const make = (): ReturnType<typeof createStage> => createStage(dull({ width: 1, height: 1, addEventListener: () => {} }), stock, 'low');
 
 describe('the next circuit', () => {
@@ -90,6 +99,34 @@ describe('the next circuit', () => {
       expect(log.indexOf(gone), gone).toBeLessThan(first);
     }
     expect(up.most).toBe(1);
+  });
+  it('has the open model of the cars in the page only while a field is made out of it', async () => {
+    const stage = make();
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await stage.recast([{ team: 'argent' }] as never, 0);
+    expect(log.filter(l => /model|field/.test(l))).toEqual(['model out', 'field of 1', 'model away', 'model out', 'field of 1', 'model away']);
+    expect(box.car.size).toBe(0);
+  });
+  it('has it at hand after a race, so that whoever has a new car is seen in it in the same breath', async () => {
+    const stage = make();
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    // What is stood in for here cannot be drawn: a frame gets as far as that.
+    const drive = (finished: number): void => expect(() => stage.frame([{ finished, x: 0, y: 0, z: 0, a: 0 }] as never, 0, 0.016, {} as never)).toThrow("reading 's'");
+    drive(0);
+    await new Promise(r => setTimeout(r, 5));
+    expect(box.car.size).toBe(0);
+    drive(80);
+    await vi.waitFor(() => expect(box.car.size).toBe(1));
+    log.length = 0;
+    const cast = stage.recast([{ team: 'argent' }] as never, 0);
+    expect(log).toContain('field of 1');
+    await cast;
+    // And put away if the next thing is a race in the same cars.
+    drive(0);
+    drive(80);
+    await vi.waitFor(() => expect(box.car.size).toBe(1));
+    drive(0);
+    expect(box.car.size).toBe(0);
   });
   it('waits for one that is still being built, and takes that down as well', async () => {
     const stage = make();

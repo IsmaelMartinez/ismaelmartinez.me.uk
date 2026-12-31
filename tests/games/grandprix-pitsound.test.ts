@@ -634,8 +634,8 @@ describe('the noise of the stands', () => {
     const asked: [Param, number, number][] = [];
     const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
     const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
-    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 60, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { s: 60 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: null, health: WORK.tyres };
-    const s = { cars: [me], player: 0, pits: false, phase: 'live', track: { length: 5000, def: { pit: [-300, -200, 260] } } } as unknown as Session;
+    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 60, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: null, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: false, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;
     sound.update(s, 1 / 60, false, 0);
     for (const n of b.nodes) for (const p of [n.gain, n.frequency] as Param[]) {
       const plain = p.setTargetAtTime.bind(p);
@@ -698,8 +698,8 @@ describe('the desk they share with the engine', () => {
     const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
     const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
     const pit = { ...pitOf(WORK.tyres), phase: 'in' as PitStop['phase'] };
-    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: PIT_LIMIT, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { s: 60 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop | null, health: WORK.tyres };
-    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, def: { pit: [-300, -200, 260] } } } as unknown as Session;
+    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: PIT_LIMIT, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop | null, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;
     const tick = (): void => {
       sound.update(s, 1 / 60, false);
       b.ctx.currentTime += 1 / 60;

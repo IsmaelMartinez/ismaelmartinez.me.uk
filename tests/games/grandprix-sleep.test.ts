@@ -144,7 +144,8 @@ describe('a tab out of sight', () => {
     await vi.advanceTimersByTimeAsync(500);
     press(T.single);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     won = true;

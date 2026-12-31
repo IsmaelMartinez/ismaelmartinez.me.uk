@@ -8,14 +8,18 @@ import { foeAtExit, rivalsAtExit } from './forecast';
 import { clocked } from './pace';
 import { lifeOf, pitPlans, softPays, stopPays, STOP_LOSS } from './stops';
 import {
-  BASE, BOOST, GEARS, IDLE, NOSE, REDLINE, TAIL, TREAD, WET_GRIP, newBody, newFooting, scaleSpec, speedProfile, stepBody,
+  BOOST, GEARS, IDLE, NOSE, REDLINE, REVS, SHIFT_TIME, TAIL, TREAD, newBody, newFooting, speedProfile, stepBody,
   brakeForce, driveForce, lateralGrip, profileTime, type Body, type CarSpec, type DriveInput, type Footing, type Four
 } from './car';
 import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt } from './track';
 import { effectsOf, hurtSpec, jobs, stopTime, mend, newCondition, SOFT, strike, wantsPit, type Condition, type Effects, type Job, type Part, type Toll } from './damage';
 import { shoved, smooth } from './change';
+import { touches } from './ride';
 import { boxAt, fromLine, goresOf, LANE_HALF, laneOf, laneOffset, lanePace, lanePath, ledge, onLane, openAt, outerAt, PAST, PIT_LIMIT, pitSide, pitWall, sideOf, STAND, SWING, tyresAt } from './pits';
 import { TEAMS, type Driver, type TeamId } from './teams';
+import { specFor, TEMPER } from './temper';
+
+export { specFor };
 
 export type Mode = 'race' | 'quali' | 'trial';
 export type Difficulty = 'rookie' | 'pro' | 'ace';
@@ -25,7 +29,7 @@ const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
 /** The same for whoever is racing the player for a seat: more than usual, and never more than the best of drivers has. */
 const spurred = (d: Driver, edge: number): number => Math.max(skillPace(d), Math.min(skillPace(d) * (1 + edge), 0.66 + 0.355));
 /** Everybody has circuits they like and circuits they do not. */
-const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.number * 12.9 + t.length);
+const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.taste * 12.9 + t.length);
 
 /** Grip the rivals drive on, as a share of the player's car: where each setting starts, before `form.ts` finds the player's own level. */
 export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.65, pro: 0.81, ace: 0.92 };
@@ -335,10 +339,6 @@ export const POINTS = [10, 6, 4, 3, 2, 1];
 const IN_RAIN: Record<Difficulty, number> = { rookie: 0.88, pro: 0.93, ace: 0.97 };
 const rivalPace = (d: Difficulty, wet: boolean, pace = RIVAL_PACE[d]): number => pace * (wet ? IN_RAIN[d] : 1);
 
-export function specFor(team: TeamId, wet: boolean): CarSpec {
-  const t = TEAMS[team];
-  return scaleSpec(BASE, t.power, t.grip * (wet ? WET_GRIP : 1));
-}
 
 /** How many of the rivals take the softer set where it pays. */
 const DARING = 0.6;
@@ -1200,6 +1200,18 @@ function eye(s: Session, k: number): number {
   return k === s.player ? 0 : (0.15 + 0.6 * far * Math.abs(2 * luck - 1)) * (luck < 0.5 ? -1 : 1);
 }
 
+/** The gears and the revs of a car nobody drives by hand: changed one at a time and heard to be, as the player's are. Its speed does not wait for them. */
+function turnsOver(c: Racer, dt: number): void {
+  c.shift = Math.max(0, c.shift - dt);
+  const go = c.shift ? 0 : c.gear < GEARS.length && c.vx > GEARS[c.gear - 1] * 0.975 ? 1 : c.gear > 1 && c.vx < GEARS[c.gear - 2] * 0.8 ? -1 : 0;
+  if (go) {
+    c.gear += go;
+    c.shift = SHIFT_TIME;
+  }
+  const goal = IDLE + (REDLINE - IDLE) * clamp(c.vx / GEARS[c.gear - 1], 0, 1);
+  c.rpm += (goal - c.rpm) * Math.min(1, dt * REVS);
+}
+
 /** Down the lane, to the crew and out again, with nobody at the wheel: a rival, or the player once the flag has fallen. */
 function drivePit(s: Session, k: number, dt: number, events: RaceEvent[]): void {
   const t = s.track;
@@ -1228,9 +1240,7 @@ function drivePit(s: Session, k: number, dt: number, events: RaceEvent[]): void 
   c.brake = step < -2 ? 0.7 : 0;
   // On its way out without having been served, it keeps to the lane past its own box.
   along(t, c, v => laneOffset(t, v, p.phase === 'out' && !p.total ? Infinity : box), dt);
-  while (c.gear < GEARS.length && c.vx > GEARS[c.gear - 1] * 0.975) c.gear++;
-  while (c.gear > 1 && c.vx < GEARS[c.gear - 2] * 0.8) c.gear--;
-  c.rpm = IDLE + (REDLINE - IDLE) * clamp(c.vx / GEARS[c.gear - 1], 0, 1);
+  turnsOver(c, dt);
   const v = fromLine(t, c.place.s);
   if (p.phase === 'in' && box + p.off - v < 0.03) pullUp(s, k, v - box, events);
   else if (p.phase === 'out' && v > L.on) {
@@ -1751,6 +1761,7 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   c.daze = Math.max(0, c.daze - dt);
   footing.front = c.hurt.front * (1 - 0.35 * Math.min(1, c.daze));
   footing.tail = c.hurt.tail;
+  footing.feel = TEMPER[c.entry.team].feel;
 
   const spec = specOf(s, c);
   const drive = feet;
@@ -1921,9 +1932,9 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   c.y = groundY(t, c.place.s, c.place.d);
   progress(t, c, was);
 
-  // The floor strikes the road where a dip is taken flat out.
-  const press = footing.dip * c.vx * c.vx;
-  if (press > 5 && s.dip <= 5 && c.vx > 50) events.push({ type: 'spark', car: s.player, force: clamp((press - 4) / 9, 0.2, 1) });
+  // The floor strikes the road at speed.
+  const press = touches(t, c);
+  if (press && !s.dip) events.push({ type: 'spark', car: s.player, force: press });
   s.dip = press;
   if (c.surface !== 'road' && c.surface !== 'kerb') {
     if (Math.abs(c.place.d) > t.half + 1.64) s.cleanLap = false;
@@ -2267,9 +2278,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   }
   c.vx = Math.max(0, c.vx + ax * dt);
   c.ax += (ax - c.ax) * Math.min(1, dt * 10);
-  while (c.gear < GEARS.length && c.vx > GEARS[c.gear - 1] * 0.975) c.gear++;
-  while (c.gear > 1 && c.vx < GEARS[c.gear - 2] * 0.8) c.gear--;
-  c.rpm = IDLE + (REDLINE - IDLE) * clamp(c.vx / GEARS[c.gear - 1], 0, 1);
+  turnsOver(c, dt);
 
   // Offsets run on circles of their own radius, so the inside is shorter.
   const kHere = sampleAt(t, t.k, c.place.s);

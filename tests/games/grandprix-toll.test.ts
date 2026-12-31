@@ -102,7 +102,8 @@ describe('the races with stops in them', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     return root().querySelector<HTMLElement>('.gp-brief')!;
   };
@@ -150,7 +151,8 @@ describe('the races with stops in them', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);

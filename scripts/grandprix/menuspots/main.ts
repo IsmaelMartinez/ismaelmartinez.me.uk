@@ -6,9 +6,11 @@ import '@fontsource/barlow-condensed/latin-900-italic.css';
 import '../../../src/games/grandprix/ui.css';
 import { SEASON } from '../../../src/games/grandprix/circuits';
 import { fill } from '../../../src/games/grandprix/dom';
+import { createJukebox } from '../../../src/games/grandprix/jukebox';
 import { DEFAULTS } from '../../../src/games/grandprix/records';
 import * as screens from '../../../src/games/grandprix/screens';
 import { entriesOf, fightOf, newCareer, nextSeason, recordRound, rivalChoices, type Career } from '../../../src/games/grandprix/season';
+import { TUNES } from '../../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../../src/games/grandprix/strings';
 import { TEAMS } from '../../../src/games/grandprix/teams';
 
@@ -65,6 +67,8 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   none: T => hub(T, after([12, 14, 9])),
   second: T => hub(T, nextSeason(after(SEASON.map((_, k) => 1 + (k % 4))))),
   single: T => circuits(T, true), trial: T => circuits(T, false),
+  // Over a grey ground in place of the car, since there is no game behind it.
+  cars: T => showroom(T, 'faenza', false), look: T => showroom(T, 'rossa', true),
   grid: T => screens.grid(T, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
   round: T => {
     const { c, rows, round, was, foe } = career(true, 2);
@@ -95,16 +99,23 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
     return screens.seasonEnd(T, { ...c, settled: [3, 1], began: 'faenza', seats: { ...c.seats, you: 'rossa' } }, 'pro', go, go);
   },
   how: T => screens.howTo(T, 'touch', go, { label: T.carryOn, go, drill: go }),
-  pause: T => screens.pause(T, '', true, go, go, go, go),
+  pause: T => screens.pause(T, '', true, go, go, go, go, go),
+  photo: T => screens.photo(T, 40, [12, 70], { lens: go, save: go, back: go }).el,
   held: T => screens.options(T, { ...DEFAULTS }, go, go, go),
   options: T => screens.options(T, { ...DEFAULTS }, go, go),
   ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
 };
-const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, back: go });
+const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, back: go });
 const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
   best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, won: {}, rain: () => 0.4, times: null,
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
+
+const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean): HTMLElement => {
+  const s = screens.showroom(T, team, { pick: go, look: go, take: look ? null : go, back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
+  s.set(team);
+  return s.el;
+};
 
 Object.assign(window, {
   pages: Object.keys(PAGES),
@@ -116,6 +127,9 @@ Object.assign(window, {
     tools.className = 'gp-tools';
     for (let k = 0; k < 3; k++) tools.append(document.createElement('button'));
     corner?.append(tools);
+    // And the music where a screen leaves room for it, with the longest name there is.
+    const tune = Object.values(TUNES).flat().find(q => q.title === 'Raving Energy (faster)')!;
+    el.querySelector('.gp-music')?.append(createJukebox(STRINGS[lang], { music: { now: () => tune, skip: go }, on: () => true, flip: go }).el);
     document.getElementById('page')!.replaceChildren(el);
   }
 });

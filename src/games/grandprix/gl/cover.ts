@@ -1,6 +1,6 @@
 /** What comes off the engine, cut out of the car's own body, and what is seen where it was. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COVER, type P3 } from '../change';
 
 /** Where the body is cut: along the car, and how high. */
@@ -48,7 +48,7 @@ export function cut(g: THREE.BufferGeometry, planes: readonly (readonly [P3, num
 /** The cover as it lies on the engine, a hair proud of the body it was cut from. */
 export function coverOff(body: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = cut(body, [[[1, 0, 0], CUT.back], [[-1, 0, 0], -CUT.front], [[0, 1, 0], CUT.low]]);
-  return swell(g, 0.008);
+  return mergeVertices(swell(g, 0.008));
 }
 /** Out along its normals. */
 function swell(g: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
@@ -57,26 +57,25 @@ function swell(g: THREE.BufferGeometry, by: number): THREE.BufferGeometry {
   return g;
 }
 
-/**
- * The two shapes that go with it, coloured corner by corner: the lining, which is the cover's own inside, and the engine under it,
- * the airbox in bare carbon over two banks of cylinders with their leads and pipes. Measured from `COVER`.
- */
-export function under(cover: THREE.BufferGeometry): { lining: THREE.BufferGeometry; engine: THREE.BufferGeometry } {
-  const plain = (g: THREE.BufferGeometry, of: (x: number, y: number, z: number) => P3): THREE.BufferGeometry => {
-    const b = new THREE.BufferGeometry();
-    const h = g.index ? g.toNonIndexed() : g;
-    const [p, n] = [h.getAttribute('position'), h.getAttribute('normal')];
-    const [at, nor, col] = [0, 1, 2].map(() => new Float32Array(p.count * 3));
-    for (let i = 0; i < p.count; i++) {
-      at.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
-      nor.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
-      col.set(of(p.getX(i), p.getY(i), p.getZ(i)), i * 3);
-    }
-    b.setAttribute('position', new THREE.BufferAttribute(at, 3));
-    b.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    b.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    return b;
-  };
+/** One colour a corner and nothing else. */
+const plain = (g: THREE.BufferGeometry, of: (x: number, y: number, z: number) => P3): THREE.BufferGeometry => {
+  const b = new THREE.BufferGeometry();
+  const h = g.index ? g.toNonIndexed() : g;
+  const [p, n] = [h.getAttribute('position'), h.getAttribute('normal')];
+  const [at, nor, col] = [0, 1, 2].map(() => new Float32Array(p.count * 3));
+  for (let i = 0; i < p.count; i++) {
+    at.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
+    nor.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
+    col.set(of(p.getX(i), p.getY(i), p.getZ(i)), i * 3);
+  }
+  b.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  b.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  b.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return b;
+};
+
+/** The lining, which is a cover's own inside, and the airbox that lies right under it: in bare carbon, with the weave as no more than a shade and an alloy band round it at either end. Measured from `COVER`. */
+export function lined(cover: THREE.BufferGeometry): { lining: THREE.BufferGeometry; box: THREE.BufferGeometry } {
   const [cx, cy] = COVER;
   const lining = swell(plain(cover, () => [0.035, 0.035, 0.035]), -0.006);
   // Its other face.
@@ -91,15 +90,18 @@ export function under(cover: THREE.BufferGeometry): { lining: THREE.BufferGeomet
   const nor = lining.getAttribute('normal');
   for (let i = 0; i < nor.count; i++) nor.setXYZ(i, -nor.getX(i), -nor.getY(i), -nor.getZ(i));
 
+  const box = swell(plain(cover, x => (x > CUT.front - 0.045 || x < CUT.back + 0.04 ? [0.42, 0.42, 0.43] : [0.05, 0.052, 0.058])), -0.004);
+  return { lining: mergeVertices(lining.translate(-cx, -cy, 0)), box: mergeVertices(box.translate(-cx, -cy, 0)) };
+}
+
+/** What is under it on every car: two banks of cylinders with their leads and pipes. */
+export function banks(): THREE.BufferGeometry {
   const STEEL: P3 = [0.55, 0.55, 0.56];
   const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: P3, tilt = 0): THREE.BufferGeometry =>
     plain(new THREE.BoxGeometry(w, h, d).rotateX(tilt).translate(x, y, z), () => c);
   const pipe = (points: P3[], r: number, c: P3): THREE.BufferGeometry =>
     plain(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 12, r, 6), () => c);
-  const parts = [
-    // Carbon, with the weave as no more than a shade, and an alloy band round it at either end.
-    swell(plain(cover, x => (x > CUT.front - 0.045 || x < CUT.back + 0.04 ? [0.42, 0.42, 0.43] : [0.05, 0.052, 0.058])), -0.004)
-  ];
+  const parts: THREE.BufferGeometry[] = [];
   for (const s of [1, -1]) {
     // The cam cover, its bolts, and a lead to each plug under it.
     parts.push(box(0.5, 0.075, 0.1, -1.13, 0.61, 0.185 * s, [0.55, 0.05, 0.035], 0.5 * s), box(0.4, 0.012, 0.035, -1.13, 0.655, 0.2 * s, STEEL, 0.5 * s));
@@ -113,5 +115,5 @@ export function under(cover: THREE.BufferGeometry): { lining: THREE.BufferGeomet
   }
   const engine = mergeGeometries(parts)!;
   parts.forEach(p => p.dispose());
-  return { lining: lining.translate(-cx, -cy, 0), engine: engine.translate(-cx, -cy, 0) };
+  return mergeVertices(engine.translate(-COVER[0], -COVER[1], 0));
 }

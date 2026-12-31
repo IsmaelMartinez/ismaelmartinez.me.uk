@@ -199,6 +199,8 @@ export interface Stop {
   mends?: number;
   /** What they make of it (`moodOf`); left out it went as it should. */
   mood?: Mood;
+  /** How high the end plate of its rear wing is (`plate` in teams.ts); left out it is as high as most of them. */
+  plate?: number;
   /** It rains. */
   wet?: boolean;
   /** Seconds it has been kept there. */
@@ -569,7 +571,7 @@ export function crumpled(name: 'nose' | 'tail', [x, y, z]: P3): P3 {
  */
 export const STUB: Record<'nose' | 'tail', { holds: readonly [P3, P3]; cuts: readonly (readonly [P3, number])[] }> = {
   nose: { holds: [[0.27, -0.1, 0.27], [0.28, -0.1, -0.04]], cuts: [[[0.35, 0.5, 1], -0.14], [[0.55, -0.3, -1], -0.36]] },
-  tail: { holds: [[-0.29, 0.05, 0.5], [0.28, 0.05, 0.5]], cuts: [[[0.3, -0.45, 1], 0.08]] }
+  tail: { holds: [[-0.29, 0.05, 0.5], [0.18, 0.05, 0.5]], cuts: [[[0.3, -0.45, 1], 0.08]] }
 };
 /** On the car, or as far off its place there as this. */
 const fitted = (o: Stop, m: P3, d: Vec = STILL): Piece => {
@@ -900,7 +902,7 @@ function tailJob(bent: boolean, later: number, wait: number): Job {
     ];
     const other: Hands = [
       KNEES[garage ? 0 : 1], [0.24, bent ? 0.32 : 0.26, bent ? part(old, crumpled('tail', back)) : has ? part(old, STUB.tail.holds[0]) : beam], ...when<P3 | null>(bent, [0.88 + u, 0.2, part(old, crumpled('tail', aft))], ...when<P3 | null>(garage, [1.72 + u, 0.24, part(old, [-0.3, 0, 0.5])], [2.36 + u, 0.26, part(old, [-0.34, 0.15, -0.12])]), [lets, 0.22, null], ...when<P3 | null>(!garage, [2.72 + u, 0.25, beam])),
-      [turns, 0.22, waves], [joins - 0.02, 0.24, part(fresh, aft)], [4.98 + w, 0.14, part(fresh, back)], [slaps - 0.16, 0.12, o => pat(o, slaps - 0.15, on(fresh(o), [0, 0.32, s * 0.49]))], ...throws(slaps + 0.05, s, 0.05), [leaves + 0.5, 0.3, null]
+      [turns, 0.22, waves], [joins - 0.02, 0.24, part(fresh, aft)], [4.98 + w, 0.14, part(fresh, back)], [slaps - 0.16, 0.12, o => pat(o, slaps - 0.15, on(fresh(o), [0, (o.plate ?? 1) + 0.02 - TAIL[1], s * 0.49]))], ...throws(slaps + 0.05, s, 0.05), [leaves + 0.5, 0.3, null]
     ];
     return play({
       at: [

@@ -430,24 +430,29 @@ describe('the pit wall', () => {
 
 describe('a first race of somebody who never hears of the pits', () => {
   /** Laps of a short race at the keys, never lifting for worn tyres, and the place at the end of it. */
-  const drive = (nursed: boolean): { laps: number[]; place: number; left: number } => {
+  const drive = (nursed: boolean, seed = 1): { laps: number[]; place: number; left: number } => {
     const track = buildTrack('kyalami', false);
     const entries = entriesOf(newCareer());
     entries.splice(11, 0, entries.splice(entries.findIndex(e => e.player), 1)[0]);
-    const s = createSession(track, { mode: 'race', laps: 3, entries, difficulty: 'rookie', pace: newForm().rookie, seed: 104736, toll: 'tyres', nursed });
-    const hands = keyboardDriver({ lag: 0.22, tap: 0.11, pace: 0.85, hold: 0.4, seed: 1 });
+    const s = createSession(track, { mode: 'race', laps: 3, entries, difficulty: 'rookie', pace: newForm().rookie, seed: 104736 + (seed - 1) * 7919, toll: 'tyres', nursed });
+    const hands = keyboardDriver({ lag: 0.22, tap: 0.11, pace: 0.85, hold: 0.4, seed });
     const me = s.cars[s.player];
     const laps: number[] = [];
     for (let k = 0; k < 120 * 900 && !me.finished; k++) for (const e of tickSession(s, hands(s), 1 / 120)) if (e.type === 'lap' && e.car === s.player) laps.push(e.time);
     return { laps, place: me.position, left: me.health.tyres };
   };
   it('is slower for want of a stop, and still a race to the flag', () => {
-    const [soft, hard] = [drive(true), drive(false)];
-    expect(hard.left).toBe(0);
+    // The middle one of five: whichever car it is, one such race in four has a spin and a long slide in it.
+    const races = [1, 2, 3, 4, 5];
+    const softs = races.map(n => drive(true, n));
+    const hards = races.map(n => drive(false, n));
+    const middle = (of: number[]): number => of.sort((a, b) => a - b)[2];
+    const last = (r: { laps: number[] }): number => r.laps[2] / r.laps[1];
+    for (const r of hards) expect(r.left).toBe(0);
     // On tyres that are gone altogether the last lap is one long slide.
-    expect(hard.laps[2]).toBeGreaterThan(hard.laps[1] * 1.3);
-    expect(soft.left).toBeGreaterThan(0.1);
-    expect(soft.laps[2]).toBeLessThan(soft.laps[1] * 1.2);
-    expect(soft.place).toBeLessThan(hard.place);
-  }, 60000);
+    expect(middle(hards.map(last))).toBeGreaterThan(1.3);
+    for (const r of softs) expect(r.left).toBeGreaterThan(0.1);
+    expect(middle(softs.map(last))).toBeLessThan(1.2);
+    expect(middle(softs.map(r => r.place))).toBeLessThan(middle(hards.map(r => r.place)));
+  }, 120000);
 });

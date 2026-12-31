@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { attend, createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
+import { attend, createRig, OPENING, seesAlong, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
 import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
@@ -9,20 +9,20 @@ import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/
 import { knocks } from '../../src/games/grandprix/pitsound';
 import { TEAMS } from '../../src/games/grandprix/teams';
 import { lineDriver } from './grandprix-policies';
-import { buildTrack } from '../../src/games/grandprix/track';
+import { buildTrack, DS, groundY } from '../../src/games/grandprix/track';
 import { createSession, HOME, lateFor, MARKS, putOnTrack, tickSession, type PitStop, type Racer } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
-import type { CircuitId } from '../../src/games/grandprix/circuits';
+import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 
 const DT = 1 / 60;
 const NO = { steer: 0, throttle: 0, brake: 0, boost: false };
-const field = (id: CircuitId, demo: boolean, alone = false) => createSession(buildTrack(id), { mode: 'race', laps: 99, entries: entriesOf(newCareer()).filter(e => e.player || !alone), difficulty: 'rookie', seed: 3, demo });
+const field = (id: CircuitId, demo: boolean, alone = false, seed = 3) => createSession(buildTrack(id), { mode: 'race', laps: 99, entries: entriesOf(newCareer()).filter(e => e.player || !alone), difficulty: 'rookie', seed, demo });
 
 const gapOf = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('the director', () => {
-  it.each(['monza', 'monaco', 'suzuka'] as const)('holds its shots at %s, and only jumps when it says so', id => {
-    const s = field(id, true);
+  it.each([['monza', 3], ['monaco', 3], ['monaco', 4001], ['monaco', 8007], ['suzuka', 3]] as const)('holds its shots at %s (%i), and only jumps when it says so', (id, seed) => {
+    const s = field(id, true, false, seed);
     s.phase = 'live';
     const rig = createRig();
     const me = s.cars[s.player];
@@ -48,6 +48,27 @@ describe('the director', () => {
     expect(shortest).toBeGreaterThan(1);
   });
 
+  it('sees down a straight and not round a corner', () => {
+    const s = field('monza', true, true);
+    const me = s.cars[s.player];
+    const { track } = s;
+    putOnTrack(track, me, 20, 0);
+    for (const d of [-8, 0, 8]) expect(seesAlong(track, 150, d, me)).toBe(true);
+    // The tightest corner there is, from well before it to well after.
+    let i = 0;
+    track.k.forEach((k, n) => Math.abs(k) > Math.abs(track.k[i]) && (i = n));
+    putOnTrack(track, me, (i * DS - 80 + track.length) % track.length, 0);
+    expect(seesAlong(track, (i * DS + 120) % track.length, 0, me)).toBe(false);
+    // To the right is to the right: a line laid just outside the wall on either side is told from one just inside.
+    for (const side of [-1, 1]) {
+      putOnTrack(track, me, 20, 0);
+      const wall = side < 0 ? track.wallL : track.wallR;
+      const least = Math.min(...Array.from({ length: Math.floor(130 / DS) }, (_, n) => wall[Math.floor(20 / DS) + n]));
+      expect(seesAlong(track, 150, side * (least - 1), me)).toBe(true);
+      expect(seesAlong(track, 150, side * (least + 60), me)).toBe(false);
+    }
+  });
+
   it('salutes a winner in one shot', () => {
     const s = field('monza', true);
     s.phase = 'live';
@@ -62,7 +83,7 @@ describe('the director', () => {
     expect(cuts).toBe(1);
   });
 
-  it.each([['monaco', 0], ['monaco', 1], ['monza', 0], ['monza', 1], ['suzuka', 5]] as const)('rides with a winner at %s in three pictures, with his head and his raised hands in all of them, %i', (id, takes) => {
+  it.each([['monaco', 0], ['monaco', 1], ['monaco', 3], ['monza', 0], ['monza', 1], ['monza', 3], ['suzuka', 5]] as const)('rides with a winner at %s in three pictures, with his head and his raised hands in all of them, %i', (id, takes) => {
     for (const aspect of [16 / 9, 390 / 844]) {
       const s = field(id, true, true);
       const me = s.cars[s.player];
@@ -86,6 +107,8 @@ describe('the director', () => {
         const [dx, dz] = [camera.position.x - me.x, camera.position.z - me.z];
         const [ahead, right] = [dx * Math.cos(me.a) + dz * Math.sin(me.a), dz * Math.cos(me.a) - dx * Math.sin(me.a)];
         expect(Math.abs(right) < 1 && ahead < 2.9 && camera.position.y - me.y < 0.9).toBe(false);
+        // Nor from so far behind that the wing is before his head.
+        expect(Math.atan2(Math.abs(right), ahead)).toBeLessThan(2.45);
         const out = -(dx * s.track.tz[me.place.i]) + dz * s.track.tx[me.place.i] + me.place.d;
         expect(out).toBeGreaterThan(-s.track.wallL[me.place.i] + 0.3);
         expect(out).toBeLessThan(s.track.wallR[me.place.i] - 0.3);
@@ -99,6 +122,42 @@ describe('the director', () => {
       expect(cuts).toHaveLength(3);
       cuts.push(14);
       cuts.slice(1).forEach((at, k) => expect(at - cuts[k]).toBeGreaterThan(2.5));
+    }
+  });
+
+  it('looks at a winner from far up a straight, and only with nobody between them and a road without a bend', () => {
+    const far = (id: CircuitId, at: number, ahead: boolean, aspect: number): number => {
+      const s = field(id, true, !ahead);
+      const me = s.cars[s.player];
+      s.phase = 'live';
+      if (ahead) s.cars.forEach((c, k) => c !== me && putOnTrack(s.track, c, at + 900 + k * 30, 0));
+      putOnTrack(s.track, me, at, 1);
+      if (ahead) putOnTrack(s.track, s.cars[s.player ? 0 : 1], at + 14, 0);
+      me.vx = 45;
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      attend(rig.camera, s.cars);
+      rig.salute(s.track, me, 0, DT, 3);
+      const off = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
+      const was = off;
+      for (let f = 1; f < 180 && off > 20; f++) {
+        tickSession(s, NO, DT);
+        expect(rig.salute(s.track, me, f * DT, DT, 3)).toBe(false);
+        const now = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
+        expect(Math.abs(now - was)).toBeLessThan(3.5);
+        rig.camera.updateProjectionMatrix();
+        rig.camera.updateMatrixWorld();
+        for (const [y, z] of [[0.74, 0], [1.18, 0.27], [1.18, -0.27], [0.3, 1.05], [0.3, -1.05]]) {
+          const p = new THREE.Vector3(me.x - z * Math.sin(me.a), me.y + y, me.z + z * Math.cos(me.a)).project(rig.camera);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.97);
+        }
+      }
+      return off;
+    };
+    for (const aspect of [16 / 9, 390 / 844]) {
+      expect(far('monza', 200, false, aspect)).toBeGreaterThan(24);
+      expect(far('monza', 200, true, aspect)).toBeLessThan(6);
+      expect(far('monaco', 130, false, aspect)).toBeLessThan(6);
     }
   });
 
@@ -119,7 +178,7 @@ describe('the director', () => {
     }
   });
 
-  it.each(['monaco', 'monza'] as const)('opens a race at %s with one cut, clear of every car, and lands on the driving view', id => {
+  it.each(['monaco', 'monza'] as const)('opens a race at %s with four pictures, clear of every car, and lands on the driving view', id => {
     const s = field(id, false);
     const rig = createRig();
     const me = s.cars[s.player];
@@ -139,10 +198,64 @@ describe('the director', () => {
         expect(along < 2.6 && beside < 1.15).toBe(false);
       }
     }
-    expect(cuts).toBe(2);
+    expect(cuts).toBe(4);
     was.copy(rig.camera.position);
     rig.follow(s.track, me, DT, false);
     expect(rig.camera.position.distanceTo(was)).toBeLessThan(0.05);
+  });
+});
+
+describe('the opening of a race', () => {
+  it.each(SEASON.map((id, n) => [id, n] as const))('has four pictures at %s, none of them out of a wall, a car or the ground, wherever the player stands', (id, n) => {
+    const t = buildTrack(id);
+    for (const [k, place] of [2, 1, 16, 5, 9, 15].entries()) {
+      const rest = entriesOf(newCareer()).filter(e => !e.player);
+      const field = [...rest.slice(0, place - 1), entriesOf(newCareer()).find(e => e.player)!, ...rest.slice(place - 1)];
+      const s = createSession(t, { mode: 'race', laps: 3, entries: field, difficulty: 'pro', seed: 1, toll: 'none' });
+      const me = s.cars[s.player];
+      const foe = k % 3 ? s.cars[(place + 3) % 16 === s.player ? 0 : (place + 3) % 16] : null;
+      for (const aspect of [390 / 844, 844 / 390]) for (const luck of n % 2 ? [k, k + 4] : [k + 2, k + 6]) {
+        const rig = createRig();
+        rig.camera.aspect = aspect;
+        const cuts: number[] = [];
+        for (let f = 0; f <= 330; f++) {
+          if (rig.intro(t, me, f / 330, { cars: s.cars, luck, foe })) {
+            cuts.push(f);
+            rig.snap();
+          }
+          const { x, y, z } = rig.camera.position;
+          const name = `from ${place}, luck ${luck}, at ${f}`;
+          if (f === 200) {
+            // The player's own car from all but beside it, cockpit and three wheels of it at the least, on a phone held upright as well.
+            rig.camera.updateMatrixWorld();
+            const seen = [[1.45, 0.8], [1.45, -0.8], [-1.3, 0.8], [-1.3, -0.8], [0, 0]].map(([ahead, out]) => new THREE.Vector3(me.x + Math.cos(me.a) * ahead - Math.sin(me.a) * out, me.y + 0.4, me.z + Math.sin(me.a) * ahead + Math.cos(me.a) * out).project(rig.camera));
+            expect(Math.abs(seen[4].x), name).toBeLessThan(0.5);
+            expect(seen.slice(0, 4).filter(p => Math.abs(p.x) < 1).length, name).toBeGreaterThanOrEqual(3);
+          }
+          for (const c of s.cars) {
+            const [dx, dz] = [x - c.x, z - c.z];
+            const along = Math.abs(dx * Math.cos(c.a) + dz * Math.sin(c.a)) - 2.4;
+            const beside = Math.abs(-dx * Math.sin(c.a) + dz * Math.cos(c.a)) - 1.1;
+            // Its own chase view stands closer to a car behind it than a film may.
+            if (f < 330 * OPENING[2]) expect(Math.hypot(Math.max(0, along), Math.max(0, beside)), name).toBeGreaterThan(0.6);
+          }
+          let i = 0;
+          let near = Infinity;
+          for (let j = -120; j < 60; j++) {
+            const m = (j + 2 * t.n) % t.n;
+            const far = Math.hypot(x - t.x[m], z - t.z[m]);
+            if (far < near) [i, near] = [m, far];
+          }
+          const d = (z - t.z[i]) * t.tx[i] - (x - t.x[i]) * t.tz[i];
+          expect(d, name).toBeGreaterThan(-t.wallL[i] + 0.3);
+          expect(d, name).toBeLessThan(t.wallR[i] - 0.3);
+          expect(y - groundY(t, i * DS, d), name).toBeGreaterThan(0.25);
+        }
+        expect(cuts, `from ${place}`).toHaveLength(4);
+        // None of them a glimpse, at five and a half seconds for the lot.
+        [...cuts.slice(1), 330].forEach((f, q) => expect(f - cuts[q]).toBeGreaterThan(55));
+      }
+    }
   });
 });
 

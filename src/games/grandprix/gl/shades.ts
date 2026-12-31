@@ -4,7 +4,7 @@
  * there while the map is being drawn, and what wears them throws nothing by itself any more.
  */
 import * as THREE from 'three';
-import type { Ranges } from './cars';
+import type { Ranges } from './bodies';
 
 export interface Shades {
   group: THREE.Group;
@@ -16,22 +16,27 @@ export interface Shades {
 
 /** `root`: the field. Shapes that come with a light copy for the map (`withProxy` in cars.ts) and are worn by more than one. */
 export function createShades(root: THREE.Object3D): Shades {
-  const by = new Map<THREE.BufferGeometry, THREE.Mesh[]>();
+  /** What tells one shadow from another: whole bodies of different teams have the same (`shade` in bodies.ts). */
+  const cast = (g: THREE.BufferGeometry): object => (g.userData as { shade?: object }).shade ?? g;
+  const by = new Map<object, THREE.Mesh[]>();
   root.traverse(o => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || !o.castShadow || !o.geometry.userData.proxy) return;
-    by.set(o.geometry, [...(by.get(o.geometry) ?? []), o]);
+    by.set(cast(o.geometry), [...(by.get(cast(o.geometry)) ?? []), o]);
   });
   const group = new THREE.Group();
   group.visible = false;
   const depth = new THREE.MeshDepthMaterial();
+  // Never seen, and its sides are what the map goes by. The cars' own would be compiled once more for shapes that have no colours to give it.
+  const unseen = new THREE.MeshBasicMaterial({ name: 'unseen', side: THREE.DoubleSide });
   // What a wheel changes to at speed has the same light copy to it, so whichever it was made with will do.
-  const sets = [...by].filter(([, who]) => who.length > 1).map(([g, who]) => {
+  const sets = [...by].filter(([, who]) => who.length > 1).map(([worn, who]) => {
+    const g = who[0].geometry;
     const light = new THREE.BufferGeometry();
     light.setIndex(g.index);
     light.setAttribute('position', g.getAttribute('position'));
     light.setDrawRange(...(g.userData as Ranges).proxy);
     light.boundingSphere = g.boundingSphere;
-    const mesh = new THREE.InstancedMesh(light, who[0].material, who.length);
+    const mesh = new THREE.InstancedMesh(light, unseen, who.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.customDepthMaterial = depth;
     mesh.frustumCulled = false;
@@ -39,7 +44,7 @@ export function createShades(root: THREE.Object3D): Shades {
     mesh.count = 0;
     group.add(mesh);
     for (const o of who) o.castShadow = false;
-    return { mesh, who, worn: g };
+    return { mesh, who, worn };
   });
   const shown = (o: THREE.Object3D): boolean => {
     for (let q: THREE.Object3D | null = o; q && q !== root; q = q.parent) if (!q.visible) return false;
@@ -56,7 +61,7 @@ export function createShades(root: THREE.Object3D): Shades {
         for (let w = 0; w < who.length; w++) {
           const o = who[w];
           // A body that has lost a wing since wears another shape, and throws that by itself.
-          const same = o.geometry === worn || o.name === 'wheel';
+          const same = cast(o.geometry) === worn || o.name === 'wheel';
           o.castShadow = !same;
           if (same && shown(o)) mesh.setMatrixAt(n++, o.matrixWorld);
         }
@@ -72,6 +77,7 @@ export function createShades(root: THREE.Object3D): Shades {
         mesh.dispose();
       }
       depth.dispose();
+      unseen.dispose();
     }
   };
 }

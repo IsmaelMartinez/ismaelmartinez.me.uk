@@ -15,6 +15,7 @@ import { POOL } from '../track';
 import type { SkyRig } from './sky';
 import { RAILS } from './barriers';
 import { LAMPLIGHT } from './build';
+import { lacquered, noTube, type Lacquer, type Tube } from './finish';
 import { painted as handed } from './slim';
 import { squashShot } from './squash';
 
@@ -261,6 +262,8 @@ export interface Surfaces {
   far: THREE.Material;
   /** Car materials: lit through the same baked shade as the road, and masked out of the motion blur when they are the player's. */
   car<T extends THREE.Material>(m: T, fin: boolean, still: boolean): T;
+  /** Where the lamps of a tunnel are, for the cars' paint (`tubeOf` in `finish.ts`). */
+  tube: Tube;
   /** What the wet road reflects, filled in by `shine.ts`. */
   shine: ShineUniforms;
   /** Shared by every material that moves: seconds. */
@@ -1207,16 +1210,18 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
         #include <opaque_fragment>`);
   });
 
+  const tube = noTube();
   const car: Surfaces['car'] = (m, fin, still) => {
     m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
     return dress(m, s => {
       const dirt = m.userData.dirt as { value: THREE.Vector4 } | undefined;
       const round = Boolean(m.userData.round);
-      const [declare, set] = dirt ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
+      const coat = m.userData.coat as Lacquer | undefined;
+      const [declare, set] = dirt || coat ? ['varying vec3 vO;', 'vO = position;'] : ['', ''];
       worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.42, 0.34, 0.22) * indoors;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.16, 0.10) * indoors;')
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${still ? '0.0' : '0.05'};`);
       if (round) {
         // Rubber swallows a low sun: lit square on by a golden one it is a warm black, never brown. The rims are metal and keep theirs.
@@ -1268,7 +1273,15 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               float shy = sqrt(on) * (0.35 + 0.9 * herd), bigPx = max(0.02, fwidth(big) * 0.7), smallPx = max(0.03, fwidth(small) * 0.7);
               float specks = max(smoothstep(-bigPx, bigPx, big - 1.0 + 0.21 * shy), 0.85 * smoothstep(-smallPx, smallPx, small - 1.0 + 0.17 * shy) * (1.0 - smoothstep(0.2, 0.6, smallPx)));
               mud = max(mud, specks * smoothstep(0.01, 0.06, on));
-              film = max(dirt.z * (0.10 + 0.45 * low) * (0.55 + 0.9 * gobs), 0.55 * on * smoothstep(0.62 - 0.36 * on, 0.86 - 0.36 * on, gobs));
+              // The film goes where air and rubber put it: along the foot of the pods, over the tail, on whatever meets the air first, and in streaks blown back from there. Hardly any lies on top.
+              float drawn_ = lumps(vec3(vO.x * 1.6, vO.y * 15.0, vO.z * 15.0) + 5.3) * 0.6 + lumps(vec3(vO.x * 3.7, vO.y * 38.0, vO.z * 38.0)) * 0.4;
+              float met = max(smoothstep(1.95, 2.35, vO.x), 0.7 * smoothstep(0.30, 0.42, vO.x) * (1.0 - smoothstep(0.42, 0.50, vO.x)) * smoothstep(0.22, 0.30, wide));
+              float back_ = 1.0 - smoothstep(-1.95, -0.95, vO.x), lies_ = 0.05 + 0.60 * low * smoothstep(0.16, 0.34, wide) + 0.55 * back_ + 0.30 * met;
+              film = max(dirt.z * lies_ * smoothstep(0.24, 0.80, drawn_ * 0.7 + lies_ * 0.45) * ${def.wet ? '0.8' : '2.0'}, 0.55 * on * smoothstep(0.62 - 0.36 * on, 0.86 - 0.36 * on, gobs));
+              // Flies and crumbs of rubber, flattened and drawn out, on the leading edges.
+              float fly = lumps(vec3(vO.x * 45.0, vO.y * 130.0, vO.z * 130.0) + 2.9);
+              soot = back_ * dirt.z;
+              mud = max(mud, 0.8 * smoothstep(0.81, 0.86, fly) * met * min(1.0, dirt.z * 3.0) * (1.0 - smoothstep(0.25, 0.7, fwidth(fly))));
               // Not down in the cockpit.
               float in_ = (1.0 - smoothstep(0.27, 0.34, wide)) * smoothstep(0.35, 0.4, vO.y) * smoothstep(-0.5, -0.35, vO.x) * (1.0 - smoothstep(0.75, 0.95, vO.x));
               mud *= 1.0 - in_; film *= 1.0 - in_;`;
@@ -1282,7 +1295,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
                 mix(mix(grit(i + vec3(0, 0, 1)), grit(i + vec3(1, 0, 1)), f.x), mix(grit(i + vec3(0, 1, 1)), grit(i + vec3(1, 1, 1)), f.x), f.y), f.z);
             }`)
           .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
-            float mud = 0.0, film = 0.0, relief = 0.0;
+            float mud = 0.0, film = 0.0, relief = 0.0, soot = 0.0;
             if (dirt.x + dirt.y + dirt.z > 0.004) {${where}
               // Thick in the middle of a splash and dried pale round its edge.
               float thick = clamp(smoothstep(0.3, 1.0, mud) * (1.5 * gobs - 0.1), 0.0, 1.0);
@@ -1290,7 +1303,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
               // Here and there a blade of the grass it came out of.
               earth = mix(earth, vec3(0.075, 0.105, 0.028), 0.75 * smoothstep(0.74, 0.80, lumps(q * vec3(26.0, 60.0, 60.0) + 2.2)) * float(${round ? '0.6' : '1.0'}));
               relief = mud * (0.0022 + 0.0030 * gobs + 0.0012 * crumb);
-              diffuseColor.rgb = mix(diffuseColor.rgb, ${vec3(new THREE.Color(def.wet ? 0x3f3a33 : 0x837663))}, clamp(film, 0.0, 0.45));
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(${vec3(new THREE.Color(def.wet ? 0x3f3a33 : 0x837663))}, vec3(0.030, 0.026, 0.022), clamp(soot * 2.4, 0.0, 0.8)), clamp(film, 0.0, 0.45));
               diffuseColor.rgb = mix(diffuseColor.rgb, earth, mud);
             }`)
           // It stands proud of what it is stuck to.
@@ -1304,9 +1317,11 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
           .replace('#include <lights_physical_fragment>', /* glsl */ `#include <lights_physical_fragment>
             material.roughness = mix(material.roughness, ${def.wet ? '0.55' : '0.95'}, max(mud, film));
             #ifdef USE_CLEARCOAT
-              material.clearcoat *= 1.0 - max(mud, film * 0.8);
+              material.clearcoat *= 1.0 - max(mud, film * 0.6);
             #endif`);
       }
+      // After the dirt, so that the dirt is laid over it.
+      if (coat) lacquered(s, coat.of, { wet: wet > 0, lite, tunnel: Boolean(def.tunnel) }, { ...coat.more, tube });
       if (fin) {
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying vec2 vFin;')
@@ -1330,7 +1345,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, sky: SkyRig, map
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, shine, pond, time, went, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, tube, shine, pond, time, went, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();

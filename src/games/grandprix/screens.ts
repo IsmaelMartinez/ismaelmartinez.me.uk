@@ -1,16 +1,18 @@
 /** The screens between the driving. Each is a function from what it shows to an element; the flow lives in `game.ts`. */
-import { h, svg, circuitMap, delta, fill, isDark, lapTime, pips, type Child } from './dom';
+import { h, svg, circuitMap, delta, fill, lapTime, pips, type Child } from './dom';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
-import { TEAMS, TEAM_IDS, PLAYER, type TeamId } from './teams';
+import { TEAMS, TEAM_IDS, PLAYER, type Driver, type TeamId } from './teams';
 import { bestOf, canClimb, canDrop, circuitOf, clinches, decides, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, stakeOf, standings, startOf, type Career, type Fight, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import { markChips } from './hud';
 import type { Settings } from './records';
 import { pitWindow } from './stops';
+import type { Part } from './showcase';
 import { ENGINE_CREDIT } from './engines';
-import { MUSIC_CREDIT } from './soundtrack';
+import { MUSIC_CREDITS } from './soundtrack';
 import noticesUrl from './NOTICES.txt?url';
+import carsUrl from './assets/cars.webp?url';
 import type { Difficulty, Visit } from './race';
 import type { Strings } from './strings';
 
@@ -27,6 +29,8 @@ const chip = (team: TeamId): HTMLElement => h('span', { class: 'gp-chip', style:
 
 /** Where the sound and full-screen buttons go on a screen that carries them. */
 const corner = (): HTMLElement => h('div', { class: 'gp-corner' });
+/** And where the music's own setting goes (`jukebox.ts`). */
+const jukebox = (): HTMLElement => h('div', { class: 'gp-music' });
 /**
  * The foot of every screen, always in sight however long the screen is: the way back at the left, the way on at the right,
  * and whatever else there is between them. So a thumb finds each in the same place wherever it is; on a phone held upright
@@ -190,6 +194,8 @@ export interface HubActions {
   race: Go;
   /** A pit stop to practise before the first race that has one. */
   drill?: Go;
+  /** A look at the cars. */
+  cars?: Go;
   back: Go;
 }
 export function hub(T: Strings, c: Career, best: number | undefined, set: Settings, wet: () => boolean, a: HubActions): HTMLElement {
@@ -239,7 +245,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const record = lifetime(c);
   const past = ([[T.titles, c.titles], [T.wins, record.wins], [T.podiums, record.podiums], [T.poles, record.poles], [T.defended, c.defended ?? 0]] as [string, number][]).filter(([, v]) => v).map(([k, v]): Fact => [k, k === T.defended && (c.run ?? 0) > 1 ? fill(T.inRow, { n: c.run! }) : String(v)]);
   return screen('gp-solid', h('div', { class: 'gp-panel gp-hub' },
-    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${(trackLength(id) / 1000).toFixed(2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, circuitMap(id, 'gp-map'), h('p', {}, chip(mine), TEAMS[mine].name))),
+    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${(trackLength(id) / 1000).toFixed(2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, circuitMap(id, 'gp-map'), h('button', { type: 'button', class: 'gp-mycar', 'aria-label': `${T.theCars}: ${TEAMS[mine].name}`, onclick: a.cars }, profile(mine), h('span', {}, h('small', {}, T.car), TEAMS[mine].name)))),
     h('div', { class: 'gp-cols' }, duel,
       h('div', { class: 'gp-col' }, c.rival ? null : table_, raceOptions(T, set, () => {
         a.change();
@@ -404,9 +410,10 @@ export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team:
 const share = (v: number): number => Math.round(clamp01((v - 0.955) / 0.075) * 100);
 const clamp01 = (v: number): number => Math.min(1, Math.max(0.08, v));
 
+/** `from` and `to` are the seat that was left and the one that was won. */
 export function seatCard(T: Strings, from: TeamId, to: TeamId, hands: Hands): HTMLElement {
   const bar = (label: string, was: number, now: number): HTMLElement => h('div', { class: 'gp-was' }, h('span', {}, label), h('div', {}, h('i', { style: `width:${share(now)}%` }), h('b', { style: `width:${share(was)}%` })));
-  return scene(T, hands, 'gp-seat', h('div', { class: 'gp-call' }, h('h2', {}, T.newSeat), h('p', {}, chip(from), TEAMS[from].name, ' \u2192 ', chip(to), h('strong', {}, TEAMS[to].name))),
+  return scene(T, hands, 'gp-seat', h('div', { class: 'gp-call' }, h('h2', {}, T.newSeat), h('p', {}, chip(from), TEAMS[from].name, ' \u2192 ', chip(to), h('strong', {}, TEAMS[to].name)), h('p', { class: 'says' }, saysOf(T, to))),
     h('div', { class: 'gp-bars' }, bar(T.speed, TEAMS[from].power, TEAMS[to].power), bar(T.grip, TEAMS[from].grip, TEAMS[to].grip)));
 }
 
@@ -420,28 +427,54 @@ export function titleCard(T: Strings, c: Career, hands: Hands): HTMLElement {
   return scene(T, hands, 'gp-crown', trophy(), h('div', { class: 'gp-call' }, h('h2', {}, T.champion), h('p', {}, `${T.titles} ${c.titles + 1}`)), facts([[T.wins, String(wins)], [T.podiums, String(podiums)], [T.poles, String(poles)]]));
 }
 
-/** A car from the side in its team's colours: enough to tell one from another. */
-const profile = (id: TeamId): SVGElement => {
-  const q = TEAMS[id];
-  const wheel = (x: number, r: number): SVGElement[] => [svg('circle', { cx: x, cy: 41 - r, r, fill: '#16171b' }), svg('circle', { cx: x, cy: 41 - r, r: r * 0.52, fill: '#8d9198' }), svg('circle', { cx: x, cy: 41 - r, r: r * 0.16, fill: '#16171b' })];
-  return svg('svg', { viewBox: '0 0 160 44', class: 'gp-car', 'aria-hidden': 'true' },
-    svg('path', { d: 'M4 38.5h28l3-3H10L6 32H3z', fill: q.second }),
-    svg('path', { d: 'M9 34.5 34 28l24-5.5 12-1.5 6 1.5h8l5-10c6-2 12-1 17 2l28 11 8 3v9H60l-24-1z', fill: q.base }),
-    svg('path', { d: 'M9 34.5 34 31l26-2.5h52l22 5.5h8v3.5H60l-24-1z', fill: q.second }),
-    svg('path', { d: 'M71 21.2l4-3h7l2.6 4.3h-9z', fill: '#16171b' }), svg('circle', { cx: 82, cy: 18.6, r: 4.2, fill: PLAYER.helmet[0] }), svg('path', { d: 'M78 18h4.5v1.8h-4.3z', fill: '#16171b' }),
-    svg('path', { d: 'M139 10h17v14h-4l-2 9h-5l2-9h-8z', fill: q.second === q.base ? q.accent : q.second }),
-    ...wheel(39, 10), ...wheel(136, 11.5));
-};
+/** A team's car as the player would have it, photographed from the side (`scripts/grandprix/portraits.js`). */
+const profile = (id: TeamId): HTMLElement => h('i', { class: 'gp-car', 'aria-hidden': 'true' }, h('i', { style: `background-image:url(${carsUrl});background-position-y:${(TEAM_IDS.indexOf(id) * 100) / (TEAM_IDS.length - 1)}%` }));
 
-/** The eight cars to choose from, the best first, and what each is good for. How hard the day is, the rivals settle. */
-export function cars(T: Strings, chosen: TeamId, pick: (t: TeamId) => void, back: Go): HTMLElement {
+/** What there is to say of each in one breath. It has to be true of the numbers in `teams.ts`, which a test holds it to. */
+const SAYS: Record<TeamId, keyof Strings> = { albion: 'saysAlbion', didcot: 'saysDidcot', rossa: 'saysRossa', verdant: 'saysVerdant', tyrone: 'saysTyrone', azur: 'saysAzur', emerald: 'saysEmerald', faenza: 'saysFaenza' };
+export const saysOf = (T: Strings, id: TeamId): string => T[SAYS[id]];
+/** A helmet from the side: shell, stripe and visor. */
+const lid = ([shell, stripe]: [string, string]): SVGElement => svg('svg', { viewBox: '0 0 24 20', 'aria-hidden': 'true' },
+  svg('path', { d: 'M3 18C0 8 5 1 13 1c6 0 10 5 9 11l-1 6z', fill: shell, stroke: 'rgb(255 255 255 / .55)', 'stroke-width': '1' }), svg('path', { d: 'M4 5.5C9 2 17 2 21.5 7v-2C18 1 9-.5 5.6 3.5z', fill: stripe }), svg('path', { d: 'M2.4 15.5h9l1.4 2.5H3z', fill: stripe }), svg('path', { d: 'M13 7.5h9l.2 5h-7z', fill: '#16171b' }));
+
+export interface Showroom {
+  el: HTMLElement;
+  /** What is turned by hand, and pressed for a closer look. */
+  view: HTMLElement;
+  /** The car the words are about. */
+  set(team: TeamId): void;
+  /** The picture that a press brings next. */
+  next(part: Part): void;
+  /** The car itself is there to be seen, and not a drawing of it. */
+  live(on: boolean): void;
+}
+/** One car at a time as it stands at its box, with the words under it. `take` is nothing for somebody who has only come to look, and `crew` is who drives for a team, which a season changes. */
+export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; look: Go; take: Go | null; back: Go; crew(t: TeamId): Driver[] }): Showroom {
+  const part: Record<Part, string> = { whole: T.partWhole, nose: T.partNose, cockpit: T.cockpit, engine: T.engine, tail: T.partTail };
+  const view = h('div', { class: 'gp-view' });
+  const [name, says, who, stats] = [h('h2'), h('p', { class: 'says' }), h('p', { class: 'who' }), h('div', { class: 'gp-spec' })];
   const bar = (label: string, v: number): HTMLElement => h('div', { class: 'gp-stat' }, h('span', {}, label), h('div', {}, h('i', { style: `width:${share(v)}%` })));
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.pickCar, T.single),
-    h('div', { class: 'gp-garage' }, TEAM_IDS.map(id => {
+  const look = button(part.nose, o.look, 'gp-look');
+  const swatches = TEAM_IDS.map(id => h('button', { type: 'button', class: `gp-swatch ${id === mine ? 'mine' : ''}`, 'aria-label': TEAMS[id].name, style: `--c:${TEAMS[id].base};--d:${TEAMS[id].second === TEAMS[id].base ? TEAMS[id].accent : TEAMS[id].second}`, onclick: () => o.pick(id) }, h('i')));
+  const el = screen('gp-show gp-drawn', view, corner(), h('div', { class: 'gp-deck' }, h('div', { class: 'gp-tells', 'aria-live': 'polite' }, name, says, who), stats, h('div', { class: 'gp-swatches', role: 'group', 'aria-label': T.theCars }, swatches),
+    foot(button(T.back, o.back, 'back'), [look], o.take && button(T.takeCar, o.take, 'main'))));
+  return {
+    el, view,
+    set(id) {
       const q = TEAMS[id];
-      return h('button', { type: 'button', class: `gp-card gp-ride ${id === chosen ? 'on' : ''}`, 'aria-pressed': String(id === chosen), style: `--c:${q.base};--d:${q.second === q.base ? q.accent : q.second};--k:${isDark(q.base) ? '#fff' : '#111216'}`, onclick: () => pick(id) },
-        h('strong', {}, q.name), profile(id), bar(T.speed, q.power), bar(T.grip, q.grip), h('div', { class: 'gp-stat' }, h('span', {}, T.engine), h('b', {}, `V${q.engine}`)));
-    })), foot(button(T.back, back, 'back'), [], null)));
+      name.textContent = q.name;
+      says.textContent = saysOf(T, id);
+      who.replaceChildren(...o.crew(id).map(d => h('span', {}, lid(d.helmet), d.id === PLAYER.id ? T.you : d.name)));
+      stats.replaceChildren(bar(T.speed, q.power), bar(T.grip, q.grip), h('div', { class: 'gp-stat' }, h('span', {}, T.engine), h('b', {}, `V${q.engine}`)));
+      view.replaceChildren(profile(id));
+      swatches.forEach((b, n) => {
+        b.classList.toggle('on', TEAM_IDS[n] === id);
+        b.setAttribute('aria-pressed', String(TEAM_IDS[n] === id));
+      });
+    },
+    next: to => void (look.textContent = part[to]),
+    live: on => void el.classList.toggle('gp-drawn', !on)
+  };
 }
 
 export interface Shelf {
@@ -579,7 +612,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
   const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()),
+  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(),
     h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]),
     foot(button(T.back, back, 'back'), [], resume && button(T.resume, resume, 'main'))));
 }
@@ -627,13 +660,29 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
       more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote)), more(T.howPits, h('p', {}, `${fill(T.pitsNote, { key: pit })} ${T.seasonStops}`)), more(T.howSlides, h('p', {}, T.slideNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
       more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),
     h('div', { class: 'gp-credits' }, h('h3', {}, T.credits), h('p', {}, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, T.mapCredit)),
-      h('p', {}, `${T.musicCredit}: ${MUSIC_CREDIT.text}, `, h('a', { href: MUSIC_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.musicCut}`),
+      h('details', {}, h('summary', {}, `${T.musicCredit}: ${fill(T.musicList, { n: MUSIC_CREDITS.flatMap(q => q.titles).length, m: MUSIC_CREDITS.length })}`),
+        MUSIC_CREDITS.map(({ name, link, licence: [terms, text], titles }) => h('p', {}, `“${titles.join('”, “')}” `, h('a', { href: link, target: '_blank', rel: 'noopener' }, `${name} (${new URL(link).host.replace('www.', '')})`), ', ', h('a', { href: text, target: '_blank', rel: 'noopener' }, terms))), h('p', {}, T.musicCut)),
       h('p', {}, `${T.engineCredit}: `, h('a', { href: ENGINE_CREDIT.source, target: '_blank', rel: 'noopener' }, `${ENGINE_CREDIT.text} (freesound.org)`), ', ', h('a', { href: ENGINE_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `; ${ENGINE_CREDIT.free}, ${T.engineFree}. ${T.engineCut}`),
       h('p', {}, h('a', { href: noticesUrl, target: '_blank', rel: 'noopener' }, T.allCredits))),
     foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
 }
 
-export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go): HTMLElement {
-  return screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null,
-    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts)], button(T.resume, resume, 'main'))));
+export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go): HTMLElement {
+  return screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
+    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
+}
+/** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
+export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void } {
+  const view = h('div', { class: 'gp-view' });
+  const save = button(T.savePhoto, o.save, 'main');
+  // To the right is closer, so the numbers run the other way.
+  const slide = h('input', { type: 'range', min: String(least), max: String(most), step: '0.5', oninput: (e: Event) => o.lens(least + most - Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
+  slide.value = String(least + most - fov);
+  return {
+    el: screen('gp-photo', view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
+    saved() {
+      save.textContent = T.photoSaved;
+      setTimeout(() => (save.textContent = T.savePhoto), 1600);
+    }
+  };
 }

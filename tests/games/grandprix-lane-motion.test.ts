@@ -257,7 +257,11 @@ describe('a picture that holds still', () => {
   });
 
   it('has no grain that is new in every frame', () => {
-    expect(last).not.toMatch(/uniform float time/);
+    // The hot air over an engine that stands is all that knows the time, and moves the picture in slow waves instead of dotting it.
+    const heat = [...last.matchAll(/#ifdef HEAT\n([\s\S]*?)#endif/g)].map(m => m[1]);
+    expect(heat).toHaveLength(2);
+    expect(heat[1]).not.toMatch(/stir|fract|gl_FragCoord/);
+    expect(last.replace(/#ifdef HEAT\n[\s\S]*?#endif/g, '')).not.toMatch(/\btime\b/);
     expect(last).toMatch(/col \+= \(stir - 0\.5\) \/ 200\.0;/);
   });
 

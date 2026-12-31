@@ -274,7 +274,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     const wanted = (): boolean => mine === loads && fleet === stage.fleet;
     pace.hold(true);
     try {
-      await warm(renderer, scene, q.samples, [...roots, ...fleet.later()], wanted, last);
+      await warm(renderer, scene, q.samples, [...roots, ...fleet.later()], wanted, last, yields);
     } finally {
       if (wanted()) pace.hold(false);
     }

@@ -17,8 +17,8 @@ const HOOKS = ['onBeforeRender', 'onAfterRender', 'onBeforeShadow', 'onAfterShad
 
 const rest = (ms = 0): Promise<void> => new Promise(r => setTimeout(r, ms));
 
-/** `roots` is what to make ready, in the scene already or not; `last` is run at the end, for whatever is drawn outside the scene. Stops as soon as `wanted` says no. */
-export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, roots: THREE.Object3D[], wanted: () => boolean, last?: () => void): Promise<void> {
+/** `roots` is what to make ready, in the scene already or not; `last` is run at the end, for whatever is drawn outside the scene. Stops as soon as `wanted` says no, and between two lots waits for as long as `yields` does. */
+export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, roots: THREE.Object3D[], wanted: () => boolean, last?: () => void, yields?: () => Promise<void>): Promise<void> {
   const things: THREE.Mesh[] = [];
   const lights: THREE.Object3D[] = [];
   scene.traverse(o => {
@@ -102,6 +102,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
   const breathe = async (): Promise<boolean> => {
     if (performance.now() - began > SPELL) {
       await rest();
+      await yields?.();
       began = performance.now();
     }
     return wanted();

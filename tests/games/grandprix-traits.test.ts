@@ -106,6 +106,10 @@ describe('from one car to the next', () => {
     c.tick(0.1);
     expect(c.ahead).toBe(0);
   });
+  it('calls neither of two cars faster when their km/h read the same', () => {
+    expect(against('emerald', 'faenza', 'top')).toBe(0);
+    expect(against('albion', 'faenza', 'top')).toBe(1);
+  });
 });
 
 describe('a car in the studio', () => {

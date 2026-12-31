@@ -41,6 +41,8 @@ export function traitOf(t: TeamId, k: Trait): number {
 const EVEN = 0.028;
 /** Against the car somebody has now: more, less, or as good as the same. */
 export function against(t: TeamId, mine: TeamId, k: Trait): 1 | 0 | -1 {
+  // Its top speed is told in km/h, and two that read the same are the same.
+  if (k === 'top' && Math.round(figure.top(t)) === Math.round(figure.top(mine))) return 0;
   const by = traitOf(t, k) - traitOf(mine, k);
   return by > EVEN ? 1 : by < -EVEN ? -1 : 0;
 }

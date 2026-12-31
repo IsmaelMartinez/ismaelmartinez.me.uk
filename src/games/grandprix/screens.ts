@@ -506,7 +506,7 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
   const reach = (): void => {
     const b = swatches.find(s => s.classList.contains('on')), row = b?.parentElement;
     // The row alone: \`scrollIntoView\` would push the whole screen along with it.
-    if (b && row) row.scrollLeft = b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
+    if (b && row) row.scrollLeft = b.offsetLeft - row.offsetLeft - (row.clientWidth - b.offsetWidth) / 2;
   };
   return {
     el, view, near,

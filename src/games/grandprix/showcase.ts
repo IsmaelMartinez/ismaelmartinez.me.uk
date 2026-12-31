@@ -30,7 +30,7 @@ export interface Room {
 export const CLOSE: Record<Exclude<Part, 'whole'>, Look> = {
   nose: { from: [3.2, 0.62, 2.3], to: [1.55, 0.34, 0], fov: 36 },
   cockpit: { from: [1.6, 1.25, 1.95], to: [-0.05, 0.66, 0], fov: 36 },
-  engine: { from: [-1.2, 1.5, 2.3], to: [-1.1, 0.5, 0], fov: 38 },
+  engine: { from: [-1, 1.5, 2.75], to: [-0.8, 0.5, 0], fov: 38 },
   tail: { from: [-3.6, 0.85, 1.8], to: [-1.6, 0.5, 0], fov: 40 }
 };
 
@@ -89,10 +89,13 @@ export function whole(turn: number, aspect: number, room: Room, free = false): L
   return shifted({ from, to, fov: clamp((Math.atan(half) * 2) / TAU, free ? 14 : 24, 96) }, room.foot - room.top);
 }
 
+/** Towards the nose on a screen held upright, m, so that a picture of the engine does not cut the driver's head in two. */
+const ON = 0.24;
 /** A close one on a screen of this shape: as wide from side to side as it was meant, as far as that goes. */
 export function near(look: Look, aspect: number, room: Room): Look {
   const wide = Math.tan((look.fov / 2) * TAU) * Math.max(1, 1.25 / aspect);
-  return shifted({ ...look, fov: Math.min(62, (Math.atan(wide) * 2) / TAU) }, (room.foot - room.top) * 0.8);
+  const on = look === CLOSE.engine && aspect < 0.9 ? ON : 0;
+  return shifted({ from: [look.from[0] + on, look.from[1], look.from[2]], to: [look.to[0] + on, look.to[1], look.to[2]], fov: Math.min(62, (Math.atan(wide) * 2) / TAU) }, (room.foot - room.top) * 0.8);
 }
 
 /** Radians a second it turns by itself. */

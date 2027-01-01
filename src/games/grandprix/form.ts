@@ -7,7 +7,11 @@ import { clamp } from '../engine/math';
 import { POINTS, RIVAL_PACE, type Difficulty } from './race';
 import { TEAMS, type TeamId } from './teams';
 
-const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.7, 0.95], ace: [0.85, 1.05] };
+/**
+ * How far each may go. Hard used to stop at 0.85, where the tidiest hands there are were never on the podium in 64 races and quick ones came home in the last two in
+ * four races of ten; at 0.8 they win one in sixteen and one in sixty. Whoever has won there meets them no slower for it (`KEPT`).
+ */
+const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.7, 0.95], ace: [0.8, 1.05] };
 
 /** The level of each setting, and the one somebody first won at. */
 export interface Form extends Record<Difficulty, number> {

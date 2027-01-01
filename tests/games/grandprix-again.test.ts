@@ -93,6 +93,19 @@ describe('the step from one level to the next', () => {
     expect(nextPace('rookie', 0.65, -19, 280, false, false)).toBeGreaterThan(0.59);
   });
 
+  it('lets hard come within reach of whoever is at the back of it every time, and not of whoever has won there', () => {
+    let f = newForm();
+    for (let k = 0; k < 20; k++) f = learn(f, 'ace', -25, 240, false);
+    expect(f.ace).toBe(0.8);
+    // Somebody who won there, and has a bad year after it, still has what they beat.
+    f = learn(newForm(), 'ace', 3, 240, false);
+    for (let k = 0; k < 20; k++) f = learn(f, 'ace', -25, 240, false);
+    expect(f.ace).toBe(0.9);
+    f = newForm();
+    for (let k = 0; k < 20; k++) f = learn(f, 'pro', -25, 240, false);
+    expect(f.pro).toBeLessThan(0.75);
+  });
+
   it('has the rivals answer a win in the best car by a nose, however many laps it had', () => {
     for (const d of ['rookie', 'pro', 'ace'] as Difficulty[]) for (const time of [240, 400, 800]) {
       const was = paceAt(newForm(), d);

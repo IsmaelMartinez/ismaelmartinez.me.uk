@@ -60,6 +60,7 @@ function row({ hands, level, toll }, careers) {
     'by season': Array.from({ length: Number(seasons) }, (_, k) => share(careers.flatMap(c => c.slice(16 * k, 16 * k + 16)), won)).join(' '),
     podiums: share(all, r => r.place <= 3),
     'last two': share(all, r => r.place >= 15),
+    ...(toll === 'damage' ? { broken: share(all, r => r.broke.length) } : {}),
     'leads held': `${led.filter(won).length}/${led.length}`,
     titles: single ? '-' : `${ends.filter(r => r.champion === 1).length}/${ends.length}`,
     // The rivals' pace in the last race of every career, by seed.

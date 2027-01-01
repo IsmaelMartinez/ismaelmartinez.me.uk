@@ -49,7 +49,7 @@
 .gp-extras .gp-btn { display: grid; gap: 0; align-content: center; font-size: 16px !important; font-weight: 600 !important; font-style: normal; padding: 5px 12px; min-height: 48px; line-height: 1.15; }
 .gp-extras .gp-who { grid-column: 1 / -1; } .gp-nat { width: 1.5em; height: 1em; flex: none; vertical-align: -.12em; margin-right: .4em; box-shadow: 0 0 0 1px rgb(245 242 233 / .35); } .gp-panel > .gp-who { justify-self: start; display: flex; align-items: center; gap: .6em; } .gp-panel > .gp-who small { font-size: 1em; }
 .gp-naming { display: grid; gap: 4px; max-width: 460px; font-size: 18px; } .gp-name { font: inherit; font-size: 24px; font-weight: 800; color: var(--ink); background: var(--paper); border: 0; border-radius: 0; min-height: 48px; padding: 4px 12px; width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; touch-action: manipulation; } .gp-name:focus { outline: 3px solid var(--hot); }
-.gp-nations { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; } .gp-nation { display: flex; align-items: center; min-height: 46px; padding: 4px 10px; border: 0; background: #1c1e24; color: var(--paper); font: inherit; font-size: 18px; line-height: 1.1; text-align: left; cursor: pointer; scroll-margin-bottom: 90px; } .gp-nation[aria-pressed='true'] { background: var(--paper); color: var(--ink); font-weight: 800; } .gp-nation:focus-visible, :is(.gp-pad, .gp-typed) .gp-nation:focus { outline: 3px solid var(--hot); outline-offset: -3px; }
+.gp-nations { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; } .gp-nation { display: flex; align-items: center; min-height: 46px; padding: 4px 10px; border: 0; background: #1c1e24; color: var(--paper); font: inherit; font-size: 18px; line-height: 1.1; text-align: left; cursor: pointer; scroll-margin-bottom: 90px; } .gp-nation[aria-pressed='true'] { background: var(--paper); color: var(--ink); font-weight: 800; } .gp-screen .gp-nation:focus-visible, :is(.gp-pad, .gp-typed) .gp-nation:focus { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-extras .gp-btn span { opacity: .75; } .gp-extras .gp-btn small { font-size: 18px; font-weight: 800; opacity: 1; }
 /* Always in sight: the rest of the screen goes by underneath it. */
 .gp-row { display: flex; gap: 10px; position: sticky; bottom: calc(-1 * var(--low, 0px)); z-index: 2; margin: 0 -6px calc(-1 * var(--low, 0px)); padding: 18px 6px max(clamp(12px, 3vmin, 30px), var(--nb)); }
@@ -117,10 +117,11 @@
 .gp-flag[aria-checked='true'] i { background: #2f9e55; } .gp-flag[aria-checked='true'] i::after { translate: 22px 0; }
 /* The music, over the options and on the pause menu: the switch, and what is playing with the way to the next. */
 .gp-jukebox { display: flex; gap: 6px; max-width: 720px; } .gp-jukebox .gp-flag { flex: 0 0 170px; }
-.gp-tune { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 12px; background: rgb(245 242 233 / .1); } .gp-tune p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; line-height: 1.15; } .gp-tune small { font-size: 16px; opacity: .75; }
+.gp-tune { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 12px; background: rgb(245 242 233 / .1); } .gp-tune p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; line-height: 1.15; } .gp-tune small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 16px; opacity: .75; }
 .gp-tune .gp-btn { flex: none; min-height: 44px; padding: 4px 14px; font-size: 18px; }
 @media (max-height: 520px) { .gp-shade .gp-jukebox { margin-top: 8px; } } /* Clear of the corner. */
-@media (max-width: 520px) { .gp-tune small { display: block; } .gp-jukebox { flex-wrap: wrap; } .gp-jukebox > * { flex: 1 0 100% !important; } }
+/* A long title takes a second line on an upright phone rather than lose its end. */
+@media (max-width: 520px) { .gp-tune p { white-space: normal; } .gp-jukebox { flex-wrap: wrap; } .gp-jukebox > * { flex: 1 0 100% !important; } }
 .gp-credits summary { padding: 13px 0; cursor: pointer; }
 /* ---- choosing a car and a circuit ---- */
 /* The car somebody has, coming out of its own colours, and the arrow to the others. */

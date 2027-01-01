@@ -243,7 +243,7 @@ export interface Settings {
 export type Help = 'off' | 'wet' | 'on';
 export const helps = (h: Help, wet: boolean): boolean => h === 'on' || (h === 'wet' && wet);
 
-export const DEFAULTS: Settings = { name: '', nation: PLAYER.nation, difficulty: 'rookie', car: 'verdant', circuit: 'kyalami', quality: 'auto', view: 'chase', line: true, autoBrake: 'wet', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
+export const DEFAULTS: Settings = { name: '', nation: PLAYER.nation, difficulty: 'rookie', car: 'verdant', circuit: 'kyalami', quality: 'auto', view: 'chase', line: true, autoBrake: 'off', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -275,11 +275,13 @@ export const forgetLevel = (): void => {
 
 export function loadSettings(): Settings {
   // The level is kept under another name since it can be `auto`: before that, every device had `high` written down whether it was chosen or not.
-  const s = json<Partial<Omit<Settings, 'quality'>> & { seasonToll?: unknown; quality?: unknown; graphics?: unknown }>(read(SETTINGS), {});
+  const s = json<Partial<Omit<Settings, 'quality'>> & { seasonToll?: unknown; quality?: unknown; graphics?: unknown; unaided?: unknown }>(read(SETTINGS), {});
   const oneOf = <T>(v: unknown, of: readonly T[], or: T): T => (of.includes(v as T) ? (v as T) : or);
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
   // It was on or off until it could be had for the rain alone, and off is no less of a choice for having come that way.
-  const help = (v: unknown): Help => (typeof v === 'boolean' ? (v ? 'on' : 'off') : oneOf(v, ['off', 'wet', 'on'] as const, Object.keys(s).length ? 'off' : 'wet'));
+  const help = (v: unknown, or: Help): Help => (typeof v === 'boolean' ? (v ? 'on' : 'off') : oneOf(v, ['off', 'wet', 'on'] as const, Object.keys(s).length ? 'off' : or));
+  // Every new device had the brakes seen to in the rain, and written down as if it had been asked for. It is off for all of them, once, and stays with whoever takes it after that.
+  const unasked = s.autoBrake === 'wet' && s.unaided !== true;
   // With settings of their own from before there was a choice, nobody is given it unasked.
   const chosen = oneOf(s.toll, TOLLS, (s as { damage?: unknown }).damage === true ? 'damage' : 'none');
   // For a while the season had a switch of its own, so that whoever had turned tyre wear off met it there all the same. The milder of the two is what counts now.
@@ -291,13 +293,13 @@ export function loadSettings(): Settings {
     car: oneOf(s.car, TEAM_IDS, DEFAULTS.car), circuit: oneOf(s.circuit, SEASON, DEFAULTS.circuit),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
-    line: flag(s.line, DEFAULTS.line), autoBrake: help(s.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
+    line: flag(s.line, DEFAULTS.line), autoBrake: unasked ? 'off' : help(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,
-    knowsStops: flag(s.knowsStops, s.seasonToll === undefined && chosen !== 'none'), steady: help(s.steady), rainAsked: flag(s.rainAsked, false), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), apexes: flag(s.apexes, DEFAULTS.apexes), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), sawBoost: flag(s.sawBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, knowsWear: flag(s.knowsWear, Boolean(s.stops)), tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
+    knowsStops: flag(s.knowsStops, s.seasonToll === undefined && chosen !== 'none'), steady: help(s.steady, DEFAULTS.steady), rainAsked: flag(s.rainAsked, false), weather: oneOf(s.weather, ['auto', 'dry', 'wet'], DEFAULTS.weather), rear: flag(s.rear, DEFAULTS.rear), apexes: flag(s.apexes, DEFAULTS.apexes), shine: flag(s.shine, DEFAULTS.shine), knowsBoost: flag(s.knowsBoost, false), sawBoost: flag(s.sawBoost, false), starts: Number.isInteger(s.starts) ? s.starts! : 0, stops: Number.isInteger(s.stops) ? s.stops! : 0, knowsWear: flag(s.knowsWear, Boolean(s.stops)), tapped: flag(s.tapped, false), aways: Number.isInteger(s.aways) ? s.aways! : 0
   };
 }
-export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality }));
+export const saveSettings = ({ quality, ...s }: Settings): void => write(SETTINGS, JSON.stringify({ ...s, graphics: quality, unaided: true }));
 
 /** What the arcade floor shows for this cabinet: the most championship points of any season so far, or of one race on its own. */
 export function bank(points: number): void {

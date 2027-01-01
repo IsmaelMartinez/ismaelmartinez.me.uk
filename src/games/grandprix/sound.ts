@@ -545,7 +545,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const load = lane ? 0.5 : me.shift > 0 ? Math.min(0.12, me.throttle) : me.throttle * (idle ? 0.85 : 1);
       const go = goOf(me.pit, me.spin);
       const othersLeft = besideGo(me.pit);
-      // It makes a little room for them on the radio, for the count, and for the car coming down.
+      // It makes a little room for them on the radio, and for the car coming down.
       const room = box!.radio() ? 0.55 : me.pit && idle ? roomAt(me.pit, me.health, pitSide(s.track)) : 1;
       // Off the grid it is one of sixteen until it has changed up for the first time.
       const opening = s.phase === 'grid' || (s.phase === 'live' && s.time < OPENING && me.gear < 2 && s.mode === 'race' && !me.pit);

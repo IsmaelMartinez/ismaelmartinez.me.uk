@@ -68,14 +68,26 @@ describe('help for the driver', () => {
     localStorage.clear();
   });
 
-  it('is there in the rain for somebody new, and is left as it was for anybody else', () => {
-    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'wet', rainAsked: false });
+  it('settles the car in the rain for somebody new, brakes for nobody, and is left as it was for anybody else', () => {
+    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'off', rainAsked: false });
     localStorage.setItem(KEY, JSON.stringify({ laps: 5, steady: false, autoBrake: true }));
     expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'on' });
     localStorage.setItem(KEY, JSON.stringify({ laps: 5 }));
     expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'off' });
     saveSettings({ ...loadSettings(), steady: 'wet', autoBrake: 'on', rainAsked: true });
     expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'on', rainAsked: true });
+  });
+
+  it('leaves the brakes alone where it was only ever there by default, and stays with whoever takes it', () => {
+    const old = { laps: 5, steady: 'wet', autoBrake: 'wet', rainAsked: false };
+    localStorage.setItem(KEY, JSON.stringify(old));
+    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'off' });
+    // Nor does it say that somebody wanted it if help was offered after a wet race: that is written down of whoever turned it down too.
+    localStorage.setItem(KEY, JSON.stringify({ ...old, rainAsked: true }));
+    expect(loadSettings().autoBrake).toBe('off');
+    // Chosen since, in the options or from that offer.
+    saveSettings({ ...loadSettings(), autoBrake: 'wet' });
+    expect(loadSettings().autoBrake).toBe('wet');
   });
 
   it('for the rain alone is none in the dry', () => {

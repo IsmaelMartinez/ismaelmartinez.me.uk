@@ -495,6 +495,8 @@ export function createHud(T: Record<string, string>): Hud {
       }
       lim.hidden = !limited(s) && !glow('lim');
       dress(lim, 'lim', 'lim');
+      // For as long as power is held back for a corner that was cut, the boost says that it is no use.
+      if (me.owed > 0) lights.set('boost', { until: now + 0.2, good: false });
       dress(revs, 'revs', 'revs');
       // The tow comes and goes by the metre; the sign of it does not.
       if (me.tow > 0.25) towed = now + 0.6;

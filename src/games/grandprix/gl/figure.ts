@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import { LAMPLIGHT } from './build';
-import { FLAGS, SPONSOR } from './livery';
+import { SPONSOR } from './livery';
+import { paintFlag } from '../nations';
 import type { Look } from './looks';
 import { closed, painted, picture } from './slim';
 import { squash } from './squash';
@@ -350,12 +351,7 @@ function stitches(t: THREE.Texture, k: number, d: NonNullable<Look['suit']>): vo
   const y = (8 + 2 * k) * 64;
   c.fillStyle = '#000';
   c.fillRect(0, y, 256, 128);
-  const [down, ...bars] = FLAGS[d.nation] ?? [false, '#808080'];
-  bars.forEach((ink, n) => {
-    c.fillStyle = ink;
-    if (down) c.fillRect((96 * n) / bars.length, y, 96 / bars.length + 0.5, 64);
-    else c.fillRect(0, y + (64 * n) / bars.length, 96, 64 / bars.length + 0.5);
-  });
+  paintFlag(c, d.nation, 0, y, 96, 64);
   c.fillStyle = '#fff';
   c.fillText(String(d.number), 192, y + 34, 120);
   c.fillText(d.short, 128, y + 98, 240);

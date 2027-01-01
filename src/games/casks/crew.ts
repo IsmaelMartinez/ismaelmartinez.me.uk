@@ -302,15 +302,17 @@ const HALF_BEARD = rowsOf(`
   ........wx........`);
 /* A wellington, 1 to 4 from the light to the dark, its top turned down, its toe forward, and its sole. */
 const WELLY = rowsOf(`
-  1111222334.
-  .33333344..
-  .112234....
-  .112234....
-  .112234....
-  .1122344...
-  .11222333..
-  .112222334.
-  .SSSSSSSSS.`);
+  .11122334.
+  .33333344.
+  ..112234..
+  ..112234..
+  ..112234..
+  ..112234..
+  ..112234..
+  ..1122344.
+  ..11222334
+  .112222334
+  .SSSSSSSSS`);
 const TIPPED_WELLY = rowsOf(`
   .1112....
   1112234..
@@ -433,6 +435,8 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
     sheet.next();
     draw(sheet, FISHER_PAINT, face, -8, chin - 15);
     draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin + 2);
+    // All one piece, or there is a line between his face and his beard.
+    sheet.join();
   };
   const mouth = (combed ? HALF_MOUTH : FISHER_MOUTH)[hurrah ? 2 : m.mouth];
   const bald = combed ? [...(capped ? FISHER.slice(0, 9) : COMBED), ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;

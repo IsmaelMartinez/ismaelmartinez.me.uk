@@ -20,7 +20,7 @@ import { askable, nextOf, type WeekendHint } from './weekend';
 export const HINTS = [
   'fog', 'cow', 'casks', 'other', 'towel', 'tin', 'thistle', 'crab', 'captain', 'trade', 'pub', 'quim', 'dolors', 'granny', 'square',
   'bread', 'tomato', 'rub', 'good', 'feed', 'fishy', 'lure', 'wind', 'throw',
-  'hill', 'rude', 'bridge', 'still', 'hook', 'patch', 'warm', 'drink', 'gate', 'dinner', 'eat', 'ferran', 'away', 'dog', 'sink', 'table', 'week', 'sail',
+  'hill', 'rude', 'bridge', 'still', 'hook', 'patch', 'warm', 'drink', 'gate', 'back', 'dinner', 'eat', 'ferran', 'away', 'dog', 'sink', 'table', 'week', 'sail',
   'key', 'shut', 'hide', 'air', 'loaf', 'chop', 'drop', 'third', 'veg', 'steak',
   'nTin', 'nCow', 'nLetter', 'nSea', 'nCrab', 'nDance', 'nLid', 'nSky', 'nBed'
 ] as const;
@@ -52,6 +52,10 @@ const CLEAR: readonly Weather[] = ['sun', 'rain', 'wind'];
 const FORECAST: readonly HintId[] = ['fog', 'cow', 'captain', 'trade', 'wind', 'warm', 'hide', 'air', 'sail', 'nSky', 'sand', 'hinge', 'four', 'oiled', 'unpack', 'fill', 'keep'];
 /** Those with something to be said between the nudge and the whole of it, for whoever would sooner work it out. */
 const MIDDLE: Partial<Record<HintId, LineKey>> = { dolors: 'hint.dolorsHalf', sink: 'hint.sinkHalf', air: 'hint.airHalf', steak: 'hint.steakHalf', tip: 'hint.tipHalf' };
+
+/** What is done in a place that the plain words for it take as read, for whoever is somewhere else. */
+const INSIDE: Partial<Record<Place, readonly HintId[]>> = { still: ['hook', 'patch', 'warm', 'drink'], butcher: ['air', 'loaf', 'chop', 'drop', 'veg', 'steak', 'third'] };
+const whither = (s: Story, id: HintId): Beat[] => (['still', 'butcher'] as const).filter(at => s.place !== at && INSIDE[at]!.includes(id)).flatMap(at => say('fernando', `hint.at.${at}`));
 
 /** The first door on the way from one place to another. The harbour is between all of them. */
 const WAY: Record<Place, (to: Place) => Spot> = {
@@ -111,6 +115,8 @@ function upThere(s: Story): Goal {
   }
   if (!f.washed) {
     if (!f.sawHouse) return at('gate', 'hill', 'use', 'gate');
+    // Whoever has got up from her table has to be told of the gate before anything that is done at it.
+    if (s.place !== 'house') return at('back', 'house', 'talk', 'avia');
     if (s.asked.includes('avia.table')) return at('sink', 'house', 'talk', 'avia');
     if (!s.items.includes('plate')) return at('dinner', 'house', 'talk', 'avia');
     if (!n('ate')) return { hint: 'eat', move: { self: 'plate' }, place: 'house' };
@@ -359,12 +365,14 @@ export function hint(s: Story): Beat[] {
   // What he has said straight he need not say every time, if there is something else.
   const told = times(s, `hint.${id}2`);
   const half = s.asked.includes(`hint.${id}`) && (!again || told % 2) ? MIDDLE[id] : undefined;
+  // Once he has said it straight and is asked again for the same, he owns up to it every other time.
+  const same = again && told > 1 && told % 2 === 0 && !half && !more.length && !strange(s) && s.place !== 'night' ? say('fernando', told % 4 === 2 ? 'hint.same' : 'hint.same2') : [];
   const line: LineKey = half ?? (again ? plain : id === 'dog' && (s.count.ferran ?? 0) < FERRAN_EATS ? 'hint.dog1' : `hint.${id}`);
   return [
     // That night it is the donkey who knows, and he who has it from him.
     ...(s.place === 'night' ? say('donkey', 'donkey.says') : met ? [] : ([{ who: 'fernando', line: 'fernando.psst' }, { who: 'paco', line: 'fernando.who' }, { who: 'fernando', line: 'fernando.me' }] as const)),
     // In the middle of a bout that nobody has armed him for, or asked twice who there is to ask, he says who.
-    ...(strange(s) ? whose(s.duel.excuse!) : more.length && told % 3 ? [] : [...(first ? say('fernando', again ? 'hint.first2' : 'hint.first') : []), { who: 'fernando', line } as const, ...(id === 'rude' && again ? whose(teacher(s)[0]) : [])]),
+    ...(strange(s) ? whose(s.duel.excuse!) : more.length && told % 3 ? [] : [...same, ...(again ? whither(s, id) : []), ...(first ? say('fernando', again ? 'hint.first2' : 'hint.first') : []), { who: 'fernando', line } as const, ...(id === 'rude' && again ? whose(teacher(s)[0]) : [])]),
     ...more,
     { change: x => {
       x.asked = [...new Set([...x.asked, ...(x.place === 'night' ? [] : ['hint']), `hint.${id}`])];

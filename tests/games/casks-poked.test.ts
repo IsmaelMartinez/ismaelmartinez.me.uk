@@ -68,12 +68,17 @@ describe('Two Casks: poked at more than once', () => {
       expect(beat).toMatchObject({ line: `quip.on.${spot}.any`, held: 'boot' });
     }
   });
-  it('is asked about a cask only where a cask is no use, and shrugs in between', () => {
+  it('is asked about a cask once, and only where a cask is no use, and shrugs from then on', () => {
     const [first, then, after, last] = over(at('beach', 'sun', DAY, ['empty']), 4, 'use', 'light', 'empty');
     expect(first).toBe('quip.cask');
     expect(then).toMatch(/^no\.with/);
-    expect(after).toBe('quip.cask');
+    expect(after).toMatch(/^no\.with/);
     expect(last).toMatch(/^no\.with/);
+    // Holding it out to the sheep first takes nothing from his own, nor the other way round.
+    const island = at('hill', 'sun', UP, ['full']);
+    expect(play(island, 'use', 'flock', 'full')).toEqual(['quip.cask.flock']);
+    island.place = 'beach';
+    expect(play(island, 'use', 'light', 'full')).toEqual(['quip.cask']);
     expect(play(at('house', 'sun', UP, ['full']), 'use', 'clock', 'full')).toEqual(['quip.cask.house']);
     expect(play(at('hill', 'sun', UP, ['full']), 'use', 'flock', 'full')).toEqual(['quip.cask.flock']);
     expect(play(at('harbour', 'sun', DAY, ['empty']), 'use', 'captain', 'empty')).toEqual(['cap.abandon']);

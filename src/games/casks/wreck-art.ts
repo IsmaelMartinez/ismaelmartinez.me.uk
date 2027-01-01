@@ -29,6 +29,37 @@ const HANDS_OVER = 572;
 // ---------------------------------------------------------------- outside, seen from inside
 
 /** The sky in a porthole, which is all of the weather that gets in. */
+/* A gull from the neck up, on its way past, and the same one having a look at what there is. */
+const PASSES = `
+  ..WWWW....
+  .WWWWWW...
+  .WWWkWWyy.
+  .WWWWWWyyo
+  .gWWWWWoo.
+  ..gWWWW...
+  ..gWWWW...
+  .gWWWWWW..
+  ggWWWWWWW.
+  ggWWWWWWWW`.trim().split(/\s+/);
+const PEEPS = `
+  ..WWWWWW..
+  .WWWWWWWW.
+  .WkWWWWkW.
+  .WWWyyWWW.
+  .gWWyoWWW.
+  ..gWyoWW..
+  ..gWWoWW..
+  .gWWWWWWW.
+  ggWWWWWWWW
+  ggWWWWWWWW`.trim().split(/\s+/);
+const GULL_PAINT: Readonly<Record<string, string>> = { W: '#fbf7ee', g: '#a9b3c6', k: '#2c2136', y: '#f6bc4c', o: '#d9802e' };
+/** Every so often a gull goes by outside from one window to the next, stops at the middle one and has a good look at the menu. */
+export function inspector(t: number): { x: number; peeps: boolean } | null {
+  const s = (t % 25) - 16;
+  if (t <= 0 || s < 0 || s > 7) return null;
+  return { x: s < 2 ? 246 + s * 42 : s < 4.6 ? 330 : 330 + (s - 4.6) * 42, peeps: s >= 2.2 && s < 4.4 };
+}
+
 function pane(ctx: Ctx, n: number, x: number, weather: Weather, t: number): void {
   const [y, r] = [PANE_Y, 17];
   const { sky } = LIGHT[weather];
@@ -64,6 +95,12 @@ function pane(ctx: Ctx, n: number, x: number, weather: Weather, t: number): void
         across('#d3e2ea', px, px + 2, py, 4);
         across('#9fb4c2', px, px + 2, py - 8, 8);
       }
+    }
+    const by = inspector(t);
+    if (by && Math.abs(by.x - x) < r + 12) {
+      const left = Math.round((by.x - x) / 2) * 2 - 10;
+      const bob = by.peeps || by.x === 330 ? 0 : (Math.floor(t * 4) % 2) * 2;
+      (by.peeps ? PEEPS : PASSES).forEach((row, j) => [...row].forEach((q, i) => GULL_PAINT[q] && across(GULL_PAINT[q], left + i * 2, left + i * 2 + 2, -4 + j * 2 + bob)));
     }
     if (weather === 'sun') across('#ffffff', -10, -4, -12);
   });
@@ -321,12 +358,14 @@ function withTheCase(age: number, to: number): Post & { bare?: boolean } {
 const AT_WORK: readonly LineKey[] = ['aboard.slant', 'aboard.laid', 'aboard.who'];
 
 /** Where he is and what he is doing there. */
-export function postOf(f: Frame, t: number): Post & { bare?: boolean } {
+export function postOf(f: Frame, t: number, weather: Weather = 'sun'): Post & { bare?: boolean } {
   const { story: s } = f;
   const key = f.line?.key;
   const age = f.still ? 9 : (f.line?.age ?? 9);
   const served = s.asked.includes('tipped');
   const idle: Post = served ? { x: AT_TABLE[0], y: AT_TABLE[1], duty: s.flags.weekend ? 'stands' : 'lays', k: Math.floor(t * 0.4) % 2 ? 1 : 0 } : { x: ON_CASE[0], y: ON_CASE[1], duty: 'waits', aside: Math.sin(t * 0.5) > 0.7 };
+  // One never knows who they are, or whom they write for.
+  if (!key && weather !== 'fog' && inspector(t)?.peeps) return { ...idle, duty: 'tie', k: Math.floor(t * 3) % 2 ? 1 : 0 };
   if (key && AT_WORK.includes(key)) return { x: AT_TABLE[0], y: AT_TABLE[1], duty: 'lays', k: Math.floor(t * 0.8) % 2 ? 1 : 0 };
   switch (key) {
     case 'aboard.him':
@@ -385,7 +424,7 @@ export function drawWreck(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   if (weather === 'sun') aslant(ctx, () => swims(ctx, t));
   const rubbing = key === 'tip.rubs' || key === 'tip.here' || (key === 'tip.rubbed' && age > 0.9);
   breakfast(ctx, rubbing ? null : s.asked.includes('rubbed') ? 'red' : 'plain');
-  const post = postOf(f, t);
+  const post = postOf(f, t, weather);
   const served = s.asked.includes('tipped');
   aslant(ctx, () => {
     if (key === 'tip.pound' && age > 3.4 && age < 5) rung(ctx, age - 3.4);

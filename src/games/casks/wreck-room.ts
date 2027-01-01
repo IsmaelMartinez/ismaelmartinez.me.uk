@@ -306,7 +306,7 @@ function sideboard(ctx: Ctx): void {
   oval(ctx, '#c0503c', tx + 26, ty - 22, 3);
 }
 
-/** Whatever was not nailed down, getting on with one another in the corner: the most of it dark, one chair that has come out on top, three hats, and a shoe. */
+/** Whatever was not nailed down, getting on with one another in the corner: an oar, a trunk, a sail, one chair that has come out on top, three hats, and a shoe. */
 function heap(ctx: Ctx): void {
   const [DARK, DIM, EDGE] = ['#50364a', '#7e5058', '#a87464'];
   poly(ctx, 'rgba(38,16,46,0.44)', 716, HIGH + 8, 742, HIGH - 2, 870, HIGH - 2, 884, HIGH + 14, 850, HIGH + 24, 740, HIGH + 22);
@@ -319,11 +319,45 @@ function heap(ctx: Ctx): void {
     [838, 276, 876, 270, 876, 276, 838, 282], [866, 272, 872, 272, 876, 298, 870, 298]
   ]) poly(ctx, DIM, ...pts);
   for (const [x, y, w] of [[752, 276, 26], [772, 252, 12], [787, 226, 20], [789, 240, 16], [839, 276, 20]]) slab(ctx, EDGE, x, y, w, 2);
-  // A tray in there, of which there is nothing but the shine.
-  poly(ctx, '#46303f', 826, 262, 838, 252, 856, 254, 864, 266, 858, 280, 842, 284, 828, 276);
-  poly(ctx, '#b9c8d4', 834, 262, 842, 256, 846, 257, 832, 272, 830, 268);
-  poly(ctx, '#f4fbff', 836, 262, 842, 257, 844, 258, 834, 268);
-  poly(ctx, '#7c8ba0', 846, 278, 858, 262, 860, 265, 850, 279);
+  // An oar, which is no use to anybody by itself, and is why it has been kept.
+  poly(ctx, INK, 826, 268, 857, 198, 852, 190, 862, 160, 876, 158, 880, 168, 868, 198, 864, 202, 834, 270);
+  poly(ctx, '#c48a54', 828, 268, 860, 198, 863, 200, 832, 269);
+  poly(ctx, '#f0e0c0', 855, 190, 864, 162, 872, 161, 861, 197, 858, 196);
+  poly(ctx, '#b8a08c', 872, 161, 876, 161, 877, 168, 865, 197, 861, 197);
+  poly(ctx, '#d0564a', 861, 171, 864, 162, 872, 161, 876, 161, 877, 168, 875, 174);
+  // Somebody's trunk, which was for the one night.
+  poly(ctx, INK, 744, 303, 744, 270, 752, 259, 806, 259, 808, 303);
+  poly(ctx, '#a86a4c', 747, 272, 754, 262, 804, 262, 806, 272);
+  slab(ctx, '#d99a68', 754, 262, 50, 2);
+  slab(ctx, '#7c4a42', 747, 276, 58, 24);
+  slab(ctx, '#5c3438', 747, 294, 58, 6);
+  slab(ctx, INK, 747, 273, 58, 2);
+  for (const x of [758, 790]) {
+    slab(ctx, '#4a2c34', x, 262, 6, 38);
+    slab(ctx, '#8a5a4c', x, 262, 2, 38);
+  }
+  // Brass at its corners, and a lock on it for form's sake.
+  for (const [x, w] of [[747, 6], [800, 5]] as const) {
+    slab(ctx, '#c8963c', x, 276, w, 6);
+    slab(ctx, '#fbe08a', x, 276, w, 2);
+    slab(ctx, '#c8963c', x, 294, w, 6);
+    slab(ctx, '#fbe08a', x, 294, 2, 6);
+  }
+  slab(ctx, '#f0c45a', 772, 270, 10, 10);
+  slab(ctx, '#8a5a2c', 772, 278, 10, 2);
+  slab(ctx, INK, 776, 274, 2, 4);
+  // What is left of a sail, thrown over the rest of it: it hangs in flat folds from whatever holds it up, and it has been mended by somebody who was in a hurry as well.
+  poly(ctx, INK, 796, 306, 800, 282, 812, 258, 840, 244, 862, 250, 880, 262, 888, 306);
+  poly(ctx, '#a89aa4', 799, 304, 803, 283, 814, 261, 840, 247, 861, 253, 878, 264, 885, 304);
+  poly(ctx, '#dccfc4', 803, 283, 814, 261, 840, 247, 846, 249, 830, 268, 822, 304, 812, 298, 806, 304, 799, 304);
+  poly(ctx, '#f4e8d4', 814, 261, 840, 247, 846, 249, 832, 262, 812, 270);
+  poly(ctx, '#7c6e86', 846, 249, 861, 253, 852, 274, 850, 304, 840, 304, 842, 272);
+  poly(ctx, '#62546e', 868, 268, 878, 264, 885, 304, 874, 304);
+  // The seam, stitch by stitch, and the tear beside it, with the dark looking out.
+  poly(ctx, '#8c7c86', 826, 262, 828, 262, 816, 300, 814, 300);
+  for (let i = 0; i < 5; i++) slab(ctx, '#fff6e0', 822 - i * 2, 268 + i * 6, 6, 2);
+  poly(ctx, '#33202e', 856, 264, 862, 266, 858, 276, 864, 288, 858, 284, 852, 274);
+  slab(ctx, '#c9bcc0', 862, 266, 2, 8);
   // On top of everybody, on its back, with its legs in the air: one whole chair.
   ctx.save();
   ctx.translate(808, 212);

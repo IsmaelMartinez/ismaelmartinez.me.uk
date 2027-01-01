@@ -29,6 +29,7 @@ import { createShop } from './keeping';
 import { kissing } from './kiss';
 import { late } from './beats';
 import { breakfast } from './waiter';
+import { plume } from './plume';
 import { createPassers, type Street } from './passers';
 import { createPub } from './pub';
 import { FAR, farWidth, HORIZON, LIGHT, LOFT, NEAR, nearWidth, paintFar, paintLoft, paintNear, paintPlace, outdoors, stageWidth, SUN_AT, weathered, type Stage } from './scene';
@@ -42,13 +43,15 @@ import { arrives, ballOff, covered, escaped, shelter, shelterGone, shut, signals
 import { afloat, beam, bird, crests, glitter, gusts, rainfall, rough as roughOf, shore } from './weather';
 import {
   awaits, AWAY, BEHIND, blinded, boothMouth, butcherClose, butcherHas, butcherLook, butcherMouth, butcherView, choirMouth, choral, createManor, createNights, dogWords,
-  drains, drawButcher, drawCall, drawDeck, drawDram, drawDug, drawGap, drawHidden, drawHill, drawLastBeach, drawStill, drawTenant, drawVan, drawWreck, elsewhere, GAP, givesAt,
+  drains, drawButcher, drawCall, drawDeck, drawDram, drawDug, drawGap, drawHidden, drawHill, drawLastBeach, drawLet, drawStill, drawTenant, drawVan, drawWreck, elsewhere, GAP, givesAt,
   glass, here, HOOKED, hushed, inBurn, nightMouth, nightWords, noted, past, peers, pencilled, queue, rise, scrubbing, SCRUBS, SITS_AT, SPARE, swigs, underMoon, unfolding,
   unpacked, unpackingShow
 } from './later';
 
 /** From his feet to over his hair, standing and sitting on the sand. */
 const TALL = [92, 68] as const;
+/** What comes out of a chimney: in the light, out of it, and the underside. */
+const SMOKE = ['#f6f3ea', '#dcdae0', '#b4b3c6'] as const;
 
 /** For how long Jaume has had a fish, as long as he is still holding it up. */
 const HOLDS: readonly LineKey[] = ['trade.caught', 'trade.what', 'trade.seven', 'trade.kettle', 'trade.lid', 'trade.lies'];
@@ -357,27 +360,20 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
   const blow = (t: number, i = 0) => (weather === 'wind' ? 5 + Math.sin(t * 7 + i) * 2.5 : Math.sin(t * 1.4 + i) * 1.2);
 
   function smoke(c: Ctx, t: number, x: number, y: number, size: number, i: number): void {
-    const puffs = weather === 'wind' ? 12 : 8;
-    // The side away from the light first, then the light on it.
-    for (const lit of [0, 1]) {
-      for (let k = 0; k < puffs; k++) {
-        const a = (t * 0.16 + k / puffs + i * 0.13) % 1;
-        const [px, py] = [x + a * (weather === 'wind' ? 90 : 22) * size + Math.sin(a * 8 + i) * 3, y - a * (weather === 'wind' ? 14 : 44) * size];
-        const [rx, ry] = [(3 + Math.sin(a * Math.PI) * 6) * size * (1 - a * 0.55), (2.4 + Math.sin(a * Math.PI) * 4.4) * size * (1 - a * 0.55)];
-        oval(c, ['#c3c3d2', '#f3f1ea'][lit], px - lit * rx * 0.3, py - lit * ry * 0.3, rx * (lit ? 0.72 : 1), ry * (lit ? 0.7 : 1));
-      }
-    }
+    const wind = weather === 'wind';
+    plume(c, t, { x, y, toX: x + (wind ? 104 : 26) * size, toY: y - (wind ? 12 : 54) * size, thick: 13 * size, tones: SMOKE, speed: wind ? 22 : 9, seed: i });
   }
 
   /** People with somewhere to be: where they go is in passers.ts. */
   function passers(f: Frame, t: number): void {
     if (weather === 'fog') return;
     const wet = weather === 'rain';
-    for (const { x, y, i, dir, walked, shown } of walkers.step(stage as Street, f.clock, f.still, f.paco.x, staged(f))) {
+    for (const { x, y, i, dir: way, walked, shown, looks } of walkers.step(stage as Street, f.clock, f.still, f.paco.x, staged(f), f.paco.face)) {
+      const dir = looks ?? way;
       const who = f.story.flags.down && !wet ? fan(i) : stranger(i);
       const [out, high] = gripOf(who);
       const [bx, by] = [x + dir * out * 2, y - high * 2];
-      const draw = () => person(ctx, x, y, who, { face: dir, clock: t, stride: f.still ? undefined : walked * 0.16, arms: (wet && shown === 1) || who.holds === 'bread' || who.holds === 'pennant' ? 'hold' : undefined });
+      const draw = () => person(ctx, x, y, who, { face: dir, clock: t, stride: f.still || looks ? undefined : walked * 0.16, arms: (wet && shown === 1) || who.holds === 'bread' || who.holds === 'pennant' ? 'hold' : undefined });
       // Through a doorway, a side of him at a time.
       if (shown < 1) within(ctx, dir > 0 ? x - 26 : x + 26 - 52 * shown, y - 130, 52 * shown, 140, draw);
       else draw();
@@ -420,7 +416,9 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     shore(ctx, weather, t, f.camera);
     if (weather !== 'sun') beam(ctx, t, 290, 90);
     birds(t, 480, 74);
+    const cow = cowOn(f);
     weatherwise(c => {
+      if (!cow && weather !== 'fog') drawLet(c, 1266, 316);
       if (weather !== 'fog') afloat(c, weather, t, f.still ? 700 : 420 + ((t * 4) % 420));
       posts(c);
       if (there.includes('trumpet')) strayTrumpet(c);
@@ -439,7 +437,6 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     drawDug(ctx, f, weatherwise);
     if (there.includes('thistle')) inked(ctx, 'thistle', Math.floor(t * 12), 964, 296, [36, 66, 36, 6], c => thistle(c, 0, 0, blow(t)));
     if (there.includes('towel')) drawTowel(ctx, 1108, 314, !!f.story.flags.cowGone || risen(f) > 0.55);
-    const cow = cowOn(f);
     if (cow === 'goes') drawLeaving(ctx, 1112, 310, risen(f));
     else if (cow && there.includes('cow')) drawCow(ctx, 1112, 310, says('cow'), own(f, 'cow'));
     if (!cow) drawTenant(ctx, 1206, 322, weather, t);

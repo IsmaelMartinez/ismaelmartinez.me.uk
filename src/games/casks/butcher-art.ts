@@ -10,7 +10,7 @@ import { CALLERS, type Caller } from './butcher';
 import { close, closing, nearMouth, pays } from './butcher-close';
 import { crowd, eyes, hats, inTheDark, RANKS, type Mood } from './butcher-crowd';
 import { atWork, type Task } from './butcher-paco';
-import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle, openDoor, outside, PANE, RAIL, shopFront, SPARE, spareHook, sunlit, theSteak } from './butcher-room';
+import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle, openDoor, outside, PANE, RAIL, shopFront, SPARE, spareHook, sunlit, theSteak, turning } from './butcher-room';
 import { CARME } from './carme';
 import { drawBalcony } from './choir';
 import { fisher, quim } from './crew';
@@ -701,7 +701,9 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
     chalked(ctx, !!against);
     needle(ctx, t);
     // Hamish has taken the place of the two that were there before.
-    HAMS.forEach((x, i) => (!sun && gone(f, 'hamish') && Math.abs(HANGS.hamish[0] - x) < 40) || ham(ctx, i, x, sun, 0, key === 'own.breath' && !f.still ? Math.min(2, Math.floor(age * 3)) : 0, key === 'own.swallow' && !f.still && Math.abs(age - 0.9) < 0.35));
+    // Whichever it is keeps still for anybody who has something to say to it.
+    const [who, side] = key ? [0, 0] : turning(t);
+    HAMS.forEach((x, i) => (!sun && gone(f, 'hamish') && Math.abs(HANGS.hamish[0] - x) < 40) || ham(ctx, i, x, sun, 0, key === 'own.breath' && !f.still ? Math.min(2, Math.floor(age * 3)) : 0, key === 'own.swallow' && !f.still && Math.abs(age - 0.9) < 0.35, i === who ? side : 0));
     if (!s.flags.hiding || sun) spareHook(ctx, 0);
     if (against && sun) {
       // Jaume's. He says that it looked cold.

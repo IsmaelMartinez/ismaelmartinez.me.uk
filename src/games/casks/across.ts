@@ -19,6 +19,6 @@ export { elsewhere } from './meantime';
 export { drawPlumbing, drawVan, plumbing } from './plumbing';
 export { drawGap, GAP, gapAt, shouted, VIEW } from './spyglass';
 export { blinded, drawDram, drawStill, still, stillNear, swigs, unpacked } from './still';
-export { drawTenant } from './tenants';
+export { drawLet, drawTenant } from './tenants';
 export { boothMouth, unpacking, unpackingShow } from './unpacking';
 export { drawDug, drawWreck, wreckNear, wreckRoom } from './wreck-art';

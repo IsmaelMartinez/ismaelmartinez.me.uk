@@ -21,7 +21,7 @@ import { goTo, landed } from '../../src/games/casks/ways';
 import { EARLY, FOUND, LATE, flat, staged, wander } from './casks-play';
 
 describe('Two Casks: everything there is to say', () => {
-  const COUNTED = [...QUIPPED, ...TWICE, 'served.self', 'asks', 'nt.cow', 'friendly', 'rang', 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...[...AGAIN, ...AGAIN_NOW, 'clock', 'ferran', 'dog', 'avia', 'plant', 'basin', 'troll', 'angels'].map(what => `look.${what}`),  ...VERBS.map(v => `no.${v}`), 'no.with'];
+  const COUNTED = [...QUIPPED, ...TWICE, 'served.self', 'carme', 'band', 'books', 'gran', 'asks', 'nt.cow', 'friendly', 'rang', 'parps', 'party.captain', 'party.lawyer', ...['sat', 'knock', 'queue', 'church', 'till', 'eggs', 'rules', 'camp', 'pots'].map(what => `aside.${what}`), 'byes', 'dishes', 'war', 'war.more', 'idle.mum', 'idle.captain', 'idle.fisher', 'idle.champion', 'idle.regular', 'idle.ferran', 'refused', 'shown.troll', 'after', 'after.sink', 'offered', 'far', 'telescope', 'look.plate', 'look.night', 'hook', 'book', 'samples', 'sampled', 'trapdoor', 'signpost', 'look.sky', 'look.goat', 'look.still', 'look.flock', 'look.cow', 'look.copper', 'look.soup', 'look.front', 'look.trapdoor', 'look.coats', 'leaving', 'burn', 'goat', 'ferran', 'pudding', 'ate', 'full', 'emptied', 'tomato', 'bread', 'thistle', 'ow', 'pound', 'splash', 'rubbed', 'sliced', 'lawyer', 'trumpet', 'meanwhile', 'lost', 'hid', 'steak', 'got.bread', 'got.tomato', 'got.goodoil', ...['hamish', 'dolors', 'fisher', 'quim', 'granny'].map(who => `party.${who}`), ...[...AGAIN, ...AGAIN_NOW, 'clock', 'ferran', 'dog', 'avia', 'plant', 'basin', 'troll', 'angels'].map(what => `look.${what}`),  ...VERBS.map(v => `no.${v}`), 'no.with'];
   const ASKED = Object.keys(SPITE).map(w => `moan.${w}`);
   /** Everything done so many times, which nobody changes: whatever changes a story is given one of its own first. */
   const TIMES = Array.from({ length: 9 }, (_, turn) => Object.freeze(Object.fromEntries(COUNTED.map(what => [what, turn])))) as Story['count'][];
@@ -186,6 +186,19 @@ describe('Two Casks: everything there is to say', () => {
     once(Object.assign(staged('hill', 'sun', ['troll', 'crossed']), { count: { rosette: 1 } }), s => act(s, 'talk', 'troll'));
     once(Object.assign(staged('hill', 'sun', ['troll', 'crossed']), { asked: ['troll.named'] }), s => act(s, 'look', 'bridge'));
     once(Object.assign(staged('harbour', 'sun', LATE), { asked: SPEECH.map(who => `${who}.speech`) }), () => goTo(Object.assign(staged('harbour', 'sun', LATE), { asked: [...SPEECH.map(who => `${who}.speech`), ...Object.keys(en).filter(k => k.startsWith('news.'))] }), 'pub'));
+    // What the two angels have between them, what the top of the tower is asking for now, and whoever bides their time in the pub.
+    for (const [place, talk, ids] of [['still', 'angels', ['wings', 'sock', 'egg']], ['square', 'nuria', ['claim', 'claim2', 'claim3']]] as [Place, Talker, string[]][]) {
+      const s = Object.assign(staged(place, 'sun', LATE), { talk }) as Story;
+      for (const id of ids) once(s, x => { choices(x).forEach(c => heard.add(c.line)); const beats = choose(x, id); run(x, beats); return beats; });
+    }
+    for (const [spot, other] of [['quim', 'champion'], ['dolors', 'regular']] as [Spot, string][]) once(Object.assign(staged('pub', 'sun', LATE), { asked: [`${other}.insult`] }), s => act(s, 'talk', spot));
+    // What is no longer so is not said, and has something else in its place.
+    for (let n = 0; n < 5; n++) once(Object.assign(staged('harbour', 'sun', LATE), { talk: 'captain', count: { 'byes.captain': n } }), s => choose(s, 'bye'));
+    once(Object.assign(staged('still', 'rain', LATE), { talk: 'angels' }), s => choose(s, 'bye'));
+    for (const snored of [0, 1]) once(Object.assign(staged('still', 'rain', ['crossed']), { count: { snored } }), s => act(s, 'talk', 'angels'));
+    for (const n of [0, 1]) once(Object.assign(staged('house', 'sun', LATE), { count: { 'plate.plant': n } }), s => act(s, 'give', 'plant', 'plate'));
+    once(staged('harbour', 'sun', LATE, ['full']), s => thread(s, 31 * 24 * 3600_000));
+    for (const asked of [[], ['hint.hook', 'hint.hook2']] as string[][]) for (const told of [2, 4]) once(Object.assign(staged('square', 'sun', ['cowGone', 'quest', 'bill', 'hat', 'down', 'troll', 'crossed', 'sawHill', 'sawStill'], ['full', 'empty']), { asked: [...asked], count: { 'hint.hook2': told } }), hint);
     const counter = staged('shop', 'sun', ['gerald', 'sawShop']);
     for (let i = 0; i < 3; i++) for (const spot of ['father', 'calendar', 'shopdoor', 'sofa', 'drawers', 'till', 'shelf'] as const) once(counter, s => { const beats = act(s, 'moan', spot); run(s, beats); return beats; });
     for (const flags of [['quest'], ['quest', 'bill'], ['quest', 'bill', 'hat'], ['quest', 'bill', 'hat', 'washed'], ['quest', 'hat', 'washed', 'against', 'crossed', 'bill']] as Flag[][]) for (const todo of [0, 1, 2]) {
@@ -229,6 +242,7 @@ describe('Two Casks: everything there is to say', () => {
         }
       }
     }
+    for (let books = 0; books < 4; books++) once(Object.assign(staged('hill', 'sun', ['troll']), { verses: ['chair'], count: { goat: 2, books } }), s => act(s, 'talk', 'goat'));
     // Ramon with nothing else to talk about, the goat, and whoever lent him something and wants to know how it went.
     for (let turn = 0; turn < 3; turn++) {
       for (const verses of [[], plain]) {

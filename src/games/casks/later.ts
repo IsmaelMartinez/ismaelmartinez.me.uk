@@ -92,6 +92,7 @@ export let still: Across['still'] = nothing;
 export let stillNear: Across['stillNear'] = nothing;
 export let swigs: Across['swigs'] = none;
 export let unpacked: Across['unpacked'] = () => 0;
+export let drawLet: Across['drawLet'] = nothing;
 export let drawTenant: Across['drawTenant'] = nothing;
 export let boothMouth: Across['boothMouth'] = none;
 export let unpacking: Across['unpacking'] = none;
@@ -107,7 +108,7 @@ function unpack(all: Across): void {
   ({ closing, AWAY, BEHIND, drawCall, choirMouth, choral, glass, peers, deck, deckNear, deckShapes, drawDeck } = all);
   ({ createManor, dogWords, drains, givesAt, SCRUBS, scrubbing, SITS_AT, unfolding, drawHill, hill, hillNear, hillShapes, hushed, inBurn, rise } = all);
   ({ drawLastBeach, lastBeach, lastBeachNear, nightLook, nightWords, underMoon, createNights, nightMouth, manor, manorNear, elsewhere } = all);
-  ({ drawGap, GAP, gapAt, shouted, VIEW, blinded, drawDram, drawStill, still, stillNear, swigs, unpacked, drawTenant } = all);
+  ({ drawGap, GAP, gapAt, shouted, VIEW, blinded, drawDram, drawStill, still, stillNear, swigs, unpacked, drawLet, drawTenant } = all);
   ({ boothMouth, unpacking, unpackingShow, drawDug, drawWreck, wreckNear, wreckRoom } = all);
   here = true;
 }

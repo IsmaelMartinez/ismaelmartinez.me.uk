@@ -1,5 +1,5 @@
 /** Getting about: the weather, the doors, and what happens the first time he walks in anywhere. */
-import { SPITE, again, ask, asked, change, cue, flag, has, late, paco, say, talk, times, type Beat, type Story } from './beats';
+import { SPITE, again, ask, asked, change, cue, flag, has, inRound, late, paco, say, talk, times, type Beat, type Story } from './beats';
 import { aired } from './butcher';
 import { breakfast, comeIn, speechWhole, tuesday, whole } from './echoes';
 import type { LineKey } from './lines/en';
@@ -208,7 +208,7 @@ export function pub(s: Story): Beat[] {
 
 /** Back in five minutes, which it has been since March. */
 export function shop(s: Story): Beat[] {
-  if (!s.flags.gerald) return paco('shop.closed');
+  if (!s.flags.gerald) return inRound(s, 'shop.closed', 'shop.closed2');
   if (s.flags.sawShop) return [cue('door'), ...goTo(s, 'shop')];
   return [
     cue('door'), ...goTo(s, 'shop'), flag('sawShop'), ...paco('shop.first'),

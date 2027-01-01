@@ -268,14 +268,47 @@ function jar(ctx: Ctx, x: number, foot: number, w: number, h: number, color: str
   slab(ctx, BRASS.g, x + 1, top, w - 2, 2, 1);
 }
 
+/** How far down the wall a row of them is, and how many there are in one. */
+const up = (r: number): number => WALL.y + 14 + r * 12 + (r > 4 ? 6 : 0) + (r > 9 ? 6 : 0);
+const cols = 20;
+/** One of them, with a label and a button on it. */
+function drawer(ctx: Ctx, r: number, i: number): void {
+  const [dx, dy] = [WALL.x + i * 14, up(r)];
+  const k = hash01(r * 29 + i, 73);
+  // Behind his head they keep quiet.
+  const wood = tone(k > 0.8 ? tone('#96603f', 0.12) : k < 0.2 ? tone('#96603f', -0.12) : '#96603f', r > 9 ? -0.2 : 0);
+  slab(ctx, wood, dx, dy, 12, 10);
+  slab(ctx, tone(wood, 0.26), dx, dy, 12, 2);
+  slab(ctx, tone(wood, -0.3), dx, dy + 8, 12, 2);
+  slab(ctx, tone(wood, 0.5), dx + 4, dy + 2, 4, 2);
+  // A sample of what is inside, sewn on; paler towards the top.
+  const c = tone(hue((i + 0.5 + (k - 0.5) * 0.7) / cols), 0.16 - r * 0.026);
+  slab(ctx, c, dx + 4, dy + 4, 6, 4);
+  slab(ctx, tone(c, 0.4), dx + 4, dy + 4, 2, 2);
+  slab(ctx, tone(c, -0.4), dx + 8, dy + 6, 2, 2);
+}
+/** When one of them next slides out by itself, a little at a time, and how far he is with putting it back. It is never the one it was. */
+export function sliding(t: number): { r: number; i: number; out: number; turns: boolean; pushes: boolean } | null {
+  const s = (t % 26) - 20;
+  if (t <= 0 || s < 0 || s > 4) return null;
+  const n = Math.floor(t / 26) * 5;
+  return { r: 11 + (n % 3), i: 13 + (n % 2), out: s < 1.2 ? Math.ceil(s / 0.4) : s < 3 ? 3 : Math.max(0, 3 - Math.ceil((s - 3) / 0.1)), turns: s >= 1.6, pushes: s >= 2.5 && s < 3.7 };
+}
+/** That one, over the hole it has come out of. */
+export function slid(ctx: Ctx, r: number, i: number, out: number): void {
+  if (!out) return;
+  const [dx, dy] = [WALL.x + i * 14, up(r)];
+  slab(ctx, '#3a2026', dx, dy, 12, out * 2);
+  slab(ctx, 'rgba(46,18,50,0.4)', dx + 2, dy + 10 + out * 2, 12, 2);
+  once(ctx, `drawer${r},${i}`, dx, dy, 12, 10, c => drawer(c, r, i), dx, dy + out * 2);
+}
+
 /** Five hundred of the four thousand, the rest being behind them. Red is on the left. */
 function drawers(ctx: Ctx): void {
   const { x, y, w, h } = WALL;
   slab(ctx, 'rgba(46,18,50,0.4)', x + w + 6, y, 6, h);
   slab(ctx, tone(WALNUT, -0.56), x - 6, y - 6, w + 12, h + 6);
-  const cols = 20;
   // Three floors of them, with a moulding between, for whoever loses count.
-  const up = (r: number) => y + 14 + r * 12 + (r > 4 ? 6 : 0) + (r > 9 ? 6 : 0);
   for (const r of [5, 10]) {
     slab(ctx, '#a5683f', x, up(r) - 7, w, 5);
     slab(ctx, '#d99a5c', x, up(r) - 7, w, 2);
@@ -283,18 +316,7 @@ function drawers(ctx: Ctx): void {
   for (let r = 0; r < 16; r++) for (let i = 0; i < cols; i++) {
     const [dx, dy] = [x + i * 14, up(r)];
     if (dx > 466 && dx < 520 && dy > 104 && dy < 166) continue;
-    const k = hash01(r * 29 + i, 73);
-    // Behind his head they keep quiet.
-    const wood = tone(k > 0.8 ? tone('#96603f', 0.12) : k < 0.2 ? tone('#96603f', -0.12) : '#96603f', r > 9 ? -0.2 : 0);
-    slab(ctx, wood, dx, dy, 12, 10);
-    slab(ctx, tone(wood, 0.26), dx, dy, 12, 2);
-    slab(ctx, tone(wood, -0.3), dx, dy + 8, 12, 2);
-    slab(ctx, tone(wood, 0.5), dx + 4, dy + 2, 4, 2);
-    // A sample of what is inside, sewn on; paler towards the top.
-    const c = tone(hue((i + 0.5 + (k - 0.5) * 0.7) / cols), 0.16 - r * 0.026);
-    slab(ctx, c, dx + 4, dy + 4, 6, 4);
-    slab(ctx, tone(c, 0.4), dx + 4, dy + 4, 2, 2);
-    slab(ctx, tone(c, -0.4), dx + 8, dy + 6, 2, 2);
+    drawer(ctx, r, i);
   }
   // Deeper ones along the bottom, for coats.
   for (let i = 0; i < 9; i++) {

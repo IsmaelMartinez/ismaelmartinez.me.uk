@@ -71,6 +71,8 @@ export interface Pose {
   stride?: number;
   /** Cut off at the hip, for whoever is behind something. */
   sitting?: boolean;
+  /** With both eyes shut, whatever the clock says of it. */
+  shut?: boolean;
 }
 
 /** Somebody at one moment, with everything that changes brought to a few steps. */
@@ -518,7 +520,7 @@ export function figure(look: Look, p: Pose): Picture {
   const phase = p.stride === undefined ? null : phaseAt(p.stride);
   const lift = p.talking ? Math.round(Math.sin(p.clock * 5 + who) * 1.5) : 0;
   const open = mouthAt(p);
-  const shut = Math.sin(p.clock * 1.6 + who) > 0.985;
+  const shut = p.shut || Math.sin(p.clock * 1.6 + who) > 0.985;
   const breath = phase === null && Math.sin(p.clock * 1.9 + who) > 0.2 ? 1 : 0;
   const key = [names.get(look), p.face ?? 1, phase, lift, open, +shut, breath, p.arms, +!!p.talking, +!!p.sitting].join();
   let picture = kept.get(key);

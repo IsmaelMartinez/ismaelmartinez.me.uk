@@ -28,3 +28,11 @@ describe('Two Casks in Spanish: the verses', () => {
     for (const verse of VERSES) expect(bare(line(`cv.${verse}`)), verse).toContain(bare(line(`note.${verse}`).match(/«…(.+?)»/)![1]));
   });
 });
+
+describe('Two Casks in Spanish: what each calls him', () => {
+  it('table four has one word for him, and nobody else\'s', () => {
+    const hers = Object.keys(es).filter(k => /^(gran\.|moan\.granny|show\.granny|stir\.\w+\.granny|tell\.granny)/.test(k));
+    expect(hers.filter(k => /\bchaval\b/i.test(line(k))).length).toBeGreaterThan(5);
+    expect(hers.filter(k => /\b(hijo|cielo|cariño|rey|criatura|guapo|mi vida)\b/i.test(line(k)))).toEqual([]);
+  });
+});

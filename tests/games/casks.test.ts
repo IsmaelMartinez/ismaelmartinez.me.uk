@@ -297,6 +297,13 @@ describe('Two Casks: chapter one, up to the hat', () => {
     }
     for (let i = 0; i < 40 && !tuesday.asked.includes('week.fed'); i++) follow(tuesday, step(tuesday).move);
     expect(tuesday.asked).toContain('week.fed');
+    // So is whoever gets up from her table in the middle of dinner.
+    const fled = staged('square', 'sun', LATE.slice(0, LATE.indexOf('washed')), ['full', 'table']);
+    for (let i = 0; i < 2; i++) {
+      const beats = hint(fled);
+      listen(beats);
+      run(fled, beats);
+    }
     // Every hint there is comes up for somebody, as a nudge and as plain words.
     expect(HINTS.flatMap(id => [`hint.${id}`, `hint.${id}2`]).filter(line => !given.has(line))).toEqual([]);
   });

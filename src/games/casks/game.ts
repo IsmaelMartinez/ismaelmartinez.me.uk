@@ -33,6 +33,7 @@ import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { onThePhone } from './mum';
 import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
+import { picked, toSay, type Order } from './order';
 import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, questionOf, whereabouts, words } from './question';
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
 import { landed } from './ways';
@@ -115,9 +116,9 @@ function load(): Saved | null {
     const text = localStorage.getItem(SAVE);
     const story = restore(text);
     if (!story) return null;
-    // The way down off the church is still to be told, from the top of it.
-    if (story.flags.hat && !story.flags.down) return { story, at: STEEPLE, heard: null, away: 0 };
     const { at, heard, when } = JSON.parse(text!) as { at?: unknown; heard?: unknown; when?: unknown };
+    // Whatever is still to be told of the church is told from the top of it: the speech they have called for, or the way down.
+    if (story.flags.hat && !story.flags.down) return { story, at: STEEPLE, heard: story.talk && typeof heard === 'string' ? (heard as LineKey) : null, away: 0 };
     const [x, y] = Array.isArray(at) ? at.map(Number) : [NaN, NaN];
     const [back, front] = FLOOR[story.place];
     return { story, at: x > 0 && x < WIDTH[story.place] && y >= back && y <= front ? [x, y] : null, heard: typeof heard === 'string' ? (heard as LineKey) : null, away: typeof when === 'number' ? Date.now() - when : 0 };
@@ -217,7 +218,7 @@ export function initCasksGame(): void {
   let face: 1 | -1 = 1;
   let turn = 0;
   let stride = 0;
-  let going: { to: Point; then: (() => void) | null } | null = null;
+  let going: { to: Point; then: (() => void) | null; order?: Order } | null = null;
   /** A walk or a flight that belongs to the story: he goes whether he likes it or not. */
   let sent: { from: Point; to: Point; age: number; over: number; high: number; land: Point } | null = null;
   let camera = 0;
@@ -283,7 +284,7 @@ export function initCasksGame(): void {
   const overhead = (spot: Spot): boolean => spot === 'sky' && (story.place === 'night' || !INDOORS.includes(story.place));
 
   function sayWhat(): void {
-    const v = verb ?? (pointed ? plain(pointed, story) : other ? 'look' : null);
+    const { verb: v, spot: on, item: hand } = toSay({ verb, held, pointed, other: !!other }, going?.order ?? null, spot => plain(spot, story));
     const talking = story.talk !== null && !busy();
     // A bout has the score there from its first line to its last.
     root.classList.toggle('is-asked', talking || BOUTS.has(story.talk));
@@ -294,19 +295,20 @@ export function initCasksGame(): void {
     if (waiting) {
       // Whether that was one to him or to them is never left to the joke.
       const verdict = verdictOf(story, line);
-      told.textContent = verdict ? `${lines[`ui.${verdict}`]} ${lines['ui.next']}` : lines['ui.next'];
+      const on = lines[keyed ? 'ui.nextKey' : 'ui.next'];
+      told.textContent = verdict ? `${lines[`ui.${verdict}`]} ${on}` : on;
       if (verdict) told.dataset.verdict = verdict;
       return;
     }
     if (busy() || !v) {
       // To begin with, that a tap is all it takes.
-      told.textContent = !busy() && uncomplaining(story) ? (fedUp(story) ? sentence('{verb} {thing}', { verb: verbName('moan'), thing: nameOf('sky') }) : lines['ui.tap']) : '\u00a0';
+      told.textContent = !busy() && uncomplaining(story) ? (fedUp(story) ? sentence('{verb} {thing}', { verb: verbName('moan'), thing: nameOf('sky') }) : lines[keyed ? 'ui.tapKey' : 'ui.tap']) : '\u00a0';
       return;
     }
-    const thing = himself && held ? lines[story.place === 'night' ? 'ui.fernando' : 'ui.paco'] : pointed ? nameOf(pointed) : other && other !== held ? lines[itemName(story, other)] : '';
-    const item = held ? lines[itemName(story, held)] : '';
+    const thing = himself && hand ? lines[story.place === 'night' ? 'ui.fernando' : 'ui.paco'] : on ? nameOf(on) : other && other !== hand ? lines[itemName(story, other)] : '';
+    const item = hand ? lines[itemName(story, hand)] : '';
     const form = v === 'give' ? 'to' : 'with';
-    const template = held ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
+    const template = hand ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
     const said = sentence(template, { verb: verbName(v), item, thing });
     told.textContent = story.place === 'night' ? `${lines['ui.fernando']}: ${said}` : said;
   }
@@ -368,7 +370,7 @@ export function initCasksGame(): void {
   }
 
   function pickVerb(next: Verb | null): void {
-    verb = verb === next ? null : next;
+    verb = picked(verb, next);
     held = null;
     refresh();
   }
@@ -921,8 +923,11 @@ export function initCasksGame(): void {
       heardLast = questionOf(telling, talked, story.talk, heardLast);
       telling = [];
       talked = story.talk;
-      // What is kept while he is up a steeple or out at sea is where he set out from, which is where he is wanted back.
-      if (story.place !== 'deck' && story.talk !== 'steeple') store(story, [x, y], heardLast);
+      // There is nothing to be done with a verb in the middle of a conversation.
+      if (story.talk) verb = held = null;
+      if (held && !story.items.includes(held)) held = null;
+      // What is kept while he is out at sea is where he set out from, which is where he is wanted back.
+      if (story.place !== 'deck') store(story, [x, y], heardLast);
       tried();
       if (meant && !story.talk && visible(story).includes(meant)) {
         lit = { spot: meant, left: LIT };
@@ -984,10 +989,10 @@ export function initCasksGame(): void {
     next();
   }
 
-  function walkTo(to: Point, then: (() => void) | null): void {
+  function walkTo(to: Point, then: (() => void) | null, order?: Order): void {
     if (story.place === 'beach' && !story.flags.cowGone && to[0] > COW) to = [COW, to[1]];
     if (story.place === 'hill' && !story.flags.crossed && to[0] > BRIDGE_AT) to = [BRIDGE_AT, to[1]];
-    going = { to, then };
+    going = { to, then, order };
     look = null;
     if (Math.abs(to[0] - x) > 2) face = to[0] > x ? 1 : -1;
   }
@@ -1006,8 +1011,15 @@ export function initCasksGame(): void {
       meant = null;
       const middle = box[0] + box[2] / 2;
       if (Math.abs(middle - x) > 6) face = middle > x ? 1 : -1;
+      const next = { verb, held };
       attempt(act(story, v, spot, item));
-    });
+      // And whatever has been pressed since is still pressed when he has done it, with what he was to do it with.
+      ({ verb, held } = next);
+      refresh();
+    }, { verb: v, spot, item: item ?? null });
+    // That verb has been given its work, so a press on it from here on is for the next thing and does not put it out.
+    verb = held = null;
+    refresh();
   }
 
   /** An item is taken in hand to be used on something: on another one, or, chosen twice, by itself. */
@@ -1292,7 +1304,7 @@ export function initCasksGame(): void {
     verbButtons[0].focus({ preventScroll: true });
     if (!from) tell(begin());
     // He was put away on top of a church, with the way down still to be told.
-    else if (story.flags.hat && !story.flags.down) tell(comeDown(story));
+    else if (story.flags.hat && !story.flags.down) tell(story.talk ? [] : comeDown(story));
     else if (midway(story)) tell(resumed(story));
     else if (landed(story).length) tell(landed(story));
     else tell(thread(story, from.away));
@@ -1434,6 +1446,10 @@ export function initCasksGame(): void {
         const bye = sayBox.querySelector<HTMLButtonElement>('[data-choice="bye"]');
         if (story.talk !== null) bye?.click();
         else if (verb || held) pickVerb(null);
+        else if (going?.order) {
+          going = null;
+          sayWhat();
+        }
         return;
       }
       const at = Number(e.key) - 1;
@@ -1512,7 +1528,8 @@ export function initCasksGame(): void {
       return;
     }
     glance = null;
-    if (held && atHim(e)) return attempt(handle(story, 'use', held));
+    // A press from the keyboard is for the button it was made on, wherever he happens to be standing.
+    if (held && e.detail && atHim(e)) return attempt(handle(story, 'use', held));
     const near = spot && !overhead(spot) ? spot : (nearly(e, spot !== undefined) ?? spot);
     if (near) return touch(near);
     const at = renderer.toLogical(e);

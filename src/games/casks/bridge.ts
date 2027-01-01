@@ -99,13 +99,18 @@ function prize(s: Story): Beat[] {
   return [...say('title', 'prize.stands'), ...paco('prize.mine'), cue('bleat'), ...say('goat', 'prize.word'), ...(asked(s, 'fri.own') ? [] : say('troll', 'prize.never')), again('rosette')];
 }
 
+/** It was in tax returns, and it has not lost its touch. */
+const BOOKS: readonly (readonly [asks: LineKey, answers: LineKey, means: LineKey])[] = [
+  ['goat.chat2', 'goat.meh', 'goat.chat3'], ['goat.office', 'goat.meh', 'goat.office2'], ['goat.hat', 'goat.meh', 'goat.hat2'], ['goat.books', 'goat.ha', 'goat.books2']
+];
 export function goatTalk(s: Story): Beat[] {
   const n = times(s, 'goat');
   const won = s.flags.crossed ? prize(s) : [];
   if (won.length) return won;
   if (!n) return [cue('bleat'), ...paco('goat.chat'), ...say('goat', 'goat.meh'), again('goat')];
   if (!s.verses.includes('chair')) return [cue('bleat'), ...paco('goat.chat4'), ...goatly(s), again('goat')];
-  return [cue('bleat'), ...paco('goat.chat2'), ...say('goat', 'goat.meh'), ...paco('goat.chat3'), again('goat')];
+  const [asks, answers, means] = BOOKS[times(s, 'books') % BOOKS.length];
+  return [cue('bleat'), ...paco(asks), ...say('goat', answers), ...paco(means), again('goat'), again('books')];
 }
 
 /** Those who want to know how theirs went, and who says what about it. */

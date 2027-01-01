@@ -1,6 +1,6 @@
 /** The Drookit Donkey with everybody in it: the bout at the bar and what the room makes of it, and how far the bill has got. */
 import { hash01 } from '../engine';
-import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
+import { glow, oval, poly, slab, stroke, words, type Ctx } from './brush';
 import { dolors, quim, stool, type Bout } from './crew';
 import { barAfter, beatOf, DANCE, drawAlone, drawApron, drawCouple, HOLDING } from './dance';
 import { bottled, chambers, dominoes, granny, type Winnings } from './elders';
@@ -11,10 +11,12 @@ import { bar, crumbs, drier, empties, fire, floorLight, framed, glare, glass, li
 import { drawHer, drawKiss, gloved, kissing, lemon } from './kiss';
 import type { LineKey } from './lines/en';
 import { CAST, drawDonkey, drawPaco, passer, person } from './people';
+import { wideOf } from './letters';
 import { stamp } from './pixels';
 import type { Frame } from './render';
 import { LIGHT } from './scene';
 import type { Speaker, Weather } from './story';
+import { signed } from './signs';
 import { picture } from './tones';
 import { turnedTo } from './gaze';
 import { drawHalo, drawPlumbing, plumbing } from './later';
@@ -30,6 +32,10 @@ const PAID_OUT: Partial<Record<LineKey, number>> = {
   'bill.water': 48, 'bill.polite': along(686), 'bill.taste': along(648), 'bill.compare': along(608), 'bill.same': along(574), 'bill.donkey': along(446), 'bill.bacon': along(428),
   'bill.all': along(232), 'bill.speech': along(160), 'bill.paid': WHOLE
 };
+/** Once there is a pound in a frame there is no need of it, nor once he is going: it goes back the way it came, and waits on the bar. */
+const putAway = (s: Frame['story']): boolean => !!s.flags.paid || s.items.includes('table');
+/** And the one line she takes it down again for. */
+const READS: LineKey = 'stir.table.dolors';
 /** What the picture looks at while it goes: a little ahead of the roll. */
 export function rollAt(line: LineKey | null): number | null {
   const far = line && PAID_OUT[line];
@@ -102,6 +108,8 @@ const MISSED = 5;
 export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speaker) => boolean) => void {
   let clock = 0;
   let out = 0;
+  /** Somebody has only just come in. */
+  let fresh = true;
   let bumped: number | null = null;
   let chalk: [number, number] = [0, 0];
   let bout = 0;
@@ -140,7 +148,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
   /** The button comes down, the table jumps, and so does everybody at it. */
   function table(ctx: Ctx, f: Frame, line: LineKey | null, age: number): Winnings | null {
     if (!f.story.flags.dominoes && line !== 'gran.double') return null;
-    if (line !== 'gran.double' || f.still) return { jump: false, gold: true, boat: true };
+    if (line !== 'gran.double' || f.still) return { jump: false, gold: true, boat: true, rocks: f.still || line ? 0 : swell(f.clock) };
     if (age < SLAM) return null;
     if (age < SLAM + 0.3) for (const [a, b, c, d] of [[308, 250, 304, 242], [324, 250, 326, 240], [336, 256, 344, 248]]) stroke(ctx, '#fff0c4', 2, a, b, c, d);
     return { jump: age < SLAM + 0.16, gold: age > GOLD, boat: age > BOAT };
@@ -178,7 +186,10 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
   function roll(f: Frame, line: LineKey | null, dt: number): void {
     if (f.bill === null) {
       // Once there is a pound in a frame there is no need of it, and it goes back the way it came.
-      out = f.story.flags.paid ? (f.still ? 0 : Math.max(0, out - dt * 900)) : f.story.flags.bill ? WHOLE : 0;
+      // She has it out once more, to read him the best word on it.
+      const to = f.story.flags.bill && (line === READS || !putAway(f.story)) ? WHOLE : 0;
+      if (fresh || f.still) out = to;
+      else out = to ? Math.min(to, out + dt * (line === READS ? 420 : 9999)) : Math.max(0, out - dt * 900);
       bumped = null;
       return;
     }
@@ -192,9 +203,11 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const line = f.line?.key ?? null;
     const age = f.line?.age ?? 0;
     const dt = Math.min(0.1, Math.max(0, f.clock - clock));
+    fresh ||= f.clock < clock || f.clock - clock > 1;
     clock = f.clock;
     keep(f, line);
     roll(f, line, dt);
+    fresh = false;
     if (s.items.includes('bread') && !bread) gone = clock;
     bread = s.items.includes('bread');
 
@@ -317,8 +330,8 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : duel ? 1 : turnedTo(f, 'quim', 596, 1), clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
     if (line === 'tell.regular.one') slipped(ctx, f.still ? 9 : age);
     if (duel) limelight(ctx, bout > 0.18 || f.still);
-    if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
-    else if (s.flags.paid && s.flags.bill) rolledUp(ctx);
+    if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped, putAway(s));
+    else if (s.flags.bill && putAway(s)) rolledUp(ctx);
     drawKiss(ctx, line, age, f.still, f.paco, f.clock);
     if (!s.dance) return;
     if (s.dance === 'dolors') {
@@ -372,6 +385,9 @@ function meets(ctx: Ctx, f: Frame, who: 'donkey' | 'dolors', age: number): boole
   return false;
 }
 
+/** Every so often his boat goes up on a wave, and down again, and there is no wave. */
+export const swell = (t: number): -1 | 0 | 1 => ([1, 1, 0, -1, -1, 0, 1, 0] as const)[Math.floor((t % 17) / 0.24)] ?? 0;
+
 /** Table four's shoes, out of the way of its own bill. */
 function feet(ctx: Ctx): void {
   for (const [x, trouser, leather] of [[258, '#5a5248', '#7a4a34'], [290, '#4a3a5c', '#33283a'], [328, '#7a4c34', '#d9564a']] as const) {
@@ -403,7 +419,7 @@ function rolledUp(ctx: Ctx): void {
 }
 
 /** The bill: over the edge of the bar, down it and along the floor in waves, with what is left of the roll in front. */
-function unrolled(ctx: Ctx, out: number, since: number): void {
+function unrolled(ctx: Ctx, out: number, since: number, stamped = false): void {
   const [ink, dull, paper, lit] = ['#6b4a46', '#dccba4', '#f8eed2', '#fffcf0'];
   const print = (i: number, x: number, y: number, flat: boolean) => {
     // What it was, and what it cost: every ninth line is a sum, and nobody likes the sums.
@@ -458,6 +474,14 @@ function unrolled(ctx: Ctx, out: number, since: number): void {
     slab(ctx, '#c4ab86', x, y + 14, 2, 2);
     const i = (x - 6) / 6;
     if (i % 1 === 0 && x > end + 10 && x < 716) print(i, x, y + 2, false);
+  }
+  // All the way down, as she says, and not once by the same hand.
+  if (stamped) for (let i = 0, x = 664; x > end + 50; i++, x -= 104) {
+    const near = Math.min(1, (726 - x) / 40);
+    const top = 304 - Math.round((Math.sin(x * 0.052) + Math.sin(x * 0.021 + 1)) * 0.9 * near) * 2;
+    const wide = wideOf(signed('paid')) + 4;
+    slab(ctx, paper, x - wide - 4, top + 2, wide * 2 + 8, 12);
+    words(ctx, signed('paid'), x, top + 13 - (i % 2) * 2, 9, '#c9453d');
   }
   // The roll, thinner the farther it has got.
   const y = 320 - r;

@@ -1,10 +1,10 @@
 /** What is being asked while he is thinking of an answer, which stays in sight for as long as he is. */
 import type { LineKey } from './lines/en';
 import type { Beat, Item, Speaker, Talker } from './beats';
-import { again, paco, say, times } from './beats';
+import { again, has, paco, say, times } from './beats';
 import { notebook } from './bridge';
 import type { Story } from './story';
-import { challenge, choices, stale } from './talk';
+import { challenge, choices, seeksHat, stale } from './talk';
 
 export type Said = Extract<Beat, { line: LineKey }>;
 
@@ -75,10 +75,13 @@ export function laidOut<C extends { id: string }>(who: Talker | null, all: reado
 
 /** Longer than this away, in milliseconds, and nobody remembers what he was doing. */
 const LONG_AWAY = 20 * 3600_000;
+/** And longer than this, there is a cask that has been waiting as well. */
+const A_MONTH = 30 * 24 * 3600_000;
 /** What there is to be said, once, to whoever comes back to it after so long: that night, who he is and what he was at, and anywhere else only after a day. */
 export function thread(s: Story, away: number): Beat[] {
   if (s.talk) return [];
   if (s.place === 'night') return times(s, 'back.night') ? [] : [...say('fernando', 'back.night'), again('back.night')];
+  if (away > A_MONTH && has(s, 'full') && !times(s, 'back.month')) return [...paco('back.month'), again('back.month')];
   return away > LONG_AWAY && !times(s, 'back.lost') ? [...paco('back.lost'), again('back.lost')] : [];
 }
 /** Whether it is long enough for the hint button to make itself known. */
@@ -128,5 +131,5 @@ export function whereabouts(s: Pick<Story, 'place' | 'flags' | 'asked' | 'count'
   if (f.down) return 'ui.where.hill';
   if (f.hat) return 'ui.where.steeple';
   if (f.bill) return 'ui.where.bill';
-  return f.quest ? 'ui.where.quest' : 'ui.where.beach';
+  return !f.quest ? 'ui.where.beach' : seeksHat(s) ? 'ui.where.quest' : 'ui.where.home';
 }

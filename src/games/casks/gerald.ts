@@ -8,7 +8,7 @@ import { arm, crease, farOf, leg, shoe, type Grip, type Spot } from './limbs';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 /** What he is busy with. */
-export type Job = 'shop' | 'write' | 'sharpen' | 'show' | 'fold' | 'shoe' | 'white' | 'soup' | 'wave' | 'watch';
+export type Job = 'shop' | 'write' | 'sharpen' | 'show' | 'fold' | 'shoe' | 'white' | 'soup' | 'wave' | 'watch' | 'push0' | 'push1' | 'push2';
 
 /*
  * H h D  hair, combed by a ruler    S s d n  skin    p  his cheeks    b  brows
@@ -148,6 +148,8 @@ export function gerald(m: Moment, job: Job): Picture {
     paper(12, -26, 9, 12, 5);
   } else if (job === 'wave') reach('far', [5, -2], [11, -22 - m.lift], 'open');
   else if (job === 'watch') reach('far', [6, 7], [12, -14]);
+  // One of four thousand, from the top of the three that stick.
+  else if (job === 'push0' || job === 'push1' || job === 'push2') reach('far', [5, job === 'push0' ? 1 : 4], [14, { push0: -19, push1: -13, push2: -7 }[job]], 'flat');
   else if (job === 'write' || job === 'sharpen') reach('far', [4, 6], [9, -2], 'flat');
   else if (job === 'soup') reach('far', [4, 6], [8, -3], 'flat');
   else if (job === 'shoe') reach('far', [4, 6], [12, -6]);
@@ -207,7 +209,7 @@ export function gerald(m: Moment, job: Job): Picture {
   return sheet.finish();
 }
 
-const JOBS: readonly Job[] = ['shop', 'write', 'sharpen', 'show', 'fold', 'shoe', 'white', 'soup', 'wave', 'watch'];
+const JOBS: readonly Job[] = ['shop', 'write', 'sharpen', 'show', 'fold', 'shoe', 'white', 'soup', 'wave', 'watch', 'push0', 'push1', 'push2'];
 /** One of him for each thing he does, since whoever is drawn is known by their look. */
 export const GERALD = Object.fromEntries(JOBS.map(job => [job, { own: (m: Moment) => gerald(m, job), tall: 0.6, wide: 0.9 }])) as Record<Job, Look>;
 

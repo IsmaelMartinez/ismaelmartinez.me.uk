@@ -4,14 +4,14 @@
  * in plates, and the pub's one sport played backwards.
  */
 import {
-  EXCUSES, again, ask, asked, change, cue, flag, gain, has, inTurn, lose, oneOf, paco, say, talk, times,
+  EXCUSES, again, ask, asked, change, cue, flag, gain, has, inRound, inTurn, lose, oneOf, paco, say, talk, times,
   type Beat, type Excuse, type Item, type Story, type Verb
 } from './beats';
 import { theWar } from './echoes';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { carved, flyting, goatTalk, mild, over } from './bridge';
-import { amiss, chat, topics, type Amiss } from './talk';
+import { amiss, chat, seeksHat, topics, type Amiss } from './talk';
 import { FAR_OFF, furniture, turned, war } from './rooms';
 import { lastNight } from './lastbeach';
 import { poured } from './glass';
@@ -37,7 +37,7 @@ export function comeDown(s: Story): Beat[] {
 
 /** Out of the square by the back. */
 export function uphillFrom(s: Story): Beat[] {
-  if (!s.flags.hat) return paco('use.hill');
+  if (!s.flags.hat) return paco(seeksHat(s) ? 'use.hill' : 'use.hill2');
   if (s.flags.sawHill) return goTo(s, 'hill');
   return [
     ...goTo(s, 'hill'), flag('sawHill'),
@@ -107,7 +107,7 @@ function inStill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (item && !angels) return paco(item === 'pancetta' ? 'asleep.pancetta' : item === 'tin' || item === 'oil' || item === 'fishy' ? 'asleep.tin' : 'angels.asleep');
     if (item === 'pancetta') return say('gordon', 'show.angels.pancetta');
     if (item) return say('gordon', oneOf(s, 'show.angels.any1', 'show.angels.any2'));
-    if (verb === 'talk' || (verb === 'use' && angels)) return angels ? chat(s, 'angels', 'ang.again', ...(s.flags.against ? (['idle.angels2'] as const) : []), 'idle.angels') : [...paco('angels.hello'), ...say('gordon', 'angels.snore'), ...paco('angels.snore2')];
+    if (verb === 'talk' || (verb === 'use' && angels)) return angels ? chat(s, 'angels', 'ang.again', ...(s.flags.against ? (['idle.angels2'] as const) : []), 'idle.angels') : [...paco('angels.hello'), ...say('gordon', 'angels.snore'), ...paco(times(s, 'snored') % 2 ? 'angels.snore3' : 'angels.snore2'), again('snored')];
     if (verb === 'look') return angels ? paco('look.angelsUp') : turned(s, 'look.angels', 'look2.angels');
     if (verb === 'moan') return angels ? [...paco('moan.angels'), ...say('remei', 'moan.angelsBack')] : paco('moan.angelsOff');
   }
@@ -202,7 +202,7 @@ function inHouse(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
       if (n && !asked(s, FAR_OFF)) return times(s, 'ferran.looking') ? [...say('ferran', 'ferran.looking2'), again('ferran.looking')] : [...say('ferran', 'ferran.looking'), ...say('title', 'ferran.watched'), again('ferran.looking')];
       return [...emptied, again('ferran'), cue('eat'), ...(n ? say('ferran', 'ferran.two', 'ferran.gap') : [...say('ferran', 'ferran.one'), ...say('title', 'ferran.chair')]), ...(n || asked(s, 'ferran.tell') ? [] : [...paco('ferran.tell'), ...say('ferran', 'ferran.what'), ...paco('ferran.soup')]), ...say('avia', n ? 'plate.clean3' : 'plate.clean2'), ...(n ? [change(x => void (x.asked = x.asked.filter(a => a !== FAR_OFF)))] : []), ...offers(s)];
     }
-    if (spot === 'plant') return paco('plate.plant');
+    if (spot === 'plant') return inRound(s, 'plate.plant', 'plate.plant2');
     if (spot === 'sky') return paco('plate.window');
     if (spot === 'avia') return say('avia', 'plate.back');
     if (spot === 'basin') return [...say('avia', 'plate.basin'), again('war'), ask('war.heard')];
@@ -218,7 +218,7 @@ function inHouse(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (verb === 'talk') return s.flags.given && s.flags.against ? paco('dog.friend3') : s.flags.given ? [...paco('dog.friend'), ...say('dog', 'dog.friend2')] : [...paco('dog.hello'), ...say('dog', 'dog.says'), ...paco('dog.smells')];
   }
   if (spot === 'ferran' && !item) {
-    if (verb === 'talk') return chat(s, 'ferran', times(s, 'ferran') ? 'fer.again' : 'fer.hello', ...(s.flags.washed ? [...(asked(s, 'gap') ? (['idle.ferran3'] as const) : []), ...(asked(s, 'war.you') ? (['idle.ferran4'] as const) : []), 'idle.ferran2' as const] : (['idle.ferran'] as const)));
+    if (verb === 'talk') return chat(s, 'ferran', times(s, 'ferran') ? 'fer.again' : 'fer.hello', ...(s.flags.washed ? [...(asked(s, 'gap') ? (['idle.ferran3'] as const) : []), ...(asked(s, 'war.you') ? (['idle.ferran4'] as const) : []), 'idle.ferran2' as const] : (['idle.ferran', 'idle.ferran5', 'idle.ferran6'] as const)));
   }
   if (spot === 'avia') {
     if (item === 'pancetta') return say('avia', 'avia.pancetta');

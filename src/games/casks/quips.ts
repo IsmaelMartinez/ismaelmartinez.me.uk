@@ -98,10 +98,11 @@ export function offered(s: Story, item: Item, spot: Spot): Beat[] | null {
 /** A cask held out to whatever has nothing to do with casks, turn and turn about with the shrug. */
 export function hauled(s: Story, item: Item, spot: Spot, shrug: () => Beat[]): Beat[] | null {
   if (item !== 'empty' && item !== 'full') return null;
-  // The shrug takes its turn as well, or it would be nothing but shrugs from here on.
-  if (times(s, 'quip.cask') % 2) return [...shrug(), again('quip.cask')];
   const said = spot === 'flock' ? paco('quip.cask.flock') : s.place === 'house' ? say('avia', 'quip.cask.house') : paco('quip.cask');
-  return [...said, again('quip.cask')];
+  // His own is one joke, and it does for the whole island once. Theirs are counted apart from it, and the shrug takes its turn with those.
+  const count = spot === 'flock' || s.place === 'house' ? 'quip.cask.theirs' : 'quip.cask';
+  const shrugs = count === 'quip.cask' ? times(s, count) : times(s, count) % 2;
+  return [...(shrugs ? shrug() : said), again(count)];
 }
 
 /** What he says to what he has got, and against it. */

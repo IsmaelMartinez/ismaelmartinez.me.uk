@@ -431,12 +431,13 @@ const DOES: Record<Angel, Partial<Record<LineKey, Attitude>>> = {
   gordon: {
     'wake.morning': 'wakes', 'wake.tuesday': 'head', 'wake.yes': 'two', 'wake.wings': 'head', 'wake.fernando': 'shout', 'wake.paco': 'head', 'wake.said': 'bless', 'moan.angels': 'head', 'moan.angelsBack': 'drinks',
     'share.two': 'head', 'share.time': 'two', 'tell.angels.night': 'point', 'anight.empty': 'head', 'anight.well': 'bless', 'afirst.said': 'drinks', 'tell.angels.job': 'bless', 'ajob.nights': 'shame',
-    'tell.angels.halo': 'feels', 'ahalo.table': 'feels', 'ahalo.five': 'shout', 'ang.again': 'shush', 'idle.angels': 'palm', 'tell.angels.bye': 'head',
+    'tell.angels.halo': 'feels', 'ahalo.table': 'feels', 'ahalo.five': 'shout', 'sock.short': 'shame', 'egg.hat': 'shout', 'wings.hung': 'shame', 'ang.again': 'shush', 'idle.angels': 'palm', 'tell.angels.bye': 'head',
     'show.angels.any1': 'palm', 'show.angels.any2': 'head', 'halo.mine': 'shout', 'halo.straight': 'feels', 'halo.bless': 'bless', 'drink.good': 'bless', 'drink.told': 'point', 'drink.hungry': 'palm', 'drink.avia': 'drinks', 'use.copper': 'head', 'pour.again': 'feels', 'pour.done': 'shame'
   },
   remei: {
     'wake.morning': 'head', 'wake.tuesday': 'wakes', 'wake.yes': 'head', 'wake.look': 'point', 'wake.fernando': 'shush', 'wake.paco': 'head', 'wake.said': 'palm', 'moan.angels': 'head', 'moan.angelsBack': 'palm',
     'tell.angels.share': 'two', 'share.two': 'head', 'share.each': 'two', 'anight.empty': 'head', 'tell.angels.first': 'palm', 'afirst.you': 'point', 'ajob.nights': 'point', 'ahalo.table': 'point', 'ahalo.five': 'head',
+    'tell.angels.wings': 'two', 'wings.hung': 'point', 'tell.angels.sock': 'point', 'tell.angels.egg': 'shush', 'egg.hat': 'head',
     'halo.mine': 'head', 'halo.straight': 'point', 'tell.angels.drink': 'offers', 'drink.petrol': 'offered', 'drink.avia': 'shush', 'use.copper': 'head', 'pour.wants': 'point', 'pour.polite': 'palm', 'pour.done': 'head'
   }
 };

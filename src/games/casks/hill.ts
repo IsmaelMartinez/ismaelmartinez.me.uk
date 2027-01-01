@@ -12,6 +12,7 @@ import { paco } from './paco';
 import { drawSheep, person } from './people';
 import { BANK, bathing, BURN, H, held, STONES, WIDTH } from './places';
 import { inked, PIXEL, stamp } from './pixels';
+import { plume } from './plume';
 import type { Frame } from './render';
 import type { Speaker, Weather } from './story';
 import { rowsOf } from './puppet';
@@ -1321,14 +1322,7 @@ function flock(ctx: Ctx, f: Frame, wind: boolean, t: number, speaks: boolean): v
 
 /** What goes up from it, which is the share nobody has to pay for. */
 function smoke(ctx: Ctx, t: number, wind: boolean): void {
-  for (let i = 0; i < 5; i++) {
-    const k = (t * 0.16 + i / 5) % 1;
-    const r = (2 + k * 5) * (k > 0.7 ? (1 - k) / 0.3 : 1);
-    if (r < 0.8) continue;
-    const [x, y] = [450 + k * (wind ? 46 : 12) + Math.sin(k * 7 + i) * 2, 56 - k * (wind ? 12 : 34)];
-    oval(ctx, '#cfc6d8', x + 1, y + 1, r);
-    oval(ctx, '#fffaf0', x - 0.4, y - 0.4, r * 0.8);
-  }
+  plume(ctx, t, { x: 900, y: 114, toX: wind ? 1036 : 932, toY: wind ? 90 : 34, thick: 17, tones: ['#fffaf0', '#e4dde2', '#bdb3c8'], speed: wind ? 28 : 11, seed: 4 });
 }
 
 function parasol(ctx: Ctx, x: number, y: number): void {
@@ -1373,11 +1367,11 @@ export function drawHill(ctx: Ctx, f: Frame, weather: Weather, _t: number, says:
   const t = passing(f);
   const wind = weather === 'wind';
   const key = f.line?.key ?? '';
+  smoke(ctx, t, wind);
   at(ctx, 0, 0, PIXEL, () => {
     if (weather !== 'fog') picture(ctx, FERRY, { r: '#d9534a', k: '#2f3a52', K: '#4a5874', w: '#fffaf0', b: '#5f8098', y: '#e9c25c', s: '#c9c2d2' }, 277 + Math.sin(t * 0.05) * 5, 87 + (Math.sin(t * 0.9) > 0.4 ? 1 : 0));
     running(ctx, t);
     if (rings(f)) ringing(ctx, f.still ? 0 : f.clock);
-    smoke(ctx, t, wind);
     sock(ctx, wind, t);
     board(ctx, wind, t);
     const best = carved(f.story);

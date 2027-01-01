@@ -122,30 +122,40 @@ function torn(ctx: Ctx, x: number, y: number, w: number, h: number, c: readonly 
   });
 }
 
-/** A ceiling that hangs in bags of every size, lower in one place than another. */
+/** A ceiling of storm: sheets of it, each nearer one over the next, flat below and torn there, with what light there is coming in between two of them. */
 function ceiling(ctx: Ctx, wide: number, low: number, sag: number, r: number, c: readonly string[], salt: number, from = 0): void {
-  const under = (x: number) => low + (rough(x, 74, salt) - 0.4) * sag;
-  const lobes: Lobe[] = [];
-  for (let row = 0; row < 4; row++) {
-    for (let i = 0; i < wide / (r * 1.7) + 1; i++) {
-      const x = (i + hash01(i + row * 40, salt + 1) * 0.9) * r * 1.7;
-      const size = r * (0.5 + hash01(i + row * 40, salt + 3) ** 2 * 1.3);
-      lobes.push([x, under(x) - size * 0.55 - (3 - row) * r * 0.8, size]);
+  const sheets = Math.ceil((low + sag - from) / r) + 1;
+  // How far down the lowest of them comes at each place, and then the one in front of that, and so on up.
+  const under = Array.from({ length: sheets }, (_, n) => {
+    const seed = salt + n * 13;
+    const foot = new Int16Array(wide + 1);
+    // Level for a stretch, and then a step of two to six.
+    for (let x = 0, i = 0, y = 0; x <= wide; i++) {
+      const long = 9 + Math.floor(hash01(i, seed) * 30);
+      const step = (2 + Math.floor(hash01(i, seed + 1) * 3) * 2) * (hash01(i, seed + 2) > 0.5 + y / 18 ? 1 : -1);
+      y = Math.max(-8, Math.min(8, y + step));
+      const base = low - n * r + (rough(x, 90, salt) - 0.4) * sag + y;
+      for (let q = 0; q < long && x <= wide; q++, x++) foot[x] = base + (hash01(x >> 1, seed + 3) > 0.72 ? 1 : 0);
     }
-  }
-  const cells = new Map<number, Lobe[]>();
-  for (const l of lobes) for (let k = Math.floor((l[0] - l[2] * 1.5) / 16); k <= (l[0] + l[2] * 1.5) / 16; k++) cells.set(k, [...(cells.get(k) ?? []), l]);
-  fill(ctx, 0, from, wide, Math.ceil(low + sag + r) - from, (x, y) => {
-    const near = cells.get(Math.floor(x / 16)) ?? [];
-    for (let i = near.length - 1; i >= 0; i--) {
-      const [cx, cy, size] = near[i];
-      const [u, v] = [(x + 0.5 - cx) / (size * 1.5), (y + 0.5 - cy) / (size * 0.62)];
-      if (u * u + v * v > 1) continue;
-      // Lit along the shoulder and nowhere else, since the light is behind it all.
-      const rim = Math.hypot(u - 0.1, v - 0.32);
-      return c[rim > 1.06 && size > r * 0.7 ? 1 : rim > 0.82 && v < 0.2 ? 2 : v + u * 0.2 > 0.5 ? 4 : 3];
+    // And here and there a rag of it, blown over to one side and frayed at the end.
+    for (let i = 0; i < wide / 88; i++) {
+      const at = Math.floor((i + hash01(i, seed + 4) * 0.8) * 88);
+      const [w, deep] = [16 + hash01(i, seed + 5) * 24, 4 + hash01(i, seed + 6) * 5];
+      for (let q = 0; q < w; q++) if (at + q <= wide) foot[at + q] += Math.round((q / w < 0.8 ? q / w / 0.8 : (1 - q / w) / 0.2) * deep * (0.5 + hash01((at + q) >> 1, seed + 7) * 0.6));
     }
-    return y < under(x) - r * 0.8 ? c[3] : null;
+    return foot;
+  });
+  fill(ctx, 0, from, wide, Math.ceil(low + sag + r + 16) - from, (x, y) => {
+    let n = sheets - 1;
+    while (n >= 0 && y >= under[n][x]) n--;
+    if (n < 0) return null;
+    const top = n + 1 < sheets ? Math.max(from, under[n + 1][x]) : from;
+    const [over, left] = [y - top, under[n][x] - y];
+    // Here it is thin enough to shine, and there it is not.
+    const thin = rough(x, 46, salt + n * 7);
+    if (over < 1 + thin * 3 && thin > 0.55 && n + 1 < sheets) return c[1];
+    if (over < 2 + thin * 5 + streak(x, y, salt + n, 14) * 1.5 && n + 1 < sheets) return c[2];
+    return c[left < 2 + (1 - thin) * 6 + streak(x, y, salt + n + 5, 18) * 1.6 ? 4 : 3];
   });
 }
 

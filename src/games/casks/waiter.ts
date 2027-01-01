@@ -56,6 +56,7 @@ const SIDEWAYS = rowsOf(`
   eeee.eeee
   WWKK.WWKK
   .WW...WW.`);
+const ASKANCE = SIDEWAYS.map(r => r.replace('WWKK.WWKK', 'KKWW.KKWW'));
 const OUT = rowsOf(`
   .LL........
   LRRRRRrrr..
@@ -135,7 +136,7 @@ const TRAY = rowsOf(`
 export const WAITER: readonly Drawing[] = drawings(PAINT, TRAY, BODY, LIDDED, LOOKS_UP, LOOKS_DOWN, WIDE_OPEN, SIDEWAYS, OUT, UP, SHUT, NAPKIN, FORK, SPOON, COIN, TOMATO, ROLL, RUBBED, CARD, CASE);
 
 /** What he can be at. */
-export type Duty = 'waits' | 'stands' | 'lays' | 'moment' | 'back' | 'coin' | 'coinback' | 'takes' | 'rubs' | 'rubbed' | 'carries' | 'dusts' | 'card' | 'fork' | 'blind' | 'tray';
+export type Duty = 'waits' | 'stands' | 'lays' | 'moment' | 'back' | 'coin' | 'coinback' | 'takes' | 'rubs' | 'rubbed' | 'carries' | 'dusts' | 'card' | 'fork' | 'blind' | 'tray' | 'tie';
 interface How { eyes: readonly string[]; open: 0 | 1; step: 0 | 1 | 2; k: 0 | 1 | 2 }
 
 const flipped = (rows: readonly string[]): string[] => rows.map(r => [...r].reverse().join(''));
@@ -209,6 +210,9 @@ function build(duty: Duty, { eyes, open, step, k }: How): Picture {
     if (duty === 'takes') arm(14, -15, UP, 10, -20, TOMATO, 12, -26);
     else if (duty === 'rubs') arm(12, -10, SHUT, 1 + k * 3, -12, TOMATO, -2 + k * 3, -9);
     else arm(14, -14, UP, 10, -20);
+  } else if (duty === 'tie') {
+    napkin();
+    arm(13, -8, SHUT, 3, -7 + k);
   } else {
     napkin();
     if (duty === 'waits') arm(15, -12, OUT, 13, -16);
@@ -230,6 +234,7 @@ const kept = new Map<string, Picture>();
 export function drawWaiter(ctx: Ctx, x: number, y: number, duty: Duty, t: number, p: { talking?: boolean; walking?: boolean; k?: 0 | 1 | 2; aside?: boolean } = {}): void {
   const blink = Math.sin(t * 0.9) > 0.985;
   const eyes = blink ? LOOKS_DOWN
+    : duty === 'tie' ? ASKANCE
     : duty === 'waits' ? (p.aside ? SIDEWAYS : LOOKS_UP)
       : duty === 'lays' || duty === 'fork' || duty === 'card' || duty === 'rubs' || duty === 'dusts' || duty === 'rubbed' ? LOOKS_DOWN
         : duty === 'takes' ? WIDE_OPEN

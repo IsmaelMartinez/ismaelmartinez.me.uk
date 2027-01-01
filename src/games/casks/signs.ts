@@ -30,8 +30,8 @@ const BOARDS = {
   let: ['LET', 'ALQUILADO', 'LLOGAT', 42],
   // By the water, for a regular.
   steps1: ["FERNANDO'S", 'ESCALERA DE', "ESCALA D'EN", 48], steps2: ['STEPS', 'FERNANDO', 'FERNANDO', 48],
-  // The distillery, from the road and from the inside.
-  regret1: ['OLD REGRET', 'EL VIEJO', 'EL VELL', 50], regret2: ['', 'ARREPENTIM.', 'PENEDIMENT', 50],
+  // The distillery, from the road and from the inside. In Spanish the long word would not go on the wall, and somebody made a clean breast of it.
+  regret1: ['OLD REGRET', 'EL VIEJO', 'EL VELL', 50], regret2: ['', 'LO SIENTE', 'PENEDIMENT', 50],
   hall1: ['OLD REGRET', 'EL VIEJO', 'EL VELL', 50], hall2: ['', 'ARREPENTIMIENTO', 'PENEDIMENT', 100],
   since: ['SINCE 1823', 'DESDE 1823', 'DES DEL 1823', 100], sorry: ['WE ARE SORRY', 'LO SENTIMOS', 'HO SENTIM', 100],
   tours1: ['TOURS', 'VISITAS', 'VISITES', 38], tours2: ['EVERY HOUR', 'CADA HORA', 'CADA HORA', 38], next: ['NEXT', 'PRÓX.', 'PRÒX.', 20],
@@ -54,6 +54,8 @@ const BOARDS = {
   deposits: ['DEPOSITS', 'FIANZAS', 'PENYORES', 40], march: ['MAR', 'MAR', 'MAR', 18],
   menu: ['MENU', 'MENÚ', 'MENÚ', 25], meat: ['CARN · MEAT', 'CARNE · MEAT', 'CARN · MEAT', 56],
   no: ['NO!', '¡NO!', 'NO!', 12],
+  // All the way down the bill.
+  paid: ['PAID', 'PAGADO', 'PAGAT', 26],
   // The butcher's: what is on, on a slate, and what is on once somebody has owned up.
   today: ['TODAY', 'HOY', 'AVUI', 38], after: ['TOMORROW', 'MAÑANA', 'DEMÀ', 38],
   tuesday: ['TUESDAY', 'MARTES', 'DIMARTS', 38], foremost: ['FIRST', 'PRIMERO', 'PRIMER', 38],

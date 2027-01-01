@@ -185,6 +185,18 @@ function steak(s: Story, verb: Verb): Beat[] {
   }
 }
 
+/** What she did behind that counter for nine years, and the customer she had for it: once each, after she has said what she is doing today. */
+function sliced(s: Story): Beat[] | null {
+  const on = again('carme');
+  switch (times(s, 'carme')) {
+    case 0: return [...say('carme', asked(s, 'week.fed') ? 'carme.list' : 'carme.airing'), on];
+    case 1: return [...paco('carme.nine'), ...say('carme', 'carme.sliced'), ...paco('carme.what'), ...say('carme', 'carme.air'), ...paco('carme.back'), ...say('carme', 'carme.salty'), on];
+    case 2: return [...say('carme', 'carme.heavy'), on];
+    case 3: return [...say('carme', 'carme.journey'), ...paco('carme.owe'), ...say('carme', 'carme.nothing'), on];
+    default: return null;
+  }
+}
+
 /** Two things to be said of it, turn and turn about. */
 const twice = (s: Story, one: LineKey, two: LineKey): Beat[] => [...paco(times(s, one) % 2 ? two : one), again(one)];
 
@@ -202,7 +214,7 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     if (week) return week;
     const done = asked(s, 'week.fed');
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
-    if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
+    if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : (verb === 'talk' && !item && sliced(s)) || say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
     if (spot === 'hams' && verb === 'look') return paco('look.hamsAfter');
     if (spot === 'block' && verb === 'look') return paco('look.blockAfter');
     // It has had something to do, and it is not what it was.

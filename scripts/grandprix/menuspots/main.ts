@@ -111,7 +111,7 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
 };
 const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, back: go });
 const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
-  best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, places: { magnycours: { rookie: 1, pro: 2 }, monza: { rookie: 3, pro: 9 }, spa: { pro: 8 } }, won: {}, rain: () => 0.4, times: null,
+  best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, places: { magnycours: { rookie: 1, pro: 2 }, monza: { rookie: 3, pro: 9 }, spa: { pro: 8 } }, won: {}, wet: () => true, times: null,
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 

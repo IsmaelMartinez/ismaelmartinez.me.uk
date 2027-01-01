@@ -19,7 +19,15 @@ import { serve } from './film/serve.js';
 
 const [out = 'drive', asked = '{}', tree] = process.argv.slice(2);
 const { browser: kind = 'chromium', size = [1280, 720], dpr = 1, touch = false, seconds = 30, flag = false, ...settings } = JSON.parse(asked);
-const ARGS = { chromium: { executablePath: process.env.CHROMIUM || undefined, channel: process.env.CHROMIUM ? undefined : 'chromium', args: ['--headless=new', `--use-angle=${process.env.CARD || 'metal'}`, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] } };
+const ARGS = { chromium: { executablePath: process.env.CHROMIUM || undefined, channel: process.env.CHROMIUM ? undefined : 'chromium', args: ['--headless=new', `--use-angle=${process.env.CARD || 'metal'}`, '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] } };
+/** Whoever sits at this machine hears nothing of it: only Chromium can be told to be quiet, so in all three whatever goes to the loudspeakers is turned down to nought. */
+const hush = () => {
+  const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'destination').get, quiet = new WeakMap();
+  Object.defineProperty(AudioContext.prototype, 'destination', { get() {
+    if (!quiet.has(this)) { const g = this.createGain(); g.gain.value = 0; g.connect(real.call(this)); quiet.set(this, g); }
+    return quiet.get(this);
+  } });
+};
 
 mkdirSync(out, { recursive: true });
 const wrong = [];
@@ -28,6 +36,7 @@ const server = await serve('drive', tree);
 const browser = await browsers[kind].launch(ARGS[kind] ?? {});
 try {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, ...(touch && kind !== 'firefox' ? { hasTouch: true, isMobile: true } : {}) });
+  await context.addInitScript(hush);
   const page = await context.newPage();
   page.on('pageerror', e => wrong.push(`error: ${e.stack ?? e}`));
   page.on('response', r => r.status() >= 400 && !r.url().endsWith('favicon.ico') && wrong.push(`${r.status()}: ${r.url()}`));

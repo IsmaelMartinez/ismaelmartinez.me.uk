@@ -1,5 +1,5 @@
 // One career from its first race to its last, for scripts/grandprix/careers.js, which says how to run it. What goes from one race into the
-// next is done here in the order in which `finish` and `season` in game.ts do it, so a change there belongs here too.
+// next is done here in the order in which `settle` and `season` in game.ts do it, so a change there belongs here too.
 import { isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { SEASON, type CircuitId } from '../../../src/games/grandprix/circuits';
 import { drivenGap, EDGE, holds, learn, newForm, nextEdge, paceAt } from '../../../src/games/grandprix/form';

@@ -186,7 +186,6 @@
 .gp-keys { display: grid; grid-template-columns: repeat(2, auto 1fr); gap: 6px 18px; margin: 0; font-size: 19px; }
 .gp-keys dt { font-weight: 800; color: var(--hot); }
 .gp-keys dd { margin: 0; }
-.gp-padnote { margin: 0; font-size: 21px; }
 .gp-phone { position: relative; width: min(560px, 100%); aspect-ratio: 2.1; margin: auto; border: 3px solid rgb(245 242 233 / .7); border-radius: 26px; background: linear-gradient(#5d7f9c 0 44%, #3b4a30 44% 50%, #33363c 50%); font-size: clamp(16px, 3.4vmin, 18px); font-weight: 800; }
 .gp-phone span { position: absolute; display: grid; place-items: center; border: 2px solid var(--paper); background: rgb(14 15 19 / .72); border-radius: 12px; }
 .gp-phone .wheel { left: 4%; bottom: 17%; width: 42%; height: 26%; border-radius: 99px; display: flex; justify-content: space-between; padding: 0 .9em; }
@@ -442,6 +441,7 @@
   .gp-btn { min-height: 44px; font-size: 20px !important; } .gp-foot { display: none; }
   .gp-screen:not(.gp-scene) { --low: max(12px, var(--nb)); padding-block: 12px var(--low); } .gp-panel { gap: 10px; } .gp-row { padding: 14px 6px max(10px, var(--nb)); }
   .gp-head h2 { font-size: 38px; } .gp-table tr.far { display: none; } .gp-full { display: none; } .gp-brisk { display: grid; } .gp-table { font-size: 17px; }
+  .gp-lead .gp-keys { grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 16px; }
   .gp-map { height: 84px; } .gp-seatnow .gp-map { width: 110px; height: 48px; } .gp-lead { grid-template-columns: 1fr 1fr; align-items: center; } .gp-record { margin: 0; } .gp-record .gp-facts { gap: 0 16px; } .gp-record .gp-facts div { display: flex; gap: 5px; align-items: baseline; } .gp-record .gp-facts dd { font-size: 19px; } .gp-brief { gap: 7px; } .gp-brief .gp-map { height: 58px; } .gp-brief h3 { font-size: 26px; } .gp-facts dd { font-size: 21px; } .gp-col { gap: 8px; }
   .gp-prizes { grid-template-columns: repeat(3, 1fr); gap: 4px 12px; } .gp-prizes p { display: block; font-size: 17px; } .gp-prizes b { display: block; }
   .gp-shelf { grid-template-rows: minmax(0, 1fr); } .gp-brief { order: 0; box-shadow: none; }
@@ -495,4 +495,8 @@
 /* And on one held sideways there is no room for a second row over the button that starts the race. */
 /* One row of figures and no more, or the way on covers the options below them. */
 @media (max-height: 520px) { .gp-shelf .gp-facts:has(div:nth-child(5)) .least { display: none; } }
+/* The weather shares that row, where its word says enough by itself. */
+@media (max-height: 520px) { .gp-shelf .sky dt { display: none; } .gp-shelf .gp-brief:has(.gp-extras) .gp-facts .place { flex-basis: auto; } }
+/* The narrower of those have no room for the places beside it (the circuit's card shows the best of them), nor for what the figures are called. */
+@media (max-height: 520px) and (max-width: 820px) { .gp-shelf .gp-brief:has(.gp-extras) .gp-facts :is(dt, .place) { display: none; } }
 /* One line beside the name for what one has done there, and the places go first. */ @media (max-height: 520px) and (min-width: 701px) { .gp-brief:has(.gp-extras) :is(.place dt, .place ~ div) { display: none; } }

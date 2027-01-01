@@ -13,6 +13,8 @@ import { clamp } from '../engine/math';
 /** How far from the car it goes, m, how high over the road, how near the ground and to anything it could run into. */
 export const REACH = { near: 2.2, far: 14, high: 4, low: 0.3, wall: 0.7, body: 0.45 } as const;
 export const LENS = [12, 70] as const;
+/** Degrees of the lens to a press of a shoulder button. */
+const NOTCH = 5;
 type Spot = [number, number, number];
 export interface Tripod {
   /** Radians round the car, and up. */
@@ -96,6 +98,8 @@ export interface Photo {
   el: HTMLElement;
   frame(dt: number, axes: readonly number[]): void;
   key(code: string): boolean;
+  /** A notch of the lens, closer or wider. */
+  zoom(by: number): void;
 }
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-0.06, 0], ArrowRight: [0.06, 0], ArrowUp: [0, 0.04], ArrowDown: [0, -0.04] };
@@ -178,6 +182,10 @@ export function createPhoto(T: Strings, held: Held): Photo {
 
   return {
     el,
+    zoom(by) {
+      tripod.lens(tripod.fov - by * NOTCH);
+      screen.set(tripod.fov);
+    },
     frame(dt, axes) {
       const stage = held.stage();
       if (!stage?.world) return;

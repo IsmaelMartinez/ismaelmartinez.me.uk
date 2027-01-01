@@ -21,6 +21,9 @@ const NEVER = 1.5;
 const PRESS = 9;
 const SWIPE = 44;
 const TWICE = 320;
+/** The slack of a pad's stick, and how much of the picture's width a second of it held over is worth as a drag. */
+const SLACK = 0.25;
+const SWING = 0.7;
 
 export interface Host {
   /** The studio on the card there is, or nothing while there is none. Another one than last time knows nothing of what was in that. */
@@ -43,7 +46,8 @@ export interface Host {
 }
 export interface Parlour {
   el: HTMLElement;
-  frame(dt: number): void;
+  /** With the sticks of a pad, if there is one. */
+  frame(dt: number, axes?: readonly number[]): void;
   /** On to the next car, or the one before. */
   step(by: number): void;
   /** Whether an arrow key was for the cars. */
@@ -56,6 +60,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
   const change = createChange(calm);
   let team = mine;
   let since = STANDS;
+  let turning = false;
   /** The studio that is open, whose car is in it, and for how long. */
   let open: Studio | null = null;
   let on: TeamId | null = null;
@@ -189,7 +194,16 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
 
   return {
     el, step,
-    frame(dt) {
+    frame(dt, axes) {
+      // The right stick turns the car as a finger does.
+      const x = axes?.[2] ?? 0;
+      const pushes = Math.abs(x) > SLACK;
+      if (pushes) {
+        if (!turning) stand.hold(true);
+        if (stand.part !== 'whole') screen.near('whole');
+        stand.drag(x * dt * SWING, dt);
+      } else if (turning) stand.hold(false);
+      turning = pushes;
       since += dt;
       const here = host.studio();
       if (here !== open) {

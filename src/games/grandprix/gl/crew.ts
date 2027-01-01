@@ -27,6 +27,7 @@ import { lookOf } from './looks';
 import { GANTRY } from './pitlane';
 import { painted } from './slim';
 import { retire, type Carried } from './wheels';
+import { createHangers } from './wall';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { groundY, sampleAt, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -44,7 +45,7 @@ const SIGNAL_GLOVES: P3 = [0.9, 0.9, 0.86];
 const HANDS: readonly number[] = [0, 3, 6, 9, 12, 14, 18];
 export const dressed = (team: TeamId, i: number): ReturnType<typeof lookOf> => (HANDS.includes(i) ? { ...lookOf(team, i, 'crew'), gloves: SIGNAL_GLOVES, tied: false, shirt: false, sleeves: false } : lookOf(team, i, 'crew'));
 
-export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number, words: BoardWords = { hold: 'BRAKES', go: '1st GEAR' }): Crews {
+export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId, player: number, words: BoardWords = { hold: 'BRAKES', go: '1st GEAR' }, number = 0): Crews {
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => {
@@ -254,6 +255,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
     /** Seconds that a new driver has been standing there. */
     let met = 0;
+    /** Since when their own has been standing in the lane, home among the first three. */
+    let won = 0;
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
     let rolled = 0;
@@ -464,7 +467,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         // A car that is shown at its box without having come in has a new driver in it, who puts a hand up to them.
         const mine = cars[player];
         met = home && wall && !mine.pit && !mine.vx && mine.entry.team === crew.team && gap(mine) < 1 ? met + dt : 0;
-        const s: Scene = home ? resting(o.now, kept, met) : scene(o, room);
+        won = home && wall && figure.home && mine.finished && gap(mine) < 12 ? won + dt : 0;
+        const s: Scene = home ? resting(o.now, kept, met, won) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
         // To the car where it stopped, not where it should have.
         const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
@@ -514,7 +518,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
-          pose.mood = doing === 'gone' ? faceOf(o, i) : met > WELCOME.claps ? GLAD : undefined;
+          pose.mood = doing === 'gone' ? faceOf(o, i) : met > WELCOME.claps || won ? GLAD : undefined;
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */
@@ -665,10 +669,13 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
   // Built with the rest, and not when the first rival comes in. The second of them throws no shadow under the sun, only what lies under its feet.
   const guests = fleet.views.length > 1 ? [build(team), build(team, false)] : [];
   for (const g of guests) g.root.visible = false;
+  const wall = keep(createHangers(t, figure, team, player, number));
+  group.add(wall.group);
   return {
     group,
     update(cars, dt, eye, laps = 0) {
       for (const v of fleet.views) v.work = null;
+      wall.update(cars, laps, dt, eye);
       own.root.visible = own.root.position.distanceTo(eye) < 260;
       if (own.root.visible || own.busy > 0) own.step(cars, own.root.visible ? dt : 0.2, eye, laps);
       if (!guests.length || !(cars.some(c => c.pit) || guests.some(g => g.root.visible))) return;

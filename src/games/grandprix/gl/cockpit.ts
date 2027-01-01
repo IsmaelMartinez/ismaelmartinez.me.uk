@@ -56,6 +56,7 @@ export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wh
   const pivot = new THREE.Group();
   pivot.position.copy(HUB);
   const rim = new THREE.Mesh(wheel, material);
+  rim.name = 'steering';
   rim.position.copy(HUB).negate();
   rim.receiveShadow = true;
   pivot.add(rim);

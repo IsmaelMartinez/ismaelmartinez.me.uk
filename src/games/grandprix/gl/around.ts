@@ -8,7 +8,7 @@ import { FRONT, Soup, plinth, wall, type V3 } from './build';
 import { farCity } from './city';
 import { LIVING, type Living } from './houses';
 import { floorOf, furnish, storeys } from './cottage';
-import type { Aloft } from './crowd';
+import type { Aloft } from './aloft';
 import { HILLS_FROM } from './skyline';
 import { COVER, coverTint, inside, type Land } from './land';
 import type { Surfaces } from './materials';

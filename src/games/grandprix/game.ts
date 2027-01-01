@@ -18,7 +18,10 @@ import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
 import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, rivalLap, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
-import { createGlad, type Glad, type Joy } from './glad';
+import { engineAt, noisesOf, type Arrival } from './arrival';
+import { FROM, homeOf, joyOf, rideHome, rideSeen, ridesSeen, takeAt, trustOf, type Ride, willBe } from './home';
+import type { Story } from './ceremony';
+import type { Joy } from './glad';
 import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, recordRound, rivalChoices, seasonOver, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
 import { gapsOf } from './gaps';
@@ -33,6 +36,7 @@ import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
 import { arrange, insetsOf } from './layout';
 import { createWall } from './tell';
+import { createFeastSound, type FeastSound } from './feastsound';
 import { createRaceSound, SHOWN, tuneOf } from './sound';
 import { createSoundtrack } from './soundtrack';
 import { createJukebox } from './jukebox';
@@ -70,12 +74,14 @@ interface Run {
   intro: number;
   /** Seconds since the flag. */
   after: number;
-  /** What there is by chance in how it is celebrated, and what the player does in the car, once there is something to do it for. */
+  /** What there is by chance in how it is celebrated, and the way home from it, from the flag on. */
   luck: number;
-  glad: Glad | null;
+  home: Ride | null;
   shown: boolean;
-  /** The podium of this race has been built, out of sight. */
-  rehearsed?: boolean;
+  /** What its podium has to tell of it: settled once, before the win is counted. */
+  told?: Partial<Story>;
+  /** What of the scenes to come has been built, out of sight, and for which three. */
+  rehearsed?: { home?: string; podium?: string };
   /** Whether a seat has been won has been looked into. */
   foreseen?: boolean;
   /** Runs it again from the start. */
@@ -98,6 +104,9 @@ interface Scene {
   time: number;
   /** Whose engine is heard in it. */
   starts?: TeamId;
+  /** One that is over by itself: what happens in it, and what of that has been heard. */
+  plan?: Arrival;
+  heard?: number;
   next(): void;
 }
 
@@ -127,6 +136,10 @@ const SCOUT_SURE = 300;
 const STRAINED = 20;
 /** Before this a scene cannot be passed over, so that a key still held from the race does not. */
 const SETTLE = 0.8;
+/** What the seconds since the flag are set to by whoever will not wait. */
+const SKIPPED = 99;
+/** Seconds after the flag for which a thumb, a driving key or a pedal is still that, and no wish to be past it all. */
+const STILL_DRIVING = 3;
 /** How much throttle the automatic one holds on the grid: the middle of the band. */
 const HOLD = 0.68;
 /** Starts for which the revs are explained. */
@@ -370,7 +383,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return;
     }
     if (run.s.phase === 'done') {
-      if (run.after > 1) run.after = 99;
+      // Hands that are still driving have seen nothing yet, and when they do stop it they have not seen the car come in: that is the next press's to pass over.
+      if (code === 'Enter') run.after = run.after > 1 ? SKIPPED : run.after;
+      else if (run.after > STILL_DRIVING && run.home) run.after = Math.max(run.after, run.home.lasts);
       return;
     }
     if (pressed('view', code) && stage) {
@@ -472,7 +487,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     } else {
       if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
       if (down(12)) box();
-      if (down(0) && (run!.intro > 0 || run!.s.phase === 'done')) act('Enter');
+      if (down(0) && (run!.intro > 0 || run!.s.phase === 'done')) act('');
       if (down(3)) act('KeyC');
       if (down(8)) act('KeyR');
       if (settings.manual && down(5)) tapped.add('up');
@@ -537,7 +552,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       thumbs.el.hidden = !driving();
       root.classList.add('gp-touching');
     }
-    if (driving() && (run!.intro > 0 || run!.s.phase === 'done')) act('Enter');
+    if (driving() && (run!.intro > 0 || run!.s.phase === 'done')) act('');
   });
   // Which part of a press sound may start from is the browser's to say: for a finger on an iPhone it is the lifting of it.
   for (const n of ['pointerup', 'touchend', 'click', 'keydown'] as const) listenUntilSwap(window, n, () => wake());
@@ -589,7 +604,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     thumbs.release();
     touch.auto = settings.autoGas;
     thumbs.gas(!settings.autoGas);
-    way.within(!el || paused || Boolean(el.querySelector('.gp-btn.back')) || el.matches('.gp-load:not([role=alert])'));
+    way.within(!el || paused || Boolean(scene) || Boolean(el.querySelector('.gp-btn.back')) || el.matches('.gp-load:not([role=alert])'));
     pitBtn.hidden = !run?.s.pits;
     holdBtn.hidden = Boolean(el);
     if (!el) {
@@ -734,7 +749,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       goal = (field.find(q => q.entry.driver.id === career!.rival) ?? field[0]).time;
     }
     const ghost = kind === 'trial' ? loadGhost(id) : null;
-    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, luck: (Math.random() * 2 ** 31) | 0, glad: null, shown: false, again: o.again };
+    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, luck: (Math.random() * 2 ** 31) | 0, home: null, shown: false, again: o.again };
     paused = false;
     flash = 0;
     fade = 0;
@@ -914,10 +929,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         }
         if (s.mode !== 'race') break;
         hud.hush();
-        hud.shout(e.position === 1 ? T.won : fill(T.finished, { n: e.position }));
+        goHome(run!);
+        hud.shout(run!.home!.joy === 3 ? T.champion : e.position === 1 ? T.won : e.position <= 3 ? T.podium : fill(T.finished, { n: e.position }));
         sound.cheer(e.position <= 3 ? 1.6 : 0.7);
         flash = e.position <= 3 ? 0.5 : 0.2;
-        if (e.position <= 3 && heard) music.play('podium');
         break;
       case 'hit':
         if (clock - knock.at < 0.22 && e.force < knock.force * 1.4 + 0.05) break;
@@ -1292,6 +1307,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       return { id: c.entry.driver.id, team: c.entry.team, value };
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
+    // As it was rehearsed, if it was with these three.
+    if (place <= 3 && r.rehearsed?.podium !== order.slice(0, 3).join()) r.told = toldOf(r);
     offerFinish(r.id, place);
     // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
@@ -1338,7 +1355,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     const said = { level, stops, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
     const films: ((next: () => void) => void)[] = [];
-    if (place <= 3) films.push(next => podium(r, order.slice(0, 3), next));
+    // Whoever has seen enough of the way home has seen enough of the end of it.
+    if (place <= 3 && r.after < SKIPPED) films.push(next => arrive(r, order.slice(0, 3), next));
+    // Whoever has won the season with this race has one podium, told in full: this one from its top step, or else the season's own.
+    const titled = r.kind === 'season' && gladOf(r) === 3;
+    if (place <= 3 && !(titled && place > 1)) films.push(next => (feasts++, podium(r, order.slice(0, 3), titled, next)));
     let after: () => void;
     if (r.kind === 'season') {
       const c = career!;
@@ -1351,6 +1372,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (by !== null) c.edge = nextEdge(c.edge ?? EDGE, by, s.time, result.settled);
       saveCareer(c);
       const seat = result.seat;
+      if (titled) {
+        feted = c;
+        if (place > 1) films.push(next => crown(c, next));
+      }
       if (seat?.up) films.push(next => newSeat(r, c, seat.from, seat.to, next));
       const scored = rows.map((q, k) => ({ ...q, value: result.points[k].gained ? `${q.value}   +${result.points[k].gained}` : q.value }));
       bank(c.points[PLAYER.id] ?? 0);
@@ -1385,11 +1410,25 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
 
   // ---- the scenes that end a race ----
+  /** What is heard while the driver climbs out, by the clock of the scene; and with the last of it, the podium. */
+  function comesIn(on: Scene, p: Arrival): void {
+    if (ears?.state === 'running') {
+      sound.runs(run!.s.cars[on.who].entry.team, engineAt(p, on.time));
+      const all = noisesOf(p);
+      for (on.heard ??= 0; on.heard < all.length && all[on.heard].at <= on.time; on.heard++) sound.heard(all[on.heard].what);
+    }
+    if (heard && on.time > (p.place === 1 ? p.stands : p.over)) music.play('podium');
+    if (on.time > p.lasts) onward();
+  }
+  /** How many of them this visit has had: after the first the cups come sooner. */
+  let feasts = 0;
+  let applause: FeastSound | null = null;
   /** On to whatever comes after the scene, once it has been seen. */
   function onward(): void {
     if (!scene || scene.time < SETTLE) return;
     const { next } = scene;
     scene = null;
+    applause?.cut();
     sound.stop();
     stage!.strike();
     stage!.rig.forget();
@@ -1409,35 +1448,79 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       next();
     }
   }
-  function roll(cars: Racer[], who: number, card: HTMLElement, next: () => void, starts?: TeamId): void {
-    scene = { cars, who, time: 0, starts, next };
+  function roll(cars: Racer[], who: number, card: HTMLElement, next: () => void, more: Pick<Scene, 'starts' | 'plan'> = {}): void {
+    scene = { cars, who, time: 0, next, ...more };
     sound.stop();
     fade = 0;
     card.addEventListener('click', onward);
     show(card);
-    if (heard) music.play('podium');
+    // The record for the winners waits until they are up.
+    if (heard && !more.plan) music.play('podium');
   }
   /** Glad of a place, of a win, or of the season that ends with this race. */
-  function joyOf(r: Run): Joy {
+  function gladOf(r: Run): Joy {
     const me = r.s.cars[r.s.player];
+    let champion = false;
     if (r.kind === 'season' && career && career.round === SEASON.length - 1) {
       const points = (id: string, place: number): number => (career!.points[id] ?? 0) + (POINTS[place - 1] ?? 0);
       const mine = points(PLAYER.id, me.position);
-      if (r.s.cars.every(c => c === me || points(c.entry.driver.id, c.position) < mine)) return 3;
+      champion = r.s.cars.every(c => c === me || points(c.entry.driver.id, c.position) < mine);
     }
-    return me.position === 1 ? 2 : 1;
+    return joyOf({
+      place: me.position, champion, gained: r.s.player + 1 - me.position, first: r.kind === 'season' && me.position <= POINTS.length && !career?.points[PLAYER.id],
+      home: r.s.track.def.country === homeOf(document.documentElement.lang)
+    });
   }
-  /** The scene to come is made ready during the ride, once its three are known: where the picture jumps anyway, since it takes a moment to build. */
+  /** At the flag: how glad they are, and with that everything there is of the way home. */
+  function goHome(r: Run): void {
+    const me = r.s.cars[r.s.player];
+    const joy = gladOf(r);
+    r.home = rideHome(r.s.track, me, joy, r.luck, settings.starts, stage!.seats ?? new Float32Array(0), stage!.world!.posts ?? [], ridesSeen(), willBe(r.s.track, r.s.cars, r.s.player, r.s.home?.mate ?? -1));
+    rideSeen(r.home.plan);
+    if (r.s.home) r.s.home.weave = joy === 3;
+    crowded = [];
+  }
+  /** The scenes to come are made ready during the ride, one at a time and where the picture jumps anyway, since each takes a moment to build. */
   function rehearse(r: Run, cut: boolean): void {
     const top = classification(r.s).slice(0, 3);
-    if (r.rehearsed || r.after < 3 || r.after < 9.5 && !cut || r.after < 7 && !top.every(k => r.s.cars[k].finished) || !top.includes(r.s.player)) return;
-    r.rehearsed = true;
-    stage!.rehearse?.(r.s.cars, r.s.player, top, screens.placeOf(T, r.id), r.luck);
+    if (!cut || r.after < 1.5 || !top.includes(r.s.player)) return;
+    const [had, crowned, as] = [(r.rehearsed ??= {}), r.home!.joy === 3, top.join()];
+    // One at a cut, by the order as it stands. Should that change they are built again at the next one, or with the cut to them.
+    const what = had.home !== as ? 'home' : had.podium !== as && !(crowned && top[0] !== r.s.player) ? 'podium' : null;
+    if (!what) return;
+    had[what] = as;
+    if (what === 'home') return stage!.rehearse?.(what, r.s.cars, r.s.player, top, '', r.luck, undefined, crowned);
+    r.told = toldOf(r);
+    stage!.rehearse?.(what, r.s.cars, r.s.player, top, ...feastOf(r, crowned));
   }
-  function podium(r: Run, top: number[], next: () => void): void {
+  /** What is on the board behind them, by which chance it goes, and what it has to tell. */
+  const feastOf = (r: Run, crowned: boolean): [title: string, seed: number, told: Partial<Story>] =>
+    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, crowned ? { ...r.told, title: true, brief: false } : r.told!];
+  /** The car comes to the board with its place on it, and whoever drove it climbs out. */
+  function arrive(r: Run, top: number[], next: () => void): void {
+    const { cars, player } = r.s;
+    const on = stage!.arrive?.(cars, player, top, r.luck, r.home!.joy === 3);
+    if (!on) return next();
+    roll(on.cars, player, screens.homeCard(T, hands), next, { plan: on.plan });
+  }
+  /** What the ceremony makes something of: whom it was against and how near, how far the player came, and whether it is the first time. */
+  function toldOf(r: Run): Partial<Story> {
+    const { cars, player, foe } = r.s;
+    const top = classification(r.s).slice(0, 3);
+    const mine = top.indexOf(player);
+    const gaps = gapsOf(r.s);
+    const [me, it] = [player, foe].map(k => gaps.find(g => g.car === k));
+    return {
+      rival: top.indexOf(foe), gap: me && it && me.laps === it.laps && Math.abs(me.seconds - it.seconds) < 1 ? 0.5 : 3, duel: foe < 0 ? 0 : Math.sign(cars[foe].position - cars[player].position),
+      // The grid is the order they are in.
+      first: mine === 0 && tally().won === 0, gained: player - mine, brief: feasts > 0
+    };
+  }
+  function podium(r: Run, top: number[], crowned: boolean, next: () => void): void {
     const { cars, player } = r.s;
     const first = top.map(k => ({ id: cars[k].entry.driver.id, team: cars[k].entry.team }));
-    roll(stage!.podium(cars, player, top, screens.placeOf(T, r.id), r.luck), player, screens.podiumCard(T, r.id, first, hands), next);
+    roll(stage!.podium(cars, player, top, ...feastOf(r, crowned)), player, crowned ? screens.titleCard(T, career!, hands) : screens.podiumCard(T, r.id, first, hands), next);
+    if (crowned) audio.playSfx('score');
     sound.cheer(1.6);
   }
   /** The field in the cars it has now, which may not be the ones it raced. */
@@ -1464,17 +1547,20 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const { cars, player } = r.s;
     const now = reseated(cars, c);
     changed(now, next, () => {
-      roll(stage!.show(now, player), player, screens.seatCard(T, from, to, hands), next, to);
+      roll(stage!.show(now, player), player, screens.seatCard(T, from, to, hands), next, { starts: to });
       audio.playSfx('score');
     });
   }
+  /** The season whose title has had its podium. */
+  let feted: Career | null = null;
   /** The champion on the top step, with the season's second and third. */
   function crown(c: Career, next: () => void): void {
+    feted = c;
     const { cars, player } = run!.s;
     const now = reseated(cars, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
     changed(now, next, () => {
-      roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, true), player, screens.titleCard(T, c, hands), next);
+      roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, { title: true }), player, screens.titleCard(T, c, hands), next);
       audio.playSfx('score');
       sound.cheer(1.6);
     });
@@ -1649,7 +1735,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
           season();
         }, home));
       };
-      if (standings(c)[0].id === PLAYER.id && run) crown(c, end);
+      if (standings(c)[0].id === PLAYER.id && run && feted !== c) crown(c, end);
       else end();
       return;
     }
@@ -1879,9 +1965,13 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       stage.frame(scene.cars, scene.who, dt, { aid: false, rush: 0, flash, fade, blur: 0.3, shine: settings.shine });
       root.classList.remove('gp-rear');
       if (ears?.state === 'running') {
-        sound.stands(stage.uproar);
+        const { feast } = stage;
+        sound.stands(stage.uproar, feast?.hush);
+        const bus = feast && audio.effectsBus();
+        if (bus) (applause ??= createFeastSound(bus.ctx, bus.out)).update(feast.cues, feast.time, bus.level);
         if (scene.starts) sound.show(scene.starts, scene.time - 1.1);
       }
+      if (scene.plan) comesIn(scene, scene.plan);
       return;
     }
     const { s } = run;
@@ -1922,38 +2012,33 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     } else if (s.phase === 'done') {
       run.after += dt;
       foresee(run);
-      const up = s.mode === 'race' && (me.position <= 3 || Boolean(run.glad) || (!run.shown && joyOf(run) === 3));
-      if (run.after < 1.1 || s.mode === 'quali') rig.follow(s.track, me, dt, false);
+      // However it came to its end.
+      if (s.mode === 'race' && !run.home) goHome(run);
+      const home = run.home;
+      if (!home || run.after < FROM) rig.follow(s.track, me, dt, false);
       else {
-        // The first three are ridden with, arm in the air; the rest are watched home from the side of the road.
-        if (up && !run.shown) {
-          const first = !run.glad;
-          run.glad ??= createGlad(run.luck, joyOf(run), settings.starts, pitSide(s.track) > 0 ? -1 : 1);
-          const cut = rig.salute(s.track, me, run.after - 1.1, dt, run.luck);
-          if (cut) stage.cut();
-          if (first) {
-            // Whoever is running with the player would fill the picture, and come and go in it: they are left out from the start.
-            crowded = s.cars.map((c, k) => k !== s.player && Math.abs(gapTo(me.place.s, c.place.s, s.track.length)) < 26);
-            hud.hush();
-            hud.shout(me.position === 1 ? T.won : me.position <= 3 ? T.podium : T.champion);
-          }
-          rehearse(run, cut);
-          // Read by now, and in the way of an arm that goes up.
-          if (run.after > 3.7) hud.shout('');
-          // Nobody still racing is to be seen from the inside.
-          const { x, z } = rig.camera.position;
-          stage.fleet!.views.forEach((v, k) => (v.root.visible = k === s.player || !crowded[k] && Math.hypot(s.cars[k].x - x, s.cars[k].z - z) > 3.4));
-        } else if (rig.tv(s.track, me, dt)) stage.cut();
+        const on = takeAt(home.plan, run.after);
+        const cut = rig.salute(s.track, me, run.after, dt, home.plan, { ...home.sights[on], beside: (s.home?.mate ?? -1) < 0 ? 0 : s.home!.side });
+        if (cut) stage.cut();
+        // Whoever is running with the player would fill the pictures of them, and come and go in them: they are left out from the first of those on, but for the one who draws alongside.
+        if (cut && home.plan[on].as !== 'wall' && !crowded.length) crowded = s.cars.map((c, k) => k !== s.player && k !== s.home?.mate && Math.abs(gapTo(me.place.s, c.place.s, s.track.length)) < 26);
+        rehearse(run, cut);
+        // Read by now, and in the way of an arm that goes up.
+        if (run.after > 3.7) hud.shout('');
+        // Nobody still racing is to be seen from the inside.
+        const { x, z } = rig.camera.position;
+        stage.fleet!.views.forEach((v, k) => (v.root.visible = k === s.player || !crowded[k] && Math.hypot(s.cars[k].x - x, s.cars[k].z - z) > 3.4));
         blur = 0.3;
         hud.film(true);
         holdBtn.hidden = thumbs.el.hidden = true;
       }
-      // Both hands off the wheel only where the car goes straight on by itself, and will for a while.
-      let bend = Math.abs(me.vy) * 0.004;
-      for (let n = 0; n < 60; n += 4) bend = Math.max(bend, Math.abs(s.track.k[(me.place.i + n) % s.track.k.length]));
-      trust += (clamp((0.005 - bend) / 0.002, 0, 1) - trust) * Math.min(1, dt * 5);
-      stage.fleet!.views[s.player].glad = run.glad?.at(run.after - 1.3, trust) ?? null;
-      if (!run.shown && run.after > (s.mode === 'quali' ? 3 : !run.glad ? 6 : me.position === 1 ? 14 : 11)) finish();
+      if (home) {
+        // Both hands off the wheel only where the car goes straight on by itself, and will for a while.
+        trust += (trustOf(s.track, me.place.i, me.vx, me.vy) - trust) * Math.min(1, dt * 5);
+        stage.fleet!.views[s.player].glad = home.glad.at(run.after, trust);
+        for (const q of home.cues) if (q.at > run.after - dt && q.at <= run.after && ears?.state === 'running') sound.heard(q.what, q.pan);
+      }
+      if (!run.shown && run.after > (home ? home.lasts : 3)) finish();
       if (scene) return;
     } else if (me.pit?.phase === 'stop' && rig.view !== 'cockpit') {
       if (rig.box(me, 1 - me.pit.left / me.pit.total, pitSide(s.track), s.track, dt)) stage.cut();
@@ -1991,7 +2076,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (!run.over && !me.pit && !me.stops && u > 5 && u < 900) run.over = { visit: null, had: bestVisit(run.id, Boolean(s.track.def.wet), helping(Boolean(s.track.def.wet))), parts: null, since: 0 };
       if (run.over && (run.over.since += dt) > LOOK_BACK) return review();
     }
-    music.duck(run.shown ? 1 : tuneOf(me.pit));
+    // On the way home it is for the people to be heard.
+    music.duck(run.shown ? 1 : run.home ? 0.3 : tuneOf(me.pit));
     if (ears?.state === 'running' && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod', stage.uproar);
     else sound.stop();
     if (s.phase === 'live' && !run.shown) {

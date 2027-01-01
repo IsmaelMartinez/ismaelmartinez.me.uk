@@ -13,7 +13,7 @@ import { lookOf } from './looks';
 import { BAY, bayAt, buildShell, garagesAt, glowOf } from './garage';
 import { buildHouse, HOUSES } from './house';
 import { buildPaddock, type Mate } from './paddock';
-import { fly, nothingYet } from './crowd';
+import { fly, homeOf, nothingYet, torches } from './aloft';
 import { buildings, countryside, waters, type Site } from './around';
 import { landmarks } from './landmarks';
 import { aboard, balconies, banks, mounds, raised, yard, type Front } from './onlookers';
@@ -31,6 +31,7 @@ import { createMarshals, type Marshals } from '../flags';
 import { BALD, CASTS, postsOf, rubberOf, TRACKSIDE, wornBeside } from '../trackside';
 import { beam, buildPost, cone, crane, createCloths, crewOf, photographers, tender, type Post } from './posts';
 import { createWear, GONE, wearOf } from './marks';
+import { seatsOf } from './mood';
 import type { CircuitDef, Planting, TreeKind } from '../circuits';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
 import { boxAt, fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED, pitSide, pitWall } from '../pits';
@@ -57,6 +58,7 @@ export interface World {
   pitExit(coming: boolean): void;
   /** Told every frame how the cars are getting on, they show the flags it calls for. */
   readonly marshals: Marshals;
+  readonly posts: readonly Post[];
   /** `lens` is how much longer than the usual one the lens is, `centre` where the shadow map looks. */
   /** Whether there are branches within reach of a place. */
   leafy(x: number, z: number): boolean;
@@ -824,7 +826,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   const boards = new Chunks(t, LONG * (quality.lite ? 2 : 1));
   const signs = new Chunks(t, LONG);
   const crowd = new Chunks(t, quality.lite ? LONG * 8 : LONG);
-  const aloft = nothingYet();
+  const aloft = nothingYet(homeOf(def.country));
   const facade = new Chunks(t, quality.lite ? LONG * 2 : LONG);
   const fence = new Chunks(t, LONG);
   const rails = new Chunks(t, LONG);
@@ -1536,6 +1538,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
       const aft = (up ? 0.36 : 0.4) * len;
       const deck = (len * 0.1 + 0.35) * 0.8 + (up ? (Math.min(2.3, len * 0.09) + 0.25) * 0.88 : 0);
       aboard(crowd.at(who[c]), x - Math.cos(a) * aft, level + deck + 0.05, z - Math.sin(a) * aft, len * 0.17, [t.x[who[c]], t.z[who[c]]], k);
+      mats.mood.boats.push(x, z);
     };
     if (harbour) {
       // Pontoons, with the smaller boats stern to them down both sides.
@@ -1669,14 +1672,6 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   for (const soup of rooms.values()) add(soup.geometry(), mats.props);
   signs.meshes(mats.signs, scene, true, true, send);
   facade.meshes(mats.facade, scene, true, true, send);
-  if (aloft.spots.length) {
-    const cloth = new Soup();
-    fly(aloft, cloth, { x: t.x[0], z: t.z[0] }, quality.lite ? 0.5 : 1);
-    // One draw for all of them round the circuit, and none that a list of what is to be seen has to know.
-    const flags = add(cloth.geometry(), mats.flags, false, false);
-    flags.frustumCulled = false;
-    flags.userData.moves = true;
-  }
   for (const m of fence.meshes(mats.fence, scene, false, true, send)) m.renderOrder = 4;
 
   await breathe();
@@ -1822,7 +1817,16 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
     const seated = (i: number, side: 1 | -1): boolean => stands.has(cell(beside(t, i, side, 9, 0)[0], beside(t, i, side, 9, 0)[2]));
     const busy = street ? [] : yard({ ...site, shows: boards, uv: flatUv('lap'), seated, man: filming });
     for (const p of busy) clutter.push([p[0], p[2], 9]);
-    banks({ ...site, people: crowd, free: (x, z) => site.free(x, z) && busy.every(p => Math.hypot(p[0] - x, p[2] - z) > 4.5) });
+    banks({ ...site, people: crowd, flags: aloft, free: (x, z) => site.free(x, z) && busy.every(p => Math.hypot(p[0] - x, p[2] - z) > 4.5) });
+  }
+  mats.mood.torches = torches(aloft, house);
+  if (aloft.spots.length) {
+    const cloth = new Soup();
+    fly(aloft, cloth, { x: t.x[0], z: t.z[0] }, quality.lite ? 0.5 : 1);
+    // One draw for all of them round the circuit, and none that a list of what is to be seen has to know.
+    const flags = add(cloth.geometry(), mats.flags, false, false);
+    flags.frustumCulled = false;
+    flags.userData.moves = true;
   }
   props.meshes(mats.props, scene, true, true, send);
   boards.meshes(mats.boards, scene, true, true, send);
@@ -1912,9 +1916,9 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   let before = 0;
   const last = new THREE.Vector3(1e9, 0, 0);
   scene.add(folk.mesh);
-  const cloths = createCloths(t, posts, flagmen.map(k => people[k].pose), heading, mats.time);
+  const cloths = createCloths(t, posts, flagmen.map((k, n) => people.slice(k, flagmen[n + 1] ?? k + 2).filter((_, e) => e < (quality.lite && street ? 1 : 2)).map(p => p.pose)), heading, mats.time, quality.lite ? 6 : 10);
   scene.add(cloths.mesh);
-  const waving = (k: number): void => folk.pose(flagmen[k], people[flagmen[k]].pose);
+  const waving = (k: number, n: number): void => folk.pose(flagmen[k] + n, people[flagmen[k] + n].pose);
 
   const pools: number[] = [];
   for (let b = 0; b < land.nz; b += 2) {
@@ -1969,13 +1973,14 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   const lit = new THREE.Color(9, 0.35, 0.12);
   const off = new THREE.Color(0.02, 0.003, 0.003);
   for (let k = 0; k < 5; k++) red.light(k, off);
+  mats.mood.seats = seatsOf(scene, mats.crowd);
   return {
     scene, surfaces: mats, map, laid: Promise.all([mats.laid(), grove.laid]),
     leafy: (x, z) => grown.some(p => p.tall > 3 && Math.hypot(p.x - x, p.z - z) < 2 + p.tall * 0.5) || clutter.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r),
     lights(count) {
       for (let k = 0; k < 5; k++) red.light(k, k < count ? lit : off);
     },
-    marshals,
+    marshals, posts,
     pitExit(now) {
       coming = now;
     },

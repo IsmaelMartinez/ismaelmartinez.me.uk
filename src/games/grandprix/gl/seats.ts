@@ -4,7 +4,7 @@
  * every `PITCH` metres, leaves a gangway every `AISLE` seats and draws the treads of it, so that a step costs no geometry.
  */
 import { underLamps, type Soup, type V3 } from './build';
-import { aloft, type Aloft } from './crowd';
+import { aloft, type Aloft } from './aloft';
 
 /** Metres from one seat to the next, and how tall the strip is. Tied to the sheet `scripts/grandprix/crowd.py` draws. */
 export const PITCH = 0.6;
@@ -96,7 +96,7 @@ export function seating(o: Seating): void {
         const f = (u * PITCH - along) / len;
         return on({ a: mix(p.a, q.a, f), b: mix(p.b, q.b, f) }, j, 0.62, 0);
       };
-      aloft(o.flags, step, u0, u1, rows, out, o.seed + k * 13);
+      aloft(o.flags, step, u0, u1, rows, out, o.seed + k * 13, first);
     }
     for (let g = Math.ceil(u0 / AISLE); g * AISLE + GAP <= u1; g++) {
       const across = (e: number): { a: V3; b: V3 } => {

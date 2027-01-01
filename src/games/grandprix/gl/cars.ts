@@ -12,6 +12,7 @@ import type { Kind, Lod, Shapes } from './shapes';
 import type { Wear } from './wear';
 import { createWheels, FRONT, REAR, retire, type Carried, type Turning } from './wheels';
 import { TEAMS, type TeamId } from '../teams';
+import { CUTS } from './figure';
 import type { Entry, Racer } from '../race';
 import type { GladPose } from '../glad';
 import { leans, lolls, looks, stands, stops } from '../ride';
@@ -353,7 +354,8 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
     const people: THREE.Object3D[] = [driver];
     let hands: CarView['hands'] = null;
     if (mine) {
-      const own = createHands(keep, shapes.rim, keep(shapes.sleeves(wears)), clean, finish(true, true));
+      // Where the yoke of the overalls is of the second colour so are the sleeves, as one sees when they climb out.
+      const own = createHands(keep, shapes.rim, keep(shapes.sleeves(CUTS[e.team] ? wears : { ...wears, suit: new THREE.Color(TEAMS[e.team].second) })), clean, finish(true, true));
       near.add(own.group);
       own.group.traverse(o => void (o instanceof THREE.Mesh && cheaply(o, fit)));
       people.push(own.arms);
@@ -916,7 +918,7 @@ function createLamps(kinds: readonly Lamp[]): { mesh: THREE.Mesh; look: THREE.Ma
 }
 
 /** Gloves in the brighter of the helmet's two colours, so that the hands show against the cockpit. */
-const gloves = (lid: [string, string]): THREE.Color => {
+export const gloves = (lid: [string, string]): THREE.Color => {
   const [a, b] = lid.map(c => new THREE.Color(c));
   const best = a.r + a.g + a.b > b.r + b.g + b.b ? a : b;
   return best.multiplyScalar(0.8).lerp(new THREE.Color(0.3, 0.3, 0.3), 0.12);

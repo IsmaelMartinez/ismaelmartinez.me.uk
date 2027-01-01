@@ -8,19 +8,20 @@ import { fromLine, laneOf, pitSide } from '../pits';
 import { DS, wrap, type Track } from '../track';
 import { beside, type Chunks, type Soup, type V3 } from './build';
 import { COVER, type Land } from './land';
-import { BANK, PITCH, TALL } from './seats';
+import { BANK, PITCH, ROWS, TALL } from './seats';
+import type { Aloft } from './aloft';
 import { houseOf } from './stands';
 
 const CLOTH: V3[] = [[0.5, 0.04, 0.035], [0.05, 0.14, 0.42], [0.62, 0.45, 0.05], [0.05, 0.26, 0.13], [0.62, 0.61, 0.58], [0.55, 0.2, 0.04]];
 const pick = (k: number, salt: number): V3 => CLOTH[Math.floor(hash01(k, salt) * CLOTH.length)];
 
-/** A row of people from `a` to `b`, left to right as whoever is before them sees it. */
-export function row(soup: Soup, a: V3, b: V3, fill: number, seed: number): void {
+/** A row of people from `a` to `b`, left to right as whoever is before them sees it. `at` is the seat it begins with and its number, where there is another row behind it: what a block does together goes over all of them. */
+export function row(soup: Soup, a: V3, b: V3, fill: number, seed: number, at?: [u: number, id: number]): void {
   const long = Math.hypot(b[0] - a[0], b[2] - a[2]);
   if (long < PITCH) return;
   const front: V3 = [(-(b[2] - a[2]) / long) * 0.85, 0.53, ((b[0] - a[0]) / long) * 0.85];
-  const u = Math.floor(hash01(seed, 5) * 900) * 2;
-  soup.quad(a, b, [b[0], b[1] + TALL, b[2]], [a[0], a[1] + TALL, a[2]], [0.1, 0.1, 0.1], Math.floor(hash01(seed, 6) * 1900), BANK + Math.round(fill * 100), [u, 0, u + long / PITCH, 0, u + long / PITCH, 1, u, 1], [front, front, front, front]);
+  const [u, id] = at ?? [Math.floor(hash01(seed, 5) * 900) * 2, Math.floor(hash01(seed, 6) * 1900)];
+  soup.quad(a, b, [b[0], b[1] + TALL, b[2]], [a[0], a[1] + TALL, a[2]], [0.1, 0.1, 0.1], id, BANK + Math.round(fill * 100), [u, 0, u + long / PITCH, 0, u + long / PITCH, 1, u, 1], [front, front, front, front]);
 }
 
 /** An umbrella over somebody sitting at `p`. */
@@ -56,6 +57,8 @@ export interface Banks {
   landAt: (x: number, z: number) => number;
   /** Whether that place is off everything built, and no tree stands in it. */
   free: (x: number, z: number) => boolean;
+  /** Takes the flags they have brought. */
+  flags: Aloft;
 }
 /** Samples to a length of bank, metres from one row to the next, and how far behind the barrier the first is. */
 const [LONG, APART, BEHIND] = [4, 1.7, 3.4];
@@ -127,8 +130,16 @@ export function banks(o: Banks): number {
         if ((b[0] - a[0]) * t.tx[i] + (b[2] - a[2]) * t.tz[i] < 4) continue;
         // Thickest at the fence and in the middle, and thinning out up the hill.
         const fill = (0.5 - (r / count) * 0.24) * (end ? 1 : 0.55) * (t.def.wet ? 0.8 : 1);
-        if (side < 0) row(o.people.at(i), a, b, fill, i * 11 + r);
-        else row(o.people.at(i), b, a, fill, i * 11 + r);
+        // Seats are counted along the bank from left to right, and its rows from the fence.
+        const [l, m] = side < 0 ? [a, b] : [b, a];
+        const seat = ((side < 0 ? k - from : to - 1 - k) * LONG * DS) / PITCH;
+        row(o.people.at(i), l, m, fill, i * 11 + r, [seat, (from % 45) * ROWS + r]);
+        // They have come with tents and long poles: the country's own flags, larger than in any stand.
+        if (hash01(i * 5 + r, side > 0 ? 45 : 46) < 0.1) {
+          const f = 0.2 + 0.6 * hash01(i + r * 3, 47);
+          const out = Math.hypot(b[0] - a[0], b[2] - a[2]);
+          o.flags.spots.push({ what: 'flag', first: hash01(i + r, 48) * 0.5, luck: hash01(i * 3 + r, 49), p: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f], n: [-(m[2] - l[2]) / out, 0.5, (m[0] - l[0]) / out], look: [hash01(i + r, 50) < 0.8 ? Math.floor(hash01(i + r, 51) * 2) : 2 + Math.floor(hash01(i + r, 52) * 8), 1.35 + 0.65 * hash01(i + r, 53), 0] });
+        }
         for (let e = 0; e < (t.def.wet ? 3 : 1); e++) {
           const luck = hash01(i * 3 + r * 17 + e * 5, 31 + (side > 0 ? 1 : 0));
           if (luck > (t.def.wet ? (lite ? 0.2 : 0.42) : lite ? 0.02 : 0.06)) continue;

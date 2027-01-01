@@ -1202,9 +1202,10 @@ describe('the pit wall and the garages', () => {
     expect(coats.length).toBeLessThan(mates.length / 2);
     expect(coats.every(m => !m.look.shirt)).toBe(true);
   });
-  it('knows every driver by sight but the player', () => {
-    for (const d of DRIVERS) expect(driverLook(d)?.face).toBeTypeOf('number');
-    expect(driverLook({ ...DRIVERS[0], id: 'you' })).toBeUndefined();
+  it('gives the player a face that no other driver has', () => {
+    const you = driverLook({ ...DRIVERS[0], id: 'you' });
+    expect(you.face).toBeTypeOf('number');
+    expect(DRIVERS.some(d => driverLook(d).face === you.face)).toBe(false);
   });
 });
 

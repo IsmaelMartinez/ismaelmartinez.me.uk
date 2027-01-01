@@ -3,6 +3,7 @@
  * racing line, and the rules that turn them into a race, a qualifying lap or a
  * time trial. Pure and seeded: the same inputs replay the same race. DOM-free.
  */
+import { ALONGSIDE, easing, mateOf, mateRuns, paceHome, sideHome, weaves } from './home';
 import { clamp, seededRng } from '../engine/math';
 import { foeAtExit, rivalsAtExit } from './forecast';
 import { clocked } from './pace';
@@ -300,6 +301,8 @@ export interface Session {
   drill: boolean;
   /** Whoever the player has been warned of there. */
   warned: number;
+  /** After the player's flag: whoever draws alongside on the way home, or -1, on which side of them, and whether they go from side to side for a title. */
+  home?: { mate: number; side: 1 | -1; weave: boolean };
   /** The rival with a name, or -1, and whoever the player has come in from right beside. */
   foe: number;
   hunted: number[];
@@ -2099,7 +2102,12 @@ function driveRival(s: Session, k: number, dt: number): void {
   c.mood += dt * 0.21;
   let limit = sampleAt(t, c.profile, c.place.s) * (1 + 0.012 * Math.sin(c.mood) + 0.008 * Math.sin(c.mood * 2.7));
   if (s.wear) limit = Math.min(limit * Math.sqrt(c.hurt.grip) * (0.93 + 0.07 * c.hurt.downforce), c.hurt.top);
-  if (c.finished) limit *= 0.72;
+  /** Seconds since its own flag, on the way home from a race. */
+  const since = c.finished && s.mode === 'race' ? s.time - c.finished : -1;
+  /** Whoever comes alongside to greet the player has a pace and a side of their own until they have. */
+  const greets = since >= 0 && k === s.home?.mate && s.time - me.finished < ALONGSIDE.to + 3;
+  if (since >= 0) limit = Math.min(limit * easing(since, greets ? 0.1 : undefined), greets ? mateRuns(s.time - me.finished, gapTo(me.place.s, c.place.s, t.length), (c.place.d - me.place.d) * s.home!.side, me.vx) : paceHome(since));
+  else if (c.finished) limit *= 0.72;
   else if (k !== s.player && s.mode === 'race' && !me.finished) {
     // Keeps the field in touch without ever deciding the race. Whoever has a stop still to make is not as far ahead as they look,
     // until the last lap, when it is too late to make it and they are.
@@ -2174,11 +2182,13 @@ function driveRival(s: Session, k: number, dt: number): void {
       if (Math.abs(side) > 0.9 || gap < 0) squeeze += (side > 0 ? -1 : 1) * clamp((j === s.player ? 3.4 : 3) - Math.abs(side), 0, 1.6);
     }
     // Whoever has just come out of the pits has rules of their own, above.
-    if (j === s.player && !o.pit && !fresh && Math.abs(gap) < CAR_LENGTH + 1 && Math.abs(side) > 1.2 && Math.abs(side) < 6) {
+    // With the race over everybody leaves everybody theirs.
+    if ((j === s.player || since > 1) && !o.pit && !fresh && Math.abs(gap) < CAR_LENGTH + 1 && Math.abs(side) > 1.2 && Math.abs(side) < 6) {
       // The line sweeps across the road faster than anybody steers off it, so a car that is already there is given its lane outright.
       const theirs = o.place.d + clamp(across(s, j) * 0.25, -1, 1);
-      if (side > 0) most = theirs - LANE;
-      else least = theirs + LANE;
+      const lane = since > 1 ? 3.1 : LANE;
+      if (side > 0) most = theirs - lane;
+      else least = theirs + lane;
     }
     if (gap <= 0) continue;
     const clear = gap - CAR_LENGTH;
@@ -2203,6 +2213,10 @@ function driveRival(s: Session, k: number, dt: number): void {
     }
   }
   limit = nerve(s, c, limit, chased, keen, dt);
+  if (since >= 0 && !want && !squeeze) {
+    if (greets) want = clamp(me.place.d + s.home!.side * ALONGSIDE.out, -room, room) - line;
+    else if (k === s.player && s.home) want = clamp(-s.home.side * sideHome(since) * room + (s.home.weave ? weaves(since) : 0), -room, room) - line * Math.max(0, 1 - since / 2);
+  }
   // Someone who has missed the bend goes to the outside of it, and someone who is covering it to the inside.
   if (c.wide) want = c.out * room - line;
   else if (c.guard && !want) want = -c.out * room * 0.55 - line;
@@ -2575,6 +2589,7 @@ function score(s: Session, k: number, events: RaceEvent[]): void {
         c.offset = c.place.d - sampleAt(t, t.line, c.place.s);
       }
       c.finished = now;
+      if (k === s.player && s.mode === 'race' && !s.demo) s.home = mateOf(s.track, s.cars, k, s.foe);
       events.push({ type: 'finish', car: k, position: s.cars.filter(o => o.finished).length });
     }
   } else if (player && c.lap >= 0) {

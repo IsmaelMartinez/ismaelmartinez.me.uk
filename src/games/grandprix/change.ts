@@ -2472,6 +2472,21 @@ const HOST = 5;
  * A new driver at their box: those with their hands free clap him, two have both fists in the air and those with a gun the hand that is not
  * on it, one steps up to the car, and all of them have an eye on him; and after a while they stand easy again, one after the other.
  */
+/** What everybody at the box does with their hands who is glad: `all` is how far they have them up, `since` for how long it has been going on. */
+function rejoices(o: Stop, p: Ask, i: number, all: number, since: number, on = Infinity): void {
+  if (all <= 0 || (carries(i) && (i > 11 || i % 3))) return;
+  const both = i === 8 || i === 16;
+  const to = (s: 1 | -1): P3 | null => (both || (i < 12 && i % 3 === 0) ? punches(o, p, s, since) : clap(o, p, s, i));
+  if (i % 3 || i > 11) {
+    p.left = mix(p.left ?? hangs(p, 1), to(1)!, all);
+    p.right = mix(p.right ?? hangs(p, -1), to(-1)!, all);
+  } else {
+    const h = freeHand(i / 3) > 0 ? 'left' : 'right';
+    // One after another, and not for as long.
+    const up = Math.min(all, 1 - smooth(on, on + 0.5, since));
+    if (up > 0) [p[h], p.both] = [mix(p[h]!, to(h === 'left' ? 1 : -1)!, up), up < 0.02];
+  }
+}
 function greets(o: Stop, asks: Ask[], met: number): void {
   asks.forEach((p, i) => {
     const since = met - WELCOME.claps - 0.5 * lot(i, 73);
@@ -2493,22 +2508,11 @@ function greets(o: Stop, asks: Ask[], met: number): void {
       return;
     }
     const all = smooth(0, 0.3, since) - smooth(WELCOME.until, WELCOME.until + 0.5, met - lot(i, 74));
-    if (all <= 0 || (carries(i) && (i > 11 || i % 3))) return;
-    const both = i === 8 || i === 16;
-    const to = (s: 1 | -1): P3 | null => (both || (i < 12 && i % 3 === 0) ? punches(o, p, s, since) : clap(o, p, s, i));
-    if (i % 3 || i > 11) {
-      p.left = mix(p.left ?? hangs(p, 1), to(1)!, all);
-      p.right = mix(p.right ?? hangs(p, -1), to(-1)!, all);
-    } else {
-      const h = freeHand(i / 3) > 0 ? 'left' : 'right';
-      // One after another, and not for as long.
-      const up = Math.min(all, 1 - smooth(1.6, 2.1, since));
-      if (up > 0) [p[h], p.both] = [mix(p[h]!, to(h === 'left' ? 1 : -1)!, up), up < 0.02];
-    }
+    rejoices(o, p, i, all, since, 1.6);
   });
 }
-/** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels, `met` since when there has been a new driver to welcome. */
-export function resting(now: number, kept: readonly boolean[], met = 0): Scene {
+/** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels, `met` since when there has been a new driver to welcome, `won` since when their own is home among the first three. */
+export function resting(now: number, kept: readonly boolean[], met = 0, won = 0): Scene {
   const o: Stop = { e: START, T: 0, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now };
   const asks = HOME.map(([x, z], i) => ({ ...idles(i, x, z, o), holds: true, pace: i === STEADY ? 1.3 : 1.6 + (i % 4) * 0.12 }));
   const wheels = HUBS.map((_, w): Wheel => {
@@ -2537,6 +2541,11 @@ export function resting(now: number, kept: readonly boolean[], met = 0): Scene {
   [b.left, b.right] = [grip, [grip[0], 1.48, grip[2]]];
   stoop(b);
   if (met > 0) greets(o, asks, met);
+  if (won > 0) asks.forEach((p, i) => {
+    const since = won - 0.9 * lot(i, 75);
+    p.look = [0.2, 1.5, -3.6];
+    rejoices(o, p, i, smooth(0, 0.35, since), since);
+  });
   return {
     asks, lift: [0, 0], wheels, jacks, board: { grip, tip: [grip[0], 2.75, grip[2]], go: 1, who: BOARD, faces: 0 }, flask: { at: [HOME[FIRE][0] + 0.3, 0, HOME[FIRE][1] - 0.12], turn: -TAU, tip: 0, who: -1 },
     tools: [], wings: { nose: { car: 'fine', fresh: null, who: -1 }, tail: { car: 'fine', fresh: null, who: -1 } }

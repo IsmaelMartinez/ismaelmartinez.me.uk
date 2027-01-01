@@ -5,6 +5,7 @@ import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, LETS, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { browser, type Node, type Param, type Played } from './grandprix-speaker';
 import { besideGo, createRaceSound, goOf, tuneOf } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
@@ -429,44 +430,6 @@ describe('the sounds themselves', () => {
   });
 });
 
-/** Enough of a browser's audio to see what plays, and through what. */
-interface Param { value: number; setTargetAtTime(v: number): void; setValueAtTime(v: number): void; linearRampToValueAtTime(v: number): void; exponentialRampToValueAtTime(v: number): void; cancelScheduledValues(): void }
-interface Node { kind: string; to: Set<unknown>; connect<T>(to: T): T; disconnect(): void; [k: string]: unknown }
-interface Played { at: number; until: number; gain: Param; pan: Param; desk: Node; cut: boolean; length: number }
-function browser() {
-  const param = (value = 0): Param => ({ value, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
-  const nodes: Node[] = [];
-  const made: Played[] = [];
-  const count = { buffers: 0 };
-  const node = (kind: string): Node => {
-    const n: Node = {
-      kind, to: new Set(), connect(to) { n.to.add(to); return to; }, disconnect() { n.to.clear(); },
-      ...Object.fromEntries(['frequency', 'Q', 'pan', 'threshold', 'ratio', 'attack', 'release', 'detune'].map(k => [k, param()])), gain: param(1), playbackRate: param(1), start() {}, stop() {}
-    };
-    nodes.push(n);
-    return n;
-  };
-  const next = (n: Node): Node => [...n.to][0] as Node;
-  const ctx = {
-    currentTime: 0, sampleRate: 8000, createBiquadFilter: () => node('filter'), createStereoPanner: () => node('pan'), createGain: () => node('gain'),
-    createOscillator: () => node('tone'), createDynamicsCompressor: () => node('squash'),
-    createBuffer: (_: number, length: number, rate: number) => { count.buffers++; return { length, rate, copyToChannel() {}, getChannelData: () => new Float32Array(length) }; },
-    decodeAudioData: () => Promise.reject(new Error('no recordings here')),
-    createBufferSource: () => {
-      const src = node('source');
-      let me: Played;
-      src.start = (at = 0) => {
-        const b = src.buffer as { length: number; rate: number };
-        const [gain, pan] = [next(src), next(next(src))];
-        // The crew's are the only ones made with so many samples a second.
-        if (b.rate === 24000) made.push(me = { at, until: at + b.length / 24000 / (src.playbackRate as Param).value, gain: gain.gain as Param, pan: pan.pan as Param, desk: next(pan), cut: false, length: b.length });
-      };
-      src.stop = () => { if (me) me.cut = true; };
-      return src;
-    }
-  };
-  return { made, nodes, count, ctx, node };
-}
 function room() {
   const b = browser();
   const out = b.node('out');
@@ -623,71 +586,6 @@ describe('playing them', () => {
 
   it('has a level for every one', () => {
     for (const n of NOISES) expect(levelOf(n)).toBeGreaterThan(0.1);
-  });
-});
-
-describe('the noise of the stands', () => {
-  const open = () => {
-    const b = browser();
-    const out = b.node('out');
-    // What is asked of a level, and in how many seconds it is to be there.
-    const asked: [Param, number, number][] = [];
-    const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
-    const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
-    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 60, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: null, health: WORK.tyres };
-    const s = { cars: [me], player: 0, pits: false, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;
-    sound.update(s, 1 / 60, false, 0);
-    for (const n of b.nodes) for (const p of [n.gain, n.frequency] as Param[]) {
-      const plain = p.setTargetAtTime.bind(p);
-      p.setTargetAtTime = ((v: number, _at: number, long: number) => { asked.push([p, v, long]); plain(v); }) as Param['setTargetAtTime'];
-    }
-    /** The bed's own level: the only one a scene without cars has anything to say to. */
-    const bed = (): Param => {
-      asked.length = 0;
-      sound.stands(1);
-      return asked.find(q => q[1] < 1)![0];
-    };
-    return { ...b, out, sound, s, asked, bed: bed() };
-  };
-  it('follows how loud they are, in a race and on the podium alike, and never at once', () => {
-    const r = open();
-    const at = (go: () => void): number => (r.asked.length = 0, go(), r.bed.value);
-    const drive = [0, 0.7, 1.4, 2.5].map(u => at(() => r.sound.update(r.s, 1 / 60, false, u)));
-    for (let k = 1; k < drive.length; k++) expect(drive[k]).toBeGreaterThan(drive[k - 1] * 1.4);
-    // Nobody there is as good as silence, but the country is not dead either.
-    expect(drive[0]).toBeGreaterThan(0);
-    expect(drive[3] / drive[0]).toBeGreaterThan(10);
-    expect(at(() => r.sound.stands(1.4))).toBeCloseTo(drive[2], 5);
-    expect(r.asked.length).toBeGreaterThan(0);
-    for (const [, , long] of r.asked) expect(long).toBeGreaterThan(0.25);
-  });
-  it('is over with the race, and shut off with everything else', () => {
-    const r = open();
-    r.sound.stands(2);
-    expect(r.bed.value).toBeGreaterThan(0);
-    r.sound.stop();
-    expect(r.bed.value).toBe(0);
-    // By way of the one gain that everything of the race goes through, which is what a hidden page shuts, and then of the effects' own.
-    const ways: Node[][] = [[r.nodes.find(n => n.gain === r.bed)!]];
-    while (ways[0].at(-1) !== r.out) ways[0].push([...ways[0].at(-1)!.to][0] as Node);
-    const shut = ways[0].slice(1, -1).find(n => n.kind === 'gain')!;
-    r.sound.hush(true);
-    expect((shut.gain as Param).value).toBe(0);
-  });
-  it('takes breath before it cheers', () => {
-    const r = open();
-    const [had, begun] = [r.nodes.length, [] as number[]];
-    const make = r.ctx.createGain;
-    r.ctx.createGain = () => {
-      const n = make();
-      const p = n.gain as Param;
-      const plain = p.setValueAtTime.bind(p);
-      p.setValueAtTime = ((v: number) => (begun.push(v), plain(v))) as Param['setValueAtTime'];
-      return n;
-    };
-    r.sound.cheer(1.6);
-    expect(r.nodes.length).toBeGreaterThan(had);
-    expect(begun).toEqual([0, 0]);
   });
 });
 

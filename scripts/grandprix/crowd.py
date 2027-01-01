@@ -1,12 +1,13 @@
 """
 The people in the stands: twelve of them, made from MakeHuman's bodies (CC0), dressed and lit in Blender, and each taken in
-twenty poses that belong together, so that going from one to the next reads as the same person moving. The stands draw one
-to a seat, and `src/games/grandprix/gl/crowd.ts` says who does what and when.
+twenty poses that belong together, so that going from one to the next reads as the same person moving. After them come sixteen
+pictures of people who do one thing only (`EXTRAS`). The stands draw one to a seat, and `src/games/grandprix/gl/crowd.ts` says
+who does what and when.
 
-    python3 scripts/grandprix/crowd.py [preview.png] [people]      needs Blender as a module (pip install bpy); some ten minutes
+    python3 scripts/grandprix/crowd.py [preview.png] [people, 12 the extras]      needs Blender as a module (pip install bpy); some ten minutes
 
 Writes assets/crowd.webp, 4096 x 1536: four bands of thirty-two sitting (128 x 160) over thirty-two standing (128 x 224),
-ten of each to a person, one person after another. A picture is 1.1 m wide and 1.57 or 2.2 m tall, feet at the bottom.
+ten of each to a person, one person after another, and eight of each for the extras. A picture is 1.1 m wide and 1.57 or 2.2 m tall, feet at the bottom.
 What the game is to dye is pure green there, and only that: nothing else has more green in it than red or blue.
 """
 import math, os, random, sys, tempfile
@@ -21,6 +22,9 @@ PEOPLE, ACROSS, TW, LOW, TALL = 12, 32, 128, 160, 224
 WIDE, HIGH = 1.1, 2.2
 SEATED = ['ahead', 'left', 'right', 'own', 'open', 'shut', 'rise', 'chat', 'fold', 'call']
 UP = ['ahead', 'left', 'right', 'half', 'up', 'upleft', 'upright', 'own', 'open', 'shut']
+# Those who come after the twelve: asleep under a hat, two of a drum, an air horn, heads in hands, and so on; and on their feet two steps
+# down towards us, two up with their backs to us, a seller with a tray, and hands on heads.
+EXTRAS = [['asleep', 'drum', 'beat', 'horn', 'grief', 'bored', 'read', 'gasp'], ['down', 'downon', 'climb', 'climbon', 'tray', 'trayon', 'despair', 'woe']]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 B = lambda p: np.stack([p[..., 0], -p[..., 2], p[..., 1]], -1)
@@ -45,7 +49,13 @@ HANDS = {
     'drink': [(0.12, -0.42, 0.36), (-0.03, 0.10, 0.22)], 'point': [(0.09, -0.44, 0.33), (-0.42, 0.22, 0.36)], 'call': [(0.09, -0.44, 0.33), (-0.30, 0.52, 0.14)],
     'tell': [(0.26, -0.12, 0.36), (0.02, -0.40, 0.33)], 'flag': [(0.24, -0.50, 0.08), (-0.30, 0.34, 0.22)], 'fist': [(0.24, -0.50, 0.08), (-0.24, 0.60, 0.10)], 'scarf': [(0.37, 0.46, 0.12)], 'hold': [(0.13, -0.02, 0.23)],
     'lean': [(0.16, -0.36, 0.34)],
+    'asleep': [(0.03, -0.34, 0.36), (-0.05, -0.31, 0.38)], 'drum': [(0.20, -0.02, 0.36), (-0.15, -0.30, 0.36)], 'beat': [(0.15, -0.30, 0.36), (-0.20, -0.02, 0.36)], 'horn': [(0.20, -0.42, 0.34), (-0.05, 0.15, 0.25)],
+    'grief': [(0.11, 0.33, 0.05)], 'bored': [(0.10, 0.05, 0.23)], 'read': [(0.20, -0.16, 0.36)], 'gasp': [(0.09, 0.10, 0.24)],
+    'down': [(0.26, -0.40, 0.20), (-0.27, -0.52, -0.08)], 'downon': [(0.27, -0.52, -0.08), (-0.26, -0.40, 0.20)], 'climb': [(0.25, -0.38, 0.22), (-0.27, -0.52, -0.05)], 'climbon': [(0.27, -0.52, -0.05), (-0.25, -0.38, 0.22)],
+    'tray': [(0.24, -0.36, 0.30)], 'trayon': [(0.24, -0.36, 0.30)], 'despair': [(0.11, 0.34, 0.03)], 'woe': [(0.10, 0.33, 0.06)],
 }
+# How each leg goes for those who walk: thigh and shin, left and then right.
+STEP = {'down': [(-34, 58), (2, 6)], 'downon': [(2, 6), (-34, 58)], 'climb': [(-52, 60), (4, 2)], 'climbon': [(4, 2), (-52, 60)], 'tray': [(-24, 40), (2, 6)], 'trayon': [(2, 6), (-24, 40)]}
 def mat(name, rgb, rough=0.8):
     m = bpy.data.materials.new(name); m.use_nodes = True; p = m.node_tree.nodes['Principled BSDF']
     p.inputs['Base Color'].default_value = (*rgb, 1); p.inputs['Roughness'].default_value = rough; return m
@@ -111,7 +121,11 @@ def figure(who, k, up, does, size=1.0, sits=None, rides=False):
     head = rot(-4 + (-16 if does in ('up', 'upleft', 'upright', 'half', 'call') else 0) + (4 if own in ('camera', 'glasses') else 0), look * 52 + (58 if chat else 0) + (turn if not look else 0), -look * 5)
     lean = {'upleft': 9, 'upright': -9, 'left': 10, 'right': -10}.get(does, -5 if chat else 0)
     back = {'rise': 34, 'fold': -4, 'left': 24, 'right': 24}.get(does, tilt)
-    if up: back = {'left': 14, 'right': 14, 'half': 3, 'up': -4}.get(does, 2)
+    if up: back = {'left': 14, 'right': 14, 'half': 3, 'up': -4, 'climb': 12, 'climbon': 12}.get(does, 2)
+    else: back = {'asleep': -9, 'bored': 31, 'drum': 9, 'beat': 9, 'grief': 14}.get(does, back)
+    if does in ('asleep', 'bored', 'read'): head = rot({'asleep': 34, 'bored': -8, 'read': 16}[does], 0, 9 if does == 'asleep' else 0)
+    if does in ('despair', 'woe', 'grief', 'gasp'): head = rot(4, turn)
+    if does in STEP: turn = 180 if does.startswith('climb') else 0
     R = {'hips': rot(-4 if not up else 0, turn), 'chest': rot(back, look * 20 + (16 if chat else 0), lean), 'head': rot(-back * 0.7) @ head}
     if rides: R['hips'] = rot(0); R['chest'] = rot(4, look * 14, lean); R['head'] = rot(-4, look * 40)
     for s in 'LR':
@@ -119,6 +133,7 @@ def figure(who, k, up, does, size=1.0, sits=None, rides=False):
         thigh, shin = (-3, 4) if up else (-46, 62) if does == 'rise' else (-82, 80)
         wide = 2 if up else spread[s]
         if rides: thigh, shin, wide = -62, 66, 16
+        if does in STEP: (thigh, shin), wide = STEP[does][0 if s == 'L' else 1], 3
         R[f'thigh.{s}'] = rot(thigh, 0, wide * q); R[f'shin.{s}'] = rot(shin); R[f'foot.{s}'] = rot()
     M = {}
     for b in [b for b in BONES if b.split('.')[0] not in ('upper', 'fore', 'hand')]:
@@ -135,11 +150,13 @@ def figure(who, k, up, does, size=1.0, sits=None, rides=False):
         q = 1 if s == 'L' else -1
         t = np.array(row[0], float) * [q, 1, 1] if len(row) == 1 else np.array(row[0 if s == 'L' else 1], float)
         t = t + [j(0.02), j(0.02), j(0.02)]
+        if turn == 180: t = t * [-1, 1, -1]
         if look and not up: t = t + [look * 0.05, 0, 0]
         T = mid + t * (0.94 if who['kind'] == 'female' else 1)
         S = joint[s]; e0, h0 = ends[f'upper.{s}'][1], ends[f'hand.{s}'][0]; a, b = np.linalg.norm(e0 - ends[f'upper.{s}'][0]), np.linalg.norm(h0 - ends[f'fore.{s}'][0])
         d = np.linalg.norm(T - S); d = min(max(d, 0.12), (a + b) * 0.99); way = unit(T - S)
         high = t[1] > 0.3
+        if turn == 180: q = -q
         pole = unit([q * 1.0, 0.0 if high else -0.9, 0.5 if high else (-0.5 if t[1] < -0.3 else -0.1)]); pole = unit(pole - way * (pole @ way))
         c = (a * a + d * d - b * b) / (2 * a * d); E = S + way * a * c + pole * a * math.sqrt(max(0, 1 - c * c)); H = S + way * d
         Gu = swing(ends[f'upper.{s}'][1] - ends[f'upper.{s}'][0], E - S); Gf = swing(ends[f'fore.{s}'][1] - ends[f'fore.{s}'][0], H - E)
@@ -217,6 +234,23 @@ def figure(who, k, up, does, size=1.0, sits=None, rides=False):
     if own == 'camera': box((L + H) / 2 + [0, 0.01, 0.0], (0.07, 0.045, 0.03), np.eye(3), dark()); box((L + H) / 2 + [0, 0.01, 0.06], (0.032, 0.032, 0.04), np.eye(3), mat('lens', (0.06, 0.06, 0.07), 0.2))
     if own == 'glasses':
         for x in (-0.036, 0.036): box((L + H) / 2 + [x, 0.02, 0.0], (0.028, 0.028, 0.07), np.eye(3), dark())
+    if does in ('drum', 'beat'):
+        # A side drum on the knees, and a stick in either hand.
+        c = (P @ np.array([0, 0, 0]) + mid) * [0, 1, 0] + [0, -0.44, 0.34]; tip = rot(24)
+        ring = [c + tip @ np.array([math.sin(a) * r, y, math.cos(a) * r]) for r, y in ((0.2, -0.17), (0.2, -0.11), (0.2, 0.07), (0.2, 0.12)) for a in np.linspace(0, 2 * math.pi, 20, False)]
+        for i, m in enumerate((mat('hoop', (0.6, 0.58, 0.5)), mat('shell', (0.42, 0.03, 0.03), 0.4), mat('hoop', (0.6, 0.58, 0.5)))):
+            add('drum', put(np.array(ring)), [[i * 20 + a, i * 20 + (a + 1) % 20, (i + 1) * 20 + (a + 1) % 20, (i + 1) * 20 + a] for a in range(20)], m)
+        add('skin', put(np.array(ring[60:])), [list(range(20))], mat('head', (0.72, 0.7, 0.64), 0.6), soft=False)
+        for e in (L, H): box(e * [0.62, 1, 1] + [0, -0.03, 0.09], (abs(e[0]) * 0.55, 0.009, 0.009), rot(0, 0, 14 if e[0] < 0 else -14), mat('stick', (0.45, 0.3, 0.16)))
+    if does == 'horn':
+        box(H + [0, -0.03, 0.02], (0.028, 0.06, 0.028), np.eye(3), mat('can', (0.55, 0.05, 0.04), 0.4))
+        for r, z in ((0.018, 0.06), (0.03, 0.10), (0.05, 0.14)): box(H + [0, 0.05, z], (r, r, 0.022), np.eye(3), mat('bell', (0.62, 0.6, 0.55), 0.4))
+    if does == 'read':
+        for s in (-1, 1): box((L + H) / 2 + [s * 0.115, 0.06, 0.0], (0.115, 0.15, 0.003), rot(-16, s * 16), mat('sheet', (0.6, 0.59, 0.54), 0.95))
+    if does in ('tray', 'trayon'):
+        c = (L + H) / 2 + [0, 0.02, 0.02]; box(c, (0.27, 0.022, 0.15), np.eye(3), mat('tray', (0.6, 0.42, 0.04), 0.6))
+        for i in range(8): box(c + [-0.2 + 0.133 * (i % 4), 0.07, -0.05 + 0.1 * (i // 4)], (0.034, 0.05, 0.034), np.eye(3), mat('cup', ((0.7, 0.68, 0.64), (0.55, 0.06, 0.04), (0.65, 0.4, 0.04))[i * 5 % 3], 0.5))
+        for s in (-1, 1): box(mid + [s * 0.12, -0.16, 0.16], (0.008, 0.19, 0.005), rot(-32), dark())
     if own == 'drink': box(H + [0.0, 0.03, 0.03], (0.034, 0.055, 0.034), rot(-18), mat('cup', (0.7, 0.68, 0.64), 0.5))
     if own == 'hat': turned([(r, y) for r, y in STRAW], straw); o_, _ = made[-1]; o_.data.transform(__import__('mathutils').Matrix.Translation(B(put(H) + [0, 0.05, 0.02] - onhead([[0, 0, 0]])[0]).tolist()))
     if own == 'flag':
@@ -240,8 +274,15 @@ def figure(who, k, up, does, size=1.0, sits=None, rides=False):
     return put(mid), put(M['hips'][0] @ hip + M['hips'][1])
 
 CHILD = dict(shirt=(0.5, 0.52, 0.55), kind='female', skin=2, hair=3, legs=1, short=True, sleeve=0.6, hat='cap', dyedhat=False, capped=(0.6, 0.42, 0.03), own=('up', 'over'))
+# Whose picture each of them is.
+_man, _woman = WHO[7], WHO[4]
+EXTRA = {
+    'asleep': {**WHO[10], 'own': ('', '')}, 'drum': {**WHO[3], 'trim': None}, 'beat': {**WHO[3], 'trim': None}, 'horn': WHO[0], 'grief': {**_man, 'shades': False}, 'bored': WHO[5], 'read': {**WHO[5], 'hair': 4, 'hat': None}, 'gasp': {**WHO[1], 'shades': False},
+    'down': WHO[0], 'downon': WHO[0], 'climb': WHO[7], 'climbon': WHO[7], 'despair': {**_man, 'shades': False}, 'woe': {**WHO[1], 'shades': False},
+    **{t: dict(kind='male', skin=5, hair=2, legs=2, short=False, sleeve=0.62, hat='cap', capped=(0.55, 0.54, 0.5), shirt=(0.6, 0.59, 0.55), own=('', '')) for t in ('tray', 'trayon')}
+}
 def person(k, up, does):
-    made.clear(); who = WHO[k]; shoulders, hips = figure(who, k, up, does)
+    made.clear(); who = EXTRA[does] if k == PEOPLE else WHO[k]; shoulders, hips = figure(who, k, up, does)
     if who.get('child'):
         # Somebody small on the lap, or on the shoulders once everybody is up.
         at = shoulders + [0, 0.10, -0.035] if up else hips + [0.05, 0.13, 0.20] if does != 'rise' else hips + [0.05, 0.1, 0.24]
@@ -266,10 +307,10 @@ def picture():
 KEPT = os.path.join(tempfile.gettempdir(), 'crowd-sheet.npy')
 # With some of them named, the rest are taken from the last time.
 sheet = np.load(KEPT) if len(sys.argv) > 2 and os.path.exists(KEPT) else np.zeros(((LOW + TALL) * 4, TW * ACROSS, 4), np.uint8)
-only = [int(v) for v in sys.argv[2].split(',')] if len(sys.argv) > 2 else range(PEOPLE)
+only = [int(v) for v in sys.argv[2].split(',')] if len(sys.argv) > 2 else range(PEOPLE + 1)
 for k in only:
     for up in (0, 1):
-        for e, does in enumerate(UP if up else SEATED):
+        for e, does in enumerate(EXTRAS[up] if k == PEOPLE else UP if up else SEATED):
             for o in [o for o in scene.objects if o.type == 'MESH']: bpy.data.objects.remove(o)
             for d in list(bpy.data.meshes): bpy.data.meshes.remove(d)
             some = person(k, up, does); tall = TALL if up else LOW

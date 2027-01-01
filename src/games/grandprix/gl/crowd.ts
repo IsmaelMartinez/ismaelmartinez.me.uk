@@ -1,66 +1,102 @@
 /**
  * What the people in the stands do. Each of them is one of twelve that `scripts/grandprix/crowd.py` has taken in twenty poses,
  * and which pose it is now comes out of their seat's own number, the clock and how much goes on in front of them, all of it in
- * the shader (`crowd` in `materials.ts`): nobody is told anything, and nothing is kept. `createMood` says how much goes on.
- * The flags, the banners and the paper in the air are one shape for the whole circuit, moved about by the card as well.
+ * the shader (`crowd` in `materials.ts`): nobody is told anything, and nothing is kept. `mood.ts` says how much goes on, and
+ * `aloft.ts` is what they hold up. A stand is made of blocks of some hundred and sixty (`BLOCK`), and each block has a programme
+ * of its own: that is what gives a stand shapes to look at, where a thousand people each on their own are an even buzz.
  */
-import * as THREE from 'three';
-import type { Racer } from '../race';
-import { DRIVERS, TEAM_IDS, TEAMS } from '../teams';
-import type { Soup, V3 } from './build';
-import { AISLE, GAP, PITCH } from './seats';
-import { painted } from './slim';
-import { squash } from './squash';
+import { DRIVERS, TEAM_IDS } from '../teams';
+import { AISLE, ROWS } from './seats';
 
-/** The sheet, in its own dots: how many people, poses to each, pictures across, how wide and how tall a sitting one and a standing one are, and metres to a picture. */
+/** The sheet, in its own dots: how many people, poses to each, pictures across, how wide and how tall a sitting one and a standing one are, and metres to a picture. After the people come as many pictures again as there is room for (`EXTRA`). */
 export const SHEET = { people: 12, poses: 20, across: 32, wide: 128, low: 160, tall: 224, w: 4096, h: 1536, span: 1.1, high: 2.2 } as const;
 
 /** The poses by number: ten sitting, then ten on their feet. */
 export const POSE = { ahead: 0, left: 1, right: 2, own: 3, open: 4, shut: 5, rise: 6, chat: 7, fold: 8, call: 9, stand: 10, standLeft: 11, standRight: 12, half: 13, up: 14, upLeft: 15, upRight: 16, standOwn: 17, standOpen: 18, standShut: 19 } as const;
-const P = (name: keyof typeof POSE): string => `${POSE[name]}.0`;
+/** Those who do one thing only, counted on from there: eight sitting from 20 and eight on their feet from 30. */
+export const EXTRA = { asleep: 20, drum: 21, beat: 22, horn: 23, grief: 24, bored: 25, read: 26, gasp: 27, down: 30, downon: 31, climb: 32, climbon: 33, tray: 34, trayon: 35, despair: 36, woe: 37 } as const;
+const P = (name: keyof typeof POSE | keyof typeof EXTRA): string => `${name in POSE ? POSE[name as keyof typeof POSE] : EXTRA[name as keyof typeof EXTRA]}.0`;
 
-/** How many places something goes on at. */
+/** How many places something goes on at, and how many waves there may be. */
 export const HOTS = 4;
+export const WAVES = 2;
+/** What makes a whole stand start: in the third number of `shock` the seconds since, in the fourth which of these. */
+export const SHOCK = { none: 0, gasp: 1, roar: 2, groan: 3, applause: 4, laugh: 5 } as const;
 
 /** How much goes on at a place and to which side of whoever looks at the stand, for the seats and for the flags. */
 export const NEAR = /* glsl */ `
-  // hot: where on the map, how much, and how many metres it carries. wave: where one began, how far it has come, and how many join in. mood: how stirred they all are, and how much of a feast it is.
-  uniform vec4 hot[${HOTS}]; uniform vec4 wave; uniform vec2 mood; uniform float clock;
-  vec2 near(vec2 p, vec2 right) {
+  // hot: where on the map, how much, and how many metres it carries. wave: where one began, how far it has come, and how many join in; course: which way it goes and how far it can.
+  // mood: how stirred they all are, and how much of a feast it is. party: where that began, how far the news of it has got, and the feast that goes round with the player. shock: where, seconds since, and which.
+  uniform vec4 hot[${HOTS}]; uniform vec4 wave[${WAVES}]; uniform vec4 course[${WAVES}]; uniform vec2 mood; uniform vec4 party; uniform vec4 shock; uniform float clock;
+  // What is there for them to see, on which side, and how much of a feast it is.
+  vec3 near(vec2 p, vec2 right) {
     float most = 0.0, way = 0.0;
     for (int k = 0; k < ${HOTS}; k++) {
       vec2 to = hot[k].xy - p;
       float far_ = length(to), much = hot[k].z * max(0.0, 1.0 - far_ / hot[k].w);
       if (much > most) { most = much; way = dot(to, right) / max(far_, 1.0); }
     }
-    return vec2(most, way);
+    float fest = mood.y * clamp((party.z - distance(p, party.xy)) / 15.0, 0.0, 1.0);
+    return vec3(most, way, max(fest, party.w * clamp(1.4 - distance(p, hot[0].xy) / 100.0, 0.0, 1.0)));
+  }
+  // From nought to one in the seconds after they have heard who has won: what goes on from there on never goes back.
+  float afterwards(vec2 p) { return clamp((party.z - distance(p, party.xy)) / 1200.0, 0.0, 1.0); }
+  // Metres since a wave came by, less than nought where none has, and how many join in it there.
+  vec2 waved(vec2 p) {
+    vec2 it = vec2(-1.0, 0.0);
+    for (int k = 0; k < ${WAVES}; k++) {
+      vec2 to = p - wave[k].xy;
+      float along = dot(to, course[k].xy), gone = wave[k].z - along;
+      if (gone > 0.0 && gone < 11.0 && along > -9.0 && along < course[k].z && abs(dot(to, vec2(-course[k].y, course[k].x))) < 45.0) it = vec2(gone, wave[k].w);
+    }
+    return it;
+  }
+  // What has just happened as far as \`p\` knows, and for how long they have known. \`lot\` makes the edge of it ragged.
+  vec2 shaken(vec2 p, float lot) {
+    float far_ = distance(p, shock.xy), since = shock.z - far_ / 220.0;
+    return far_ < 190.0 - 90.0 * lot && since > 0.0 ? vec2(shock.w, since) : vec2(0.0);
   }`;
 
 /**
- * What somebody does: the pose, how far they lean over to a side (metres to a metre) and how far off the ground they are.
- * `heat` is what goes on here and `way` where, `gone` the metres since the wave came by (less than nought: it has not), `lot` and
- * `more` are theirs for good, and `group` belongs to the four that came together. `calm` is 1 from too far off to follow quick hands.
+ * What somebody does: the pose, how far they lean over to a side (metres to a metre), how far off the ground they are, less than
+ * nought for the share by which they are down in their knees, and how far their arms go with it.
+ * `base` is how stirred everybody is and `came` what is there to be seen, `way` where, and `fest` how much of a feast it is;
+ * `gone` the metres since a wave came by (less than nought: none has) and `joins` how many go with it, `jolt` what has just happened
+ * (`SHOCK`) and `since` how long ago. `lot` is theirs for good, `group` belongs to the four that came together and `block` to all
+ * who sit within `off` metres of the middle of theirs. `calm` is 1 from too far off to follow quick hands.
  * Plain numbers throughout, because `tests/games/grandprix-crowd.test.ts` runs these lines as well.
  */
 export const ACTS = /* glsl */ `
   // From nought to one and back in a second's time or so, for each of them at a pace of their own.
   float turn(float t) { return t - floor(t); }
   float dice(float a, float b) { return turn(sin(a * 12.9898 + b * 78.233) * 43758.5453); }
-  vec3 acts(float heat, float way, float gone, float lotA, float lotB, float lotC, float lotD, float groupA, float groupB, float calm) {
-    // Who gets up for little and who for hardly anything, and nobody is of the same mind all afternoon.
+  // How long a block does one thing, in seconds, and how likely it is to do anything together.
+  float spell(float blockA) { return 6.0 + 8.0 * blockA; }
+  float unity(float heat, float fest) { return min(0.92, 0.05 + 1.15 * fest + 1.1 * max(0.0, heat - 0.55)); }
+  // One when a block does something together just now and nought when it does not, for those too far off to be told apart.
+  float astir(float heat, float fest, float blockA, float blockB) {
+    float q = clock / spell(blockA) + blockB * 37.0, n = floor(q), f = q - n;
+    return step(dice(n, blockA * 91.0 + blockB * 13.0), unity(heat, fest)) * step(dice(n + 0.5, blockB * 57.0 + blockA * 29.0), 0.88) * min(1.0, min(f, 1.0 - f) * 5.0);
+  }
+  vec4 acts(float base, float came, float way, float fest, float gone, float joins, float jolt, float since, float lotA, float lotB, float lotC, float lotD, float groupA, float groupB, float blockA, float blockB, float off, float calm) {
+    // Who gets up for little and who for hardly anything, and nobody is of the same mind all afternoon; nor is a block.
     float slow = clock * (0.05 + 0.09 * lotB) + lotC * 40.0;
+    float heat = base + came + 0.08 * (1.0 - fest) * sin(clock * (0.07 + 0.06 * blockA) + blockB * 40.0);
     float s = heat - 0.20 - 0.66 * lotA + 0.07 * sin(slow * 2.0) + 0.05 * sin(slow * 5.3);
+    // A roar has everybody up, and something gone wrong nearly all.
+    float stay = jolt == 2.0 ? 3.0 + 3.0 * lotB : jolt == 1.0 || jolt == 3.0 ? (lotA < 0.8 ? 1.6 + 1.6 * lotB : 0.0) : 0.0;
+    if (since < stay) s = max(s, since < 0.10 + 0.15 * lotC || since > stay - 0.2 ? 0.02 : jolt == 2.0 ? 0.55 - 0.1 * since : 0.05);
     // One thing after another, each for as long as they please: a few seconds on the seat, less on their feet.
     float up_ = step(0.0, s);
-    float pace = (0.10 + 0.13 * lotB) * (1.0 + 1.3 * up_);
+    float pace = (0.10 + 0.13 * lotB) * (1.0 + 0.9 * up_);
     float c = clock * pace + lotC * 61.0 + lotD * 17.0, n = floor(c), f = c - n;
     float now = dice(n, lotC * 91.0 + lotA * 13.0), then_ = dice(n + 0.5, lotD * 57.0 + lotB * 29.0);
     // Seconds from either end of it, where arms are on their way.
     float edge = min(f, 1.0 - f) / pace;
-    // Hands that go to and fro.
-    float beat = clock * (2.3 + 1.1 * lotD) + lotC * 7.0, half_ = step(0.5, turn(beat));
-    float seen = step(0.10 + 0.12 * lotD, heat - mood.x) * step(0.28, abs(way)), side = step(0.0, way);
-    float pose = ${P('ahead')}, lean = 0.0, lift = 0.0;
+    // Hands that go to and fro, for a few claps at a time.
+    float beat = clock * (1.9 + 0.9 * lotD) + lotC * 7.0, claps = step(0.45, turn(beat)) * (1.0 - calm) + calm + step(0.5, turn(clock * 0.21 + lotA * 9.0));
+    float seen = step(0.10 + 0.12 * lotD, came) * step(0.28, abs(way)), side = step(0.0, way);
+    float pose = ${P('ahead')}, lean = 0.0, lift = 0.0, arms = 0.0;
     // They sing and sway together where there is something to sing about, the whole four alike.
     float sway = sin(clock * (1.5 + 0.7 * groupA) + groupB * 6.28);
     if (s < 0.0) {
@@ -73,388 +109,115 @@ export const ACTS = /* glsl */ `
       else if (now < 0.94) pose = heat > 0.15 ? (edge < 0.13 ? ${P('shut')} : ${P('call')}) : ${P('fold')};
       // Up to stretch their legs for a moment, or to let somebody by.
       else pose = edge < 0.16 ? ${P('rise')} : ${P('stand')};
-      if (then_ < heat * 1.1 - 0.16) pose = half_ * (1.0 - calm) + calm > 0.5 ? ${P('shut')} : ${P('open')};
+      if (then_ < heat * 1.1 - 0.16 || (jolt == 4.0 && since < 3.0 + 3.0 * lotB && lotD < 0.75)) pose = claps > 0.5 ? ${P('shut')} : ${P('open')};
       // Everybody's head goes with the cars.
       if (seen > 0.5 && now < 0.94) pose = side > 0.5 ? ${P('right')} : ${P('left')};
       if (s > -0.035) pose = ${P('rise')};
       lean = 0.018 * sin(slow * 9.0);
     } else {
-      float eager = s + 0.75 * mood.y;
+      float eager = s + 0.75 * fest;
       pose = ${P('stand')};
       lean = 0.03 * sin(slow * 11.0);
       if (then_ < min(0.84, 0.16 + 1.1 * eager)) {
-        float cycle = clock * (0.75 + 0.55 * lotD) + lotB * 5.0, q = floor(turn(cycle) * 4.0);
-        if (now < 0.24) pose = q == 1.0 ? ${P('upLeft')} : q == 3.0 ? ${P('upRight')} : ${P('up')};
-        else if (now < 0.45) { pose = ${P('standOwn')}; lean = 0.09 * sway * min(1.0, edge * 2.0); }
-        else if (now < 0.60) { pose = turn(cycle * 2.2) < 0.5 ? ${P('half')} : ${P('up')}; lift = 0.05 * abs(sin(cycle * 6.912)); }
-        else if (now < 0.86) pose = half_ * (1.0 - calm) + calm > 0.5 ? ${P('standShut')} : ${P('standOpen')};
+        float cycle = clock * (0.55 + 0.35 * lotD) + lotB * 5.0;
+        // Arms in the air stay there and go to and fro.
+        if (now < 0.26) { pose = lotD < 0.25 ? ${P('upLeft')} : lotD < 0.5 ? ${P('upRight')} : ${P('up')}; arms = 0.13 * sin(cycle * 6.283); }
+        else if (now < 0.47) { pose = ${P('standOwn')}; lean = 0.09 * sway * min(1.0, edge * 2.0); }
+        else if (now < 0.60) { pose = turn(cycle) < 0.4 ? ${P('half')} : ${P('up')}; lift = 0.05 * abs(sin(cycle * 3.142)); }
+        else if (now < 0.86) pose = claps > 0.5 ? ${P('standShut')} : ${P('standOpen')};
         else { pose = ${P('up')}; lift = 0.09 * max(0.0, sin(beat * 6.283)); }
         if (edge < 0.15 && (now < 0.60 || now >= 0.86)) pose = ${P('half')};
       }
-      if (seen > 0.5 && then_ > 0.35 * eager) pose = side > 0.5 ? ${P('standRight')} : ${P('standLeft')};
-      // Four that jump about with their arms up, for as long as it lasts, one of them always a little late.
-      float bout = clock * (0.10 + 0.05 * groupA) + groupB * 23.0, m = floor(bout), into = (bout - m) * 1.6 - lotB * 0.06;
-      if (into > 0.0 && into < 1.0 && dice(m, groupA * 77.0 + groupB) < min(0.3, 0.05 + 0.2 * eager)) {
-        float hop = abs(sin(clock * (5.6 + groupA) + lotD * 0.7));
-        pose = into < 0.025 || into > 0.975 ? ${P('half')} : ${P('up')};
-        lift = 0.17 * hop * step(0.025, into) * step(into, 0.975); lean = 0.05 * sway;
+      if (jolt == 4.0 && since < 3.0 + 3.0 * lotB && lotD < 0.75) pose = claps > 0.5 ? ${P('standShut')} : ${P('standOpen')};
+      if (seen > 0.5 && then_ > min(0.55, 0.8 * eager)) pose = side > 0.5 ? ${P('standRight')} : ${P('standLeft')};
+      if (s < 0.035) { pose = ${P('rise')}; lift = 0.0; lean = 0.0; arms = 0.0; }
+    }
+    // What the block does, for the three in five who go along: it begins in the middle and runs outward, and nobody is quite in time.
+    float long_ = spell(blockA), q_ = clock / long_ + blockB * 37.0, nth = floor(q_), late = off / 9.0 + 0.05 + 0.2 * lotB;
+    float t = (q_ - nth) * long_ - late, left_ = long_ - 0.5 * lotD - t - late, ends = min(t, left_), along = unity(heat, fest) - dice(nth, blockA * 91.0 + blockB * 13.0);
+    // Whoever begins or stops because of what goes on, and not because it is time, gets up and sits down like anybody else.
+    ends = min(ends, along * 8.0);
+    if (ends > 0.0 && jolt != 1.0 && jolt != 2.0 && jolt != 3.0 && turn(lotA * 7.3 + lotC * 5.1) < 0.62) {
+      float what = dice(nth + 0.5, blockB * 57.0 + blockA * 29.0), did = pose, soon = clock - late;
+      if (what < 0.27) {
+        // Jumping: off the ground for the longer part of it and down in their knees for the rest, leaning at the top.
+        float b = turn(soon * (1.75 + 0.45 * blockA)), air = b < 0.62 ? sin(b * 5.067) : 0.0;
+        pose = lotD < 0.16 ? ${P('upLeft')} : lotD < 0.32 ? ${P('upRight')} : ${P('up')};
+        lift = b < 0.62 ? 0.2 * air : -0.055 * sin((b - 0.62) * 8.267);
+        lean = 0.05 * sway * air * air; arms = 0.07 * sway;
+      } else if (what < 0.48) {
+        // Swaying, with a scarf or with bare arms, all the one way and all the other.
+        float w = sin(soon * (1.35 + 0.5 * blockA) + blockB * 6.28);
+        pose = lotC < 0.45 ? ${P('standOwn')} : ${P('up')}; lean = 0.10 * w; arms = 0.15 * w; lift = 0.0;
+      } else if (what < 0.62) {
+        // Clapping, slowly and then faster and faster, and everything in the air at the end of it.
+        pose = left_ < 1.22 ? ${P('up')} : left_ < 1.4 ? ${P('half')} : calm > 0.5 || turn(1.1 * t + 0.07 * t * t) > 0.42 ? ${P('standShut')} : ${P('standOpen')};
+        lift = left_ < 1.22 ? 0.12 * abs(sin(left_ * 5.0)) : 0.0;
+      } else if (what < 0.75) {
+        // Arms out for a long breath, and up all at once.
+        float b = turn(soon / (3.4 + 1.2 * blockA));
+        pose = b < 0.58 ? ${P('half')} : ${P('up')};
+        lift = b < 0.58 ? 0.0 : 0.16 * max(0.0, sin((b - 0.58) * 15.0)) * (1.0 - b);
+      } else if (what < 0.88) {
+        // A roar that dies away.
+        ends = min(ends, 1.5 + 4.0 * lotC - t);
+        if (ends > 0.0) { pose = ${P('up')}; arms = 0.1 * sin(soon * 5.0 + lotC * 6.0); lift = 0.0; }
+      } else if (s > 0.0) {
+        // And a rest, for which some sit down.
+        pose = lotC < 0.42 ? (ends < 0.25 ? ${P('rise')} : lotD < 0.5 ? ${P('ahead')} : ${P('own')}) : ${P('stand')};
+        lift = 0.0; arms = 0.0;
       }
-      if (s < 0.035) { pose = ${P('rise')}; lift = 0.0; lean = 0.0; }
+      if (what < 0.88 && ends > 0.0) {
+        if (s < 0.0 && ends < 0.22) { pose = ${P('rise')}; lift = 0.0; lean = 0.0; arms = 0.0; }
+        else if (ends < 0.38 && pose >= ${P('up')} && pose <= ${P('standOwn')} && (did < ${P('half')} || did > ${P('standOwn')})) { pose = ${P('half')}; lift = 0.0; }
+      }
     }
     // The wave: up, arms in the air, and down again, for whoever feels like it.
-    if (gone > 0.0 && gone < 11.0 && lotD < wave.w) {
+    if (gone > 0.0 && gone < 11.0 && lotD < joins) {
       float v = min(gone / 2.4, (11.0 - gone) / 4.2) - 0.25 * lotB;
-      if (v > 0.12) { pose = v < 0.34 ? ${P('rise')} : v < 0.62 ? ${P('half')} : ${P('up')}; lift = 0.0; lean = 0.0; }
+      if (v > 0.12) { pose = v < 0.34 ? (s < 0.0 ? ${P('rise')} : ${P('stand')}) : v < 0.62 ? ${P('half')} : ${P('up')}; lift = 0.0; lean = 0.0; arms = 0.0; }
     }
-    return vec3(pose, lean, lift * (1.0 - calm));
+    // Something has gone wrong down there: nobody moves for a second, some with their hands to their heads.
+    if ((jolt == 1.0 || jolt == 3.0) && since < 1.5 + 1.5 * lotB && s >= 0.035) {
+      pose = since < 0.22 + 0.2 * lotC && pose != ${P('stand')} ? ${P('half')} : lotD < 0.55 ? (lotC < 0.5 ? ${P('despair')} : ${P('woe')}) : seen > 0.5 ? (side > 0.5 ? ${P('standRight')} : ${P('standLeft')}) : ${P('stand')};
+      lift = 0.0; lean = 0.0; arms = 0.0;
+    }
+    // And something to shout for: everybody's arms are up at once, and come down one after another.
+    if (jolt == 2.0 && s >= 0.035 && since > 0.25 * lotC && since < 1.5 + 3.5 * lotB && lotC < 0.85) {
+      pose = since < 0.25 * lotC + 0.2 || since > 1.35 + 3.5 * lotB ? ${P('half')} : lotD < 0.2 ? ${P('upLeft')} : lotD < 0.4 ? ${P('upRight')} : ${P('up')};
+      arms = 0.08 * sin(clock * (4.0 + 2.0 * lotD) + lotA * 6.0); lift = lotA < 0.5 && since < 2.5 ? 0.14 * abs(sin(clock * (5.0 + lotD) + lotB * 6.0)) : 0.0; lean = 0.0;
+    }
+    if (calm > 0.5) lift = 0.0;
+    return vec4(pose, lean, lift, arms);
   }`;
 
-/** The uniforms of all that, shared by the seats and the flags. */
-export interface MoodUniforms {
-  hot: { value: THREE.Vector4[] };
-  wave: { value: THREE.Vector4 };
-  mood: { value: THREE.Vector2 };
-  clock: { value: number };
+// ---- blocks, clubs and gangways --------------------------------------------------
+
+/** Rows to a block; along it a block goes from one gangway to the next. */
+export const BLOCK = 8;
+/** One block in this many belongs to a club: in its team's colours, with flags, a banner and three drums. */
+const CLUBS = 0.2;
+/** Those who have a club, as in the order of the drivers: everybody's team is the one they had when they were last asked. */
+const FANS = DRIVERS.map((d, k) => ({ driver: d.id, team: TEAM_IDS[k >> 1] }));
+export const TEAMS_CHEERED = FANS.length >> 1;
+
+/** The dice of the shader (`draw` in `materials.ts`), four of them. */
+export function draw(x: number, y: number): [number, number, number, number] {
+  const f = (v: number): number => v - Math.floor(v);
+  let [a, b, c] = [f(x * 0.1031), f(y * 0.103), f(x * 0.0973)];
+  const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+  [a, b, c] = [a + d, b + d, c + d];
+  return [f((a + b) * c), f((a + c) * b), f((b + c) * a), f((c + a) * b)];
 }
-export interface Mood extends MoodUniforms {
-  /** `laps` of the race, or nought where nobody counts them; `feast` from outside it: the podium, 0 to 1. */
-  update(cars: readonly Racer[], player: number, dt: number, eye: { x: number; z: number }, laps: number, feast?: number): void;
-}
-
-/** Metres a second a wave runs along a stand, how far it gets, and the seconds from one to the next. */
-const RUNS = 13;
-const REACHES = 170;
-const EVERY = [26, 58] as const;
-
-/** `still` for whoever has asked their machine for less movement: nobody jumps, and they get up slowly and seldom. */
-export function createMood(still = false): Mood {
-  const hot = Array.from({ length: HOTS }, () => new THREE.Vector4(0, 0, 0, 1));
-  const wave = new THREE.Vector4(0, 0, 1e6, 0);
-  const mood = new THREE.Vector2(0.1, 0);
-  const held = Array.from({ length: HOTS }, () => -1);
-  let surge = 0;
-  let place = 0;
-  let away = false;
-  let next = 14;
-  let lot = 0.37;
-  const u: Mood = {
-    hot: { value: hot }, wave: { value: wave }, mood: { value: mood }, clock: { value: 0 },
-    update(cars, player, dt, eye, laps, feast = 0) {
-      const time = (u.clock.value += dt * (still ? 0.3 : 1));
-      let first = 0;
-      let home = false;
-      for (let k = 0; k < cars.length; k++) {
-        if (cars[k].dist > cars[first].dist) first = k;
-        if (cars[k].finished > 0) home = true;
-      }
-      const lead = cars[first];
-      const me = cars[player];
-      // The go, and whoever they came for making up a place.
-      const off = lead.dist > 0 || lead.vx > 6;
-      if (off && !away && lead.dist < 400) surge = 1;
-      away = off;
-      if (place && me.position && me.position < place && off) surge = Math.max(surge, 0.8);
-      place = me.position;
-      surge = Math.max(0, surge - dt / 7);
-      const last = laps > 0 && lead.lap === laps - 1;
-      const party = Math.max(feast, home && laps > 0 ? 0.85 : 0);
-      const calm = home ? 0.42 : !off ? 0.26 : last ? 0.2 : 0.09;
-      // Sooner on their feet than back in their seats.
-      const [x, y] = [Math.min(1, calm + 0.5 * surge + 0.6 * party) * (still ? 0.6 : 1), party * (still ? 0.25 : 1)];
-      mood.x += (x - mood.x) * (1 - Math.exp(-dt / (x > mood.x && !still ? 0.9 : 1.9)));
-      mood.y += (y - mood.y) * (1 - Math.exp(-dt / (y > mood.y && !still ? 0.9 : 1.9)));
-      // The player, the leader, and the two that are nearest to whoever is watching.
-      let [a, b, da, db] = [-1, -1, Infinity, Infinity];
-      for (let k = 0; k < cars.length; k++) {
-        if (k === player || k === first) continue;
-        const d = (cars[k].x - eye.x) ** 2 + (cars[k].z - eye.z) ** 2;
-        if (d < da) [b, db, a, da] = [a, da, k, d];
-        else if (d < db) [b, db] = [k, d];
-      }
-      for (let k = 0; k < HOTS; k++) {
-        const h = hot[k];
-        // Whoever takes over from another begins from nothing, once the first has died away, or a whole stand would be up in one picture.
-        const want = k === 0 ? player : k === 1 ? first : held[k] === a || held[k] === b ? held[k] : held[5 - k] === a ? b : a;
-        if (held[k] !== want && h.z <= 0) held[k] = want;
-        const who = held[k];
-        if (who < 0 || !cars[who]) continue;
-        const c = cars[who];
-        // They are up before it is there and sit down once it has gone: what they get up for is a little ahead of the car.
-        const on = Math.min(28, c.vx * 0.4);
-        const much = (k === 0 ? 0.78 : k === 1 ? 0.72 : 0.5) + 0.22 * surge + (last ? 0.15 : 0);
-        h.set(c.x + Math.cos(c.a) * on, c.z + Math.sin(c.a) * on, h.z + Math.max(-dt * 0.9, Math.min(dt * 0.9, (who === want ? much * (still ? 0.3 : Math.min(1, 0.35 + c.vx / 30)) : 0) - h.z)), k < 2 ? 150 : 115);
-      }
-      // Whenever it is quiet somebody somewhere begins a wave.
-      if (wave.z < REACHES) {
-        wave.z += dt * RUNS;
-        wave.w = Math.min(1, 1.5 * (1 - wave.z / REACHES));
-      } else if (wave.w) {
-        wave.set(0, 0, 1e6, 0);
-        next = time + EVERY[0] + (EVERY[1] - EVERY[0]) * lot;
-      } else if (time > next && !still) {
-        lot = (lot * 7.13 + 0.31) % 1;
-        const turn = lot * Math.PI * 2;
-        wave.set(eye.x + Math.cos(turn) * 70, eye.z + Math.sin(turn) * 70, 0, 1);
-      }
-    }
-  };
-  return u;
-}
-
-// ---- how loud they are ----------------------------------------------------------
-
-/** Where people sit: the middle of every piece of the stands and how far it reaches, three numbers to each. */
-export function seatsOf(root: THREE.Object3D, crowd: THREE.Material): Float32Array {
-  const list: number[] = [];
-  root.traverse(o => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh || m.material !== crowd) return;
-    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-    const { center, radius } = m.geometry.boundingSphere!;
-    list.push(center.x + m.position.x, center.z + m.position.z, radius);
-  });
-  return new Float32Array(list);
-}
-
-/** How loud all of them are at a place: about 1 beside a full stand while nothing much goes on, 2.5 with the whole of it on its feet, nought out in the country. Pure. */
-export function uproarOf(m: MoodUniforms, seats: Float32Array, x: number, z: number): number {
-  let quiet = 1;
-  for (let k = 0; k < seats.length; k += 3) {
-    const dx = seats[k] - x;
-    const dz = seats[k + 1] - z;
-    const r = 0.7 * seats[k + 2];
-    const far = dx * dx + dz * dz;
-    if (far >= (r + 260) * (r + 260)) continue;
-    const off = Math.max(0, Math.sqrt(far) - r) / 26;
-    quiet *= 1 - 0.75 / (1 + off * off);
-  }
-  // Whoever comes by besides the player, and the wave as it goes past.
-  let others = 0;
-  for (let k = 1; k < HOTS; k++) {
-    const h = m.hot.value[k];
-    others = Math.max(others, h.z * Math.max(0, 1 - Math.sqrt((h.x - x) ** 2 + (h.y - z) ** 2) / h.w));
-  }
-  const { x: wx, y: wz, z: come, w: joins } = m.wave.value;
-  const past = joins ? joins * Math.exp(-(((Math.sqrt((wx - x) ** 2 + (wz - z) ** 2) - come) / 24) ** 2)) : 0;
-  return (1 - quiet) * (0.65 + 0.85 * m.mood.value.x + 0.9 * others + 0.45 * past + m.mood.value.y);
-}
-
-// ---- flags, banners, paper ------------------------------------------------------
-
-/** Pictures on the flags' sheet: rows of eight flags, and under them two columns of words. */
-const FLAGS = { w: 1024, h: 512, across: 8, wide: 128, tall: 96, rows: 3, words: 8, wordWide: 512, wordTall: 56 } as const;
-type Paint = (c: CanvasRenderingContext2D, w: number, h: number) => void;
-const bars = (...of: string[]): Paint => (c, w, h) => of.forEach((s, k) => ((c.fillStyle = s), c.fillRect((k * w) / of.length, 0, w / of.length + 1, h)));
-const bands = (...of: string[]): Paint => (c, w, h) => of.forEach((s, k) => ((c.fillStyle = s), c.fillRect(0, (k * h) / of.length, w, h / of.length + 1)));
-const cross = (ground: string, line: string, x: number, wide: number): Paint => (c, w, h) => {
-  c.fillStyle = ground;
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = line;
-  c.fillRect(w * x - (h * wide) / 2, 0, h * wide, h);
-  c.fillRect(0, h * (0.5 - wide / 2), w, h * wide);
-};
-const disc = (ground: string, dot: string, r: number): Paint => (c, w, h) => {
-  c.fillStyle = ground;
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = dot;
-  c.beginPath();
-  c.arc(w / 2, h / 2, h * r, 0, 7);
-  c.fill();
-};
-const over = (...of: Paint[]): Paint => (c, w, h) => of.forEach(p => p(c, w, h));
-/** Countries' own, by the code the circuits and the drivers have. */
-const NATIONS: Record<string, Paint> = {
-  ESP: bands('#c0161c', '#f2b90f', '#f2b90f', '#c0161c'), CAT: bands(...Array.from({ length: 9 }, (_, k) => (k % 2 ? '#cf1a20' : '#f6c80f'))), ITA: bars('#0a8a45', '#f1efe9', '#c81f2a'), FRA: bars('#1f3f94', '#f1efe9', '#d8232c'), GER: bands('#15161a', '#cf1720', '#f2c312'),
-  BRA: over(disc('#0f8f45', '#0f8f45', 0.1), (c, w, h) => ((c.fillStyle = '#f5d012'), c.beginPath(), c.moveTo(w * 0.08, h / 2), c.lineTo(w / 2, h * 0.1), c.lineTo(w * 0.92, h / 2), c.lineTo(w / 2, h * 0.9), c.fill(), (c.fillStyle = '#17307a'), c.beginPath(), c.arc(w / 2, h / 2, h * 0.2, 0, 7), c.fill())),
-  BEL: bars('#15161a', '#f2c312', '#d8232c'), JPN: disc('#f1efe9', '#c8142c', 0.3), GBR: cross('#f1efe9', '#c8142c', 0.5, 0.2), AUT: bands('#cf1720', '#f1efe9', '#cf1720'), HUN: bands('#c8202c', '#f1efe9', '#2c7a48'), POR: over(bars('#0c6b3a', '#0c6b3a', '#d8232c', '#d8232c', '#d8232c'), (c, w, h) => ((c.fillStyle = '#f2c312'), c.beginPath(), c.arc(w * 0.4, h / 2, h * 0.2, 0, 7), c.fill())),
-  MON: bands('#cf1a26', '#f1efe9'), CAN: over(bars('#d0202a', '#f1efe9', '#f1efe9', '#d0202a'), (c, w, h) => ((c.fillStyle = '#d0202a'), c.beginPath(), [[0, -0.32], [0.09, -0.16], [0.24, -0.2], [0.2, 0.06], [0.05, 0.14], [0.04, 0.32], [-0.04, 0.32], [-0.05, 0.14], [-0.2, 0.06], [-0.24, -0.2], [-0.09, -0.16]].forEach(([x, y]) => c.lineTo(w / 2 + x * h, h / 2 + y * h)), c.fill())),
-  MEX: bars('#0b6b45', '#f1efe9', '#cb1f2c'), AUS: bands('#0c6a3c', '#f4c81a'), RSA: bands('#e0762a', '#f1efe9', '#24408e'), SWE: cross('#1f5fae', '#f5cb1c', 0.36, 0.2), NED: bands('#b8202e', '#f1efe9', '#24489a')
-};
-/** What is called out where the race is run. */
-const CALLS: Record<string, string[]> = {
-  ESP: ['¡VAMOS!', 'FORÇA!'], ITA: ['FORZA!', 'VAI VAI VAI'], FRA: ['ALLEZ!', 'PLEINS GAZ'], MON: ['ALLEZ!', 'FORZA!'], BRA: ['VAI!', 'ACELERA!'], POR: ['FORÇA!', 'ACELERA!'], MEX: ['¡VAMOS!', '¡A FONDO!'],
-  GER: ['VOLLGAS!', 'AUF GEHT’S'], BEL: ['ALLEZ!', 'KOMAAN!'], HUN: ['HAJRÁ!', 'GYERÜNK!'], CAN: ['ALLEZ!', 'GO GO GO'], JPN: ['GO GO GO', 'ガンバレ'], default: ['GO GO GO', 'FLAT OUT']
-};
-
-/** Whose flags fly at a race: San Marino's was held in Italy, and by Italians. */
-export const homeOf = (country: string): string => (country === 'SMR' ? 'ITA' : country in NATIONS ? country : 'GBR');
-
-/** The sheet: which flags there are, the circuit's own first, then the teams', then everybody's; and what the banners say. */
-export function flagSheet(where: string): THREE.Texture {
-  const country = homeOf(where);
-  const el = document.createElement('canvas');
-  el.width = FLAGS.w;
-  el.height = FLAGS.h;
-  const c = el.getContext('2d')!;
-  const at = (x: number, y: number, w: number, h: number, p: Paint): void => {
-    c.save();
-    c.beginPath();
-    c.rect(x, y, w, h);
-    c.clip();
-    c.translate(x, y);
-    p(c, w, h);
-    c.restore();
-  };
-  // At home in Catalonia both are flown.
-  const own = [NATIONS[country], country === 'ESP' ? NATIONS.CAT : NATIONS[country]];
-  const teams = TEAM_IDS.map((id, k): Paint => {
-    const t = TEAMS[id];
-    return [bands(t.base, t.second), bars(t.base, t.second, t.base), over(bands(t.base), (g, w, h) => ((g.fillStyle = t.second), g.beginPath(), g.moveTo(0, 0), g.lineTo(w * 0.45, h / 2), g.lineTo(0, h), g.fill())), bands(t.base, t.accent, t.base)][k % 4];
-  });
-  const chequered: Paint = (g, w, h) => {
-    for (let y = 0; y < 5; y++) for (let x = 0; x < 7; x++) {
-      g.fillStyle = (x + y) % 2 ? '#15161a' : '#f1efe9';
-      g.fillRect((x * w) / 7, (y * h) / 5, w / 7 + 1, h / 5 + 1);
-    }
-  };
-  const rest = Object.keys(NATIONS).filter(k => k !== country && k !== 'CAT').map(k => NATIONS[k]);
-  [...own, ...teams, chequered, ...rest].slice(0, FLAGS.across * FLAGS.rows).forEach((p, k) => at((k % FLAGS.across) * FLAGS.wide, Math.floor(k / FLAGS.across) * FLAGS.tall, FLAGS.wide, FLAGS.tall, p));
-  const here = DRIVERS.filter(d => d.nation === country).map(d => `${d.name.split(' ').pop()!.toUpperCase()} ${d.number}`);
-  const says = [...(CALLS[country] ?? CALLS.default), ...here.slice(0, 2), ...DRIVERS.filter(d => d.nation !== country).slice(0, 4).map(d => `${d.name.split(' ').pop()!.toUpperCase()} ${d.number}`), TEAMS.rossa.name.toUpperCase(), TEAMS.didcot.name.toUpperCase()].slice(0, FLAGS.words);
-  const cloth = [['#f1efe9', '#c21820'], ['#1b3f9a', '#f4e04a'], ['#f3c81a', '#17181c'], ['#f1efe9', '#17307a'], ['#b8161f', '#f5f2ea'], ['#f1efe9', '#17181c'], ['#0c6b3a', '#f5f2ea'], ['#17181c', '#f3c81a']];
-  says.forEach((s, k) => at((k % 2) * FLAGS.wordWide, FLAGS.rows * FLAGS.tall + Math.floor(k / 2) * FLAGS.wordTall, FLAGS.wordWide, FLAGS.wordTall, (g, w, h) => {
-    g.fillStyle = cloth[k][0];
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = cloth[k][1];
-    g.font = `900 ${h * 0.8}px "Arial Black", "Helvetica Neue", Impact, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    // Painted by hand, on the floor of somebody's garage.
-    const wide = g.measureText(s).width;
-    g.translate(w / 2, h * 0.54);
-    g.scale(Math.min(2.1, (w * 0.9) / wide), 1);
-    g.rotate((k % 3 - 1) * 0.012);
-    g.fillText(s, 0, 0);
-  }));
-  const t = painted(new THREE.CanvasTexture(el));
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return squash(t);
-}
-
-/** What stands up out of a crowd: `kind` 0 a flag's cloth, 1 its pole, 2 a banner, 3 a bit of paper. */
-const LONG = 6;
-/** Seats to a flag, to a banner and to a bit of paper that might be there, and how many of them there are at the most round a whole circuit. */
-const EACH = { flag: 45, banner: 380, paper: 9 } as const;
-export const MOST = { flag: 620, banner: 70, paper: 900 } as const;
-type Held = keyof typeof MOST;
-type Quads = [number, number, number, number][];
-
-/** All that somebody in the stands might hold up, gathered while those are built. */
-export interface Aloft {
-  spots: { what: Held; first: number; p: V3; n: V3; look: V3; luck: number }[];
-}
-export const nothingYet = (): Aloft => ({ spots: [] });
-
-const dice = (a: number, b: number): number => {
-  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
-  return v - Math.floor(v);
-};
-
-/** What there might be over a stretch of a stand: `on(u, j)` is the step under seat `u` of row `j`, `n` the way it looks. */
-export function aloft(all: Aloft, on: (u: number, j: number) => V3, from: number, to: number, rows: number, n: V3, seed: number): void {
-  const seats = Math.max(0, to - from) * rows;
-  const past = (u: number): number => ((u % AISLE) + AISLE) % AISLE;
-  const some = (what: Held, salt: number, one: (r: (e: number) => number, luck: number) => { p: V3; look: V3 } | null): void => {
-    for (let k = 0; k * EACH[what] < seats; k++) {
-      const r = (e: number): number => dice(seed * 1.37 + k * 3.11, salt + e);
-      // A stretch too short for one has its share of one.
-      if (r(0) > seats / EACH[what] - k) continue;
-      const it = one(r, r(1));
-      if (it) all.spots.push({ what, first: r(2), n, luck: r(1), ...it });
-    }
-  };
-  some('flag', 1, r => {
-    const u = from + 1.5 + r(3) * (to - from - 3);
-    if (past(u) < GAP + 0.5) return null;
-    // Two in five are the country's, as many a team's, and the others have come a long way.
-    const [of, which] = [r(4), r(5)];
-    const design = of < 0.42 ? Math.floor(which * 2) : of < 0.82 ? 2 + Math.floor(which * 9) : 11 + Math.floor(which * 13);
-    return { p: on(u, Math.floor(r(6) * rows)), look: [design, 0.75 + 0.75 * r(7) ** 2, 0] };
-  });
-  some('banner', 31, r => {
-    const u = Math.floor(from + 1 + r(3) * (to - from - 7)) + 0.5;
-    if (to - from < 9 || past(u) < GAP || past(u) > AISLE - 6) return null;
-    return { p: on(u + 2.5, Math.floor(rows * (0.2 + 0.75 * r(4)))), look: [Math.floor(r(5) * FLAGS.words), 5 * PITCH, 0] };
-  });
-  some('paper', 61, r => ({ p: on(from + r(3) * (to - from), Math.floor(r(4) * rows)), look: [Math.floor(r(5) * 6), 1, 0] }));
-}
-
-/** Makes the one shape of them: as many as there may be, thinned out alike everywhere, but for the paper, which is thrown where the race ends. */
-export function fly(all: Aloft, soup: Soup, home: { x: number; z: number }, share = 1): void {
-  const strip = Array.from({ length: LONG }, (_, e): Quads[number] => [e / LONG, (e + 1) / LONG, 0, 1]);
-  for (const what of Object.keys(MOST) as Held[]) {
-    const some = all.spots.filter(q => q.what === what);
-    const order = (q: Aloft['spots'][number]): number => (what === 'paper' ? Math.hypot(q.p[0] - home.x, q.p[2] - home.z) * (0.5 + q.first) : q.first);
-    some.sort((a, b) => order(a) - order(b));
-    // Each corner is laid on the hand that holds it, and the card puts it where it belongs: the uv say where on the thing it is.
-    soup.whole = 4;
-    const put = (q: Aloft['spots'][number], kind: number, quads: Quads): void => {
-      for (const [a0, a1, b0, b1] of quads) soup.quad(q.p, q.p, q.p, q.p, q.look, kind, q.luck, [a0, b0, a1, b0, a1, b1, a0, b1], [q.n, q.n, q.n, q.n]);
-    };
-    for (const q of some.slice(0, Math.round(MOST[what] * share))) {
-      if (what === 'flag') put(q, 1, [[0, 1, 0, 1]]);
-      put(q, what === 'flag' ? 0 : what === 'banner' ? 2 : 3, what === 'paper' ? [[0, 1, 0, 1]] : strip);
-    }
-  }
-  soup.whole = 0;
-  all.spots.length = 0;
-}
-
-/** Turns the ordinary material into the one all of that wears. */
-export function flown(s: THREE.WebGLProgramParametersWithUniforms, mood: MoodUniforms): void {
-  Object.assign(s.uniforms, { hot: mood.hot, wave: mood.wave, mood: mood.mood, clock: mood.clock });
-  s.vertexShader = s.vertexShader
-    .replace('#include <common>', `#include <common>\nattribute vec3 color; attribute vec2 aFin;\nvarying vec3 vLook; varying vec2 vOn; varying float vTone;${NEAR}`)
-    .replace('#include <begin_vertex>', /* glsl */ `
-      float kind = aFin.x, luck = aFin.y, size = color.y, t = clock + luck * 300.0;
-      vec2 out_ = normalize(normal.xz + 1e-6), right = vec2(out_.y, -out_.x);
-      vec2 go = near(position.xz, right);
-      float heat = mood.x + go.x, a = uv.x, b = uv.y;
-      // Up when there is something to wave it at, or just because, and rolled up again.
-      float up_ = smoothstep(0.0, 0.16, heat - 0.05 - 0.45 * fract(luck * 7.0) + 0.16 * sin(t * 0.13) + 0.8 * mood.y);
-      vec2 at = vec2(0.0); float off = 0.0; vTone = 1.0;
-      if (kind < 1.5) {
-        float eager = clamp(heat * 1.3 + mood.y, 0.25, 1.2), tall = size * 1.55, swing = sin(t * (1.1 + 1.5 * eager)) * (0.10 + 0.40 * eager) + (1.0 - up_) * 1.1;
-        float wide = size * 1.36, high = size * 0.96, fly = sign(luck - 0.5);
-        if (kind < 0.5) {
-          // The cloth trails behind the swing, and its free end moves most.
-          float ripple = sin(a * 6.0 - t * (5.0 + 3.0 * eager)) * a;
-          at = vec2(fly * a * wide * (0.94 - 0.06 * a), tall - (1.0 - b) * high - a * a * high * (0.30 - 0.22 * min(eager, 1.0)) + ripple * 0.045);
-          off = 0.10 * ripple * size;
-          vTone = 1.0 + 0.26 * cos(a * 6.0 - t * (5.0 + 3.0 * eager)) * smoothstep(0.0, 0.3, a);
-        } else at = vec2((a - 0.5) * 0.035, b * (tall + 0.03));
-        at *= up_;
-        float c = cos(swing), s_ = sin(swing);
-        at = mat2(c, -s_, s_, c) * at + vec2(0.0, 1.45);
-      } else if (kind < 2.5) {
-        float hold = 1.86 + 0.05 * sin(t * 2.1 + a * 1.7) * step(0.4, heat);
-        at = vec2((a - 0.5) * size, hold + (b - 0.5) * 0.52 * up_ - 0.10 * sin(a * 3.1416));
-        off = 0.03 * sin(a * 9.0 + t * 3.0);
-        vTone = 1.0 + 0.12 * cos(a * 9.0 + t * 3.0);
-        if (up_ < 0.02) at = vec2(0.0);
-      } else {
-        // Torn paper and paper streamers' ends, thrown up at the flag and coming down for as long as there is a feast.
-        float fall = fract(t * (0.10 + 0.05 * luck)), spin = t * (4.0 + 5.0 * luck);
-        float far_ = length(cameraPosition.xz - position.xz);
-        float big = 0.10 * smoothstep(0.45, 0.8, mood.y) * smoothstep(0.0, 0.05, fall) * (1.0 - smoothstep(60.0, 110.0, far_));
-        at = vec2(sin(t * 0.9 + luck * 50.0) * 0.7 + (a - 0.5) * big * cos(spin), 1.4 + (1.0 - fall) * (1.0 - fall * 0.3) * 6.0 + (b - 0.5) * big);
-        off = 1.2 * sin(t * 0.7) + (a - 0.5) * big * sin(spin);
-        vTone = 0.9 + 0.35 * abs(cos(spin));
-      }
-      vec3 transformed = position + vec3(right.x, 0.0, right.y) * at.x + vec3(0.0, at.y, 0.0) + vec3(out_.x, 0.0, out_.y) * (off + 0.12);
-      vLook = vec3(color.x, kind, luck); vOn = vec2(a, b);`);
-  s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vLook; varying vec2 vOn; varying float vTone;')
-    .replace('#include <map_fragment>', /* glsl */ `
-      vec2 o = clamp(vOn, 0.03, 0.97);
-      float n_ = floor(vLook.x + 0.5);
-      vec2 cell = vLook.y < 1.5 ? (vec2(mod(n_, ${FLAGS.across}.0), floor(n_ / ${FLAGS.across}.0)) + vec2(o.x, 1.0 - o.y)) * vec2(${FLAGS.wide / FLAGS.w}, ${FLAGS.tall / FLAGS.h})
-        : (vec2(mod(n_, 2.0), floor(n_ / 2.0)) + vec2(o.x, 1.0 - o.y)) * vec2(${FLAGS.wordWide / FLAGS.w}, ${FLAGS.wordTall / FLAGS.h}) + vec2(0.0, ${(FLAGS.rows * FLAGS.tall) / FLAGS.h});
-      vec3 cloth = texture2D(map, vec2(cell.x, 1.0 - cell.y)).rgb;
-      if (vLook.y > 0.5 && vLook.y < 1.5) cloth = vec3(0.16, 0.13, 0.10);
-      if (vLook.y > 2.5) { int k = int(n_); cloth = k < 2 ? vec3(0.85, 0.84, 0.80) : k < 3 ? vec3(0.75, 0.06, 0.05) : k < 4 ? vec3(0.80, 0.55, 0.05) : k < 5 ? vec3(0.06, 0.20, 0.60) : vec3(0.08, 0.45, 0.16); }
-      diffuseColor.rgb *= cloth * vTone * 0.92;`)
-    // Thin cloth has light on both of its sides, whichever of them is looked at.
-    .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal *= faceDirection;');
+/** The numbers of a block, the same for whoever sits in it and for whatever is held up there: `row` with its stand's number in it. */
+export const BLOCKS = /* glsl */ `
+  vec4 blockOf(vec2 id) { float row = mod(id.y, ${ROWS}.0), of = floor(id.y / ${ROWS}.0); return draw(vec2(floor(id.x / ${AISLE}.0) * 1.3 + of * 3.7 + 17.0, floor(row / ${BLOCK}.0) * 5.1 + of * 0.91 + 23.0)); }
+  // Which team a block shouts for, from nought, or less than that.
+  float clubOf(vec4 block) { return block.z < ${CLUBS.toFixed(2)} ? floor(block.w * ${TEAMS_CHEERED}.0) : -1.0; }`;
+/** The same for whoever builds the stands. Close to where it changes the card may see it the other way, so nobody is there. */
+export function clubAt(u: number, row: number): number {
+  const of = Math.floor(row / ROWS);
+  const [, , z, w] = draw(Math.floor(u / AISLE) * 1.3 + of * 3.7 + 17, Math.floor((row - of * ROWS) / BLOCK) * 5.1 + of * 0.91 + 23);
+  const [k, in_] = [Math.floor(w * TEAMS_CHEERED), (w * TEAMS_CHEERED) % 1];
+  return z < CLUBS - 0.01 && in_ > 0.03 && in_ < 0.97 ? k : -1;
 }

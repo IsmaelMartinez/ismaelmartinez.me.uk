@@ -62,6 +62,8 @@ export interface Fx {
   chip(x: number, y: number, z: number, kind: 'stone' | 'blade' | 'soil' | 'drop', vx: number, vz: number): void;
   /** A lick of fire out of an exhaust. */
   flame(x: number, y: number, z: number, vx: number, vz: number, blue?: boolean): void;
+  /** Coloured smoke let off among the people in a stand, a few seconds of it from one place: `drift` is the way it goes. */
+  flare(p: readonly number[], drift: readonly number[], colour: readonly number[], dt: number): void;
   /** Per frame: emits for the cars, then moves everything. `seated` is the view from the cockpit, which nothing outside gets into. */
   update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean, there?: (k: number) => boolean): void;
   clear(): void;
@@ -429,6 +431,16 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
 
   const fx: Fx = {
     group,
+    flare([x, y, z], [wx, wz], [r, g, b], dt) {
+      // Few large puffs that grow as they go up and along.
+      if (Math.random() < dt * (few ? 1.6 : 2.6)) {
+        // Most stands have a roof, and smoke in full sun under one is a lamp: no more light than gets in there. Drawn out along the rows, or it is a ball.
+        const k = 0.55 + Math.random() * 0.3;
+        const on = 1.6 + Math.random() * 2.2;
+        shade = OPEN;
+        emit(x, y, z, 0.7, r * k, g * k, b * k, few ? 0.72 : 0.6, wx * on, 0.5 + Math.random() * 0.9, wz * on, 0, 3.4 + Math.random() * 1.6, 7);
+      }
+    },
     chip(x, y, z, kind, vx, vz) {
       const k = 0.6 + Math.random() * 0.7;
       const [r, g, b] = CHIP[kind];
@@ -724,11 +736,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         } else {
           const lies = kinds[k] === 4 || kinds[k] === 5;
           if (kinds[k] === 6) v[o + 1] -= 7 * dt;
-          const slow = Math.exp(-dt * (lies ? 4 : kinds[k] === 2 ? 1.6 : 2.4));
+          const slow = Math.exp(-dt * (lies ? 4 : kinds[k] === 2 ? 1.6 : kinds[k] === 7 ? 0.3 : 2.4));
           v[o] *= slow;
           v[o + 1] *= slow;
           v[o + 2] *= slow;
-          p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : kinds[k] === 5 ? 1.5 : lies ? 1.1 : kinds[k] === 6 ? 1.5 : 2.3) * (1 - f * 0.5);
+          p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : kinds[k] === 5 ? 1.5 : lies ? 1.1 : kinds[k] === 6 ? 1.5 : kinds[k] === 7 ? 1.9 : 2.3) * (1 - f * 0.5);
           col.array[o + 3] = base[k] * (1 - f) ** (kinds[k] === 5 ? 0.75 : 1.3) * Math.min(1, f * (lies ? 40 : kinds[k] === 2 ? 26 : 9));
         }
         if (lit[k]) {

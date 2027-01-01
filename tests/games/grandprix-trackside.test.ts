@@ -162,6 +162,19 @@ describe('the marshals', () => {
     expect([...after([car(at, 0)], 0.3).shown].some(Boolean)).toBe(false);
   });
 
+  it('wave all they have to whoever comes by on the way home from a race, but never where somebody is in trouble', () => {
+    const at = posts[5].i - 20;
+    const home = car(at, 20, { finished: 90 });
+    const m = after([home], 0.1);
+    expect(m.shown[5]).toBe(FLAG.home);
+    expect([...m.shown].filter(f => f === FLAG.home).length).toBeLessThan(5);
+    // Somebody stands just beyond that post.
+    expect(after([home, car(posts[5].i + 40, 0)], 2).shown[5]).toBe(FLAG.waved);
+    const quiet = createMarshals(t, posts);
+    quiet.update([home], 1 / 60, false);
+    expect([...quiet.shown].some(Boolean)).toBe(false);
+  });
+
   it('show the blue at the next post to somebody about to be lapped, and to nobody in a fight for a place', () => {
     const at = posts[6].i - 30;
     const slow = car(at, 50);

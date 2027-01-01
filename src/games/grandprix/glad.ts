@@ -130,16 +130,17 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     const n = 4 + Math.floor(p.roll() * 4);
     p.arm(h, at, { ...COCKED, ...FIST }, 12);
     let t = at + 0.14 / p.pace;
-    p.arm(h, t, { ...OPEN, x: 0.12, y: 0.99, z: 0.32, lift: 0.8 }, 11, 0.85);
+    p.arm(h, t, { ...OPEN, x: 0.12, y: 0.96, z: 0.27, lift: 0.8 }, 11, 0.85);
     p.turn.to(t, mirror(h) * p.some(0.42, 0.62), 8, 0.85);
     p.tip.to(t + 0.1, mirror(h) * 0.09);
     p.nod.to(t, 0.06);
     t += 0.26 / p.pace;
-    const wide = p.some(0.085, 0.125) * (0.7 + 0.3 * p.size);
+    const wide = p.some(0.085, 0.11) * (0.7 + 0.3 * p.size);
+    // To and fro across upright: out to one side of it and no further, an open hand on a straight arm is a salute.
     for (let k = 0; k < n; k++) {
       const s = k % 2 ? -1 : 1;
       const by = wide * p.some(0.82, 1.12) * (k > n - 3 ? 0.7 : 1);
-      p.arm(h, t, { z: 0.33 + s * by, y: 1.0 - (s > 0 ? 0.04 : 0), x: 0.12 + p.some(-0.01, 0.02) }, 12, 0.85);
+      p.arm(h, t, { z: 0.26 + s * by, y: 0.97 - (s > 0 ? 0.04 : 0), x: 0.12 + p.some(-0.01, 0.02) }, 12, 0.85);
       p.arm(h, t + 0.09, { side: s * -0.18 }, 12, 0.85);
       t += p.some(0.2, 0.27) / p.pace;
     }

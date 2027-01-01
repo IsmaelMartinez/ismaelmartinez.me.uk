@@ -205,6 +205,22 @@ describe('a driver who is glad', () => {
     // It was over three seconds.
     expect(longest).toBeLessThan(0.5);
   });
+  it('waves across upright, and never holds an open hand out to one side like a salute', () => {
+    let [out, upright] = [0, 0];
+    for (const joy of JOYS) for (let seed = 0; seed < 20; seed++) {
+      const g = createGlad(seed, joy, 0, 0, ['wave']);
+      for (let t = 0; t < g.acts[0].to; t += DT) for (const a of g.at(t, 1).arms) {
+        const { root, hand } = jointsOf(a);
+        if (a.open < 0.8 || hand[1] < 0.88) continue;
+        const lean = (Math.atan2(hand[2] - root[2], hand[1] - root[1]) * 180) / Math.PI;
+        out = Math.max(out, lean);
+        if (lean < 5) upright++;
+      }
+    }
+    // It was 38 degrees from upright, and never came back to it.
+    expect(out).toBeLessThan(30);
+    expect(upright).toBeGreaterThan(200);
+  });
   it('moves no elbow much faster than its hand', () => {
     for (const seed of [3, 11]) for (const joy of [1, 3] as Joy[]) {
       const g = createGlad(seed, joy, seed);

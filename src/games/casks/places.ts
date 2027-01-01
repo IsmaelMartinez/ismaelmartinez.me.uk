@@ -360,7 +360,7 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     // One day a week, and hers.
     { when: 'against', spots: { carme: { box: [652, 126, 52, 88], stand: [620, 318] } }, heads: { carme: [678, 128] } },
     // With half a sandwich each they are on the floor, and that is where they stay.
-    { when: 'vegFed', spots: { nuria: { box: [84, 236, 62, 76], stand: [52, 324] }, carme: { box: [150, 230, 58, 80], stand: [52, 324] } }, heads: FED },
+    { when: 'vegFed', spots: { nuria: { box: [84, 236, 46, 76], stand: [52, 324] }, carme: { box: [132, 230, 76, 80], stand: [52, 324] } }, heads: FED },
     // Out in the square, with his nose on the glass.
     { when: s => s.weather === 'sun' && !s.flags.aired, spots: {}, heads: { hamish: [164, 112] } },
     // With everybody in, he moans at the window from beside it: in front of it he had his back to three of them.

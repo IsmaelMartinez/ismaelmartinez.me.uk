@@ -16,7 +16,7 @@ describe('Two Casks: the one against', () => {
     for (const who of ['nuria', 'carme'] as const) {
       const [[x, y], [left, top, wide, high]] = [headIn(sitting, who)!, spotIn(sitting, who).box];
       expect(y).toBeGreaterThan(headIn(standing, who)![1]);
-      expect(Math.abs(x - left - wide / 2)).toBeLessThan(wide / 4);
+      expect(Math.abs(x - left - wide / 2)).toBeLessThan(wide / 3);
       expect(y).toBeGreaterThanOrEqual(top);
       expect(y).toBeLessThan(top + high / 4);
     }

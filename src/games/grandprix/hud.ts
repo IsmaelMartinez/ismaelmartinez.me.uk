@@ -456,11 +456,17 @@ export function createHud(T: Record<string, string>): Hud {
       tag.hidden = !s.pits || drill;
       const { d, box } = outline(s.track.id);
       const size = Math.max(...box.split(' ').slice(2).map(Number));
-      const map = svg('svg', { viewBox: box },
+      const map = svg('svg', { viewBox: box, 'aria-hidden': 'true' },
         svg('path', { d, fill: 'none', stroke: 'rgb(0 0 0 / .55)', 'stroke-width': size * 0.05, 'stroke-linejoin': 'round' }),
         svg('path', { d, fill: 'none', stroke: '#f5f2e9', 'stroke-width': size * 0.024, 'stroke-linejoin': 'round' }));
-      dots = s.cars.map((c, k) => svg('circle', { r: size * (k === s.player ? 0.045 : 0.026), fill: k === s.player ? '#ffd21f' : k === rival ? '#ff3a2e' : TEAMS[c.entry.team].base, stroke: '#111216', 'stroke-width': size * 0.008 }));
-      map.append(...dots.filter((_, k) => k !== s.player), dots[s.player]);
+      // Told apart by shape and not by colour alone: the player's has a ring round it, and the rival's is a diamond.
+      const dot = (r: number, fill: string, stroke = '#111216', width = 0.008): SVGElement => svg('circle', { r: size * r, fill, stroke, 'stroke-width': size * width });
+      const q = size * 0.042;
+      dots = s.cars.map((c, k) => (k === s.player ? svg('g', {}, dot(0.062, 'none', '#111216', 0.03), dot(0.062, 'none', '#f5f2e9', 0.014), dot(0.032, '#ffd21f'))
+        : k === rival ? svg('path', { d: `M0 ${-q}L${q} 0 0 ${q} ${-q} 0Z`, fill: '#ff3a2e', stroke: '#111216', 'stroke-width': size * 0.008 })
+          : dot(0.026, TEAMS[c.entry.team].base)));
+      // The rival over the rest of them, and the player over all.
+      map.append(...dots.filter((_, k) => k !== s.player && k !== rival), ...(rival < 0 ? [] : [dots[rival]]), dots[s.player]);
       mini.replaceChildren(map);
     },
     aim: list,

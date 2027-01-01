@@ -411,13 +411,14 @@ export function shotsOf(p: Arrival): Shot[] {
 }
 
 /** Where one stands for it at `t`, in the car's own metres, and with what lens: as much of it in the picture however the screen is held. */
-export function viewAt(p: Arrival, shots: readonly Shot[], t: number, aspect: number): { shot: number; eye: P3; at: P3; fov: number } {
+export function viewAt(p: Arrival, shots: readonly Shot[], t: number, aspect: number, calm = false): { shot: number; eye: P3; at: P3; fov: number } {
   let shot = 0;
   while (shot < shots.length - 1 && t >= shots[shot + 1].from) shot++;
   const it = shots[shot];
   const f = clamp((t - it.from) / ((shots[shot + 1]?.from ?? p.lasts) - it.from), 0, 1.3);
   const slow = f * (1.6 - 0.6 * f);
-  const [eye, at] = [between(it.eye, it.eye2, slow)!, between(it.at, it.at2, slow)!];
+  // For whoever is calm the camera stands half way along its move, and only turns after what it is of.
+  const [eye, at] = [between(it.eye, it.eye2, calm ? 0.5 : slow)!, between(it.at, it.at2, slow)!];
   const far = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
   return { shot, eye, at, fov: clamp((Math.max(Math.atan(it.tall / far), Math.atan(it.wide / far / Math.min(aspect, 1.78))) * 360) / Math.PI, 16, 62) };
 }

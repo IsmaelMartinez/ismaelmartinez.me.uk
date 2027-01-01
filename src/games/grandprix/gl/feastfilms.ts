@@ -16,6 +16,13 @@ const smooth = (a: number, b: number, v: number): number => {
 };
 const far = (a: P3, b: P3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** For whoever has asked for less motion the camera stands where it was a second into each picture, and only turns. */
+export function calmPicture(c: Ceremony, u: number, time: number, aspect: number, stand: -1 | 1): Picture {
+  const now = picture(c, u, time, aspect, stand);
+  const stood = picture(c, now.since + 1, 0, aspect, stand);
+  return { ...now, from: stood.from, fov: stood.fov };
+}
+
 /** `u` is a moment of the programme and `time` the clock, which never goes back; `stand` is the side the people in the stands are on, -1 or 1. */
 export function picture(c: Ceremony, u: number, time: number, aspect: number, stand: -1 | 1): Picture {
   const tall = aspect < 1;

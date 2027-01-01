@@ -74,6 +74,19 @@ describe('the arrival', () => {
     for (const [what, top] of Object.entries({ 'the driver\'s foot': 5.5, 'the driver\'s hand': 9, 'the driver\'s head': 4.2, 'their foot': 14, 'their hand': 11, 'their head': 4, sunk: 0.02, 'in the pod': 0.02, slides: 0.01 })) expect(most[what][0], `${what}: ${most[what]?.[1]}`).toBeLessThan(top);
   });
 
+  it('stands the camera still for whoever is calm, and only turns it', () => {
+    for (const [name, p] of cast) {
+      const shots = shotsOf(p);
+      let moved = 0;
+      for (let k = 0; k < shots.length; k++) {
+        const [a, b] = [shots[k].from + 0.01, (shots[k + 1]?.from ?? p.lasts) - 0.01];
+        expect(viewAt(p, shots, b, 16 / 9, true).eye, name).toEqual(viewAt(p, shots, a, 16 / 9, true).eye);
+        moved += Math.hypot(...viewAt(p, shots, b, 16 / 9).eye.map((v, e) => v - viewAt(p, shots, a, 16 / 9).eye[e]));
+      }
+      expect(moved, name).toBeGreaterThan(0.1);
+    }
+  });
+
   it('has the driver\'s head in every picture, however the screen is held, and his hands when they are up', () => {
     const out: string[] = [];
     const camera = new THREE.PerspectiveCamera();
@@ -83,8 +96,8 @@ describe('the arrival', () => {
       const since = (t: number, shot: number): number => t - shots[shot].from;
       played(p, (t, n, at) => {
         if (n || t < p.stops) return;
-        for (const aspect of [16 / 9, 2.16, 4 / 3, 390 / 844]) {
-          const q = viewAt(p, shots, t, aspect);
+        for (const aspect of [16 / 9, 2.16, 4 / 3, 390 / 844]) for (const calm of [false, true]) {
+          const q = viewAt(p, shots, t, aspect, calm);
           if (since(t, q.shot) < 0.1) continue;
           camera.fov = q.fov;
           camera.aspect = aspect;

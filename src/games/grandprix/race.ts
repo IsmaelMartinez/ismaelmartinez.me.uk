@@ -1792,8 +1792,8 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   footing.tow = c.tow;
   if (c.tow > 0.25) c.boost = Math.min(1, c.boost + dt * 0.11 * c.tow);
   c.boosting = input.boost && c.boost > 0.01 && input.throttle > 0.4 && !c.owed && !c.pit?.kept && !(c.pit && (u < laneOf(t).out || ((c.pit.push ?? 0) < -AWAY && (c.pit.free ?? 0) < BALKED)));
-  // Won at the line and spent where the road can use it: a way out that bends would only turn it into a slide.
-  const flies = c.shove > 0 && input.throttle > 0.4 && Math.abs(c.steer) < STRAIGHT && c.slide < 0.2 && clear(c, t);
+  // Won at the line and spent where the road can use it: a way out that bends would only turn it into a slide, and with power held back for a cut it would be spent on nothing.
+  const flies = c.shove > 0 && !c.owed && input.throttle > 0.4 && Math.abs(c.steer) < STRAIGHT && c.slide < 0.2 && clear(c, t);
   if (flies) c.shove -= dt;
   else if (c.boosting) c.boost = Math.max(0, c.boost - dt * BOOST.burn);
   footing.boost = flies ? SHOVE : c.boosting ? 1 : 0;
@@ -1986,9 +1986,11 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   if (out) s.cleanLap = false;
   // A time attack lap that leaves the road counts for nothing already, and in the rain it is let be.
   if (s.mode !== 'trial' && !t.def.wet && !s.drill) {
-    // A visit to the pits wipes the slate, or the crawl down the lane would be taken for the driver's own pace. Their slip roads count as road.
-    if (c.pit) forget(s.limits);
-    else charge(s, c, watch(s.limits, c.dist, sampleAt(t, c.profile, c.place.s), out, s.time), events);
+    // A visit to the pits wipes the slate, or the crawl down the lane would be taken for the driver's own pace, but not what was cut on the way there. Their slip roads count as road.
+    if (c.pit) {
+      charge(s, c, judge(s.limits, s.time), events);
+      forget(s.limits);
+    } else charge(s, c, watch(s.limits, c.dist, sampleAt(t, c.profile, c.place.s), out, s.time), events);
   }
 
   // A well-taken apex is worth a little boost: the reason to learn a circuit.
@@ -2694,16 +2696,29 @@ function sectorDone(s: Session, index: number, now: number, events: RaceEvent[])
 
 /** When a car that has finished is taken to have crossed the line: later than it did by whatever it still owed there. */
 export const flagTime = (c: Racer): number => c.finished + c.owed;
-/** When a car is home at the end of `lap` laps: its flag time if it has had the flag, else when it will be there at the pace it is going. */
-const due = (c: Racer, lap: number, length: number, now: number): number => (c.finished ? flagTime(c) : now + (lap * length - c.dist) / Math.max(40, c.vx));
+/** Laps a car will have when it stops: everyone does at their next crossing once the flag is out. */
+export const fullLaps = (c: Racer): number => (c.finished ? c.lap : c.lap + 1);
+/**
+ * When a car is home: its flag time if it has had the flag, else when it will be there if it goes on as the field does, with what it
+ * still has to do in the pits. By its own speed at that moment, one in a slow corner or in its box would be given a place for it or lose one.
+ */
+export function homeAt(s: Session, c: Racer): number {
+  if (c.finished) return flagTime(c);
+  const line = fullLaps(c) * s.track.length;
+  const road = clocked(s.clock, s.track.length, line) - clocked(s.clock, s.track.length, c.dist);
+  if (!c.pit) return s.time + road;
+  return s.time + Math.max(road, (line - c.dist) / PIT_LIMIT) + (c.pit.phase === 'in' ? stopTime(jobs(c.health)) : c.pit.phase === 'stop' ? c.pit.left : 0);
+}
 /** The winner's time, which need not be known yet: somebody who is still out may be ahead of a finisher who owes. */
-export const winnerTime = (s: Session, lead: Racer): number => due(lead, lead.lap + 1, s.track.length, s.time);
+export const winnerTime = (s: Session, lead: Racer): number => homeAt(s, lead);
 
-function leads(p: Racer, q: Racer, length: number, now: number): boolean {
+/** When each car is home, worked out once a frame and only while the player has the flag and owes time. */
+const homes: number[] = [];
+function leads(s: Session, a: number, b: number): boolean {
+  const [p, q, { length }] = [s.cars[a], s.cars[b], s.track];
+  // Whoever owes time at the flag has not beaten those who will be there inside it, or the places a cut won would be their own. Everybody goes by the one clock then, or three cars could each be in front of the next.
+  if (homes.length) return fullLaps(p) > fullLaps(q) || (fullLaps(p) === fullLaps(q) && homes[a] < homes[b]);
   if (p.finished && q.finished) return p.lap > q.lap || (p.lap === q.lap && flagTime(p) < flagTime(q));
-  // One that owes time at the flag has not beaten whoever will be there inside it, or the places it cut would be its own.
-  if (p.finished && p.owed) return due(q, p.lap, length, now) >= flagTime(p);
-  if (q.finished && q.owed) return due(p, q.lap, length, now) < flagTime(q);
   return (p.finished ? p.lap * length : p.dist) > (q.finished ? q.lap * length : q.dist);
 }
 
@@ -2712,11 +2727,13 @@ function leads(p: Racer, q: Racer, length: number, now: number): boolean {
  * lapped does not beat one still running with more of the race behind it.
  */
 function rank(s: Session): void {
-  const { cars, track: { length } } = s;
+  const { cars } = s;
   ranks.length = cars.length;
+  homes.length = 0;
+  if (cars[s.player].finished && cars[s.player].owed) for (const c of cars) homes.push(homeAt(s, c));
   for (let k = 0; k < cars.length; k++) {
     let at = k;
-    for (; at > 0 && leads(cars[k], cars[ranks[at - 1]], length, s.time); at--) ranks[at] = ranks[at - 1];
+    for (; at > 0 && leads(s, k, ranks[at - 1]); at--) ranks[at] = ranks[at - 1];
     ranks[at] = k;
   }
   for (let at = 0; at < ranks.length; at++) cars[ranks[at]].position = at + 1;
@@ -2734,14 +2751,10 @@ export function classification(s: Session): number[] {
 export function behindWinner(s: Session, k: number): { laps: number; seconds: number } {
   const lead = s.cars[classification(s)[0]];
   const c = s.cars[k];
-  // Everyone stops at their next crossing once the flag is out.
-  const full = (o: Racer): number => (o.finished ? o.lap : o.lap + 1);
-  const laps = Math.max(0, full(lead) - full(c));
+  const laps = Math.max(0, fullLaps(lead) - fullLaps(c));
   if (lead === c || laps) return { laps, seconds: 0 };
-  if (c.finished) return { laps, seconds: flagTime(c) - winnerTime(s, lead) };
-  // The winner has gone on round the slowing-down lap, which is no part of the gap.
-  const to = lead.finished ? lead.lap * s.track.length : lead.dist;
-  return { laps, seconds: (to - c.dist) / Math.max(40, c.vx) + (lead.finished ? s.time - flagTime(lead) : 0) };
+  if (c.finished || lead.finished) return { laps, seconds: homeAt(s, c) - winnerTime(s, lead) };
+  return { laps, seconds: (lead.dist - c.dist) / Math.max(40, c.vx) };
 }
 
 /** By how many seconds the player won, or minus how many they were behind the winner: what `form.ts` learns from. */

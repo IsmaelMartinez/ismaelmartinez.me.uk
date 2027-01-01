@@ -82,11 +82,11 @@ describe('help for the driver', () => {
     const old = { laps: 5, steady: 'wet', autoBrake: 'wet', rainAsked: false };
     localStorage.setItem(KEY, JSON.stringify(old));
     expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'off' });
-    // Offered after a wet race, and taken.
+    // Nor does it say that somebody wanted it if help was offered after a wet race: that is written down of whoever turned it down too.
     localStorage.setItem(KEY, JSON.stringify({ ...old, rainAsked: true }));
-    expect(loadSettings().autoBrake).toBe('wet');
-    // Or chosen in the options since.
-    saveSettings({ ...loadSettings(), autoBrake: 'wet', rainAsked: false });
+    expect(loadSettings().autoBrake).toBe('off');
+    // Chosen since, in the options or from that offer.
+    saveSettings({ ...loadSettings(), autoBrake: 'wet' });
     expect(loadSettings().autoBrake).toBe('wet');
   });
 

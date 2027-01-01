@@ -280,8 +280,8 @@ export function loadSettings(): Settings {
   const flag = (v: unknown, or: boolean): boolean => (typeof v === 'boolean' ? v : or);
   // It was on or off until it could be had for the rain alone, and off is no less of a choice for having come that way.
   const help = (v: unknown, or: Help): Help => (typeof v === 'boolean' ? (v ? 'on' : 'off') : oneOf(v, ['off', 'wet', 'on'] as const, Object.keys(s).length ? 'off' : or));
-  // Every new device had the brakes seen to in the rain, and written down as if it had been asked for. Nobody has that now who did not take it, from the offer after a wet race or since.
-  const unasked = s.autoBrake === 'wet' && s.unaided !== true && s.rainAsked !== true;
+  // Every new device had the brakes seen to in the rain, and written down as if it had been asked for. It is off for all of them, once, and stays with whoever takes it after that.
+  const unasked = s.autoBrake === 'wet' && s.unaided !== true;
   // With settings of their own from before there was a choice, nobody is given it unasked.
   const chosen = oneOf(s.toll, TOLLS, (s as { damage?: unknown }).damage === true ? 'damage' : 'none');
   // For a while the season had a switch of its own, so that whoever had turned tyre wear off met it there all the same. The milder of the two is what counts now.

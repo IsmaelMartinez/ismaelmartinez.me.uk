@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { best, CHORDS, cornerAt, drive, ROAD, type Way } from './grandprix-cuts';
 import { buildTrack, type Track } from '../../src/games/grandprix/track';
-import { classification, behindWinner, createSession, flagTime, putOnTrack, resetPlayer, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { classification, behindWinner, createSession, flagTime, homeAt, putOnTrack, resetPlayer, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { HOLD, knocked } from '../../src/games/grandprix/limits';
-import { lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
+import { goresOf, lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { gapsOf } from '../../src/games/grandprix/gaps';
 
@@ -204,6 +204,37 @@ describe('what is still owed at the line', () => {
     expect(wonBy(s)).toBeGreaterThan(-6);
     expect(gapsOf(s)[1].seconds).toBeCloseTo(-wonBy(s), 5);
   });
+  it('gives nobody a place for standing in their box a hundred metres short of it', () => {
+    const s = session('race');
+    atLine(s, monza, 2);
+    const me = s.cars[s.player];
+    me.owed = 3;
+    const o = s.cars.find(c => c !== me)!;
+    for (const c of s.cars) if (c !== me && c !== o) Object.assign(c, { lap: 0, dist: 100 });
+    putOnTrack(monza, o, monza.length - 100, 0);
+    Object.assign(o, { vx: 0, lap: 2, dist: 3 * monza.length - 100, pit: { phase: 'stop', left: 5, total: 7, jobs: [], off: 0, late: 0, held: false } });
+    expect((crossing(s).find(e => e.type === 'finish') as { position: number }).position).toBe(1);
+    expect(me.position).toBe(1);
+  });
+  it('puts everybody who is still out in the order, and by the gaps, in which they will be home', () => {
+    for (const owed of [0, 0.7, 2]) {
+      const s = session('race');
+      atLine(s, monza, 2);
+      const me = s.cars[s.player];
+      me.owed = owed;
+      // Fast ones behind slow ones, all the way back to where the last corner is.
+      s.cars.filter(c => c !== me).forEach((c, k) => {
+        putOnTrack(monza, c, monza.length - 20 - k * 17, k % 2 ? 4 : -4);
+        Object.assign(c, { vx: k % 3 ? 88 : 41, lap: 2, dist: 3 * monza.length - 20 - k * 17 });
+      });
+      crossing(s);
+      const gaps = gapsOf(s).map(q => q.seconds);
+      expect(gaps.every((g, k) => g >= (gaps[k - 1] ?? 0)), `${owed}: ${gaps}`).toBe(true);
+      const home = classification(s).map(k => homeAt(s, s.cars[k]));
+      expect(home, String(owed)).toEqual([...home].sort((a, b) => a - b));
+      expect(me.position === 1, String(owed)).toBe(owed === 0);
+    }
+  });
   it('is counted in the time that the flag is taken to have fallen for them', () => {
     const s = session('race');
     atLine(s, monza, 2);
@@ -219,6 +250,27 @@ describe('what is still owed at the line', () => {
     s.cars[s.player].owed = 1;
     crossing(s);
     expect(s.cars[s.player].bestLap).toBe(0);
+  });
+  it('is judged on the way into the pits as well, and a boost won at their line waits until it is paid', () => {
+    const s = session('race');
+    const me = s.cars[s.player];
+    putOnTrack(monza, me, 900, 0);
+    Object.assign(me, { vx: 60, gear: 5, lap: 1, dist: monza.length + 900, shove: 1, owed: 1 });
+    tickSession(s, GO, 1 / 120);
+    expect(me.shove).toBe(1);
+    me.owed = 0;
+    tickSession(s, GO, 1 / 120);
+    expect(me.shove).toBeLessThan(1);
+    // Off the last corner and straight into the slip road.
+    const u = goresOf(monza).in.nose + 20;
+    putOnTrack(monza, me, monza.length + u, lanePath(monza, u) * pitSide(monza));
+    Object.assign(me, { vx: 20, dist: 2 * monza.length + u });
+    const i = Math.floor(me.dist / 2);
+    Object.assign(s.limits, { first: i - 100, head: i, dist: me.dist, clock: 7, from: i - 100, till: i + 70 });
+    s.limits.time[(i - 100) % 1024] = s.time - 5;
+    me.pit = { phase: 'in', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false };
+    expect(tickSession(s, GO, 1 / 120).filter(e => e.type === 'cut')).toHaveLength(1);
+    expect(tickSession(s, GO, 1 / 120).filter(e => e.type === 'cut')).toHaveLength(0);
   });
   it('is judged at the line if the lap ends before the excursion has been', () => {
     const plain = session('quali');

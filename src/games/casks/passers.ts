@@ -16,18 +16,21 @@ interface Stretch {
   pace: number;
   /** How far down the picture, where there is something to go round. */
   low?: number;
+  /** Where to stand about, when it is not half way. */
+  stands?: number;
 }
 type End = 'edge' | 'door' | 'turn';
 
 export const STRETCHES: Record<Street, readonly Stretch[]> = {
   harbour: [
     { from: -40, to: 372, ends: ['edge', 'door'], pace: 19 },
-    { from: 550, to: 740, ends: ['turn', 'door'], pace: 14 },
+    // The box is hers to ring from, so nobody waits in front of it.
+    { from: 550, to: 740, ends: ['turn', 'door'], pace: 14, stands: 596 },
     { from: 1490, to: 1740, ends: ['turn', 'edge'], pace: 17, low: 312 }
   ],
   square: [
     { from: 344, to: 462, ends: ['turn', 'door'], pace: 12 },
-    { from: 1143, to: 1222, ends: ['door', 'turn'], pace: 11 },
+    { from: 1143, to: 1222, ends: ['door', 'turn'], pace: 11, stands: 1216 },
     { from: 1412, to: 1540, ends: ['turn', 'edge'], pace: 17 }
   ]
 };
@@ -40,6 +43,8 @@ export const ELBOWS = 38;
 /** How long it takes to go through a door, and to leave when there is something on. */
 const THROUGH = 14;
 const HURRY = 150;
+/** For how long somebody stops to look at whatever Paco is looking at, and how much of that is thinking no more of it than it deserves. */
+const [STOPS, SHAKES] = [2.9, 0.9];
 /** Seconds after it is over before anybody shows a face. */
 const QUIET = 3;
 
@@ -53,17 +58,24 @@ export interface Passer {
   walked: number;
   /** How much of him there is, in a doorway. */
   shown: number;
+  /** Where he looks while he has stopped for something, which goes by nothing but what he sees. */
+  looks?: 1 | -1;
 }
 interface Walker extends Passer {
   /** Seconds until he comes out. */
   away: number;
   outings: number;
+  /** Seconds left of whatever he has stopped for, and none once he has given it up for this time. */
+  stops: number;
 }
 
 export function createPassers() {
   let where: Street | null = null;
   let last = 0;
   let all: Walker[] = [];
+  /** Where Paco was, and for how long he has been there. */
+  let stands = 0;
+  let stood = 0;
 
   const exits = (s: Stretch) => ([0, 1] as const).filter(e => s.ends[e] !== 'turn');
   const at = (s: Stretch, e: 0 | 1) => (e ? s.to : s.from);
@@ -74,6 +86,22 @@ export function createPassers() {
     w.x = at(s, e);
     w.dir = e ? -1 : 1;
     w.i = n * 5 + w.outings * 3;
+    w.stops = STOPS;
+  }
+
+  /** Whoever stands about looking at something has somebody come and look at it too. He does not see it. */
+  function stops(w: Walker, s: Stretch, dt: number, paco: number, face: 1 | -1, stood: number): boolean {
+    w.looks = undefined;
+    if (!w.stops) return false;
+    const begun = w.stops < STOPS;
+    const near = Math.abs(w.x - paco);
+    if (!begun && (stood < 3 || near < SHY + 12 || near > 170 || w.x - s.from < THROUGH + 4 || s.to - w.x < THROUGH + 4)) return false;
+    w.stops = near < SHY + 4 || stood < 3 ? 0 : Math.max(0, w.stops - dt);
+    if (!w.stops) return false;
+    // Two seconds of that, and then his head goes from side to side.
+    const shakes = Math.floor((SHAKES - w.stops) / 0.22);
+    w.looks = w.stops < SHAKES && shakes % 2 ? (face > 0 ? -1 : 1) : face;
+    return true;
   }
 
   /** Nobody comes out of a door into his face. */
@@ -106,22 +134,28 @@ export function createPassers() {
 
   return {
     /** Everybody there is to see. `clear` is for when there is something on. */
-    step(street: Street, clock: number, still: boolean, paco: number, clear: boolean): Passer[] {
+    step(street: Street, clock: number, still: boolean, paco: number, clear: boolean, face: 1 | -1 = 1): Passer[] {
       const stretches = STRETCHES[street];
       if (street !== where || clock < last) {
         where = street;
         all = stretches.map((s, n) => {
-          const w: Walker = { x: s.from + (0.25 + hash01(n, 63) * 0.5) * (s.to - s.from), y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1, away: 0, outings: n };
+          const w: Walker = { x: s.from + (0.25 + hash01(n, 63) * 0.5) * (s.to - s.from), y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1, away: 0, outings: n, stops: STOPS };
           if (clear || !free(w.x, paco)) w.away = 2 + n;
           return w;
         });
         last = clock;
       }
       // With nothing moving they stand about in the middle of their stretch, or are not there.
-      if (still) return clear ? [] : stretches.map((s, n): Passer => ({ x: (Math.max(20, s.from) + s.to) / 2, y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1 })).filter(w => free(w.x, paco));
+      if (still) return clear ? [] : stretches.map((s, n): Passer => ({ x: s.stands ?? (Math.max(20, s.from) + s.to) / 2, y: s.low ?? PATH, i: n * 5, dir: n % 2 ? 1 : -1, walked: 0, shown: 1 })).filter(w => free(w.x, paco));
       const dt = Math.min(0.1, clock - last);
       last = clock;
-      all.forEach((w, n) => go(w, n, stretches[n], dt, paco, clear));
+      stood = paco === stands ? stood + dt : 0;
+      stands = paco;
+      all.forEach((w, n) => {
+        // Whoever is called away in the middle of looking looks where he goes, and uses his legs.
+        if (clear) w.looks = undefined;
+        if (clear || w.away > 0 || !stops(w, stretches[n], dt, paco, face, stood)) go(w, n, stretches[n], dt, paco, clear);
+      });
       all.forEach((w, n) => {
         const s = stretches[n];
         const deep = Math.min(THROUGH, ...exits(s).filter(e => s.ends[e] === 'door').map(e => Math.abs(at(s, e) - w.x)));

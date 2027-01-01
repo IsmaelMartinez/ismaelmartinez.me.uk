@@ -5,7 +5,7 @@ import type { LineKey } from './lines/en';
 import { person, stranger } from './people';
 import type { Frame } from './render';
 import { LIGHT } from './scene';
-import { bell, clockHands, counter, curtain, outlook, shoeOnShelf } from './shop';
+import { bell, clockHands, counter, curtain, outlook, shoeOnShelf, slid, sliding } from './shop';
 import type { Speaker, Weather } from './story';
 
 /** Where he stands, with the counter up to his waistcoat. */
@@ -51,9 +51,12 @@ function draw(ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speak
   const stirred = gone > OUT[0] ? Math.max(0, 1 - Math.min(Math.abs(gone - OUT[0]), Math.abs(gone - OUT[1])) / 1.6) : 0;
   curtain(ctx, t, stirred);
   shoeOnShelf(ctx, !f.story.flags.shod && line !== 'form.shoe', t);
+  // One of the drawers comes out by itself, and he puts it back in without a word to either of them.
+  const loose = line || f.still ? null : sliding(t);
+  if (loose) slid(ctx, loose.r, loose.i, loose.out);
   if (!away) {
-    const job = jobOf(line);
-    const left = job === 'shop' && f.paco.x < HIS;
+    const job = loose?.pushes ? (['push0', 'push1', 'push2'] as const)[loose.r - 11] : jobOf(line);
+    const left = !loose?.turns && job === 'shop' && f.paco.x < HIS;
     person(ctx, HIS, 232, GERALD[job], { face: left ? -1 : 1, clock: f.still && !says('gerald') ? 0 : f.clock, talking: says('gerald'), sitting: true });
   }
   counter(ctx);

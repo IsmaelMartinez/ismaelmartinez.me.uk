@@ -43,6 +43,8 @@ function put(s: Story, who: string, id: string): void {
       pick(s, 'else');
     } else if (s.talk && s.talk !== who) hush(s);
   }
+  // Quim and Dolors do not wait to be asked, once the other one has been.
+  if (id === 'insult' && s.asked.includes(`${who}.insult`)) return;
   expect(s.talk, `${who}.${id}`).toBe(who);
   pick(s, id);
 }

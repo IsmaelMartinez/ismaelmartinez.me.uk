@@ -102,7 +102,7 @@ function use(s: Story, spot: Spot): Beat[] | null {
     case 'samples': return onwards(s, 'samples', [line('use.samples'), line('use.samples2')], [line('use.samples3'), line('use.samples4'), ...(angels ? [line('use.samples5')] : [])]);
     case 'copper': return again2(s, 'use.copper');
     case 'patch': return again2(s, 'use.patch');
-    case 'angels': return angels ? null : paco('use.angels');
+    case 'angels': return angels ? null : paco((['use.angels3', 'use.angels2', 'use.angels'] as const)[Number(has(s, 'empty')) + Number(has(s, 'full'))]);
     case 'rack': return again2(s, 'use.rack');
     case 'hook':
       if (angels) return paco('hook.done');

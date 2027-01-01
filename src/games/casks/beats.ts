@@ -139,5 +139,7 @@ export const times = (s: Story, what: string): number => s.count[what] ?? 0;
 export const again = (what: string): Beat => change(s => void (s.count[what] = times(s, what) + 1));
 /** He has sailed and come back, and it is Tuesday, and nobody has thought of the bread. */
 export const late = (s: { flags: Partial<Record<string, true>>; asked?: readonly string[]; count?: Record<string, number> }): boolean => !!s.flags.against && (s.count?.ended ?? 0) > 0 && !s.asked?.includes('week.fed');
+/** The next of some lines each time, and round again. */
+export const inRound = (s: Story, ...lines: LineKey[]): Beat[] => [...paco(lines[times(s, lines[0]) % lines.length]), again(lines[0])];
 /** The next of some lines each time, staying on the last. */
 export const inTurn = (s: Story, what: string, ...lines: LineKey[]): Beat[] => [...paco(lines[Math.min(times(s, what), lines.length - 1)]), again(what)];

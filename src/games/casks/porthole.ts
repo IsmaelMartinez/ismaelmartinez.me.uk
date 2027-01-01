@@ -1,7 +1,7 @@
 /** What comes out of the galley's porthole while he has his back to it: an arm that has been waiting seventy years to dry something. */
 import { oval, poly, slab, type Ctx } from './brush';
 import { COAT, PEWTER, shine } from './elders';
-import { Sheet, type Picture } from './figure';
+import { rgb, Sheet, type Picture, type Ramp } from './figure';
 import { arm, type Grip, type Spot } from './limbs';
 import type { LineKey } from './lines/en';
 import { inked, PIXEL, stamp } from './pixels';
@@ -50,9 +50,11 @@ export function drawCup(ctx: Ctx, [x, y]: At, clean: boolean): void {
 }
 
 const css = (c: readonly number[]): string => `rgb(${c.map(Math.round).join()})`;
+/** The jacket he was buried in, darker than what is left of him, or there would be no telling where the one stops. */
+const JACKET: Ramp = [rgb('#86aec6'), rgb('#567f9f'), rgb('#35587c')];
 const [DARK, PALE] = [COAT[2], PEWTER[1]].map(css);
 const limbs = new Map<string, Picture>();
-/** A sleeve of his good suit from the porthole to wherever the hand is, with an elbow to it, which drops, and a cuff that has been in the sink. */
+/** A sleeve of his good suit from the porthole to wherever the hand is, rolled up over the elbow, which drops and has a corner to it, and a bare forearm for the rest. */
 function sleeve(hx: number, hy: number, grip: Grip): Picture {
   const name = `${hx} ${hy} ${grip}`;
   const had = limbs.get(name);
@@ -60,8 +62,9 @@ function sleeve(hx: number, hy: number, grip: Grip): Picture {
   if (limbs.size > 48) limbs.clear();
   const [dx, dy] = [(PORT[0] - hx) / PIXEL, (hy - PORT[1]) / PIXEL];
   const sheet = new Sheet(-1, 180, 90);
-  const elbow: Spot = [Math.round(dx * 0.52), Math.round(-50 + Math.max(dy * 0.5 + 9, dy - 4))];
-  arm(sheet, { from: [2, -50], elbow, hand: [Math.round(dx), Math.round(-50 + dy)], sleeve: COAT, skin: PEWTER, w: 9, bare: 6, trim: PEWTER[0], grip, size: 2 });
+  // It hangs from the porthole to the elbow, and from there it is all reach.
+  const elbow: Spot = [Math.round(Math.max(4, dx * 0.34)), Math.round(-50 + Math.max(dy, 0) * 0.62 + Math.max(7, 17 - dx * 0.1))];
+  arm(sheet, { from: [0, -50], elbow, hand: [Math.round(dx), Math.round(-50 + dy)], sleeve: JACKET, skin: PEWTER, w: 10, bare: 7, ends: 'rolled', trim: PEWTER[1], grip, size: 2 });
   const all = shine(sheet, sheet.finish());
   limbs.set(name, all);
   return all;
@@ -102,16 +105,22 @@ export function drawPorthole(ctx: Ctx, line: LineKey | null, age: number, still:
   // What is round the light it comes out of.
   oval(ctx, '#ffe7a0', PORT[0], PORT[1], 6);
   ctx.save();
-  ctx.globalAlpha = 0.84;
+  ctx.globalAlpha = 0.92;
   if (isOut(at.hand)) put(ctx, sleeve(...at.hand, at.held ? 'fist' : 'open'));
   ctx.restore();
-  if (at.held) drawCup(ctx, [at.mug[0] - 12, at.mug[1] + 8], age > 3 && age < 3.6);
+  if (at.held) drawCup(ctx, [at.mug[0] - 8, at.mug[1] + 4], age > 3 && age < 3.6);
+  // Four fingers through the handle of it and round the side.
+  if (at.held) for (let i = 0; i < 4; i++) {
+    const [x, y] = [at.mug[0] - 4 + (i % 3 ? 0 : 2), at.mug[1] - 11 + i * 4];
+    slab(ctx, DARK, x - 2, y, 10, 4);
+    slab(ctx, PALE, x, y, 8, 2);
+  }
   if (!at.rubs) return;
   ctx.save();
   // The other one comes round the front with it.
   ctx.globalAlpha = 0.9;
-  put(ctx, sleeve(at.mug[0] + 10 + rub, at.mug[1] + 10, 'flat'));
+  put(ctx, sleeve(at.mug[0] + 10 + rub, at.mug[1] + 20, 'flat'));
   ctx.globalAlpha = 1;
-  inked(ctx, 'porthole rub', 0, at.mug[0] + 8 + rub, at.mug[1] + 6, [22, 18, 24, 34], c => towel(c, 0, 0));
+  inked(ctx, 'porthole rub', 0, at.mug[0] + 8 + rub, at.mug[1] + 14, [22, 18, 24, 34], c => towel(c, 0, 0));
   ctx.restore();
 }

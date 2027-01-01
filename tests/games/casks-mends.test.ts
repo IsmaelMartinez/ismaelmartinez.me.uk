@@ -134,7 +134,7 @@ describe('Two Casks: the last mends, to the cards', () => {
 
   it('tells whoever comes back where he had got to, all the way from the beach', () => {
     const lines = new Set([
-      whereabouts(createStory()), whereabouts(at('harbour', 'sun', ['quest'])), whereabouts(at('pub', 'sun', ['quest', 'bill'])),
+      whereabouts(createStory()), whereabouts(at('harbour', 'sun', ['quest'])), whereabouts(at('harbour', 'sun', ['quest'], [], { asked: ['nuria.night'] })), whereabouts(at('pub', 'sun', ['quest', 'bill'])),
       whereabouts(at('square', 'sun', ['quest', 'bill', 'hat'])), whereabouts(at('hill', 'sun', ['hat', 'down'])), whereabouts(at('still', 'sun', ['hat', 'down', 'crossed'])),
       whereabouts(at('house', 'sun', ['hat', 'down', 'crossed'])), whereabouts(at('house', 'sun', ['hat', 'down', 'crossed'], [], { asked: ['avia.table'] })),
       whereabouts(at('night', 'fog', ['hat', 'washed'])), whereabouts(at('harbour', 'sun', ['hat', 'washed'])), whereabouts(at('butcher', 'fog', ['washed', 'packed'])),

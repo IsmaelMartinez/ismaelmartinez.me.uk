@@ -110,6 +110,36 @@ function cow(ctx: Ctx): void {
   for (const d of [28, 56]) slab(ctx, 'rgba(60,90,110,0.3)', x + d, y, 1, 66);
 }
 
+/** Nine years out of date, with the one day on it that anybody was ever asked to keep free, and beside it what the flies had before there was nothing for them to come for. */
+function calendar(ctx: Ctx): void {
+  const [x, y] = [769, 104];
+  slab(ctx, 'rgba(40,40,70,0.3)', x + 4, y + 4, 30, 42);
+  slab(ctx, '#33293c', x - 2, y - 2, 32, 42);
+  slab(ctx, '#f7f3e4', x, y, 28, 38);
+  slab(ctx, '#b0483f', x, y, 28, 10);
+  slab(ctx, '#d0685a', x, y, 28, 2);
+  slab(ctx, '#33293c', x + 13, y - 6, 2, 6);
+  for (let i = 0; i < 24; i++) if (i < 20) slab(ctx, '#9aa4b0', x + 4 + (i % 5) * 4, y + 14 + Math.floor(i / 5) * 6, 2, 2);
+  // The twenty-fourth, ringed twice.
+  slab(ctx, '#c23a33', x + 14, y + 29, 10, 8);
+  slab(ctx, '#f7f3e4', x + 16, y + 31, 6, 4);
+  slab(ctx, '#33293c', x + 18, y + 32, 2, 2);
+  poly(ctx, '#d9cfb8', x, y + 32, x + 8, y + 38, x, y + 38);
+  // The fly strip, which goes round as it comes down.
+  const fx = 890;
+  slab(ctx, '#33293c', fx, 36, 2, 12);
+  slab(ctx, '#a8443f', fx - 3, 46, 8, 6);
+  for (let i = 0; i < 9; i++) {
+    const w = [8, 6, 2, 6][i % 4];
+    slab(ctx, '#6a4434', fx + 1 - w / 2 - 1, 52 + i * 8, w + 2, 8);
+    slab(ctx, i % 4 > 1 ? '#b98a3c' : '#e9bc60', fx + 1 - w / 2, 52 + i * 8, w, 8);
+  }
+  for (const [dx, dy] of [[-2, 58], [2, 84], [-2, 110]]) {
+    slab(ctx, '#2a2036', fx + dx, dy, 4, 2);
+    slab(ctx, '#aeb8c4', fx + dx, dy - 2, 2, 2);
+  }
+}
+
 function floor(ctx: Ctx): void {
   const rows = [4, 5, 7, 9, 12];
   let top = GROUND / PIXEL;
@@ -314,6 +344,7 @@ function room(ctx: Ctx, sun: boolean | 'dull'): void {
   slab(ctx, '#3f6052', 231, 86, 82, 2);
   slab(ctx, '#a8704a', 230, 158, 84, 5);
   slab(ctx, '#fffaf0', 292, 156, 10, 2);
+  calendar(ctx);
   rail(ctx);
   // What hangs in front of a wall is on it as well.
   for (const x of HAMS) {
@@ -437,10 +468,19 @@ const WOOD = ['#ffd9a0', '#e8a868', '#c67e48', '#985638', '#6a3834'];
 const DUSKY = WOOD.map(c => mix(c, '#2c3a5c', 0.3));
 
 /** One of the five, or the nearest that an island without pigs could get to it, from between its shoulders: `big` is how much of a breath it is holding, and `gulp` that it has swallowed. */
-export function ham(ctx: Ctx, i: number, x: number, sun: boolean, swing = 0, big = 0, gulp = false): void {
+/** Now and then one of them goes half round on its hook, thinks better of it, and comes back: who, and which side of it is to be seen. */
+export function turning(t: number): readonly [who: number, side: number] {
+  const at = (t % 23) / 0.22;
+  return [Math.floor(hash01(Math.floor(t / 23), 211) * HAMS.length), t > 0 && at < 13 ? [1, 2, 3, 3, 4, 4, 4, 4, 3, 3, 2, 1, 1][Math.floor(at)] : 0];
+}
+/** How much of its width there is from in front, and from each side of that. */
+const ROUND = [1, 0.84, 0.56, 0.7, 1];
+
+/** `side` is how far round it has gone: 0 is the side he painted, and 4 the one he did not. */
+export function ham(ctx: Ctx, i: number, x: number, sun: boolean, swing = 0, big = 0, gulp = false, side = 0): void {
   const wood = sun ? WOOD : DUSKY;
   const by = (c: string) => (sun ? c : mix(c, '#2c3a5c', 0.3));
-  const frame = (big * 2 + (gulp ? 1 : 0)) * 2 + (sun ? 1 : 0);
+  const frame = side * 20 + (big * 2 + (gulp ? 1 : 0)) * 2 + (sun ? 1 : 0);
   stroke(ctx, '#33293c', 4, x, RAIL, x + swing, 102);
   stroke(ctx, '#aeb8c4', 2, x, RAIL, x + swing, 100);
   inked(ctx, `ham${i}`, frame, x + swing, 100, [32, 4, 32, 84], c => {
@@ -449,7 +489,8 @@ export function ham(ctx: Ctx, i: number, x: number, sun: boolean, swing = 0, big
     slab(c, by('#d9bf9c'), 2, 0, 2, 12);
     slab(c, by('#fff3d8'), -6, 0, 5, 5);
     slab(c, by('#fff3d8'), 2, 0, 4, 5);
-    HAM_SIDE.forEach(([l, r], j) => {
+    HAM_SIDE.forEach(([wl, wr], j) => {
+      const [l, r] = [Math.max(2, Math.round(wl * ROUND[side])), Math.max(2, Math.round(wr * ROUND[side]))];
       const more = j > 8 ? big : 0;
       const y = 10 + j * 2;
       const lump = gulp && j > 1 && j < 6 ? 1 : 0;
@@ -462,6 +503,20 @@ export function ham(ctx: Ctx, i: number, x: number, sun: boolean, swing = 0, big
     });
     // The grain goes round, since it was a tree.
     for (const [gx, gy, gw] of [[-8, 34, 8], [-14, 44, 6], [6, 30, 6], [-10, 66, 10], [10, 62, 6]]) slab(c, wood[3], gx, gy, gw, 2);
+    if (side > 2) {
+      // Nobody was ever going to see the back, so it has not got one: a seam, and the mark of the saw.
+      for (let y = 26; y < 76; y += 8) slab(c, wood[4], side > 3 ? 1 : 5, y, 2, 4);
+      if (side > 3) for (const [gx, gy, gw] of [[-12, 46, 20], [-10, 52, 18], [-12, 58, 22]]) slab(c, wood[3], gx, gy, gw, 2);
+      return;
+    }
+    if (side) {
+      const dx = side === 1 ? 5 : 8;
+      const w = side === 1 ? 11 : 4;
+      poly(c, by('#7a2a30'), dx - w, 42, dx, 36, dx + w, 42, dx + w, 58, dx, 65, dx - w, 58);
+      poly(c, by('#dd7462'), dx - w + 2, 43, dx, 38, dx + w - 2, 43, dx + w - 2, 56, dx, 62, dx - w + 2, 56);
+      if (side === 1) for (const y of [45, 51]) slab(c, by('#ffe9d2'), dx - 5, y, 10, 2);
+      return;
+    }
     // The cut side of it, in the red that was left over from the door.
     oval(c, by('#7a2a30'), 1, 50, 15, 14);
     oval(c, by('#c4504a'), 0, 49, 14, 13);

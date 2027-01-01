@@ -628,11 +628,11 @@ const BOAT = `
   .bbbbbbbbd..
   ..ddddddd...`;
 /** What has come of it: whether everything is in the air just now, and what has been put down since. */
-export interface Winnings { jump: boolean; gold: boolean; boat: boolean }
+export interface Winnings { jump: boolean; gold: boolean; boat: boolean; /** There is a bit of a swell on. */ rocks?: -1 | 0 | 1 }
 
 /** Table four: the dominoes, and what everybody else used to own. */
 export function dominoes(ctx: Ctx, x: number, y: number, won: Winnings | null = null): void {
-  const stage = won ? 1 + (won.jump ? 8 : 0) + (won.gold ? 2 : 0) + (won.boat ? 4 : 0) : 0;
+  const stage = won ? 1 + (won.jump ? 8 : 0) + (won.gold ? 2 : 0) + (won.boat ? 4 : 0) + (won.rocks ? 24 + won.rocks * 8 : 0) : 0;
   inked(ctx, 'dominoes', stage, x, y, [58, 78, 58, 8], c => {
     slab(c, '#5d4133', -6, -26, 12, 24);
     slab(c, '#8b6545', -6, -26, 4, 24);
@@ -684,7 +684,8 @@ export function dominoes(ctx: Ctx, x: number, y: number, won: Winnings | null = 
     }
     // A pair of earrings, still warm.
     if (won?.gold) for (const dx of [6, 14]) picture(c, '.yY. y..o y..o .oo. .rr.', { y: '#fff0b0', Y: '#f6c844', o: '#b9812f', r: '#d8443a' }, dx, -50 - up);
-    if (won?.boat) picture(c, BOAT, { m: '#6a4030', w: '#fffaf0', W: '#d3c8ce', r: '#d8443a', R: '#f07a5e', b: '#3f7fa8', B: '#7fc0d8', d: '#2a5070', h: '#c98a4c', f: '#f0c04c' }, 30, -64 - up);
+    // On the corner of it, where he can keep an eye on her and we on him.
+    if (won?.boat) picture(c, BOAT, { m: '#6a4030', w: '#fffaf0', W: '#d3c8ce', r: '#d8443a', R: '#f07a5e', b: '#3f7fa8', B: '#7fc0d8', d: '#2a5070', h: '#c98a4c', f: '#f0c04c' }, 32, -54 - up - (won.rocks ? 2 : 0), row => (row < 8 ? (won.rocks ?? 0) : 0));
   });
 }
 

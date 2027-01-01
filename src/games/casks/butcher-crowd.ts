@@ -223,6 +223,44 @@ export interface Mood {
   stare?: boolean;
 }
 
+/* Far back there is no room for a jaw and a nose both, so a head is one of three, flat at the sides, and one in four of them is turned to somebody or has found the hams. */
+const LONG = rowsOf(`
+  .hdSSSSnn
+  .hdSSSSS.
+  ..dSsmmS.
+  ..ddSSSs.`);
+const SQUARE = rowsOf(`
+  .hdSSSSnn
+  .ddSsmmSS
+  .ddSSSSSS
+  ..dsssss.`);
+const SIDE = rowsOf(`
+  hhhdSSSS.
+  hhhdSSkS.
+  hhhdSSSnn
+  .hhdSSSn.
+  ..ddSmm..
+  ..ddSSS..`);
+const UP = rowsOf(`
+  hhhSSkSkn
+  hhdSSSSnn
+  .hdSSmm..
+  .hhdSSS..
+  ..dddss..
+  ...dss...`);
+const BARE = [0, 1, 4, 7];
+/** The same for somebody far back, whatever is on his head. */
+function far(rows: string[][], n: number, top: number, turned: boolean): void {
+  const put = (from: number, all: readonly string[]) => all.forEach((row, j) => (rows[from + j] = [...row]));
+  const [does, build] = [hash01(n, 101), hash01(n, 103)];
+  // Whatever is tied under a chin, or hangs past one, goes by the head it was made for.
+  if (top === 5 || top === 6) return;
+  if (turned && does < 0.14 && BARE.includes(top)) put(3, UP);
+  else if (turned && does < 0.3) put(3, top === 2 || top === 3 || top === 8 ? [rows[3].join(''), ...SIDE.slice(1)] : SIDE);
+  else if (build < 0.33) put(5, LONG);
+  else if (build < 0.66) put(5, SQUARE);
+}
+
 /** One of them. `n` is who. */
 function somebody(n: number, close: boolean, mood: Mood): string[] {
   const rows = (close ? MID : FAR).map(r => [...r]);
@@ -230,6 +268,7 @@ function somebody(n: number, close: boolean, mood: Mood): string[] {
   const lay = (over: string) => over.trim() && rowsOf(over).forEach((row, j) => [...row].forEach((c, i) => c !== '.' && rows[j] && i < rows[j].length && (rows[j][i] = c === '_' ? '.' : c)));
   const top = Math.floor(hash01(n, 3) * TOPS.length);
   lay(TOPS[top][which]);
+  if (!close) far(rows, n, top, !mood.down && !mood.stare && !mood.mouth);
   if (top !== 4 && top !== 5 && top !== 6) lay(CHINS[Math.floor(hash01(n, 7) * CHINS.length)][which]);
   const find = (c: string) => rows.findIndex(r => r.includes(c));
   if (mood.down) {
@@ -325,8 +364,8 @@ function facing(way: Way, head: Head, him: number): 1 | -1 {
 }
 
 /** Far back each of them is a face, a coat, some hair and a hat, flat, in one of a few tones, and all of it nearer to the wall the further off they stand. */
-const FADES = [0.62, 0.48, 0.32, 0.16] as const;
-const THERE = { coats: ['#5c4c7c', '#43587c', '#7c4e62', '#4c6a66'], hair: ['#4a3850', '#8c6a5c', '#a79cae', '#3a3048'], hats: ['#b48a58', '#8c4454', '#3e4468', '#6c8a7c'], face: ['#e0a88a', '#d49a7e', '#b47c68'], ink: '#2c2440' } as const;
+const FADES = [0.52, 0.4, 0.26, 0.12] as const;
+const THERE = { coats: ['#5c4c7c', '#43587c', '#7c4e62', '#4c6a66'], hair: ['#54384a', '#8c5a44', '#c4bccb', '#b98a50', '#3a3048', '#a4583c'], hats: ['#c89a5c', '#a04858', '#40507c', '#6c947c'], face: ['#f2c0a0', '#e2aa8a', '#b88068'], ink: '#2c2440' } as const;
 function plain(n: number, r: number): { paint: Record<string, string>; ink: string } {
   const soft = (color: string) => mix(color, '#a59aa6', FADES[r]);
   const pick = (all: readonly string[], salt: number) => soft(all[Math.floor(hash01(n, salt) * all.length)]);
@@ -357,7 +396,7 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
   one ??= bench(36, 54);
   const [w, h] = close ? [12, 18] : [9, 13];
   // Who has a child on his shoulders, so that somebody sees something.
-  const carries = (n: number) => r === 4 && n % 9 === 4;
+  const carries = (n: number) => (r === 4 && n % 9 === 4) || (r === 1 && n % 23 === 9);
   for (const head of (dark ? PRESSED : PLACED)[r]) {
     const c = one;
     c.clearRect(0, 0, 36, 54);
@@ -388,6 +427,8 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
         c.fillRect(left + w - 4, y - 3, 5, 2);
       }
     } else if (mood.arms === 'fist' && lifts > 0.55) arm(face > 0 ? left + w - 2 : left, 11, 12);
+    // One in each row with something to ask, and nobody to ask it of.
+    else if (!mood.arms && !close && head.n % 31 === 17) arm(face > 0 ? left + w - 2 : left, 8, 14);
     picture(c, rows, paint, left, top);
     // Whatever there is of them under that, until the floor.
     for (const [x, long, colour] of [[left, 1, paint.e], [left + 1, w - 2, paint.c], [left + w - 1, 1, paint.e]] as const) {
@@ -460,7 +501,7 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
       }
     }
     if (carries(head.n) && mood.arms !== 'up' && mood.arms !== 'cap') {
-      const small = paintFor(head.n + 311, haze, '#9a8fa4');
+      const small = far ? plain(head.n + 311, r).paint : paintFor(head.n + 311, haze, '#9a8fa4');
       const rider = somebody(head.n + 311, false, { way: mood.way }).slice(0, 11).map(row => (face < 0 ? [...row.padEnd(9, '.')].reverse().join('') : row));
       picture(c, rider, small, left + 1, top - 10);
       for (const x of [left, left + w - 2]) {
@@ -480,7 +521,7 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
     }
     c.fillStyle = 'rgba(0,0,0,0)';
     outline(c);
-    if (far) inkOnly(c, far);
+    if (far) inkOnly(c, carries(head.n) ? { ink: far.ink, paint: { ...far.paint, ...Object.fromEntries(Object.entries(plain(head.n + 311, r).paint).map(([k, v]) => [`${k}'`, v])), t: '#6a4a44' } } : far);
     all.drawImage(c.canvas, head.x - left - (w >> 1), 14 + head.dy - top + 2);
   }
   strips.set(key, all.canvas);
@@ -488,14 +529,45 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
   return all.canvas;
 }
 
+/** Every so often one of them by the door has a look to see what the rest are looking at, and it goes all the way along. How far it has got, or nothing. */
+export function rumour(t: number): number | null {
+  const k = (t % ROUND) / 2.2;
+  return t > 0 && k < 1 ? k : null;
+}
+const ROUND = 9.5;
+/** Which of a row are in the thick of it, from one gap between two heads to another. */
+function caught(r: number, k: number): readonly [number, number] {
+  const edge = FROM + (TO - FROM + 74) * k;
+  const gap = (x: number) => {
+    const i = PLACED[r].findIndex(h => h.x > x);
+    return i < 0 ? TO + 8 : i ? (PLACED[r][i - 1].x + PLACED[r][i].x) >> 1 : 0;
+  };
+  return [gap(edge - 74), gap(edge)];
+}
+
 /** The lot of them. `t` is for how they shift from foot to foot, `him` is where whoever they look at is, and `low` how far they have sat down. */
 export function crowd(ctx: Ctx, mood: Mood, t: number, him = 444, low: number | ((row: number) => number) = 0, from = 0, to: number = RANKS.length): void {
+  const idle = mood.way === 'about' && !mood.mouth && !mood.arms && !mood.down;
+  const k = idle ? rumour(t) : null;
   for (let r = from; r < to; r++) {
     const loud = mood.mouth === 'wide' || mood.arms === 'cap';
     const dy = t ? Math.round(Math.sin(t * (loud ? 9 : 1.3) + r * 2.1) * (loud ? 1.4 : 0.7)) : 0;
     stamp(ctx, strip(r, mood, him), 0, (RANKS[r].y + (typeof low === 'number' ? low : low(r)) + dy) * PIXEL, 0, 16);
+    if (k === null) continue;
+    const [a, b] = caught(r, Math.max(0, k - r * 0.012));
+    const all = b > a ? strip(r, GAPES, him) : null;
+    if (all) ctx.drawImage(all, a, 0, b - a, all.height, a * PIXEL, (RANKS[r].y + (typeof low === 'number' ? low : low(r)) + dy - 16) * PIXEL, (b - a) * PIXEL, all.height * PIXEL);
   }
+  // It ends at the last of them, who would like to ask something.
+  const since = idle && from === 0 ? (t % ROUND) - 2 : -1;
+  if (since < 0 || since > 1.6 || t <= 0) return;
+  const up = Math.round(Math.min(1, since / 0.2, (1.6 - since) / 0.2) * 7) * PIXEL;
+  slab(ctx, '#2c2440', 760, 188 - up, 10, 20 + up);
+  slab(ctx, '#6e5488', 762, 198 - up, 6, 10 + up);
+  slab(ctx, '#f0c0a0', 762, 190 - up, 6, 8);
+  slab(ctx, '#ffe2c8', 762, 190 - up, 2, 6);
 }
+const GAPES: Mood = { way: 'right' };
 
 const FLUNG = `
   ...kkkk...

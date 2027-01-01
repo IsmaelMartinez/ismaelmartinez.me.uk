@@ -199,7 +199,7 @@ const PIGEON = [rowsOf(`
 const PIGEON_PAINT = { g: '#6f86a4', G: '#55688a', k: '#ffcf5a', y: '#e8c49a', v: '#a878b8', w: '#d3d8e4', W: '#a4acc2', b: '#4c5270', r: '#e07058' };
 /** They have heard that there is bread, and that it comes from a height. */
 export function drawPigeons(ctx: Ctx, clock: number): void {
-  for (const [i, x] of [1006, 1036].entries()) {
+  for (const [i, x] of [1030, 1060].entries()) {
     const lap = (clock * 0.9 + i * 2.3) % 5;
     const down = lap > 1.2 && lap < 3.8 && Math.floor(clock * 5 + i) % 2 === 0;
     const on = lap > 3.8 ? Math.min(6, Math.floor((lap - 3.8) * 10)) * 2 : lap < 1.2 ? 12 - Math.min(6, Math.floor(lap * 10)) * 2 : 0;

@@ -62,8 +62,35 @@ export function drawAloft(ctx: Ctx, x: number, y: number, p: Aloft): void {
   stamp(ctx, canvas, x, y, ox, oy);
 }
 
+/** How long a head is on its way round, with its eyes shut, as everybody's are. */
+const ROUND = 0.1;
+const heads = new WeakMap<Look, { face: 1 | -1; to: 1 | -1; x: number; from: number; clock: number }>();
+/**
+ * Nobody is looking one way and then, all at once, the other: whoever has a
+ * name shuts his eyes on the way, and two of them never do it in one breath.
+ * With a clock that does not run there is no way between, only the one and the other.
+ */
+export function turning(look: Look, x: number, p: Pose): Pose {
+  const to = p.face ?? 1;
+  const was = heads.get(look);
+  if (!p.clock || !was || Math.abs(was.x - x) > 40 || p.clock < was.clock || p.clock - was.clock > 0.4) {
+    heads.set(look, { face: to, to, x, from: 0, clock: p.clock });
+    return p;
+  }
+  was.x = x;
+  was.clock = p.clock;
+  if (to !== was.to) {
+    was.to = to;
+    was.from = p.clock + (Math.round(x / 20) % 3) * 0.08;
+  }
+  if (was.face === to) return p;
+  if (p.clock >= was.from + ROUND) was.face = to;
+  return { ...p, face: was.face, shut: p.clock >= was.from };
+}
+
 /** Anybody on the island who is not Paco. */
-export function person(ctx: Ctx, x: number, y: number, look: Look, p: Pose): void {
+export function person(ctx: Ctx, x: number, y: number, look: Look, pose: Pose): void {
+  const p = look.own && pose.stride === undefined ? turning(look, x, pose) : pose;
   if (!p.sitting) under(ctx, x, y, 21 * look.tall * (look.wide ?? 1));
   const { canvas, ox, oy } = figure(look, p);
   stamp(ctx, canvas, x, y, ox, oy);

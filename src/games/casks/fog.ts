@@ -168,9 +168,9 @@ function beasts(ctx: Ctx, stage: Outdoors, s: Story, t: number, seen: Seen): voi
   }
   // And whatever is somebody of its own there, out of its own drawings, until he is near enough to be told who.
   for (const { x, depth, draw, eyes: [ex, ey, apart, color] } of shapesOf(stage).out?.(s, t) ?? []) {
-    if (Math.abs(seen.him - x) < 190) continue;
-    flat(ctx, depth, draw);
-    eyes(ctx, ex, ey, apart, t, x, color, 4);
+    // The shape of them stays for as long as some of them may still be in it, or they would end in the middle of the face.
+    if (Math.abs(seen.him - x) > 60) flat(ctx, depth, draw);
+    if (Math.abs(seen.him - x) >= 190) eyes(ctx, ex, ey, apart, t, x, color, 4);
   }
 }
 

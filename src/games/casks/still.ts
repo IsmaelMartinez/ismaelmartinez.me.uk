@@ -397,8 +397,9 @@ function samples(ctx: Ctx): void {
 
 /** The barrels: who is in them, and since when. The two that are missing are missing side by side. */
 const NAMES: readonly (readonly [Sign | '', Sign | '1974' | 'MOIRA' | '', string])[] = [
-  ['again', '1974', '#c98a52'], ['my', 'ex', '#b57a4a'], ['never1', 'never2', '#c08050'], ['moira', 'MOIRA', '#b06e46'],
-  ['', '', ''], ['', '', ''], ['ask1', 'ask2', '#c08050'], ['last1', 'last2', '#b57a4a']
+  // The row they sit over has their feet in front of it, so it begins with the two that nobody has to read.
+  ['', '', ''], ['', '', ''], ['my', 'ex', '#b57a4a'], ['moira', 'MOIRA', '#b06e46'],
+  ['again', '1974', '#c98a52'], ['never1', 'never2', '#c08050'], ['ask1', 'ask2', '#c08050'], ['last1', 'last2', '#b57a4a']
 ];
 function barrel(ctx: Ctx, x: number, y: number, r: number, color: string, a: string, b: string): void {
   oval(ctx, '#2a1822', x + 2, y + 2, r + 2);
@@ -436,13 +437,22 @@ function rack(ctx: Ctx): void {
     barrel(ctx, x, y - r + 26, r, color, signed(a), b === '1974' || b === 'MOIRA' || !b ? b : signed(b));
   });
   // A web in the one, with nobody in: even they went to the party.
-  for (const [x, y] of [[from + 10, 230]]) for (const [dx, dy] of [[24, 0], [18, 14], [2, 22]]) stroke(ctx, '#a99aa8', 1, x, y, x + dx, y + dy);
+  for (const [x, y] of [[from + 8, 172]]) for (const [dx, dy] of [[24, 0], [18, 14], [2, 22]]) stroke(ctx, '#a99aa8', 1, x, y, x + dx, y + dy);
   for (const y of [216, 276]) {
     slab(ctx, '#33161e', from - 6, y + 8, WIDE - from + 6, 2);
     board(ctx, OAK, from - 6, y, WIDE - from + 6, 10, y);
     for (let i = 0; i < 5; i++) poly(ctx, tone(OAK, 0.16), from - 6 + i * 54, y, from + 6 + i * 54, y, from + i * 54, y - 14);
   }
-  words(ctx, signed('toLet'), from + 51, 254, 9, '#ffe2a8');
+  // A card on a nail where the two of them were, in as many lines as it has words.
+  const lines = signed('toLet').split(' ');
+  const [x, wide] = [from + 51, Math.max(...lines.map(wideOf)) + 6];
+  const [left, high] = [x - wide, 8 + lines.length * 12];
+  slab(ctx, '#2a1822', left - 2, 196, wide * 2 + 4, high + 2);
+  slab(ctx, '#f6ead0', left, 196, wide * 2, high);
+  slab(ctx, '#fffaf0', left, 196, wide * 2, 2);
+  slab(ctx, '#cdb897', left, 194 + high, wide * 2, 2);
+  slab(ctx, '#2a1822', x - 1, 194, 4, 4);
+  lines.forEach((line, i) => words(ctx, line, x, 211 + i * 12, 9, '#a8433c'));
 }
 
 /** Up there: more of them, in the dark, and the floor that is a ceiling to everybody else. */

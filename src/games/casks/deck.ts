@@ -17,6 +17,7 @@ import type { LineKey } from './lines/en';
 import { FAR_LEATHER, HEAD, JEANS, OPEN, PAINT, RUBBER as GREEN, SHIRT, SKIN } from './paco';
 import { drawCask, drawGull, drawPaco, person, smudgeOf } from './people';
 import { PIXEL, stamp, within } from './pixels';
+import { plume } from './plume';
 import { H, W } from './places';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { drawCup, drawPorthole, reachAt } from './porthole';
@@ -167,14 +168,7 @@ function stern(ctx: Ctx): void {
   slab(ctx, '#3a3448', 580, 30, 3, 10);
   poly(ctx, '#3a3448', 592, 33, 604, 33, 608, 41, 588, 41);
   slab(ctx, '#fff0b0', 592, 41, 12, 8, [0, 0, 4, 4]);
-  // Rope, put away by somebody who likes rope.
-  for (const [i, [rx, ry]] of ([[34, 9], [32, 8], [30, 7]] as const).entries()) {
-    oval(ctx, '#6d4a30', 86, 336 - i * 7, rx, ry);
-    oval(ctx, '#d8b070', 86, 333 - i * 7, rx, ry);
-    oval(ctx, '#f0d094', 80, 331 - i * 7, rx - 8, ry - 4);
-  }
-  oval(ctx, '#7a5438', 86, 318, 16, 4);
-  oval(ctx, '#3a2834', 86, 319, 13, 3);
+  rope(ctx);
   // A telescope to look back through. It takes coins, and it is counting.
   slab(ctx, '#2c3a4c', 208, 312, 26, 6, 2);
   slab(ctx, '#3f5a70', 218, 252, 7, 62);
@@ -185,6 +179,37 @@ function stern(ctx: Ctx): void {
   poly(ctx, '#d9a33f', 196, 229, 238, 236, 237, 240, 195, 235);
   poly(ctx, '#ffe08a', 196, 229, 238, 236, 238, 237, 196, 231);
   poly(ctx, '#a5742c', 195, 235, 237, 240, 237, 245, 194, 241);
+}
+
+/** Rope, put away by somebody who likes rope, and called away before the last of it. */
+function rope(ctx: Ctx): void {
+  const [dark, low, mid, lit] = ['#5d3e2c', '#a5763f', '#d8b070', '#f4dba4'];
+  poly(ctx, 'rgba(60,30,40,0.3)', 48, 336, 120, 334, 176, 346, 130, 349, 62, 346);
+  // The end of it, which has gone for a walk over the planks.
+  for (const [w, c, up] of [[10, dark, 0], [6, mid, 0], [2, lit, -2]] as const) {
+    stroke(ctx, c, w, 112, 334 + up, 132, 341 + up);
+    stroke(ctx, c, w, 132, 341 + up, 148, 336 + up);
+    stroke(ctx, c, w, 148, 336 + up, 168, 339 + up);
+  }
+  for (const x of [118, 126, 138, 146, 156]) stroke(ctx, low, 2, x, 342 - (x > 140 ? 4 : x < 124 ? 4 : 0), x + 4, 336 - (x > 140 ? 4 : x < 124 ? 4 : 0));
+  slab(ctx, '#c9453d', 166, 334, 4, 10);
+  slab(ctx, lit, 170, 336, 4, 2);
+  slab(ctx, mid, 170, 341, 6, 2);
+  // Round upon round, and one of them thrown on by somebody else.
+  for (const [cx, y, rx] of [[85, 336, 35], [86, 329, 33], [91, 322, 32], [84, 315, 29]] as const) {
+    const ry = rx * 0.27;
+    oval(ctx, dark, cx, y + 1, rx + 1, ry + 2);
+    oval(ctx, low, cx, y, rx, ry + 1);
+    oval(ctx, mid, cx, y - 2, rx, ry);
+    oval(ctx, lit, cx - 3, y - 3, rx - 6, ry - 2);
+    // The lay of it, a strand at a time round the front.
+    for (let x = -rx + 4; x < rx - 2; x += 6) {
+      const at = y - 2 + ry * Math.sqrt(1 - (x / rx) ** 2);
+      poly(ctx, dark, cx + x, at + 2, cx + x + 2, at + 2, cx + x + 5, at - 4, cx + x + 3, at - 4);
+    }
+  }
+  oval(ctx, low, 83, 311, 17, 4);
+  oval(ctx, '#3a2834', 83, 312, 14, 3);
 }
 
 /** Nothing of the place is baked but in fog, where it would be all there is: the light is on its way down all the time. */
@@ -433,17 +458,13 @@ function tell(f: Frame): void {
   else told.size += Math.max(-0.012, Math.min(0.012, size - told.size));
 }
 
+/** How much of a shadow there is to be had from a sun as far down as that, in quarters: none once it is in the sea. */
+export const shadowOf = (sun: number): number => Math.ceil(held((LINE + 26 - sun) / 30) * 4) / 4;
+
 function smoke(ctx: Ctx, t: number, hour: number, casting: number): void {
   const shades = hour > 4 ? ['#33284f', '#4a3560', '#8a5278'] : hour > 2 ? ['#7a6488', '#a88498', '#e8a890'] : ['#9a98ac', '#c4c2cc', '#eeebe6'];
-  const many = casting ? 22 : 24;
-  shades.forEach((c, top) => {
-    for (let i = 0; i < many; i++) {
-      const a = (t * 0.05 + i / many) % 1;
-      const r = (casting ? 26 : 19) * Math.sin(Math.min(1, a * 1.6 + 0.35) * Math.PI * 0.5) * (1 - a) ** 0.5;
-      const [x, y] = [606 - a * (casting ? 470 : 380), -6 + Math.sin(a * 6 + i * 0.4) * 5 + a * 26 + hash01(i, 91) * 8];
-      oval(ctx, c, x - top * r * 0.16, y - top * r * 0.22, r * (1.15 - top * 0.26), r * (0.8 - top * 0.2));
-    }
-  });
+  const [edge, mid, lit] = shades;
+  plume(ctx, t, { x: 606, y: -4, toX: casting ? 90 : 190, toY: 34, thick: casting ? 62 : 44, tones: [lit, mid, edge], speed: 19, seed: 9 });
 }
 
 /** The road back, which the ship makes and the sea takes up again. */
@@ -493,9 +514,13 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   const { paco: px, cask, captain: cx, table, floor } = STERN;
   const watching = hour >= WATCHED;
   const y = watching ? RAIL : floor;
-  if (hour > 2) {
-    // Long ones, now, and towards us.
-    for (const [x, w] of [[px, 15], [cask, 19], [cx, 22], [table, 20]]) poly(c, 'rgba(50,24,70,0.34)', x - w, y, x + w, y, x + w - 46 - (hour - 3) * 5, H, x - w * 1.3 - 46 - (hour - 3) * 5, H);
+  const standing = [[px, 15], [cask, 19], [cx, 22], [table, 20]] as const;
+  // They go out with the sun, a step at a time, and what is left is what the lamp over the door makes of them.
+  const low = hour > 2 ? shadowOf(told.sun[1]) : 0;
+  if (low) for (const [x, w] of standing) poly(c, `rgba(50,24,70,${low * 0.34})`, x - w, y, x + w, y, x + w - 46 - (hour - 3) * 5, H, x - w * 1.3 - 46 - (hour - 3) * 5, H);
+  else if (hour > 4) for (const [x, w] of standing) {
+    poly(c, 'rgba(30,18,58,0.2)', x - w, y - 2, x + w, y - 2, x + w - 24, y + 10, x - w - 20, y + 10);
+    poly(c, 'rgba(30,18,58,0.24)', x - w, y - 2, x + w, y - 2, x + w - 10, y + 5, x - w - 8, y + 5);
   }
   drawGull(c, 528, 233, false, f.still ? 0 : f.clock);
   const own = (who: Speaker) => (f.still && !says(who) ? 0 : f.clock);

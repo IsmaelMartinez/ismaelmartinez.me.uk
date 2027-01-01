@@ -227,8 +227,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     lawyer: { box: [310, 185, 44, 106], stand: [330, 326] },
     hamish: { box: [354, 174, 70, 122], stand: [448, 326] },
     dolors: { box: [482, 194, 58, 106], stand: [448, 326] },
-    captain: { box: [546, 203, 54, 104], stand: [598, 326] },
-    quim: { box: [614, 213, 50, 94], stand: [598, 326] }
+    // By the empty end of the counter, since from anywhere nearer he stands on Quim's foot and has his back in her face.
+    captain: { box: [546, 203, 54, 104], stand: [694, 326] },
+    quim: { box: [614, 213, 50, 94], stand: [694, 326] }
   },
   // The floor goes down to the right, and so does whoever walks on it.
   wreck: {

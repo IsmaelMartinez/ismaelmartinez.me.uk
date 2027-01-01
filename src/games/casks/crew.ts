@@ -160,10 +160,10 @@ export function captain(m: Moment, coat = false): Picture {
   const pencil = m.arms === 'fold';
   const mug = m.arms === 'hold' || pencil;
   const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-4, 7], [0, 14], [4, 7], [5, 14]) : REACH[m.arms];
-  const arm = (side: 1 | -1, elbow: Spot, hand: Spot, grip?: Grip) => {
+  const arm = (side: 1 | -1, elbow: Spot, hand: Spot, grip?: Grip, trim?: Paint) => {
     const [x, y] = [side > 0 ? 7 : -8, up + 5];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: side > 0 ? back : near, skin: side > 0 ? FAR_HARD : HARD_SKIN, w: 7, grip });
+    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: side > 0 ? back : near, skin: side > 0 ? FAR_HARD : HARD_SKIN, w: 7, grip, trim });
     return to;
   };
   const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
@@ -198,7 +198,14 @@ export function captain(m: Moment, coat = false): Picture {
     return sheet.finish();
   }
   const [hx, hy] = [10, up + 8 - m.lift];
-  arm(-1, [-2, 8], [hx + 7, hy - up - 5]);
+  // Her other hand has gone in under that elbow, where it is warm.
+  if (!pencil) {
+    sheet.next();
+    facet(sheet, tonesOf(back)[1], 6, up + 12, 11, up + 11, 12, up + 17, 6, up + 19);
+    facet(sheet, tonesOf(back)[3], 6, up + 17, 12, up + 15, 12, up + 17, 6, up + 19);
+    palmed(sheet, HARD_SKIN, 4, up + 16, 'fist');
+  }
+  arm(-1, [1, 10], [hx + 7, hy - up - 5], undefined, paint.K);
   plait();
   sheet.next();
   sheet.box(hx + 2, hy - 3, 6, 7, MUG);
@@ -347,6 +354,18 @@ function welly(sheet: Sheet, near: boolean, x: number, y: number, tip = false): 
   draw(sheet, { 1: c[0], 2: c[1], 3: c[2], 4: c[3], S: rgb('#1b2f2c') }, rows, Math.round(x) - 4, Math.round(y) + 1 - rows.length);
 }
 
+/** A leg sat down: a thigh flat enough to put a cup on, a corner at the knee with the light on it, and a shin straight down out of that into the boot. */
+function lap(sheet: Sheet, cloth: Ramp, x: number, y: number, knee: number): void {
+  const c = tonesOf(cloth);
+  sheet.next();
+  facet(sheet, c[1], x, y, knee, y, knee, y + 5, knee - 1, y + 9, knee - 6, y + 9, knee - 7, y + 5, x, y + 5);
+  facet(sheet, c[0], x + 2, y - 1, knee - 1, y - 1, knee, y, knee, y + 1, x, y + 1);
+  facet(sheet, c[3], x, y + 4, knee - 7, y + 4, knee - 7, y + 6, x, y + 6);
+  facet(sheet, c[3], knee - 7, y + 4, knee - 6, y + 4, knee - 5, y + 9, knee - 7, y + 9);
+  sheet.box(knee - 2, y - 1, 2, 1, towards(c[0], [255, 250, 232], 0.45));
+  crease(sheet, c[2], knee - 5, y + 3, knee - 3, y + 2);
+}
+
 /** The hoops go round whatever is in it: `where` says how far along that is, and whether there is one there. */
 function hooped(sheet: Sheet, face: 1 | -1, wool: Ramp, hoop: Ramp, where: (x: number, y: number) => number): void {
   const [from, to] = [tonesOf(wool), tonesOf(hoop)];
@@ -377,10 +396,10 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
   // On its side, held on by thirty years.
   if (stuck) draw(sheet, CASK_PAINT, LYING, -21, hip - 10);
   if (m.sitting) {
-    leg(sheet, { hip: [3, hip - 1], knee: [12, hip - 2], foot: [14, -7], cloth: farOf(SEA_TROUSERS), w: 6 });
-    welly(sheet, false, 15, 0);
-    leg(sheet, { hip: [-2, hip], knee: [8, hip], foot: [7, -7], cloth: SEA_TROUSERS, w: 7, hem: 6 });
-    welly(sheet, true, 8, 0);
+    lap(sheet, farOf(SEA_TROUSERS), 2, hip - 2, 18);
+    welly(sheet, false, 17, 0);
+    lap(sheet, SEA_TROUSERS, -5, hip - 1, 13);
+    welly(sheet, true, 11, 0);
   }
   const walks = () => legs(sheet, m, { hip, gap: 3.4, w: 6, hem: 5, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
   if (!m.sitting) walks();

@@ -29,8 +29,9 @@ function sunbather(ctx: Ctx, x: number, y: number, clock: number): void {
   // A towel for somebody his size, laid with care.
   for (let i = 0; i < 9; i++) poly(ctx, i % 2 ? '#fff6e2' : '#3f9aa8', x - 36 + i * 8, y + 6, x - 28 + i * 8, y + 6, x - 22 + i * 7, y - 8, x - 29 + i * 7, y - 8);
   slab(ctx, '#2c6e84', x - 36, y + 6, 72, 2);
-  stroke(ctx, '#f7edd4', 2, x + 30, y - 2, x + 24, y - 44);
-  for (let i = 0; i < 4; i++) poly(ctx, ['#ffd35c', '#ef6f5a', '#ffd35c', '#c9453d'][i], x + 2 + i * 11, y - 36 + i, x + 13 + i * 11, y - 35 + i, x + 24, y - 50);
+  // At the head of it, clear of his own board, which nobody could read for it.
+  stroke(ctx, '#f7edd4', 2, x - 12, y - 2, x - 18, y - 44);
+  for (let i = 0; i < 4; i++) poly(ctx, ['#ffd35c', '#ef6f5a', '#ffd35c', '#c9453d'][i], x - 40 + i * 11, y - 36 + i, x - 29 + i * 11, y - 35 + i, x - 18, y - 50);
   const wave = Math.floor(clock * 2.5) % 8 === 0 ? 2 : 0;
   inked(ctx, 'cousin', wave + (Math.sin(clock * 1.8) > 0 ? 1 : 0), x - 6, y, [40, 40, 40, 6], c => {
     for (const s of [-1, 1]) for (const k of [0, 1]) stroke(c, '#c4553f', 2, s * 14, -4 - k * 3, s * (22 + k * 2), -2 + k * 2);
@@ -100,8 +101,8 @@ function walker(ctx: Ctx, x: number, y: number, clock: number): void {
   });
 }
 
-/** So that nobody asks. */
-function taken(ctx: Ctx, x: number, y: number): void {
+/** So that nobody asks. It stands out in the weather like any other board, so it is drawn with whatever else of the place has that laid over it. */
+export function drawLet(ctx: Ctx, x: number, y: number): void {
   const r = boardFor(17, 3, 'let');
   under(ctx, x, y, 12);
   inked(ctx, `let ${signed('let')}`, 0, x, y, [50, 60, 50, 4], c => {
@@ -117,7 +118,6 @@ function taken(ctx: Ctx, x: number, y: number): void {
 }
 
 export function drawTenant(ctx: Ctx, x: number, y: number, weather: Weather, clock: number): void {
-  if (weather !== 'fog') taken(ctx, x + 60, y - 6);
   if (weather === 'sun') sunbather(ctx, x, y, clock);
   else if (weather === 'rain') lodger(ctx, x, y, clock);
   else if (weather === 'wind') walker(ctx, x, y, clock);

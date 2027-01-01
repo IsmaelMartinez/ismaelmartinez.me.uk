@@ -230,7 +230,7 @@ export function hamish(m: Moment, caber?: Caber): Picture {
   else if (up) reach(-1, [-7, -6], [-5, -23], 'open');
   else if (m.arms === 'fold') reach(-1, [-5, 7], [6, -5 + m.lift]);
   else if (m.arms === 'hold') reach(-1, [-7, 7], [-11, -9 - m.lift]);
-  else if (m.arms === 'hips' && !m.talking) reach(-1, [-9, 8], [0, 14]);
+  else if (m.arms === 'hips' && !m.talking) reach(-1, [-8, 9], [5, 12]);
   else if (m.talking) reach(-1, [-4, 9], [9, 6], 'flat');
   else reach(-1, [-4, 9], [-2 - s, 20], 'loose');
   return sheet.finish();
@@ -656,6 +656,14 @@ const yoke = () => once('yoke', () => sheetFor(s => {
   s.box(8, 1, 3, 2, GIRL[1]);
   s.box(8, 1, 2, 1, GIRL[0]);
 }));
+/** A foot with nothing on, and a dark line under it, which is the weight of him. */
+const barefoot = (side: 1 | -1) => once(`foot${side}`, () => sheetFor(s => {
+  s.next();
+  s.box(-2, -3, 3, 2, CLOTH.t);
+  s.box(-2, -1, 4, 2, GIRL[1]);
+  s.box(-2, -1, 3, 1, GIRL[0]);
+  s.box(1, 0, 1, 1, GIRL[2]);
+}, side));
 /** Bread with tomato, whole or bitten, in somebody's hand. */
 const slice = (bitten: 0 | 1) => once(`slice${bitten}`, () => sheetFor(s => {
   draw(s, { R: rgb('#e0503f'), r: rgb('#ff9a78'), c: rgb('#f0cc8c'), C: rgb('#b57f46') }, rowsOf(bitten ? '..RrR. .RRRRR cccccc .CCCC.' : '.RrRR. RRRRrR cccccc .CCCC.'), -3, -4);
@@ -771,7 +779,7 @@ const ABREAST = 11;
 
 /** Whoever answers for all of them has a hand on nobody's ankle: the last man of the second row. Uncle Pere speaks for himself. */
 const VOICE = [1, 2] as const;
-const HIS: readonly LineKey[] = ['lesson.heard', 'lesson.tower2'];
+const HIS: readonly LineKey[] = ['lesson.heard', 'lesson.tower2', 'claim.pere'];
 /** Where in the tower a line comes from, from the middle of its foot. */
 export const calledFrom = (line: LineKey | null): { x: number; y: number; pere: boolean } => (line && HIS.includes(line) ? { x: 0, y: -4, pere: true } : { x: (VOICE[1] - 1) * ABREAST * 2 + 8, y: -FLOORS[VOICE[0]][1] * 2 - 4, pere: false });
 
@@ -803,6 +811,9 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
     for (let i = 0; i < n; i++) if (!nobody(i)) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
     if (n === 3) faintly(() => put(bodyOf(0), at(1), 19 - high));
     for (let i = 0; i < n - 1; i++) put(yoke(), at(i), -high);
+    // Whoever stands on them has taken his shoes off, out of manners.
+    const over = FLOORS[f + 1];
+    if (over) for (let i = 0; i < over[0]; i++) if (over[0] !== 3 || i !== 1 || third > 0.5) for (const side of [-1, 1] as const) put(barefoot(side), sway(over[1]) + (i - (over[0] - 1) / 2) * ABREAST + side * 3, -high);
     for (let i = 0; i < n; i++) if (!nobody(i)) put(headOf(f * 4 + i, talking === 'row' && wide && f === VOICE[0] && i === VOICE[1]), at(i), -high - strain(f * 4 + i));
     if (n === 3) faintly(() => {
       put(headOf(f * 4 + 1), at(1), -high);

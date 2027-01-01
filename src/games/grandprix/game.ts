@@ -300,8 +300,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (pressed('pause', e.code)) {
       e.preventDefault();
       if (!e.repeat) goBack();
-    } else if (e.code === 'Enter' && (e.target as Element | null)?.matches?.('input[type=text]')) {
-      // Done with the name: on to what is under it.
+    } else if ((e.code || e.key) === 'Enter' && (e.target as Element | null)?.matches?.('input[type=text]')) {
+      // Done with the name: on to what is under it. A phone's keyboard says which key it is and not where it lies.
       e.preventDefault();
       moveFocus('ArrowDown');
     } else if (e.code === 'Enter' && !holder.contains(document.activeElement)) {
@@ -320,7 +320,13 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   let page: (() => void) | null = null;
   // Another window has saved. What this one holds is taken again from the device, or its next save would put the clock back.
   listenUntilSwap(window, 'storage', e => {
-    if (e.key === SHARED.settings || e.key === null) Object.assign(settings, loadSettings());
+    if (e.key === SHARED.settings || e.key === null) {
+      const was = `${settings.name}\n${settings.nation}`;
+      Object.assign(settings, loadSettings());
+      called();
+      // They go by another name or flag over there, and a screen that is up has the old one on it.
+      if (was !== `${settings.name}\n${settings.nation}` && e.key !== null) page?.();
+    }
     if (e.key !== SHARED.career && e.key !== null) return;
     career = loadCareer();
     named = null;

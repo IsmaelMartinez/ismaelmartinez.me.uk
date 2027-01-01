@@ -5,7 +5,7 @@
  */
 import { clamp } from '../engine/math';
 import { dice } from './keys';
-import { createGlad, type Glad, type Joy } from './glad';
+import { type Act, createGlad, type Glad, type Joy } from './glad';
 import type { Racer } from './race';
 import { pitSide } from './pits';
 import { DS, gapTo, sampleAt, wrap, type Track } from './track';
@@ -323,8 +323,7 @@ export function rideHome(t: Track, me: Racer, joy: Joy, luck: number, nth: numbe
   });
   return { joy, lasts: LASTS[joy], plan, glad, cues: cues.sort((a, b) => a.at - b.at), sights };
 }
-const FANS: readonly string[] = ['wave', 'point', 'claps', 'arms', 'one'];
-/** Whoever sits in the stands at home: guessed from the language the game is played in, as nobody is asked for more. */
+const FANS: readonly Act[] = ['wave', 'point', 'arms', 'one'];
 
 // ---- what is remembered of it -------------------------------------------------------------
 

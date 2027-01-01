@@ -387,7 +387,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
   if (spot === 'tomatoes' && item === 'bread') return has(s, 'tomato') ? rub(s) : takeIt(s, spot);
   if (spot === 'shop' && s.flags.gerald) return shop(s);
-  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return paco(item === 'button' ? 'give.shopButton' : 'give.shopReceipt');
+  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return item === 'button' ? inTurn(s, 'rang', 'give.shopButton', 'give.shopButton2') : paco('give.shopReceipt');
   if (spot === 'granny' && item === 'button') {
     return [
       ...paco('gran.button'), ...say('granny', 'gran.holes'), lose('button'), flag('dominoes'), ...say('granny', 'gran.double'),
@@ -580,7 +580,7 @@ function inRound(s: Story, line: LineKey): Beat[] {
  */
 export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   const beats = done(s, verb, spot, item);
-  return item ? beats.map(b => ('line' in b && /^show\.\w+\.any/.test(b.line) ? { ...b, held: item } : b)) : beats;
+  return item ? beats.map(b => ('line' in b && /^(show|quip\.on)\.\w+\.any/.test(b.line) ? { ...b, held: item } : b)) : beats;
 }
 function done(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
@@ -618,7 +618,7 @@ function done(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
     const beats = uphill(s, verb, spot, item);
     if (beats) return beats;
   }
-  if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? (PEOPLE.includes(spot) ? null : hauled(s, item, spot)) ?? shrug(s, 'with');
+  if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? (PEOPLE.includes(spot) ? null : hauled(s, item, spot, () => shrug(s, 'with'))) ?? shrug(s, 'with');
   switch (verb) {
     case 'look':
       if (spot === 'sky') return inRound(s, `look.${s.weather}`);

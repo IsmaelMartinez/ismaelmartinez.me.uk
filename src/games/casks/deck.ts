@@ -12,6 +12,7 @@ import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk'
 import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
 import type { Shapes } from './fog';
 import { drawIsle } from './isle';
+import { KNOCKS } from './knocks';
 import type { LineKey } from './lines/en';
 import { FAR_LEATHER, HEAD, JEANS, OPEN, PAINT, RUBBER as GREEN, SHIRT, SKIN } from './paco';
 import { drawCask, drawGull, drawPaco, person, smudgeOf } from './people';
@@ -546,8 +547,6 @@ function aboard(c: Ctx, f: Frame, says: (who: Speaker) => boolean, hour: number,
   }
   drawPaco(c, px, floor, him);
 }
-/** When he knocks, and when it does. */
-export const KNOCKS = { his: [0.35, 0.65], back: [1.5, 1.9] } as const;
 /** Where she keeps her tea, on a cask with a cloth on. */
 const CUP = [STERN.table - 4, STERN.floor - 62] as const;
 

@@ -1,10 +1,10 @@
 /** What is being asked while he is thinking of an answer, which stays in sight for as long as he is. */
 import type { LineKey } from './lines/en';
 import type { Beat, Item, Speaker, Talker } from './beats';
-import { say } from './beats';
+import { again, paco, say, times } from './beats';
 import { notebook } from './bridge';
 import type { Story } from './story';
-import { challenge, stale } from './talk';
+import { challenge, choices, stale } from './talk';
 
 export type Said = Extract<Beat, { line: LineKey }>;
 
@@ -72,6 +72,48 @@ export function laidOut<C extends { id: string }>(who: Talker | null, all: reado
   const near = now.slice(0, MANY - 2);
   return { list: [...near, ...last], away: list.length - near.length };
 }
+
+/** Longer than this away, in milliseconds, and nobody remembers what he was doing. */
+const LONG_AWAY = 20 * 3600_000;
+/** What there is to be said, once, to whoever comes back to it after so long: that night, who he is and what he was at, and anywhere else only after a day. */
+export function thread(s: Story, away: number): Beat[] {
+  if (s.talk) return [];
+  if (s.place === 'night') return times(s, 'back.night') ? [] : [...say('fernando', 'back.night'), again('back.night')];
+  return away > LONG_AWAY && !times(s, 'back.lost') ? [...paco('back.lost'), again('back.lost')] : [];
+}
+/** Whether it is long enough for the hint button to make itself known. */
+export const longAway = (away: number): boolean => away > LONG_AWAY;
+
+/** How many things are tried for nothing new before the hint button makes itself noticed: more while he is still looking about him. */
+const STUCK = 12;
+const STUCK_AT_FIRST = 20;
+/** Whether he is stuck: counted for as long as the next thing to do stays the same, and taken as read of whoever has been gone for long. */
+export function createStuck() {
+  let on = '';
+  let tries = 0;
+  return {
+    /** He begins, or comes back after `away`. */
+    begin(hint: string, away: number): void {
+      on = hint;
+      tries = longAway(away) ? STUCK_AT_FIRST : 0;
+    },
+    /** Something has been done, in vain or not. */
+    tried(hint: string, vain: boolean): void {
+      if (hint !== on) tries = 0;
+      else if (vain) tries++;
+      on = hint;
+    },
+    /** He has asked. */
+    helped: (): void => void (tries = 0),
+    is: (quest: boolean): boolean => tries >= (quest ? STUCK : STUCK_AT_FIRST)
+  };
+}
+
+/** The one thing left to say, where that is goodbye: a press on the picture says it as well as one on the words. */
+export const parting = (s: Story): 'bye' | null => {
+  const all = choices(s);
+  return all.length === 1 && all[0].id === 'bye' ? 'bye' : null;
+};
 
 /** Where he had got to, for whoever comes back to it: the last thing that anybody would remember. */
 export function whereabouts(s: Pick<Story, 'place' | 'flags' | 'asked' | 'count'>): LineKey {

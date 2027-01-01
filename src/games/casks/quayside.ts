@@ -235,8 +235,8 @@ export function drawTable(ctx: Ctx, x: number, y: number, tea: number | null, li
   }
 }
 
-/** Where he puts it down, and where she stands. */
-const TABLE = [1184, 312] as const;
+/** Where he puts it down, which is beside what a ferry costs and not in front of it, and where she stands. */
+const TABLE = [1118, 312] as const;
 const HER_FEET = [1250, 299] as const;
 /** The lines it is out on the quay for. */
 export const INSPECTED: readonly LineKey[] = ['sail.declare', 'sail.table', 'sail.looks', 'sail.nice', 'sail.ten', 'sail.icecream'];
@@ -248,8 +248,8 @@ export const SHOWN: readonly LineKey[] = ['make.table', 'make.table2', 'item.tab
  * from there; then back, and under the cloth.
  */
 const ROUND: readonly (readonly [at: number, x: number, y: number, face: 1 | -1, hidden?: true])[] = [
-  [0, ...HER_FEET, -1], [0.7, ...HER_FEET, -1], [1.7, 1186, 296, -1], [2.1, 1150, 304, 1], [2.7, 1150, 304, 1], [3, 1158, 330, 1], [4, 1226, 334, 1], [4.4, 1262, 316, 1],
-  [4.9, 1300, 298, 1, true], [5.6, 1356, 298, 1, true], [6, 1392, 300, -1], [7.2, 1392, 300, -1], [7.6, 1356, 298, -1, true], [8.3, 1300, 298, -1, true], [8.9, 1238, 306, -1]
+  [0, ...HER_FEET, -1], [0.7, ...HER_FEET, -1], [1.8, 1120, 296, -1], [2.2, 1084, 304, 1], [2.7, 1084, 304, 1], [3, 1092, 330, 1], [4, 1190, 334, 1], [4.4, 1262, 316, 1],
+  [4.9, 1300, 298, 1, true], [5.6, 1356, 298, 1, true], [6, 1392, 300, -1], [7.2, 1392, 300, -1], [7.6, 1356, 298, -1, true], [8.3, 1300, 298, -1, true], [9.1, 1172, 306, -1]
 ];
 const LIFTS = 9.3;
 const SEES = 10.6;
@@ -289,7 +289,8 @@ export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: bo
 /** Ten pounds, as folded by somebody else: open for as long as it takes to be sure, and then along the same folds. */
 function note(ctx: Ctx, x: number, y: number, age: number): void {
   const wide = age < 0.3 ? 8 : age < 0.5 ? 16 : age < 2.2 ? 30 : age < 2.4 ? 16 : 8;
-  inked(ctx, 'note', wide, x - 26, y, [wide + 2, 10, 10, 10], c => {
+  // The sheet is as large as the note ever gets: it is made once, when it is still folded.
+  inked(ctx, 'note', wide, x - 26, y, [32, 10, 10, 10], c => {
     slab(c, '#fff0d0', -wide, -6, wide, 12);
     slab(c, '#d9905a', 2 - wide, -4, wide - 4, 8);
     if (wide === 30) {

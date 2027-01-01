@@ -635,7 +635,12 @@ const sheetFor = (draws: (sheet: Sheet) => void, face: 1 | -1 = 1): Picture => {
   return sheet.finish();
 };
 
-const headOf = (i: number) => once(`head${i}`, () => sheetFor(s => draw(s, paintFor(i * 5 + (i >> 2), i * 7 + (i >> 1)), HEADS[i % HEADS.length], -4, -7)));
+const headOf = (i: number, shouts = false) => once(`head${i}${shouts}`, () => sheetFor(s => {
+  const rows = [...HEADS[i % HEADS.length]];
+  // From the moustache down it is all mouth.
+  if (shouts) rows.splice(5, 2, '.cEEEEcd', '.SMMMMsd');
+  draw(s, paintFor(i * 5 + (i >> 2), i * 7 + (i >> 1)), rows, -4, -7);
+}));
 /** Somebody standing on somebody: which arm goes round whom, or -1 or 1 for an end of the row, who keeps one arm to himself. */
 const bodyOf = (end: number) => once(`body${end}`, () => sheetFor(s => {
   for (const side of [-1, 1] as const) if (end === side || end === 2) sleeved(s, { from: [side * 4, -17], elbow: [side * 9, -13], hand: [side * 5, -9], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? GIRL : FAR_GIRL, w: 4, grip: 'fist', size: 0 });
@@ -764,12 +769,19 @@ const TOP: Look = {
 const FLOORS = [[4, 26], [3, 45], [2, 64]] as const;
 const ABREAST = 11;
 
+/** Whoever answers for all of them has a hand on nobody's ankle: the last man of the second row. Uncle Pere speaks for himself. */
+const VOICE = [1, 2] as const;
+const HIS: readonly LineKey[] = ['lesson.heard', 'lesson.tower2'];
+/** Where in the tower a line comes from, from the middle of its foot. */
+export const calledFrom = (line: LineKey | null): { x: number; y: number; pere: boolean } => (line && HIS.includes(line) ? { x: 0, y: -4, pere: true } : { x: (VOICE[1] - 1) * ABREAST * 2 + 8, y: -FLOORS[VOICE[0]][1] * 2 - 4, pere: false });
+
 /** The human tower: everybody's uncle at the bottom, and floors of people on their shoulders. `up` is all of it, with a girl on top, who is three metres short of the hat, and `score` is what the uncles with a hand free make of a throw. In the middle of the third row there is nobody, with an arm round him from either side; `third` is how much of him there is to be seen. */
-export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: boolean, clock: number, girl: 'speaks' | 'reaches' | 'ducks' = 'reaches', score?: string, third = 0): void {
+export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 'pere' | 'row' | null, clock: number, girl: 'speaks' | 'reaches' | 'ducks' = 'reaches', score?: string, third = 0): void {
   const lean = Math.sin(clock * 1.7) * (up ? 1.1 : 0.7);
   const put = (p: Picture, px: number, py: number) => stamp(ctx, p.canvas, x + Math.round(px) * 2, y + Math.round(py) * 2, p.ox, p.oy);
   /** The higher, the farther. */
   const sway = (high: number) => lean * (high / 27) ** 1.4 * 0.7;
+  const wide = Math.sin(clock * 13) > 0.2;
   const strain = (i: number) => (Math.sin(clock * 3 + i * 2.1) > 0.5 ? 1 : 0);
   oval(ctx, 'rgba(38,26,52,0.24)', x + 4, y, 62, 8);
   if (up) {
@@ -791,7 +803,7 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
     for (let i = 0; i < n; i++) if (!nobody(i)) put(bodyOf(i === 0 ? -1 : i === n - 1 ? 1 : 0), at(i), 19 - high);
     if (n === 3) faintly(() => put(bodyOf(0), at(1), 19 - high));
     for (let i = 0; i < n - 1; i++) put(yoke(), at(i), -high);
-    for (let i = 0; i < n; i++) if (!nobody(i)) put(headOf(f * 4 + i), at(i), -high - strain(f * 4 + i));
+    for (let i = 0; i < n; i++) if (!nobody(i)) put(headOf(f * 4 + i, talking === 'row' && wide && f === VOICE[0] && i === VOICE[1]), at(i), -high - strain(f * 4 + i));
     if (n === 3) faintly(() => {
       put(headOf(f * 4 + 1), at(1), -high);
       put(raised(1), at(1) + 5, 2 - high - (Math.sin(clock * 6) > 0 ? 1 : 0));
@@ -807,7 +819,7 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
   });
   // One of them a side and no more: with three there was nothing down here but shins.
   for (const face of [1, -1] as const) put(pusher(face > 0 ? 0 : 1, face), -face * (24 - strain(face)), 1);
-  put(pere(talking ? (Math.sin(clock * 13) > 0.2 ? 2 : 1) : 0), 0, 1);
+  put(pere(talking === 'pere' ? (wide ? 2 : 1) : 0), 0, 1);
   if (!score) return;
   for (const [side, high, out] of [[-1, 47, 11], [1, 47, 11], [-1, 28, 17]] as const) {
     const [px, py] = [Math.round(sway(high)) + side * (out + 12), -high - 14];

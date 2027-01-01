@@ -116,7 +116,7 @@ function upThere(s: Story): Goal {
     if (!n('ate')) return { hint: 'eat', move: { self: 'plate' }, place: 'house' };
     // The second one has to go past her, and she only looks away for a war.
     if (n('ferran') === 1 && !farOff(s)) return at('away', 'house', 'moan', 'soup');
-    return n('ferran') < FERRAN_EATS ? at('ferran', 'house', 'give', 'ferran', 'plate') : at('dog', 'house', 'give', 'dog', 'plate');
+    return n('ferran') < FERRAN_EATS ? { ...at('ferran', 'house', 'give', 'ferran', 'plate'), ...(n('ferran') && { plain: 'hint.ferran3' as const }) } : at('dog', 'house', 'give', 'dog', 'plate');
   }
   // Behind that door there is nothing else, and no way out of it either.
   if (s.place !== 'butcher' && !s.items.includes('table')) return { hint: 'table', move: { join: ['cloth', 'empty'] } };

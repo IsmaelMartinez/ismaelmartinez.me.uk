@@ -168,7 +168,7 @@ const BEHIND = [648, 292] as const;
 /** Where he stands to letter one of them, on the far side of it from the donkey. */
 const PAINTER = [744, 324] as const;
 /** Lines he says from down there. */
-const ABED: readonly LineKey[] = ['nt.bed.fits', 'nt.bed.seen', 'nt.bed.shout', 'nt.bed.tell', 'nt.bed.asleep'];
+const ABED: readonly LineKey[] = ['nt.bed.fits', 'nt.bed.shout', 'nt.bed.tell', 'nt.bed.asleep'];
 /** Whether he is lying in it, for whoever puts his words over his head. */
 export const abed = (line: LineKey | null): boolean => !!line && ABED.includes(line);
 

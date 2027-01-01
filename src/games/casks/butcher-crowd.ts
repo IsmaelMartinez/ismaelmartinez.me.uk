@@ -260,6 +260,14 @@ function somebody(n: number, close: boolean, mood: Mood): string[] {
       }
     }
   }
+  if (close) {
+    // Four sorts of jaw between them: as it comes, long, square, and hardly any.
+    const jaw = Math.floor(hash01(n, 71) * 4);
+    if (jaw === 1) rows.splice(8, 0, [...rows[8]].map(c => (c === 'n' ? 's' : c)));
+    if (jaw === 1) rows.pop();
+    if (jaw === 2) for (const j of [10, 11]) rows[j] = rows[j].map((c, i) => (c === '.' && i > 2 && i < 10 ? (i < 5 ? 'd' : 's') : c));
+    if (jaw === 3) rows[11] = rows[11].map((c, i) => (i > 6 && 'sSd'.includes(c) ? 'd' : c));
+  }
   return rows.map(r => r.join(''));
 }
 
@@ -387,19 +395,69 @@ function strip(r: number, mood: Mood, him: number, dark = false): HTMLCanvasElem
       c.fillRect(x, top + h, long, 12);
     }
     if (close) {
-      // An arm down each side, where a coat is done up, a hem, and two feet.
-      c.fillStyle = paint.e;
-      c.fillRect(left + (face > 0 ? 3 : w - 4), top + h, 1, 8);
-      c.fillRect(left + (face > 0 ? 6 : w - 7), top + h, 1, 11);
-      c.fillRect(left, top + h + 11, w, 1);
-      c.fillStyle = skin[1];
-      c.fillRect(left + (face > 0 ? 1 : w - 3), top + h + 8, 2, 2);
-      c.fillStyle = mix('#3a3048', '#6a5a50', hash01(head.n, 67));
-      c.fillRect(left + 2, top + h + 12, 3, 5);
-      c.fillRect(left + w - 5, top + h + 12, 3, 5);
-      c.fillStyle = '#2a2036';
-      c.fillRect(left + (face > 0 ? 2 : 1), top + h + 16, 4, 1);
-      c.fillRect(left + w - (face > 0 ? 5 : 6), top + h + 16, 4, 1);
+      // For somebody who looks to the right: turned round with the rest of him.
+      const box = (color: string, x: number, y: number, bw: number, bh: number) => {
+        c.fillStyle = color;
+        c.fillRect(face > 0 ? left + x : left + w - x - bw, top + y, bw, bh);
+      };
+      const does = Math.floor(hash01(head.n, 73) * 5);
+      const hem = h + 8 + Math.floor(hash01(head.n, 79) * 5);
+      const skirt = hash01(head.n, 97) > 0.55;
+      const busy = mood.arms === 'up' || mood.arms === 'cap' || mood.arms === 'point' || mood.arms === 'fist';
+      // Nothing of the coat under its hem, and what there is instead: stockings, or trousers.
+      c.clearRect(left, top + hem, w, h + 12 - hem);
+      box(paint.c, 0, h, w, hem - h);
+      // Two shoulders with the light on one of them, and two sleeves with the dark of an armpit inside each.
+      box(paint.C, 0, 13, 4, 2);
+      box(paint.C, 0, 15, 2, 5);
+      box(paint.e, 3, 15, 1, 7);
+      box(paint.e, 9, 15, 1, 6);
+      box(paint.e, 10, 15, 2, hem - 15);
+      box(paint.C, 4, 15, 2, 3);
+      if (skirt) for (const x of [2, 6]) box(paint.e, x, h + 4, 1, hem - h - 4);
+      else box(paint.e, 7, 15, 1, hem - 15);
+      box(paint.e, 0, hem - 1, w, 1);
+      const leg = skirt ? skin[1] : mix('#3a3048', '#6a5a50', hash01(head.n, 67));
+      box(leg, 2, hem, 3, h + 16 - hem);
+      box(mix(leg, '#2a2036', 0.3), 7, hem, 3, h + 16 - hem);
+      box('#2a2036', 2, h + 16, 4, 1);
+      box('#2a2036', 7, h + 16, 4, 1);
+      if (!busy && does === 0) {
+        // Folded, one over the other: it has been a long queue.
+        box(paint.e, 1, 21, 10, 1);
+        box(paint.C, 1, 18, 7, 3);
+        box(paint.c, 1, 20, 7, 1);
+        box(skin[0], 8, 18, 2, 2);
+        box(paint.e, 1, 17, 8, 1);
+      } else if (!busy && does === 1) {
+        // A ticket with a number on it, held where it can be checked again.
+        box(paint.C, 1, 20, 6, 2);
+        box(paint.e, 1, 22, 7, 1);
+        box(skin[0], 7, 18, 2, 3);
+        box('#fffaf0', 6, 15, 5, 3);
+        box('#c9453d', 7, 16, 3, 1);
+      } else if (!busy && does === 2) {
+        // A basket over the arm, with nothing in it so far.
+        box(paint.C, 0, 19, 5, 2);
+        box(skin[0], 5, 19, 2, 2);
+        box('#6a4434', 1, 21, 1, 3);
+        box('#6a4434', 6, 21, 1, 3);
+        box('#d9a860', 0, 24, 8, 2);
+        box('#a87444', 1, 26, 6, 2);
+        box('#6a4434', 0, 25, 8, 1);
+      } else if (!busy && does === 3) {
+        // A bag held shut with both hands.
+        box(paint.C, 1, 20, 3, 2);
+        box(skin[0], 4, 20, 3, 2);
+        box(mix(paint[2], '#2a2036', 0.35), 3, 22, 7, 4);
+        box(paint[1], 3, 22, 7, 1);
+        box('#e9c060', 6, 22, 1, 1);
+      } else {
+        // One hand down, and one in a pocket.
+        box(paint.C, 0, 20, 2, 2);
+        box(skin[1], 0, 22, 2, 2);
+        box(paint.e, 8, 22, 3, 1);
+      }
     }
     if (carries(head.n) && mood.arms !== 'up' && mood.arms !== 'cap') {
       const small = paintFor(head.n + 311, haze, '#9a8fa4');

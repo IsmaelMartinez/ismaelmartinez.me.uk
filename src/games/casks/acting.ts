@@ -94,9 +94,9 @@ const CUED: Partial<Record<Act, string[]>> = {
     notyet.4 moan.door take.tenant show.sky.empty`),
   shadeEyes: list(`cv.park hill.bridge look.flockWind look.light look.hillNear look.church look.hat look.gullHat look.seaRain look.seaWind look.seaFog look.hatEmpty look.tower look.nuriaTop look.banner lure.later ask.nuria.view look.up
     harbour.first moan.hill look.gull show.hat.any1 use.hill talk.gull2 use.telescope use.telescope2`),
-  scratchHead: list(`cv.chair mumcall.how goat.chat3 look.goat look.patch ask.angels.night drink.who still.nobody open.pockets look.cow2 talk.cask cap.leave pub.who ask.message.day ask.message.freezer an.um an.um4 insult.quim look.castleWho look.hatWhy no.talk1 no.use4 turned.sun talk.donkey ask.mum.sliced bill.vote
+  scratchHead: list(`cv.chair mumcall.how goat.chat3 look.goat look.patch ask.angels.night drink.who still.nobody open.pockets look.cow2 talk.cask cap.leave ask.message.day ask.message.freezer an.um an.um4 insult.quim look.castleWho look.hatWhy no.talk1 no.use4 turned.sun talk.donkey ask.mum.sliced bill.vote
     look.castle look.bollardPlain look.trumpet item.receipt.mine shop.first no.with2 no.with6 look2.shop item.ticket.stamped wash.dream dol.again2 speech.way night.why look.tenantSun boots.no ferry.stamped take.shelfMore pud.2 dog.smells`),
-  handOnHeart: list(`look.sinkWindow look.van four.thanks tip.here crumb.smelled steak.now scarf.cow look.trollScarf patch.fits look.samples cap.paco pub.paco sq.paco door.shoe look.cat crab.bottle look.loaf item.rubbed.look item.sandwich.look make.good rub.done rub.again take.loaf ask.mum.bye hat.idiot hat.fits hat.wind2 speech.name speech.tree speech.same speech.who talk.cow bread.rubbed
+  handOnHeart: list(`look.sinkWindow look.van four.thanks tip.here crumb.smelled steak.now scarf.cow look.trollScarf patch.fits look.samples cap.paco pub.paco sq.paco door.shoe look.cat crab.bottle look.loaf item.rubbed.look item.sandwich.look make.good rub.done rub.again take.loaf ask.mum.bye hat.idiot hat.wind2 speech.name speech.tree speech.same speech.who talk.cow bread.rubbed
     ferry.wait gran.thanks show.stall.sandwich give.cowButton look.tomatoes last.all2 look.fountainDry talk.bollard2 use.stall take.ham2 moan.stall item.towel.look take.pound3 dance.four hat.five talk.tenant look.booth
     use.sandwich waltz.best tea.bike look.dolorsShoes show.bollard.list left.love item.bread.look duel.mine1 ask.message.true door.boot moan.thanks ask.sure3.no dog.notthat house.paco sink.ask`),
   triumph: list(`use.bridge look.lane hook.up patch.sun take.thistleSafe kept.fish kept.nuria kept.billAll turned.fog2 shoe.on throw.wet lure.full ask.form2.all look.down show.fountain.button boots.right take.second an.last ask.nuria.bye
@@ -111,7 +111,7 @@ const CUED: Partial<Record<Act, string[]>> = {
     look.band look.chair look.eggs look.sink moan.empty show.sea.empty ask.gerald.form ask.mum.boot rub.half news.danced2 band.another plate.written ferran.soup sink.one`),
   think: list(`water.since fill.fog cv.tired goat.chat2 rjob.who cow.towel still.first patch.no ask.angels.halo afirst.when look.bollard taste.drop no.use3 ticket.reads make.one hat.receipt hat.given crab.letter look.fountain look.fisherSeven look.fire notyet.1 no.talk3 kept.billPay kept.billKiss ferry.go ask.tomato.bye
     give.donkeyMore no.moan5 look2.fire look.portraitPound look.out use.bollard fernando.who pud.1 plate.plant ask.sure2.yes`),
-  receive: list(`troll.none trade.thanks donkey.shall ask.form1.much use.fountain take.pound1 sail.table make.table2 item.table.look sink.more`),
+  receive: list(`quip.take.tower troll.none trade.thanks donkey.shall ask.form1.much use.fountain take.pound1 sail.table make.table2 item.table.look sink.more`),
   give: list(`glass.here crumb.bread drink.good throw.list pay.pound gran.button ask.champion.kiss lure.here crab.swap sail.ten`),
   inspect: list(`water.wash pour.clean fill.hold fill.thanks fill.again open.receipt crab.list crab.hand hat.inside hat.pancetta take.tomato take.tomato2 take.under use.towel promise.fish promise.bill promise.nuria promise.hat kept.bill kept.caber kept.nuriaSliced`)
 };
@@ -151,7 +151,7 @@ const HELD: Partial<Record<string, Item>> = {
   'sail.ten': 'tenner', 'third.hands': 'bread', 'third.oil': 'rubbed', 'case.here': 'case', 'tip.light': 'case', 'tip.change': 'pound', 'hinge.care': 'four', 'show.captain.case': 'case',
   'open.receipt': 'receipt', 'open.pockets': 'button', 'crab.list': 'list', 'crab.hand': 'list', 'throw.list': 'list', 'pay.pound': 'pound', 'gran.button': 'button', 'crab.swap': 'thistle', 'take.thistleSafe': 'thistle', 'take.under': 'tin', 'take.tomato2': 'tomato',
   'trade.thanks': 'boot', 'moan.receipt': 'receipt', 'trade.boot': 'boot', 'trade.oil': 'oil', 'trade.fog': 'tin', 'gran.oil': 'goodoil', 'ticket.here': 'ticket', 'form.shoe': 'shoe', 'feed.dry': 'bread', 'feed.tomato': 'tomato', 'feed.nooil': 'rubbed', 'feed.fish': 'fishy',
-  'lure.here': 'fishy', 'pay.before': 'pound', 'give.captainTin': 'tin', 'trade.look': 'tin', 'trade.seen': 'tin', 'trade.booth': 'tin', 'gran.holes': 'button', 'pay.what': 'pound', 'throw.writing': 'list'
+  'lure.here': 'fishy', 'pay.before': 'pound', 'give.captainTin': 'tin', 'trade.look': 'tin', 'trade.seen': 'tin', 'trade.booth': 'tin', 'gran.holes': 'button', 'pay.what': 'pound', 'throw.written': 'list'
 };
 export function heldFor(key: string): Item | null {
   const known = HELD[key];
@@ -186,7 +186,7 @@ const TAKEN: Partial<Record<Act, string[]>> = {
   scratchHead: list(`troll.rhyme tro.legal troll.spelling tell.angels.first drink.told tell.angels.night cap.badly quim.rules tell.fisher.night night.led duel.bad1 duel.bad3 dol.prompt dex.final form.two tell.granny.what tell.gerald.night law.hello bye.angels`),
   think: list(`mumcall.eating tell.ramon.job afirst.you ex.wee ex.granny ex.note ex.ferry dex.wallet dex.wee dex.last dex.granny dex.note dex.ferry cap.ask left.bottle dol.no quim.ready duel.tip form.three`),
   receive: list(`tell.angels.drink trade.boot trade.oil gran.oil ticket.here form.shoe serve.1 serve.2 serve.3 sink.sponge sink.cloth sink.icecream sink.glass`),
-  give: list(`trade.fog pay.what gran.holes throw.writing give.captainTin trade.look trade.seen trade.booth pay.before feed.fish`),
+  give: list(`trade.fog pay.what gran.holes throw.written give.captainTin trade.look trade.seen trade.booth pay.before feed.fish`),
   whisper: list(`cv.park ask.washing.how goat.chat4 mumcall.what luck.secret fish.hello her.you gran.boat booth.hatch sail.looks`),
   armsFolded: list(`tv.boot tv.school tv.chair tro.hit2 dol.hit3 dol.green dol.beat dol.again duel.turn quim.go`),
   handsOnHips: list(`tv.string tv.coat tv.door tro.hit1 tro.hit3 dol.hit1 dol.hit2 duel.self dol.what`),
@@ -285,7 +285,7 @@ const HABITS: Partial<Record<Speaker, { usual: readonly Arms[] } & Partial<Recor
     usual: ['down', 'hips'],
     up: list('throw.hup throw.hup2 throw.hup3 throw.hup4 hat.down throw.catch'),
     fold: list('tell.hamish.night caber.crying throw.deal show.hamish.sandwich tell.hamish.speech tell.hamish.caber hamish.hello show.hamish.full moan.hamishBack'),
-    hold: list('sq.hamish caber.weigh sport.straight throw.writing show.hamish.any2 throw.habit throw.wind')
+    hold: list('sq.hamish caber.weigh sport.straight throw.writing throw.written show.hamish.any2 throw.habit throw.wind')
   },
   nuria: {
     usual: ['fold', 'fold', 'hold', 'hips'],
@@ -295,7 +295,7 @@ const HABITS: Partial<Record<Speaker, { usual: readonly Arms[] } & Partial<Recor
   dolors: {
     usual: ['hips', 'hold', 'hips', 'hold', 'fold'],
     up: list('bill.all dol.pay pay.before news.fed bill.hat'),
-    hips: list('dol.beat dol.lost take.loafNo take.ham take.bottles pub.sink wash.missed'),
+    hips: list('dol.beat dol.lost take.loafNo take.ham take.bottles wash.missed'),
     hold: list('glass.same dol.volumes dol.again pub.dolors show.dolors.empty show.dolors.full bill.donkey')
   },
   quim: { usual: ['hold'], up: list('duel.pay show.quim.pound quim.after show.quim.sandwich news.tea dol.prompt') },

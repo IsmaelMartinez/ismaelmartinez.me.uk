@@ -208,6 +208,21 @@ const RECEIPT = [rowsOf(`
   pppq
   qttp`)];
 
+/** The end of a gust: thick where it comes from, thin where it goes, and left open. */
+const CURL = rowsOf(`
+  .........bbbbb....
+  .......bb.....bb..
+  ......b.........b.
+  ......b.........aa
+  .......b........aa
+  ........bb......aa
+  ...............aa.
+  .............aaa..
+  .........aaaaa....
+  aaaaaaaaaaaa......
+  aaaaaaaa..........`);
+const BREATH = { a: 'rgba(255,255,255,0.62)', b: 'rgba(255,255,255,0.42)' };
+
 /** Gusts, leaves, and somebody's receipt. */
 export function gusts(ctx: Ctx, t: number): void {
   for (let i = 0; i < 9; i++) {
@@ -216,7 +231,7 @@ export function gusts(ctx: Ctx, t: number): void {
     stroke(ctx, 'rgba(255,255,255,0.55)', 1, x - 10, y + 2, x + 24, y, x + 78, y);
     stroke(ctx, 'rgba(255,255,255,0.3)', 1, x - 34, y + 6, x + 40, y + 5);
     // Some go round in a curl and forget where they were going.
-    if (i % 3 === 0) stroke(ctx, 'rgba(255,255,255,0.55)', 1, x + 78, y, x + 90, y - 3, x + 95, y - 9, x + 91, y - 15, x + 84, y - 15, x + 80, y - 10, x + 84, y - 7);
+    if (i % 3 === 0) picture(ctx, CURL, BREATH, x + 70, y - 22);
     const turn = Math.floor(t * 7 + i) % 3;
     const paint: Record<string, string> = i === 4 ? { p: '#fff6de', q: '#cbbba6', t: '#8a7a86' } : i % 2 ? { l: '#e8a94e', d: '#a8612f' } : { l: '#b5d673', d: '#4f8a4a' };
     picture(ctx, (i === 4 ? RECEIPT : LEAVES)[turn], paint, ((hash01(i, 75) * 900 + t * (190 + i * 20)) % 900) - 130, 120 + hash01(i, 77) * 190 + Math.sin(t * 5 + i) * 14);

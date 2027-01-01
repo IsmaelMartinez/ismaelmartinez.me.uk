@@ -100,12 +100,21 @@ export function aired(s: Story, next: Story['weather']): Beat[] {
   ];
 }
 
+/** Whoever may be pointed at, and how many of them he has to point at himself. */
+const SUSPECTS = ['hamish', 'dolors', 'granny', 'lawyer', 'quim'] as const;
+const POINTS = 3;
 /** He points at somebody, and it is not them. In the end he asks all of them at once. */
-export function others(id: string): Beat[] {
+export function others(s: Story, id: string): Beat[] {
   const put = [...paco(`ask.others.${id}` as LineKey), ask(`others.${id}`)];
-  if (id !== 'all') return [...put, ...say(id === 'quim' ? 'title' : (id as Speaker), `tell.others.${id}` as LineKey)];
+  const says = (who: string): Beat[] => say(who === 'quim' ? 'title' : (who as Speaker), `tell.others.${who}` as LineKey);
+  if (id !== 'all') {
+    const left = SUSPECTS.filter(who => who !== id && !asked(s, `others.${who}`));
+    // By the third everybody knows what is coming, and whoever is left does not wait to be pointed at.
+    const rest = left.length > SUSPECTS.length - POINTS ? [] : left.flatMap(who => [...says(who), ask(`others.${who}`)]);
+    return [...put, ...says(id), ...rest];
+  }
   return [
-    ...put, talk(null), ...say('title', 'air.look'),
+    ...put, talk(null),
     ...say('dolors', 'air.one'), ...say('title', 'air.glass'), ...say('hamish', 'air.stood'), ...say('quim', 'air.bill'),
     cue('bell'), ...say('nuria', 'air.shop'), ...paco('air.butcher'), ...say('carme', 'air.am', 'air.asked', 'air.friday'), ...paco('air.where'), ...say('carme', 'air.dog'), ...say('nuria', 'air.meant'),
     ...say('carme', 'air.yours'), ...say('quim', 'air.pays'), cue('gasp'), ...say('title', 'air.faints'),
@@ -154,7 +163,7 @@ export function carve(s: Story, id: string): Beat[] {
     ...put, talk(null), ...say('title', 'cut.plate', 'cut.knife', 'cut.thin'), cue('eat'), ...say('hamish', 'cut.hamish'), ...say('dolors', 'cut.dolors'), ...say('fisher', 'cut.fisher'), ...say('lawyer', 'cut.lawyer'),
     ...say('title', 'crumb.one'), cue('choir'), ...paco('crumb.hello'), ...say('quim', 'crumb.quim'), ...say('granny', 'crumb.granny'), ...say('title', 'crumb.choir'),
     ...paco('crumb.goon'), ...say('nuria', 'crumb.did'), ...paco('crumb.smelled'), ...say('dolors', 'crumb.sit'), ...paco('crumb.minute'),
-    ...say('title', 'crumb.look'), ...paco('crumb.get'), ...say('crowd', 'crumb.no'), ...say('title', 'crumb.sits'), ...paco('crumb.bread'),
+    ...paco('crumb.get'), ...say('crowd', 'crumb.no'), ...say('title', 'crumb.sits'), ...paco('crumb.bread'),
     ...say('nuria', 'crumb.half'), ...paco('crumb.who'), ...say('nuria', 'crumb.you'),
     ...say('carme', 'tue.open'), ...say('crowd', 'tue.crowd'), cue('cheer'), ...say('captain', 'tue.ten'), ...paco('tue.tide'), ...say('captain', 'tue.queue'),
     flag('against'), cue('door'), change(x => void (x.place = 'square'), 'place')

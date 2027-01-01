@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Flag, Item, Story } from '../../src/games/casks/beats';
 import type { Place, Spot } from '../../src/games/casks/places';
+import { act } from '../../src/games/casks/story';
 import type { Verb, Weather } from '../../src/games/casks/story';
 import { LATE, play, staged } from './casks-play';
 
@@ -61,10 +62,18 @@ describe('Two Casks: poked at more than once', () => {
       expect(play(at(place, 'sun', DAY, [item]), 'use', spot, item)).toEqual([said]);
     }
   });
+  it('has it in his hand while he says what came of it', () => {
+    for (const spot of ['poster', 'light'] as Spot[]) {
+      const [beat] = act(at('harbour', 'sun', DAY, ['boot']), 'use', spot, 'boot');
+      expect(beat).toMatchObject({ line: `quip.on.${spot}.any`, held: 'boot' });
+    }
+  });
   it('is asked about a cask only where a cask is no use, and shrugs in between', () => {
-    const [first, then] = over(at('beach', 'sun', DAY, ['empty']), 2, 'use', 'light', 'empty');
+    const [first, then, after, last] = over(at('beach', 'sun', DAY, ['empty']), 4, 'use', 'light', 'empty');
     expect(first).toBe('quip.cask');
     expect(then).toMatch(/^no\.with/);
+    expect(after).toBe('quip.cask');
+    expect(last).toMatch(/^no\.with/);
     expect(play(at('house', 'sun', UP, ['full']), 'use', 'clock', 'full')).toEqual(['quip.cask.house']);
     expect(play(at('hill', 'sun', UP, ['full']), 'use', 'flock', 'full')).toEqual(['quip.cask.flock']);
     expect(play(at('harbour', 'sun', DAY, ['empty']), 'use', 'captain', 'empty')).toEqual(['cap.abandon']);

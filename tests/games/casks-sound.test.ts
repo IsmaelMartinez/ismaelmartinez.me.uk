@@ -1,11 +1,15 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameAudio, type GameAudio } from '../../src/games/engine';
 import { PLACE_NAMES } from '../../src/games/casks/places';
-import { bedsFor, bent, CEILING, createSound, type Sound } from '../../src/games/casks/sound';
-import { LEVEL } from '../../src/games/casks/soundtrack';
+import { KNOCKS, PEALS } from '../../src/games/casks/knocks';
+import { bedsFor, bent, CEILING, createSound, LATE, letsOut, playCue, playLine, rings, STEPS, type Shot, type Sound } from '../../src/games/casks/sound';
+import { crowded, hushAt, LEVEL } from '../../src/games/casks/soundtrack';
 import type { Cue, Weather } from '../../src/games/casks/story';
+import type { LineKey } from '../../src/games/casks/lines/en';
 import type { Stage } from '../../src/games/casks/scene';
+import { EARLY, staged } from './casks-play';
 
 /**
  * A context in which every recording is one flat line at full strength, so
@@ -122,7 +126,7 @@ const own = (source: Flat, speakers: Knot): Knot => {
   const seek = (k: Knot): Knot | null => (k.into.includes(source) ? k : k.into.reduce<Knot | null>((found, next) => found ?? seek(next), null));
   return seek(speakers)!;
 };
-const CUES: Cue[] = ['weather', 'take', 'drop', 'pack', 'swig', 'moo', 'door', 'hum', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'throw', 'short', 'interval', 'dunk', 'bleat', 'hook', 'wake', 'choir', 'eat', 'wash', 'bell', 'sail', 'climb', 'caught'];
+const CUES: Cue[] = ['weather', 'take', 'drop', 'pack', 'swig', 'moo', 'door', 'hum', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'throw', 'short', 'interval', 'dunk', 'bleat', 'hook', 'wake', 'choir', 'seats', 'eat', 'wash', 'bell', 'sail', 'climb', 'caught'];
 
 describe('no sound begins or ends with a click', () => {
   it('opens and shuts every step, wherever it is cut out of its recording', async () => {
@@ -229,6 +233,128 @@ describe('what is behind the talking', () => {
     expect(readdirSync('src/games/casks/assets/sound').filter(f => /fire|crackl/.test(f))).toEqual([]);
     // And whatever still knocks in one is held down as it is cut.
     expect(script).toMatch(/\nbed\(\)[^\n]*\n(?: .*\n)*?.*\[high\]\$hold=0\.09/);
+  });
+});
+
+/** What a line or a cue asks for: each recording, how loud, and when. */
+const askedFor = (does: (play: (name: Shot, level: number, at?: number, from?: number, long?: number, rate?: number) => void) => unknown) => {
+  const all: { name: Shot; level: number; at: number; rate: number }[] = [];
+  does((name, level, at = 0, _from, _long, rate = 1) => void all.push({ name, level, at, rate }));
+  return all;
+};
+const line = (key: LineKey) => askedFor(play => playLine(play, key));
+
+describe('what is seen to make a noise makes one', () => {
+  it('knocks on the cask when his hand does, and has the answer from inside it softer and lower', () => {
+    const heard = line('sail.knock');
+    expect(heard.map(h => h.at)).toEqual([...KNOCKS.his, ...KNOCKS.back]);
+    const [his, , back] = heard;
+    expect(back.level).toBeLessThanOrEqual(his.level / 2);
+    expect(back.rate).toBeLessThan(his.rate);
+  });
+  it('rings the bell that will not stop for as long as it shakes, and never evenly', () => {
+    const at = [...new Set(line('pack.bell').map(h => h.at))].filter(t => PEALS.includes(t as never));
+    expect(at).toEqual([...PEALS]);
+    const gaps = PEALS.slice(1).map((t, i) => +(t - PEALS[i]).toFixed(2));
+    expect(new Set(gaps).size).toBeGreaterThan(2);
+    expect(line('hide.wind').map(h => h.name)).toEqual(['bell', 'bell']);
+  });
+  it('has the claw, the snore, and a plate for the silence to be broken with', () => {
+    for (const key of ['waiter.snip', 'crab.snip'] as const) expect(line(key).map(h => h.name)).toEqual(['snap']);
+    expect(line('angels.snore')[0]).toMatchObject({ name: 'sigh', rate: 0.5 });
+    expect(line('slice.silence')).toMatchObject([{ name: 'plates', at: 0.4 }]);
+    expect(Math.min(...line('glass.phone').filter(h => h.name === 'plates').map(h => h.level))).toBeGreaterThan(0.3);
+  });
+  it('has the angels begin when it is said that they do, and not while he is still being asked', () => {
+    expect(askedFor(play => playCue(play, 'seats', 'sun'))).toEqual([]);
+    const [two, three] = [line('sure.two'), line('sure.three')];
+    expect([two, three].flat().map(h => h.name)).toEqual(['choir', 'choir']);
+    expect(three[0].level).toBeLessThan(two[0].level / 2);
+  });
+  it('is quiet for whoever says that it goes quiet', () => {
+    for (const key of ['slice.silence', 'cut.plate', 'cut.knife', 'cut.thin'] as const) expect(hushAt(key, null), key).toBe('all');
+    expect(Object.keys(bedsFor('butcher', 'sun', 'all', true))).toEqual([]);
+  });
+  it('fills the shop with people while they are in it, and lets them go again', () => {
+    const packed = [...EARLY, 'hat', 'crossed', 'washed', 'sawButcher', 'packed'] as const;
+    expect(crowded(staged('butcher', 'sun', [...packed]))).toBe(false);
+    expect(crowded(staged('butcher', 'sun', [...packed, 'aired']))).toBe(true);
+    expect(crowded(staged('square', 'sun', [...packed, 'aired']))).toBe(false);
+    expect(crowded(staged('butcher', 'sun', [...packed, 'aired', 'vegFed', 'against']))).toBe(false);
+    expect(bedsFor('butcher', 'sun', null, true).pub).toBeGreaterThan(0.03);
+    expect(bedsFor('butcher', 'sun').pub).toBeUndefined();
+  });
+  it('comes in and goes out with the crowd without a step in it', async () => {
+    const { go, jump, sources, ctx } = rig();
+    await go(6, (s, t) => s.update('butcher', 'sun', t > 4 ? 'all' : null, t > 1));
+    expect(sources.length).toBeGreaterThan(0);
+    expect(jump(0, ctx.currentTime)).toBeLessThan(0.004);
+  });
+  it('shuts a door behind him where one opened, and not where there is a bell for it', () => {
+    for (const from of ['pub', 'still', 'house', 'wreck'] as const) expect(letsOut(from, 'hill'), from).toBe(true);
+    for (const from of ['shop', 'butcher', 'beach', 'square', 'deck'] as const) expect(letsOut(from, 'harbour'), from).toBe(false);
+    expect(letsOut('pub', 'night')).toBe(false);
+  });
+  it('rings the bell of a shop once, and not again with the line that is about it', () => {
+    const heard: string[] = [];
+    playLine(name => void heard.push(name), 'shut.bell');
+    expect(heard).toContain('bell');
+    expect(rings('square', 'butcher', false)).toBe(false);
+    expect(rings('square', 'butcher', true)).toBe(true);
+    expect([rings('butcher', 'square', true), rings('harbour', 'shop', false), rings('shop', 'harbour', false)]).toEqual([true, true, true]);
+    expect(rings('square', 'harbour', true)).toBe(false);
+  });
+});
+
+describe('steps and small things', () => {
+  it('treads softly where it is the story that walks him', async () => {
+    const { sound, sources, speakers, go } = rig();
+    sound.ready();
+    const n = STEPS.wood.length;
+    let foot = 0;
+    // Twice through all of them, so that the same foot is compared with itself.
+    await go(n + 1, (s, t) => t % 0.5 < 1e-6 && foot < 2 * n && s.step('pub', foot++ < n ? 1 : 0.7));
+    const loud = sources.map(s => own(s, speakers).gain.when((s.from + s.until) / 2));
+    expect(loud.length).toBe(2 * n);
+    for (let i = 0; i < n; i++) expect(loud[i + n] / loud[i]).toBeCloseTo(0.7);
+  });
+
+  it('drips less the longer it has been heard, and never calls out at the same distance twice running', async () => {
+    const starts = async (stage: Stage, seconds: number) => {
+      const { go, sources } = rig();
+      await go(seconds, s => s.update(stage, stage === 'still' ? 'sun' : 'fog'));
+      return sources.filter(s => s.until - s.from < 7).map(s => s.from);
+    };
+    const drops = (await starts('still', 70)).filter((t, i, all) => i === 0 || t - all[i - 1] > 1);
+    const gaps = drops.slice(1).map((t, i) => t - drops[i]);
+    expect(gaps[0]).toBeLessThan(4);
+    expect(gaps.at(-1)).toBeGreaterThan(8);
+  }, 20_000);
+
+  const NO_FFMPEG = spawnSync('ffmpeg', ['-version']).status !== 0;
+  /** How loud a recording is from one moment to another, in decibels, a hundredth of a second at a time where it is asked for. */
+  const samples = (name: string): Float32Array => {
+    const { stdout } = spawnSync('ffmpeg', ['-v', 'error', '-i', `src/games/casks/assets/sound/${name}.mp3`, '-f', 'f32le', '-ac', '1', '-ar', '22050', '-'], { maxBuffer: 1 << 26 });
+    return new Float32Array(stdout.buffer.slice(stdout.byteOffset, stdout.byteOffset + stdout.byteLength - (stdout.byteLength % 4)));
+  };
+  const loudness = (all: Float32Array, from: number, long: number): number => {
+    const cut = all.subarray(Math.round(from * 22050), Math.round((from + long) * 22050));
+    return 20 * Math.log10(Math.sqrt(cut.reduce((sum, v) => sum + v * v, 0) / cut.length) + 1e-9);
+  };
+  it.skipIf(NO_FFMPEG)('has every foot come down as hard as the last, whatever it was recorded at', () => {
+    for (const [ground, steps] of Object.entries(STEPS)) {
+      const all = samples(ground);
+      const loud = (steps as readonly (readonly [number, number?, number?])[]).map(([from, level = 1, long = 0.34]) => loudness(all, from, long) + 20 * Math.log10(level));
+      expect(Math.max(...loud) - Math.min(...loud), `${ground}: ${loud.map(l => l.toFixed(1))}`).toBeLessThan(4);
+    }
+  });
+  it.skipIf(NO_FFMPEG)('begins with something in the first tenth of a second, wherever the recording takes its time', () => {
+    for (const [name, from] of Object.entries(LATE)) {
+      const all = samples(name);
+      const most = Math.max(...Array.from({ length: Math.floor(all.length / 2205) }, (_, i) => loudness(all, i / 10, 0.1)));
+      expect(loudness(all, from, 0.15), name).toBeGreaterThan(most - 14);
+      expect(loudness(all, 0, 0.1), name).toBeLessThan(most - 10);
+    }
   });
 });
 

@@ -100,7 +100,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     boots: { box: [950, 262, 64, 40], stand: [1036, 316] },
     bollard: { box: [1056, 264, 32, 36], stand: [1036, 312] },
     gull: { box: [1096, 176, 42, 40], stand: [1146, 308] },
-    sign: { box: [1168, 208, 48, 84], stand: [1146, 314] },
+    // As close as he can be without his hat over half of it.
+    sign: { box: [1158, 208, 48, 84], stand: [1110, 314] },
     captain: { box: [1218, 210, 58, 90], stand: [1146, 314] },
     booth: { box: [1276, 178, 104, 118], stand: [1412, 316] },
     van: { box: [1388, 246, 84, 54], stand: [1500, 318] },
@@ -214,7 +215,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     hams: { box: [322, 78, 250, 132], stand: [444, 306] },
     counter: { box: [590, 214, 172, 82], stand: [566, 314] },
     // The cow in tiles, over it.
-    chart: { box: [664, 92, 92, 74], stand: [776, 312] },
+    chart: { box: [664, 92, 92, 74], stand: [598, 326] },
     scales: { box: [612, 150, 50, 64], stand: [566, 314] },
     urn: { box: [706, 176, 44, 38], stand: [776, 312] },
     block: { box: [782, 232, 62, 60], stand: [764, 316] },
@@ -296,7 +297,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
   hill: { troll: [300, 112], goat: [496, 196], sheep: [604, 246], cow: [1364, 164] },
-  still: { gordon: [820, 76], remei: [894, 68], sheep: [626, 34] },
+  still: { gordon: [820, 76], remei: [894, 60], sheep: [626, 34] },
   butcher: { nuria: [126, 222], carme: [177, 206], granny: [238, 214], lawyer: [340, 187], fisher: [290, 206], hamish: [386, 174], crowd: [444, 150], dolors: [510, 194], quim: [640, 215], captain: [572, 207] },
   wreck: { crab: [586, 244] },
   night: { gull: [894, 168], cow: [1254, 180], crab: [258, 282], donkey: [632, 124] },
@@ -344,6 +345,8 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     { when: 'against', spots: { carme: { box: [652, 126, 52, 88], stand: [620, 318] } }, heads: { carme: [678, 128] } },
     // Out in the square, with his nose on the glass.
     { when: s => s.weather === 'sun' && !s.flags.aired, spots: {}, heads: { hamish: [164, 112] } },
+    // With everybody in, he moans at the window from beside it: in front of it he had his back to three of them.
+    { when: 'aired', spots: { sky: { box: [108, 84, 112, 92], stand: [74, 324] } }, heads: {} },
     // Whoever has been frightened by the bell is on a hook, or under the counter. Whoever is next stands in front of the hams.
     { when: s => hooked(s, 'hamish'), spots: {}, heads: { hamish: [522, 112] } },
     { when: s => hooked(s, 'dolors'), spots: {}, heads: { dolors: [366, 118] } },
@@ -391,7 +394,7 @@ export const bathing = (s: { place: Place }, paco: { x: number; y: number }): bo
 export const MARK: readonly [number, number] = [444, 326];
 export const ADMIRES: readonly [number, number] = [744, 318];
 /** Where he stands to have a table looked at, which wants room. */
-export const ASIDE: readonly [number, number] = [1088, 318];
+export const ASIDE: readonly [number, number] = [1040, 318];
 /** Where he gets to once he is let over. */
 export const OVER: readonly [number, number] = [632, 324];
 

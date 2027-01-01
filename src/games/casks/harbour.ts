@@ -759,6 +759,9 @@ const FARES = [`
   .k...kkkkk.kkkk..kk.`];
 
 function fares(ctx: Ctx): void {
+  ctx.save();
+  // Out of reach of her pipe, in a fog as well.
+  ctx.translate(-10, 0);
   under(ctx, 1192, 294, 12);
   slab(ctx, '#4a3530', 1189, 254, 6, 40);
   slab(ctx, '#8d6b4c', 1189, 254, 2, 40);
@@ -771,6 +774,7 @@ function fares(ctx: Ctx): void {
   picture(ctx, FARES[0], { k: '#7a2436' }, 1172, 218);
   picture(ctx, FARES[1], { k: '#2f567a' }, 1172, 236);
   for (const [x, y] of [[1168, 214], [1214, 214], [1168, 252], [1214, 252]]) dot(ctx, '#7a5638', x, y);
+  ctx.restore();
 }
 
 const POUND = `

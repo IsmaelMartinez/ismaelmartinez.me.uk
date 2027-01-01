@@ -2,7 +2,7 @@
 import { createStaticLayer, setupHiDpiCanvas, type HiDpiCanvas, type StaticLayer } from '../engine';
 import { armsOf, createActing } from './acting';
 import { bunting, at, glow, oval, poly, slab, stroke, washing, words, type Ctx } from './brush';
-import { crate, drawTea, drawTower, parasol, placard, sandwiched } from './fiesta';
+import { calledFrom, crate, drawTea, drawTower, parasol, placard, sandwiched } from './fiesta';
 import { lanterns, posts, strayTrumpet, thistle } from './beach';
 import { drawLifeguard, drawSandworks, drawSlept, drawPigeons } from './after';
 import { snailOn } from './snail';
@@ -109,6 +109,8 @@ export function directed(s: Story, paco: { x: number; y: number }, line: LineKey
   if (s.place === 'butcher' && s.flags.aired && !s.flags.against) return butcherLook(s, line, age);
   // Him with his rod, her at her booth, and whoever is on his way between them.
   if (s.place === 'harbour' && line?.startsWith('early.')) return SEAT - 120;
+  // A table, whoever wants to know what it is, and as far off as she goes to see it.
+  if (s.place === 'harbour' && line && INSPECTED.includes(line)) return 800;
   return null;
 }
 /** Where their heads are in that one. */
@@ -172,8 +174,8 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   const apart = s.away ? elsewhere(line) : null;
   if (apart && who !== 'title') return apart;
   if (who === 'title' && line === 'week.hand') return butcherMouth(who, s, line, camera)!;
-  // The two of them come round by the fire, so that is told from the other side of her.
-  if (who === 'title' && line === 'nt.lead.led') return { x: camera + 150, y: 112, below: true };
+  // The two of them come round by the fire, and stop under her, so that is told from the other side.
+  if (who === 'title' && line?.startsWith('nt.lead.')) return { x: camera + 150, y: 112, below: true };
   if (who === 'title' && underMoon(line)) return { x: camera + W / 2, y: 112, below: true };
   if (who === 'title') return { x: camera + W / 2, y: 62 };
   const served = butcherMouth(who, s, line, camera);
@@ -212,6 +214,11 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   // Over the man in his hands as well.
   if (line?.startsWith('throw.hup')) return { x: 702, y: 158 };
   if (up && who === 'crowd') return { x: camera + W / 2, y: 312 };
+  // Whoever has the breath for it, and not whoever is on top of them all.
+  if (stage === 'square' && who === 'tower' && !s.away) {
+    const from = calledFrom(line);
+    return from.pere ? { x: 932 + from.x, y: 300 + from.y, below: true } : { x: 932 + from.x, y: 300 + from.y, from: 932 + from.x + 26, beside: true };
+  }
   const head = s.away ? CLOSE[who] : headIn(s, who);
   // He turns round to whoever has gone past him, and his head is a long way out in front.
   if (stage === 'hill' && who === 'troll' && !s.away && s.flags.crossed && head && paco.x > BANK + 20) return { x: 2 * BANK - head[0], y: head[1] };
@@ -598,7 +605,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     person(ctx, ran ? BELOW : late(s) ? 482 : 702, 300, how ? HAMISH[how] : CAST.hamish, {
       face: how && how !== 'covers' && !ran ? upwind : turnedTo(f, 'hamish', ran ? BELOW : late(s) ? 482 : 702, ran || f.paco.x < 690 && (!late(s) || f.paco.x < 482 || !f.speaking) ? -1 : 1), clock: own(f, 'hamish'), talking: says('hamish'), arms: agape && !how && !says('hamish') ? (ran && f.cued?.name !== 'cheer' ? 'hips' : 'up') : armsOf('hamish', f) ?? 'hips'
     });
-    drawTower(ctx, 932, 300, !!s.flags.fed, says('tower'), own(f, says('nuria') ? 'nuria' : 'tower'), says('nuria') ? 'speaks' : f.paco.turn && f.paco.x > 790 ? 'ducks' : 'reaches', f.line ? SCORES[f.line.key] : undefined);
+    drawTower(ctx, 932, 300, !!s.flags.fed, says('tower') ? (calledFrom(f.line?.key ?? null).pere ? 'pere' : 'row') : null, own(f, says('nuria') ? 'nuria' : 'tower'), says('nuria') ? 'speaks' : f.paco.turn && f.paco.x > 790 ? 'ducks' : 'reaches', f.line ? SCORES[f.line.key] : undefined);
     snailOn(ctx, s, 'down', f.clock);
     if (s.flags.fed && weather === 'sun') drawPigeons(ctx, t);
     if (weather === 'rain') {

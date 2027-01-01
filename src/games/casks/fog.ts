@@ -146,7 +146,7 @@ function beasts(ctx: Ctx, stage: Outdoors, s: Story, t: number, seen: Seen): voi
       person(c, 196, 300, CAST.drummer, { face: 1, clock: t, arms: 'down' });
       person(c, 268, 298, CAST.horn, { face: -1, clock: t, arms: 'hold' });
       person(c, 702, 300, CAST.hamish, { face: 1, clock: t, arms: 'hips' });
-      drawTower(c, 932, 300, !!s.flags.fed, false, t, 'reaches');
+      drawTower(c, 932, 300, !!s.flags.fed, null, t, 'reaches');
       // No daylight between any two of them.
       poly(c, '#000', 866, 292, 890, 214, 912, 160, 952, 160, 974, 214, 998, 292);
       if (!s.flags.fed) person(c, 825, 285, CAST.nuria, { face: -1, clock: t, arms: 'fold' });

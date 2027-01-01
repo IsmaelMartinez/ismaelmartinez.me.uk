@@ -304,9 +304,9 @@ function moodOf(f: Frame): readonly [Mood, number] {
   const key = f.line?.key;
   const age = f.still ? 9 : (f.line?.age ?? 0);
   if (!key) return [f.cued?.name === 'cheer' ? MOODS['tue.crowd']! : { way: 'about' }, f.paco.x];
-  if (key === 'air.look') return [{ way: age < 1.5 ? 'left' : 'right' }, 0];
   if (key === 'air.sleeves') return [age < 1.8 ? { way: 'right' } : { way: 'him', stare: true }, f.paco.x];
-  if (key === 'crumb.look') return [age < 1.8 ? { way: 'about', down: true } : { way: 'him', stare: true }, STANDS];
+  // First at the plates, and then at him.
+  if (key === 'crumb.get') return [age < 0.9 ? { way: 'about', down: true } : { way: 'him', stare: true }, STANDS];
   const who = blamed(key);
   if (who) return [{ way: 'him', stare: true }, PARTY[who]];
   if (AT_QUIM.includes(key)) return [{ way: 'him' }, PARTY.quim];
@@ -341,7 +341,7 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
     const fed = mine && (f.story.flags.vegFed || key === 'veg.first' || key === 'veg.counter');
     const comes = mine && key === 'air.shop' && age < 1.4 ? age / 1.4 : 1;
     if (comes < 1) x = 44 + (x - 44) * comes;
-    const at = key === 'air.look' ? (age < 1.5 ? 0 : WIDE) : speaker !== null && speaker !== x ? speaker : mine && f.paco.x < 420 ? f.paco.x : key?.startsWith('air.') ? 444 : f.paco.x;
+    const at = speaker !== null && speaker !== x ? speaker : mine && f.paco.x < 420 ? f.paco.x : key?.startsWith('air.') ? 444 : f.paco.x;
     const face = at < x ? -1 : 1;
     const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? handsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? x : undefined };
     if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: says(who) ? face : -1 });
@@ -377,7 +377,7 @@ function seenThem(f: Frame): boolean {
   if (key === 'air.shop') return true;
   // While he is still pointing at the others there is nobody at the door, whoever is talking or nobody.
   if (f.story.talk === 'others' || key?.includes('.others.')) return (shown.two = false);
-  const before: readonly string[] = ['see', 'hooks', 'hand', 'paco', 'never', 'polite', 'so', 'we', 'twice', 'abstain', 'nine', 'upset', 'others', 'look', 'one', 'glass', 'stood', 'bill'];
+  const before: readonly string[] = ['see', 'hooks', 'hand', 'paco', 'never', 'polite', 'so', 'we', 'twice', 'abstain', 'nine', 'upset', 'others', 'one', 'glass', 'stood', 'bill'];
   if (key?.startsWith('air.')) return (shown.two = !before.includes(key.slice(4)));
   if (f.cued?.name === 'gasp' || f.cued?.name === 'bell') return shown.two;
   return (shown.two = true);
@@ -530,7 +530,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
   const age = f.still ? 9 : (f.line?.age ?? 0);
   const uneaten = !!key && EATEN.includes(key);
   const cleared = !!key && CLEARED.includes(key);
-  const looksUp = key === 'crumb.look' && age > 1.8;
+  const looksUp = key === 'crumb.get' && age > 0.9;
   const cheers = key === 'tue.crowd' || f.cued?.name === 'cheer';
   const opens = key?.startsWith('tue.');
   if (opens) person(ctx, 678, 216, CARME.pegged, { face: -1, clock: f.still && !says('carme') ? 0 : f.clock, talking: says('carme'), sitting: true, arms: cheers ? 'up' : 'down' });
@@ -611,7 +611,7 @@ function working(f: Frame): readonly [Task, number, 1 | -1] | null {
     case 'cut.knife': return ['knife', 764, 1];
     case 'cut.plate': case 'cut.hamish': case 'cut.dolors': case 'cut.fisher': case 'cut.lawyer': return ['cuts', 764, 1];
     case 'crumb.goon': return ['slides', STANDS, 1];
-    case 'crumb.did': case 'crumb.smelled': case 'crumb.look': case 'crumb.sit': return ['smelled', STANDS, -1];
+    case 'crumb.did': case 'crumb.smelled': case 'crumb.sit': return ['smelled', STANDS, -1];
     case 'crumb.get': case 'crumb.no': return ['stacks', STANDS, -1];
     // Twice he gets as far as the edge of it.
     case 'crumb.sits': return [(age > 1.5 && age < 2.1) || (age > 3.1 && age < 3.8) ? 'rises' : 'sits', CHAIR, -1];
@@ -644,7 +644,7 @@ export const butcherHas = (f: Frame): boolean => f.story.place === 'butcher' && 
 /** The last of it, on the block, in the light: what is left of one steak when three hundred and ten have had some. */
 function last(ctx: Ctx, f: Frame, t: number): void {
   const key = f.line?.key;
-  if (!key || !key.startsWith('crumb.') || CLEARED.includes(key) || key === 'crumb.did' || key === 'crumb.smelled' || key === 'crumb.sit' || key === 'crumb.minute' || key === 'crumb.look' || key === 'crumb.get') return;
+  if (!key || !key.startsWith('crumb.') || CLEARED.includes(key) || key === 'crumb.did' || key === 'crumb.smelled' || key === 'crumb.sit' || key === 'crumb.minute' || key === 'crumb.get') return;
   const age = f.still ? 0 : f.line!.age;
   const goes = key === 'crumb.goon' ? (f.still ? 1 : Math.min(1, Math.max(0, age - 0.7) / 1.2)) : 0;
   const lit = key === 'crumb.choir' ? Math.max(0, 1 - Math.floor(Math.max(0, age - 2.4) * 5) / 4) : key === 'crumb.goon' ? 0 : 1;
@@ -716,7 +716,7 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
   if (aired && up < 1) packedIn(ctx, t, 1);
   if (up > 0) {
     const all = () => {
-      sunlit(ctx, 1);
+      sunlit(ctx, 1, weather);
       props(true);
       const meal = atTea(s);
       if (!against && !(meal && key !== 'cut.plate' && key !== 'cut.knife')) theSteak(ctx, t);

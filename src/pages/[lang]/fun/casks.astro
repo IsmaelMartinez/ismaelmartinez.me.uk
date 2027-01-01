@@ -74,6 +74,7 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
           <h2 id="end-title">{lines['ui.endTitle']}</h2>
           <p id="end-text" class="lead">{lines['ui.endText']}</p>
           <!-- What there is to go back for comes first, since that is what the first of the buttons is about. -->
+          <p id="end-sums" class="sums"></p>
           <p id="end-rest" class="rest"></p>
           <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
           <dl id="tally" class="tally"></dl>
@@ -636,6 +637,22 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     margin: 0.2rem 0 0;
     padding-left: 1.2rem;
     text-align: left;
+  }
+
+  /* What he has to show for it, in a line, before anything else is said about it. */
+  .sums {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.9rem;
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: #d8d0e2;
+  }
+
+  .sums :global(b) {
+    color: var(--gold);
   }
 
   .album {
@@ -1224,6 +1241,21 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
   .is-full .sheet {
     width: min(100%, 75rem);
     margin-inline: auto;
+  }
+
+  /* Where they stand under the picture and not beside it, the colour of each goes on to either edge. */
+  @media (min-width: 64rem) and (min-height: 601px) {
+    .is-full .game-area,
+    .is-full .help,
+    .is-full .panel,
+    .is-full .sheet {
+      box-shadow: 0 0 0 100vmax var(--plum);
+      clip-path: inset(0 -100vmax);
+    }
+
+    .is-full .game-area {
+      box-shadow: 0 0 0 100vmax var(--ink);
+    }
   }
 
   .is-full.game-container {

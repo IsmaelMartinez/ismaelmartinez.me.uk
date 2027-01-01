@@ -129,7 +129,19 @@ function hollow(c: Ctx): void {
     ............lddDDDDDDddr.....lllllldddddDDDDDdl..
     .............lllldddddl............lllllddddddl..
     .................lllll..................llllll...`);
+  // What was pushed aside when he lay down: a ridge along the far side of it with the moon on top, and one on the near side that has its back to it.
+  const at = (i: number, j: number): string => shape[j]?.[i] ?? '.';
+  const wide = Math.max(...shape.map(row => row.length));
+  const banks = Array.from({ length: shape.length + 3 }, (_, k) => Array.from({ length: wide }, (_, i) => {
+    const j = k - 1;
+    if (at(i, j) !== '.') return '.';
+    if (at(i, j + 1) === 'r') return 'M';
+    return at(i, j - 1) === 'l' ? 'n' : at(i, j - 2) === 'l' && i % 7 < 5 ? 'N' : '.';
+  }).join(''));
+  picture(c, banks, { M: '#fff6d6', n: '#c9a67c', N: '#7d6250' }, x * 2 - 50, y * 2 - 20);
   picture(c, shape, { r: '#8d6f58', d: '#b08c66', D: '#977558', l: '#fdf0c4' }, x * 2 - 50, y * 2 - 18);
+  // Where he got up: the heel of the shoe, dug in, and what it threw up behind it.
+  picture(c, '..MMM.. .MrrrM. .rDDDr. .rDDdr. ..rdl.. ..nnn..', { M: '#e9dcb4', r: '#7d6250', D: '#8d6f58', d: '#b08c66', l: '#fdf0c4', n: '#c9a67c' }, x * 2 + 58, y * 2 + 2);
 }
 
 /** What stands still, a wash of night over it, and the sky behind it all. */

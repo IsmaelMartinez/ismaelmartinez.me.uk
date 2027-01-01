@@ -131,7 +131,7 @@ function farewells(s: Story): Beat[] {
 
 /** The last of them, and then the sea. */
 const out = (s: Story): Beat[] => [
-  ...say('hamish', 'bye.hamish'), ...(s.flags.against ? say('crowd', 'bye.butcher') : []), ...wishes(s), ...say('crowd', 'bye.crowd'),
+  ...say('hamish', 'bye.hamish'), ...wishes(s), ...say('crowd', 'bye.crowd'),
   ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
   ...aboardFirst(s), ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
   ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),

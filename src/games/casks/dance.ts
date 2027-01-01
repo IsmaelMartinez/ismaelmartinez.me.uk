@@ -29,19 +29,19 @@ export const HOLDING: Record<Partner, number> = { donkey: 1.7, dolors: 2.9 };
 
 /* His back, in the letters of his front. */
 const PACO_HEAD_BACK = rowsOf(`
-  .....HHhhh.....
-  ...HHhhhHHhD...
-  ..HHhhDhhHhhDh.
-  .hHhhDDhhhDhHhD
-  .hhhhhHHhhhhhDD
-  .hhDhhhhhDhhDDh
-  .DhhhDhhhhhDhhD
-  .hhDhhhhDhhhhDD
-  .DhhhhDhhhhDhD.
-  .shDhhhhDhhhDD.
-  .sSDhhDhhhDDSs.
-  .dSDDhhhDhDDSd.
-  ..dSDDhDDDDSd..
+  .....HHHhhD....
+  ...HHHHhhhhhD..
+  ..HHHhhhhHHhhD.
+  .HHHhhhhHHHhhDD
+  .HHhhhDhHHhhhDD
+  .HHhhDDhHHhhhDD
+  .HhhhDDhHhhhDD.
+  .hhhhDDhhhhhDDD
+  .hhhDDHHhhhDDD.
+  .shhDHHhhhDDDD.
+  .sShhHhhhDDDDs.
+  .dSDhhhhDDhDSd.
+  ..dSDhhDDhhDd..
   ....DSsDsSD....
   ....dsSSssd....`);
 const PACO_TRUNK_BACK = rowsOf(`

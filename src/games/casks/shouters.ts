@@ -327,8 +327,6 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
     poly(k, '#a4bc78', -4, 72, -10, 24, 0, 22, 4, 72);
     poly(k, '#4c6240', 6, 40, 14, 34, 16, 44, 8, 52);
     poly(k, '#fff6e6', -14, 20, 14, 16, 16, 24, -12, 28);
-    toast(k, -9, -16, -24);
-    toast(k, 9, -14, 22);
     toast(k, 0, -20, 0);
     fist(k, FAIR, 0, 0);
   });

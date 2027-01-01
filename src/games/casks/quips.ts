@@ -84,6 +84,11 @@ const SAME: Partial<Record<Item, Item>> = { sandwich: 'rubbed', fishy: 'rubbed',
 export function offered(s: Story, item: Item, spot: Spot): Beat[] | null {
   const known = ON[spot];
   if (!known) return null;
+  // He serves himself, and has more to say to himself each time.
+  if (spot === 'counter' && item !== 'empty' && item !== 'full') {
+    const served = ['quip.on.counter.any', 'quip.on.counter.any2', 'quip.on.counter.any3'] as const;
+    return [...paco(served[times(s, 'served.self') % served.length]), again('served.self')];
+  }
   if (known.includes(item)) return paco(`quip.on.${spot}.${SAME[item] ?? item}` as LineKey);
   // What can be done with a cask is told elsewhere.
   if (!known.includes('any') || item === 'empty' || item === 'full') return null;
@@ -91,8 +96,10 @@ export function offered(s: Story, item: Item, spot: Spot): Beat[] | null {
 }
 
 /** A cask held out to whatever has nothing to do with casks, turn and turn about with the shrug. */
-export function hauled(s: Story, item: Item, spot: Spot): Beat[] | null {
-  if ((item !== 'empty' && item !== 'full') || times(s, 'quip.cask') % 2) return null;
+export function hauled(s: Story, item: Item, spot: Spot, shrug: () => Beat[]): Beat[] | null {
+  if (item !== 'empty' && item !== 'full') return null;
+  // The shrug takes its turn as well, or it would be nothing but shrugs from here on.
+  if (times(s, 'quip.cask') % 2) return [...shrug(), again('quip.cask')];
   const said = spot === 'flock' ? paco('quip.cask.flock') : s.place === 'house' ? say('avia', 'quip.cask.house') : paco('quip.cask');
   return [...said, again('quip.cask')];
 }

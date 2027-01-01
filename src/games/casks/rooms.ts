@@ -24,6 +24,14 @@ const line = (...lines: LineKey[]) => () => paco(...lines);
 export const turned = (s: Story, ...lines: LineKey[]): Beat[] => round(s, lines[0], ...lines.map(l => line(l)));
 const looks = (s: Story, spot: Spot, ...lines: LineKey[]): Beat[] => round(s, `look.${spot}`, ...lines.map(l => line(l)));
 
+/** Whatever has something else to say for itself the second time, by the name of the line. */
+export const TWICE: readonly LineKey[] = [
+  'look.dresser', 'use.goat', 'use.patch', 'use.copper', 'use.dog', 'use.plant', 'use.coats', 'use.dresser', 'use.basin', 'use.flock', 'use.rack',
+  'take.goat', 'take.dog', 'take.plant', 'take.coats', 'take.burn', 'take.family', 'take.telescope', 'take.copper'
+];
+/** That, or the one thing there is, turn and turn about. */
+const again2 = (s: Story, first: LineKey, who: Speaker = 'paco'): Beat[] => (TWICE.includes(first) ? round(s, first, () => say(who, first), () => say(who, `${first}2` as LineKey)) : say(who, first));
+
 /** The roof opens for a cask, and stays open for whoever it woke. */
 const open = (s: Story): boolean => !!s.flags.hung || !!s.flags.angels;
 
@@ -55,7 +63,7 @@ function look(s: Story, spot: Spot): Beat[] | null {
     case 'dog': return given ? paco('look.dogFed') : turned(s, 'look.dog', 'look2.dog');
     case 'avia': return washed ? paco('look.aviaDone') : turned(s, 'look.avia', 'look2.avia');
     case 'plant': return washed ? paco('look.plantDone') : turned(s, 'look.plant', 'look2.plant');
-    case 'dresser': return paco(washed ? 'look.dresserDone' : 'look.dresser');
+    case 'dresser': return washed ? paco('look.dresserDone') : again2(s, 'look.dresser');
     case 'coats': return washed ? paco('look.coatsDone') : looks(s, spot, 'look.coats', 'look2.coats');
     case 'soup': return washed ? paco('look.soupDone') : looks(s, spot, 'look.soup', 'look2.soup');
     case 'front': return washed ? paco('look.frontDone') : looks(s, spot, 'look.front', 'look2.front');
@@ -92,21 +100,21 @@ function use(s: Story, spot: Spot): Beat[] | null {
     case 'sky': return s.place === 'house' ? paco('use.night') : s.place === 'still' ? paco(open(s) ? 'use.skylightOpen' : 'use.skylight') : null;
     case 'book': return upTo(s, 'book', line('use.book'), line('use.book2'), line('use.book3'));
     case 'samples': return onwards(s, 'samples', [line('use.samples'), line('use.samples2')], [line('use.samples3'), line('use.samples4'), ...(angels ? [line('use.samples5')] : [])]);
-    case 'copper': return paco('use.copper');
-    case 'patch': return paco('use.patch');
+    case 'copper': return again2(s, 'use.copper');
+    case 'patch': return again2(s, 'use.patch');
     case 'angels': return angels ? null : paco('use.angels');
-    case 'rack': return paco('use.rack');
+    case 'rack': return again2(s, 'use.rack');
     case 'hook':
       if (angels) return paco('hook.done');
       return round(s, 'hook', line('use.hook'), line('use.hook2'), () => [...paco('use.hook3'), cue('bleat'), ...say('sheep', 'sheep.baa'), ...paco('use.hook4')]);
     case 'burn': return paco(times(s, 'burn') ? 'use.burn' : 'use.burnDry');
     case 'troll': return paco(s.flags.crossed ? 'use.trollMild' : 'use.troll');
-    case 'goat': return paco('use.goat');
+    case 'goat': return again2(s, 'use.goat');
     case 'cow': return paco('use.cowHome');
-    case 'flock': return paco('use.flock');
+    case 'flock': return again2(s, 'use.flock');
     // It is the captain who hears about it.
     case 'signpost': return round(s, 'signpost', line('use.signpost'), line('use.signpost2'));
-    case 'basin': return washed ? hums(s, 'use.basinDone') : say('avia', 'use.basin');
+    case 'basin': return washed ? hums(s, 'use.basinDone') : again2(s, 'use.basin', 'avia');
     case 'telescope': return s.flags.against ? gap(s) : onwards(s, 'telescope', [line('use.telescope'), () => [...paco('use.telescope2'), ...say('avia', 'use.telescope3')]], [line('use.telescope4'), line('use.telescope5'), line('use.telescope6')]);
     case 'trapdoor': {
       const below = () => [...paco('use.trapdoor'), ...say('title', 'use.trapdoor2')];
@@ -114,7 +122,7 @@ function use(s: Story, spot: Spot): Beat[] | null {
     }
     case 'clock': return paco(washed ? 'use.clockDone' : 'use.clock');
     case 'soup': return say('avia', 'use.soup');
-    case 'plant': case 'family': case 'ferran': case 'avia': case 'dog': case 'coats': case 'dresser': return paco(`use.${spot}`);
+    case 'plant': case 'family': case 'ferran': case 'avia': case 'dog': case 'coats': case 'dresser': return again2(s, `use.${spot}`);
     default: return null;
   }
 }
@@ -124,7 +132,7 @@ function take(s: Story, spot: Spot): Beat[] | null {
   switch (spot) {
     case 'sky': return s.place === 'house' ? paco('take.night') : null;
     // The first thing anybody would go for is his own, once there is a peg for it.
-    case 'coats': return paco(washed ? 'take.coatsHat' : 'take.coats');
+    case 'coats': return washed ? paco('take.coatsHat') : again2(s, 'take.coats');
     case 'samples': return upTo(s, 'sampled', line('take.samples'), line('take.samples2'), line('take.samples3'));
     case 'angels': return paco(angels ? 'take.angelsUp' : 'take.angels');
     case 'basin': return paco(washed ? 'take.basinDone' : 'take.basin');
@@ -133,7 +141,7 @@ function take(s: Story, spot: Spot): Beat[] | null {
     case 'yard': case 'book': case 'copper': case 'hook': case 'patch': case 'rack':
     case 'lane': case 'bridge': case 'burn': case 'signpost': case 'still': case 'gate': case 'goat': case 'cow': case 'flock':
     case 'troll': case 'front': case 'plant': case 'telescope': case 'family': case 'soup': case 'ferran': case 'avia': case 'dog': case 'trapdoor':
-      return paco(`take.${spot}`);
+      return again2(s, `take.${spot}`);
     default: return null;
   }
 }

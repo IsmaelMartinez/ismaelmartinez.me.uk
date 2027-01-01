@@ -52,8 +52,8 @@ describe('a verse is the same words wherever it is heard', () => {
 describe('a comeback in English turns something of the insult against whoever said it', () => {
   // What of his it takes up, as it is said in the one and in the other.
   const TURNED: Record<string, [insult: string, answer: string]> = {
-    park: ['two fat men who put a tent up', 'They put their heads out'], coat: ['sheep', 'sheep'], plate: ['better-looking', 'always looked'], hat: ['living thing', 'no furniture'], string: ['tied up', 'tied her ears up'], boot: ['a boot', 'That boot'],
-    head: ['cabbage', 'cabbage'], school: ['MULE', 'mule'], chair: ['half a CHAIR', 'have had to stand'], clock: ['She said', 'At least she lied'], town: ['half the price', 'for free'], door: ['come round to call', 'came round to call'], born: ['stork', 'stork']
+    park: ['two fat men who put a tent up', 'They put their heads out'], coat: ['sheep', 'sheep'], plate: ['better-looking face', 'seen YOUR face'], hat: ['living thing', 'no furniture'], string: ['tied up', 'tied her ears up'], boot: ['a boot', 'That boot'],
+    head: ['better dressed', 'She looked at YOU'], school: ['made you', 'made YOUR face'], chair: ['half a CHAIR', 'have had to stand'], clock: ['She said', 'At least she lied'], town: ['half the price', 'for free'], door: ['come to call', 'came round to call'], born: ['stork', 'stork']
   };
 
   it('in every pair of them, and in eight feet', () => {
@@ -80,8 +80,8 @@ describe('a comeback in Spanish takes up what the insult says, and gives it back
   const es = LINES.es;
   // What of his it takes up, as it is said in the one and in the other.
   const TURNED: Record<string, [insult: string, answer: string]> = {
-    park: ['de acampada', 'bajaron la PERSIANA'], coat: ['OVEJA', 'oveja'], plate: ['besugo', 'RETRATO'], hat: ['SOMBRERO', 'visitó tu cabeza'], string: ['vaca', 'vacas'], boot: ['bota', 'bota'],
-    head: ['coles', 'coles'], school: ['burro', 'burro'], chair: ['TABURETE', 'Súbeselo'], clock: ['Sacas a bailar', 'Tú te declaraste'], town: ['VENTA', 'regalaron'], door: ['de visita', 'ni viene'], born: ['Naciste', 'Te trajo a ti']
+    park: ['de acampada', 'bajaron la PERSIANA'], coat: ['OVEJA', 'oveja'], plate: ['besugo', 'RETRATO'], hat: ['vivía en ese SOMBRERO', 'Alquilaban tu cabeza'], string: ['vaca', 'vacas'], boot: ['bota', 'bota'],
+    head: ['col', 'coles'], school: ['burro', 'burro'], chair: ['toda la gracia', 'se ríen'], clock: ['Sacas a bailar', 'Tú te declaraste'], town: ['VENTA', 'regalaron'], door: ['de visita', 'ni viene'], born: ['Naciste', 'Te trajo a ti']
   };
 
   it('in every pair of them', () => {

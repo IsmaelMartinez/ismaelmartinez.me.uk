@@ -74,7 +74,7 @@ export const BLUNT = ['undone', 'legal', 'tired'] as const;
 export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
   | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance'
-  | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'eat' | 'wash' | 'sail'
+  | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'seats' | 'eat' | 'wash' | 'sail'
   | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit' | 'rise' | 'follow' | 'caught' | 'putDown';
 
 export interface Story {

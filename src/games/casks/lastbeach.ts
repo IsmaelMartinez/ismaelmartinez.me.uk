@@ -81,7 +81,7 @@ function toBed(): Beat[] {
 /** He is in it. */
 function abed(): Beat[] {
   return [
-    ...title('nt.bed.fits', 'nt.bed.seen'), ...fer('nt.bed.shout'), ...hee(), ...fer('nt.bed.tell'), ...title('nt.bed.asleep'), ...say('gull', 'open.gull'),
+    ...title('nt.bed.fits'), ...fer('nt.bed.shout'), ...hee(), ...fer('nt.bed.tell'), ...title('nt.bed.asleep'), ...say('gull', 'open.gull'),
     change(morning, 'place'), ...woken()
   ];
 }
@@ -110,7 +110,7 @@ function cow(s: Story, verb: Verb): Beat[] | null {
   }
   if (verb === 'talk') return [...fer('nt.talk.cow'), cue('moo'), ...say('cow', 'cow.moo'), ...fer('nt.talk.cow2')];
   if (verb === 'take' || verb === 'use') return fer('nt.take.cow');
-  return verb === 'look' ? fer(f.guarded ? 'nt.look.cowDown' : 'nt.look.cow') : null;
+  return verb === 'look' ? f.guarded ? fer('nt.look.cowDown') : [...fer(times(s, 'nt.cow') % 2 ? 'nt.look.cow2' : 'nt.look.cow'), again('nt.cow')] : null;
 }
 
 const THROWS = [['nt.sea.back1', 'nt.sea.shy1'], ['nt.sea.back2', 'nt.sea.shy2'], ['nt.sea.back3', 'nt.sea.shy3']] as const;

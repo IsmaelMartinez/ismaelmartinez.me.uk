@@ -25,46 +25,22 @@ export const MAX_ENTRIES = 10;
 export const INITIALS_LENGTH = 3;
 const DEFAULT_INITIALS = 'AAA';
 
-const BEST_PREFIX = 'arcade-best-';
 const INITIALS_KEY = 'arcade-initials';
 
 /**
- * The retired per-device tables. Still read once, to seed a personal best for
- * players who have one, and deliberately not deleted: leaving the rows in
- * place keeps this change reversible and costs a few hundred bytes.
+ * Which set of personal bests is in use. Changing it is how every one of them
+ * is reset, on every device: the games read keys nothing has been written to.
+ * `2027-01` is the public launch, as in `BOARD_ERA` in `api/scores.ts`, and
+ * the two are best changed together. It is also where a cabinet whose scoring
+ * scale changes would get a suffix of its own.
+ *
+ * Whatever came before (`arcade-best-<gameId>`, the `arcade-hs-*` tables and
+ * the single-number keys older than both) is no longer read. It is left where
+ * it is rather than deleted, so going back stays possible.
  */
-const TABLE_PREFIX = 'arcade-hs-';
+const BEST_ERA = '2027-01';
 
-/**
- * Single-number keys the games used before either board existed. Tank Duel is
- * absent on purpose: its legacy `tanks-victories` key counted matches won,
- * which is not comparable with the per-match score it reports now. That
- * counter has since been retired from the cabinet altogether; the rows are
- * left where they are rather than deleted, as with the retired tables above.
- */
-const LEGACY_KEYS: Record<string, string> = {
-  snake: 'snake-high-score',
-  'poo-poo-land': 'poo-land-high-score',
-  city: 'city-record-pop'
-};
-
-/**
- * Games whose scoring scale changed under them, and the version their best is
- * kept under since. Tank Duel is the only one: it used to record a match
- * margin (100–400, and only on a won CPU match) and now records a running
- * ledger score that reaches four figures, so an old-scale number is not a best
- * at all — it would sit in the HUD as an unbeatable-looking baseline one match
- * clears, firing the one-time "New record!" toast on a run the player lost.
- * Bumping the key retires the old number the way the retired tables below are
- * retired: the row is left where it is rather than deleted, so the change costs
- * a few bytes and stays reversible.
- */
-const BEST_KEY_VERSION: Record<string, number> = { tanks: 2 };
-
-export const bestKey = (gameId: string): string => {
-  const version = BEST_KEY_VERSION[gameId];
-  return `${BEST_PREFIX}${gameId}${version ? `-v${version}` : ''}`;
-};
+export const bestKey = (gameId: string): string => `arcade-best-${BEST_ERA}-${gameId}`;
 
 /** Classic six-digit arcade readout, e.g. 340 → "000340". */
 export const formatScore = (score: number): string => score.toString().padStart(6, '0');
@@ -93,43 +69,8 @@ export function qualifies(table: ScoreEntry[], score: number): boolean {
   return table.length < MAX_ENTRIES || score > table[table.length - 1].score;
 }
 
-/** The best score a retired per-device table holds, or 0 if there is none. */
-function retiredTableBest(gameId: string): number {
-  try {
-    const raw = localStorage.getItem(`${TABLE_PREFIX}${gameId}`);
-    if (!raw) return 0;
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return 0;
-    return parsed.reduce<number>((best, entry) => {
-      const score = (entry as ScoreEntry | null)?.score;
-      return typeof score === 'number' && Number.isFinite(score) && score > best ? score : best;
-    }, 0);
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * This device's best run at a game.
- *
- * Migrates on first read, newest source first: the dedicated key, then the
- * retired table's best row, then the single-number key that predated both. A
- * migrated value is written through, so the older sources are consulted once
- * per game and never again.
- *
- * A rescaled game reads its versioned key and stops there: every older source
- * predates the scale change, so migrating one would put back exactly the number
- * the bump was meant to retire.
- */
-export function loadBest(gameId: string): number {
-  const stored = loadScore(bestKey(gameId));
-  if (stored > 0) return stored;
-  if (BEST_KEY_VERSION[gameId]) return 0;
-  const legacyKey = LEGACY_KEYS[gameId];
-  const migrated = Math.max(retiredTableBest(gameId), legacyKey ? loadScore(legacyKey) : 0);
-  if (migrated > 0) saveScore(bestKey(gameId), migrated);
-  return migrated;
-}
+/** This device's best run at a game, or 0 if there is none. */
+export const loadBest = (gameId: string): number => loadScore(bestKey(gameId));
 
 /** Records a personal best, ignoring anything that does not beat the old one. */
 export function saveBest(gameId: string, score: number): void {

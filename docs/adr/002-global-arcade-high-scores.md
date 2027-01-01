@@ -90,6 +90,12 @@ The write loop asked for its board with `useCache: false`, on the understanding 
 
 The remedy there was a longer backoff, but a minute is longer than the client waits. Instead `record()` remembers, in the function instance's memory, the board it last wrote together with the ETag `put` returned, and builds the next write on that. The write stays conditional, so a remembered board that has been replaced is refused, dropped and read again, and the caps hold as before. Writes to one game take turns within an instance, waiting at most two seconds once the one before has begun, so that scores arriving together do not race a slow answer from the store. What is left is two instances writing to one game within the same minute, where the second can still be refused. Moving the boards to a private store would close that too, at the cost of a new store and a migration.
 
+## Resetting the boards (2026-12-30)
+
+The boards were reset for the public launch by moving them, not by deleting blobs: `BOARD_ERA` in `api/scores.ts` is part of every board's path, so a new value gives every game an empty board as soon as the Function is deployed. The previous boards stay in the store at `scores/<gameId>.json`, and setting the path back restores them. Deleting the blobs by hand would have raced the CDN, which can go on serving a deleted board for up to a minute, and could not be undone. The CALCIO '90 league is not touched, since it starts afresh every month by itself.
+
+Personal bests live on each visitor's own device and were reset the same way, by `BEST_ERA` in `src/games/engine/highscores.ts`, which is part of their keys. The migrations from the retired per-device tables and the older single-number keys went with it, or they would have put the old numbers back. Super Paddock's career, best laps, ghosts and medals are saves of its own and were left alone; only the best that the arcade floor shows for it was reset.
+
 ## References
 
 The reasoning that led here originated in `docs/plans/2026-07-26-global-highscores-plan.md`, since retired; its content is fully absorbed by this ADR. The frozen data model, HTTP surface, and lane breakdown that implement this decision live in `docs/plans/2026-07-26-global-highscores-implementation.md`.

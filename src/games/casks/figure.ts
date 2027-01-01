@@ -382,7 +382,7 @@ function dress(sheet: Sheet, look: Dressed, on: body.Shape, t: body.Torso, side:
     body.line(sheet, top, 1, [x - 3, waist - 2], [x - 1, waist - 1], on);
     body.paint(sheet, body.poly([x - 3, y0 - 1], [x + 3, y0 - 1], [x + 4, y0 + 2], [x - 4, y0 + 2]), trim);
   } else if (kind === 'cardigan') {
-    body.front(sheet, on, t, under, { fx: side ? 4 : 1, top: 2.5, low: side ? 0.6 : 1.4 });
+    body.front(sheet, on, t, under, { fx: side ? 2 : 1, top: side ? 1.6 : 2.5, low: side ? 0.4 : 1.4 });
     sheet.piece();
     studs(-2, y0 + 7, hem - 2);
     stripe(hem - 2, top);
@@ -484,8 +484,8 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   const hip = sitting ? 0 : -long + (walking ? Math.round((Math.abs(near.x - far.x) / (2 * step)) * 2.4) : 0);
   const y0 = hip - back - breath + bent * 2;
   const neck = 1 + (walking ? 1 : 0) + bent * 2;
-  // Side on as they walk, and narrower.
-  const narrow = walking ? 0.8 : 1;
+  // Side on as they walk, and hardly any narrower, or they turn into somebody else.
+  const narrow = walking ? 0.94 : 1;
   const trunk: body.Torso = {
     top: [neck, y0], hem: [0, hip + 1 + (sitting ? 0 : (cut.tails ?? 0))], sh: sh * narrow, waist: (sh * cut.waist + fat) * narrow, low: (sh * cut.low + fat * 0.7) * narrow,
     belly: (cut.belly ?? 0) + Math.max(0, wide - 1.15) * 20, hunch: bent * 2
@@ -495,7 +495,9 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     const ankle: Spot = [foot.x, -2 - foot.up];
     const bone = (long - 2) / 2;
     const knee: Spot = walking && !foot.up ? [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2] : joint(hx, hip, ankle[0], ankle[1], bone + 0.2, bone, 1);
-    const widths = [6.6 * thick, 5.4 * thick, 4.4 * thick] as const;
+    // A leg on its own, against nothing, wants to be thicker than one of a pair that overlap.
+    const plus = walking ? 1 : 0;
+    const widths = [6.6 * thick + plus, 5.4 * thick + plus, 4.4 * thick + plus] as const;
     if (look.bare) body.shank(sheet, { hip: [hx, hip], knee, ankle, cloth: skin, far: dark, sock: look.socks ? body.matOf(look.socks) : undefined });
     else body.leg(sheet, { hip: [hx, hip], knee, ankle, cloth, widths, far: dark });
     const y = -Math.round(foot.up);
@@ -510,7 +512,9 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   const sy = y0 + 2.6;
   const a = back / 13;
   /** Hanging with the elbow `out`, or swung by `s`. */
-  const down = (s: number, out = 0): Reach => [[out + s * 4.5, 7 * a], [out * 0.5 + s * 10, 13.5 * a - Math.abs(s) * 2.5]];
+  // Round somebody broad they hang further out, or all that shows of one is a corner of sleeve.
+  const round = wide > 1.2 ? 2 : 1;
+  const down = (s: number, out = 0): Reach => [[out * round + s * 4.5, 7 * a], [out * (round - 0.5) + s * 10, 13.5 * a - Math.abs(s) * 2.5]];
   const swing = walking ? Math.cos((phase / PHASES) * Math.PI * 2) : 0;
   const talking = !!p.talking;
   const [nearArm, farArm]: [Reach, Reach] =
@@ -544,7 +548,8 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   };
   const [handX, handY] = [Math.round(nx + nearArm[1][0]), Math.round(sy + nearArm[1][1])];
   const playing = blown(look);
-  if (look.holds !== 'drum' && !playing) arm(true, farArm);
+  // A broad one walking side on hides the other arm altogether, all but a stub of sleeve that looks like a wing.
+  if (look.holds !== 'drum' && !playing && !(walking && wide > 1.2)) arm(true, farArm);
 
   body.neck(sheet, [neck, y0 - 2], skin);
   if (!sitting) {

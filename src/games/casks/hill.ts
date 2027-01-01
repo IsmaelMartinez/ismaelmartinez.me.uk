@@ -949,7 +949,7 @@ function bather(ctx: Ctx, f: Frame): void {
   const climbs = f.cued?.name === 'climb';
   const age = f.still ? 9 : (f.splash ?? 9);
   // Down with the splash, and up again with an opinion.
-  const deep = climbs ? Math.min(1, Math.max(0, (x - 236) / 44)) * 40 : 40 + Math.max(0, 1 - Math.max(0, age - 0.25) * 4) * 46;
+  const deep = climbs ? Math.min(1, Math.max(0, (x - 236) / 44)) * 52 : 52 + Math.max(0, 1 - Math.max(0, age - 0.25) * 4) * 46;
   if (!climbs && age < 0.25) return;
   const bob = climbs || f.still ? 0 : Math.sin(f.clock * 2.2) > 0.3 ? PIXEL : 0;
   const floats = !!f.paco.hat && !climbs;

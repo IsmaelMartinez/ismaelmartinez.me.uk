@@ -1,17 +1,20 @@
 /** A promise kept: his lips on her rubber glove, across the bar, and what a rubber glove tastes of. */
 import { hatOn } from './animals';
+import * as body from './body';
+import { DENIM, mat, MUSTARD, SKIN, WHITE, type Spot } from './body';
 import { oval, slab, stroke, type Ctx } from './brush';
-import { BLOUSE, BLOUSE_SLEEVE, DOLORS, DOLORS_MOUTH, DOLORS_PAINT, FAR_BLOUSE, FAR_HAM, HAM, over } from './crew';
+import { DOLORS, DOLORS_MOUTH, DOLORS_PAINT, over } from './crew';
+import { HAM_SKIN } from './crew';
+import { bodice, herArm } from './dance';
 import { mouthAt, ramp, rgb, Sheet, towards, type Picture } from './figure';
 import type { LineKey } from './lines/en';
-import { bulge, FAR_JEANS, FAR_SKIN, HEAD, JEANS, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
+import { cask, foot, HEAD, jacket, PAINT } from './paco';
 import { stamp } from './pixels';
-import { arm as sleeved, hand as palmed } from './limbs';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 import { picture } from './tones';
 
 const RUBBER = ramp('#f6d24a', '#c9942a');
-const SLEEVE = ramp('#bd6f2c');
+const GLOVE = mat('#6a4a12 #c9942a #f6d24a #fff0a0');
 /** Where the two of them are, which is where he goes to talk to her. */
 const HIM = [664, 316] as const;
 const HER = [734, 240] as const;
@@ -51,9 +54,10 @@ type Glove = 'held' | 'shown' | 'hip';
 function her(glove: Glove, askance: boolean, mouth: 0 | 1 | 2, lift: number): Picture {
   const sheet = new Sheet(-1);
   const up = -18;
+  const widths = [8, 6.8, 5.4] as const;
   if (glove === 'shown') {
     // The hand itself, for him to think it over.
-    sleeved(sheet, { from: [9, up + 5], elbow: [15, up + 9], hand: [19, up + 1 - lift], sleeve: FAR_BLOUSE, skin: FAR_HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
+    herArm(sheet, [9.5, up + 5], [16, up + 9], [19, up + 1 - lift], false, widths);
     sheet.next();
     sheet.box(17, up - 3 - lift, 6, 4, RUBBER);
     sheet.box(17, up - 9 - lift, 6, 6, RUBBER);
@@ -62,18 +66,20 @@ function her(glove: Glove, askance: boolean, mouth: 0 | 1 | 2, lift: number): Pi
       sheet.box(x, up + y - lift, 2, h, RUBBER);
     }
   }
-  draw(sheet, DOLORS_PAINT, BLOUSE, -11, up);
+  bodice(sheet, up, 0);
   const rows = askance ? ASKANCE : mouth ? over(DOLORS, 14, DOLORS_MOUTH[mouth]) : DOLORS;
-  draw(sheet, DOLORS_PAINT, rows, askance ? -7 : -6, up - 14);
-  sleeved(sheet, { from: [-9, up + 5], elbow: [-16, up + 11], hand: [-7, up + 16], sleeve: BLOUSE_SLEEVE, skin: HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
-  palmed(sheet, glove === 'hip' ? RUBBER : HAM, -7, up + 16, 'fist', 2);
+  sheet.next();
+  draw(sheet, DOLORS_PAINT, rows, askance ? -10 : -9, up - 15);
+  herArm(sheet, [-9.5, up + 5], [-16, up + 11], [-7, up + 15], false, widths);
+  if (glove === 'hip') body.paint(sheet, body.tube([[-8, up + 14], [-5, up + 18]], [6.4, 6]), GLOVE);
+  else body.hand(sheet, 'fist', [-6, up + 16], HAM_SKIN);
   return sheet.finish();
 }
 
 /** The arm she lends him, in front of the bar. */
 function lent(): Picture {
   const sheet = new Sheet(-1);
-  sleeved(sheet, { from: [9, -13], elbow: [13, -7], hand: [18, 2], sleeve: FAR_BLOUSE, skin: HAM, w: 8, bare: 6, ends: 'rolled', size: 2 });
+  herArm(sheet, [9.5, -13], [14, -7], [18, 2], false, [8, 6.8, 5.4]);
   return sheet.finish();
 }
 
@@ -100,52 +106,40 @@ interface Him { casks: number; boot: boolean; shod?: boolean; hat?: boolean }
 
 function him(p: Him, sour: boolean, shake: number): Picture {
   const sheet = new Sheet(1);
-  const hip = sour ? -16 : -18;
-  const lean = sour ? -1 + shake : 2;
+  const look = { shod: !!p.shod, boot: p.boot };
+  const leg = (hip: Spot, knee: Spot, ankle: Spot, far = false) => body.leg(sheet, { hip, knee, ankle, cloth: DENIM, widths: [6.6, 5.4, 4.4], far });
   if (sour) {
     for (const near of [false, true]) {
-      const [x, c] = near ? [3, JEANS] : [-4, FAR_JEANS];
-      const [kx, ky] = joint(x * 0.8, hip + 1, x, -3, 6.7, 6.6, 1);
-      sheet.limb(6, c, x * 0.8, hip + 1, kx, ky);
-      sheet.limb(5, c, kx, ky, x, -4);
-      sheet.join();
-      shoe(sheet, near, p.boot && !near, x, 0, false, p.shod);
-      if (p.casks > +near) bulge(sheet, near ? 5 : -4, hip + 7, c);
+      const x = near ? 3 : -4;
+      leg([x * 0.8, -23], joint(x * 0.8, -23, x, -2, 11.2, 11, 1), [x, -2], !near);
+      foot(sheet, look, near ? 'near' : 'far', { x, up: 0, as: 'flat' });
+      if (p.casks > +near) cask(sheet, near ? 4 : -4, -15, !near);
     }
   } else {
     // One foot goes up behind by itself. Nobody has ever found out why.
-    sheet.limb(6, FAR_JEANS, -2, hip + 1, -4, hip + 7);
-    sheet.limb(5, FAR_JEANS, -4, hip + 7, -11, hip + 6);
-    sheet.join();
-    sheet.next();
-    const c = p.boot ? ramp('#4fa65e', '#2f7040') : p.shod ? ramp('#7f4a28', '#5c341d') : FAR_SKIN;
-    sheet.box(-15, hip + 2, 4, p.boot || p.shod ? 7 : 6, c);
-    if (p.boot || p.shod) sheet.box(-16, hip + 2, 1, 7, rgb(p.boot ? '#e6dcc4' : '#3d2417'));
-    if (p.casks) bulge(sheet, -3, hip + 7, FAR_JEANS);
-    sheet.limb(6, JEANS, 2, hip + 1, 3, hip + 8);
-    sheet.limb(5, JEANS, 3, hip + 8, 2, -5);
-    sheet.join();
-    shoe(sheet, true, false, 2, 0, true);
-    if (p.casks > 1) bulge(sheet, 5, hip + 7, JEANS);
+    leg([-2, -23], [-6, -13], [-15, -16], true);
+    foot(sheet, look, 'far', { x: -16, up: 12, as: 'toedown' });
+    if (p.casks) cask(sheet, -4, -15, true);
+    leg([2, -23], [4, -12], [2, -2]);
+    foot(sheet, look, 'near', { x: 2, up: 0, as: 'toedown' });
+    if (p.casks > 1) cask(sheet, 4, -15, false);
   }
-  sheet.next();
-  sheet.box(-5, hip - 1, 12, 4, JEANS);
-  if (p.casks) sheet.box(-6, hip + 1, 14, 2, JEANS);
-  const up = hip - 12;
-  const arm = (near: boolean, elbow: readonly [number, number], hand: readonly [number, number]) => {
-    const [x, y] = [(near ? -1.5 : 5) + lean, up + 4];
-    const skin = near ? SKIN : FAR_SKIN;
-    sheet.limb(3, skin, x + elbow[0], y + elbow[1], x + hand[0], y + hand[1]);
-    sheet.next();
-    sheet.box(Math.round(x + hand[0]) - 1, Math.round(y + hand[1]) - 1, 4, 3, skin);
-    sheet.limb(5, near ? SHIRT : SLEEVE, x, y, x + elbow[0], y + elbow[1]);
+  // Bowed over it, or straight again and shuddering.
+  const [top, up] = sour ? [-1 + shake, -37] : [7, -34];
+  const arm = (near: boolean, elbow: Spot, wrist: Spot, grip: body.HandName) => {
+    const [x, y] = [top + (near ? -6 : 5), up + 3];
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: [x + wrist[0], y + wrist[1]], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip, flip: wrist[0] < elbow[0], far: !near });
   };
   // A hand behind his back is what makes it a bow.
-  arm(false, sour ? [4, 5] : [-6, 7], sour ? [9, 1] : [-13, 8]);
-  draw(sheet, PAINT, rowsOf(TRUNK), -7 + lean, up);
-  draw(sheet, sour ? LEMON : PAINT, sour ? SOUR : PUCKER, (sour ? -7 : -4) + lean, up - (sour ? 13 : 14));
-  if (p.hat) hatOn(sheet, (sour ? 0 : 3) + lean, up - (sour ? 10 : 11));
-  arm(true, sour ? [5, 5] : [6, 6], sour ? [8, -1] : [12, 1]);
+  if (sour) arm(false, [4, 6], [10, 1], 'open');
+  else arm(false, [-7, 7], [-15, 8], 'fist');
+  jacket(sheet, false, { top: [top, up], hem: [0, -22], sh: 7.4, waist: 5.8, low: 6.6 });
+  const rows = sour ? SOUR : PUCKER;
+  const [left, high] = [top - (sour ? 7 : 5), up - rows.length + 1];
+  draw(sheet, sour ? LEMON : PAINT, rows, left, high);
+  if (p.hat) hatOn(sheet, left + 7, high + 4);
+  if (sour) arm(true, [5, 7], [9, -1], 'open');
+  else arm(true, [5, 7], [11, 3], 'hold');
   return sheet.finish();
 }
 

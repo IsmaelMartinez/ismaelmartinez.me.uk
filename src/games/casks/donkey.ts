@@ -7,7 +7,7 @@
 import { bones, foreleg, hoof, lines, mass, now, round, shadow, show, sway, tones } from './beast';
 import type { Ctx } from './brush';
 import { mouthAt, rgb, Sheet, type Paint, type Picture } from './figure';
-import type { Tones } from './limbs';
+import type { Tones } from './planes';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 type Letters = Readonly<Record<string, Paint>>;

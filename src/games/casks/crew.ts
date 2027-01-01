@@ -1,11 +1,13 @@
 /**
  * The four who work the harbour and the bar, or sit there while others do: the
  * captain, Auld Jaume, Dolors and Quim. Made the way Paco is, with a picture for
- * the head and one for the trunk and joints for the rest, along with whatever
- * they sit on, hold or have pulled out of the sea.
+ * the head on the body everybody has (`body.ts`), posed from joints, along with
+ * whatever they sit on, hold or have pulled out of the sea.
  */
-import { ramp, rgb, Sheet, towards, DUSK, type Moment, type Paint, type Picture, type Ramp } from './figure';
-import { arm as sleeved, crease, facet, farOf, hand as palmed, leg, shoe as clog, tonesOf, type Grip, type Tones } from './limbs';
+import * as body from './body';
+import { INK, mat, matOf, type HandName, type Mat, type Spot } from './body';
+import { ramp, rgb, Sheet, stepAt, towards, DUSK, type Foot, type Moment, type Paint, type Picture, type Ramp } from './figure';
+import { tonesOf, type Tones } from './planes';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 type Paints = Record<string, Paint>;
@@ -19,16 +21,16 @@ const flesh = (light: string, mid: string, dark: string, red: string): Paints =>
 /** The same drawing with other rows from one of them on, which is how a mouth opens. */
 export const over = (rows: string[], from: number, by: string[]): string[] => [...rows.slice(0, from), ...by, ...rows.slice(from + by.length)];
 
-type Spot = readonly [number, number];
 /** Where a near and a far elbow and hand go when nothing better has been thought of, from the shoulder. */
 const REACH: Record<Moment['arms'], readonly [Spot, Spot, Spot, Spot]> = {
-  down: [[-2, 7], [0, 13], [2, 7], [2, 13]],
-  fold: [[-1, 7], [9, 6], [2, 6], [-4, 8]],
-  hips: [[-7, 6], [-1, 11], [7, 6], [1, 11]],
-  up: [[-5, -4], [-3, -13], [6, -4], [4, -13]],
-  hold: [[1, 7], [12, 4], [4, 6], [10, 5]],
-  wide: [[-6, 4], [-13, 2], [6, 4], [13, 2]]
+  down: [[-2.5, 8.5], [-1, 16], [2.5, 8.5], [2, 16]],
+  fold: [[-2.5, 9.5], [10, 9], [3, 8], [-7, 6]],
+  hips: [[-8.5, 7], [-1, 13], [8.5, 7], [1, 13]],
+  up: [[-6, -5], [-4, -16], [7, -5], [5, -16]],
+  hold: [[1, 9], [14, 5], [5, 7], [12, 6]],
+  wide: [[-5.5, 5.5], [-9.5, 2.5], [5.5, 5.5], [9.5, 2.5]]
 };
+const GRIPS: Record<Moment['arms'], HandName> = { down: 'hang', fold: 'fist', hips: 'fist', up: 'open', hold: 'fist', wide: 'palm' };
 
 type Reach = readonly [near: Spot, hand: Spot, far: Spot, farHand: Spot];
 /** Arms that hang, and go with the other foot when they walk. */
@@ -36,24 +38,27 @@ function hangs(m: Moment, ne: Spot, nh: Spot, fe: Spot, fh: Spot): Reach {
   if (m.phase === null) return [ne, nh, fe, fh];
   const s = Math.sin((m.phase / 16) * Math.PI * 2);
   const to = ([x, y]: Spot, k: number): Spot => [x + Math.round(k), y - Math.round(Math.abs(k) / 4)];
-  return [to(ne, -s), to(nh, -s * 4), to(fe, s), to(fh, s * 4)];
+  return [to(ne, -s), to(nh, -s * 5), to(fe, s), to(fh, s * 5)];
 }
 
-/** Legs that stand, the far one a little before the near, or walk if they have to. `shoe` is told whether that foot is on its toes. */
-function legs(sheet: Sheet, m: Moment, { hip, gap, w, hem, cloth, long = 6 }: { hip: number; gap: number; w: number; hem?: number; cloth: Ramp; long?: number }, shoe: (near: boolean, x: number, y: number, tip: boolean) => void): void {
-  const turn = m.phase === null ? 0 : (m.phase / 16) * Math.PI * 2;
-  for (const near of [false, true]) {
-    const [side, on] = near ? [-1, 1] : [1, -1];
-    const swing = m.phase === null ? 0 : Math.sin(turn) * on;
-    const up = m.phase === null ? 0 : Math.max(0, Math.cos(turn) * on) * 3;
-    const [hx, fx] = [side * gap * 0.5, m.phase === null ? side * gap + (near ? 0 : 1) : side * gap * 0.3 + swing * long];
-    const half = Math.hypot(fx - hx, hip + 3 + up) / 2 + 0.4;
-    leg(sheet, { hip: [hx, hip], knee: joint(hx, hip, fx, -3 - up, half, half, 1), foot: [fx, -3 - up], cloth: near ? cloth : farOf(cloth), w, hem });
-    shoe(near, fx, -up, swing < -0.3 && up > 0.6);
+/** Half a step of theirs, and how much road two of them cover, in units of a place. */
+const STEP = 9;
+export const CREW_CYCLE = 8 * STEP;
+
+/** Legs that stand, the far one a little before the near, or walk if they have to. The one walked on is straight. */
+function legs(sheet: Sheet, m: Moment, { hip, apart, cloth, widths }: { hip: number; apart: number; cloth: Mat; widths: readonly [number, number, number] }, shod: (x: number, y: number, as: Foot['as'], far: boolean) => void): void {
+  const walking = m.phase !== null;
+  for (const far of [true, false]) {
+    const f: Foot = walking ? stepAt(m.phase! / 16 + (far ? 0.5 : 0), STEP, 4) : { x: far ? apart + 1 : -apart, up: 0, as: 'flat' };
+    const hx = far ? 3 : -3;
+    const ankle: Spot = [f.x, -3 - f.up];
+    const knee: Spot = walking && !f.up ? [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2] : joint(hx, hip, ankle[0], ankle[1], -hip / 2, -hip / 2 - 2.6, 1);
+    body.leg(sheet, { hip: [hx, hip], knee, ankle, cloth, widths, far });
+    shod(f.x, -Math.round(f.up), f.as, far);
   }
 }
-/** Planes by the row they hang from: what a trunk is cut out of. */
-const cutter = (sheet: Sheet, x: number, y: number) => (tone: Paint, ...pts: number[]) => facet(sheet, tone, ...pts.map((v, i) => v + (i % 2 ? y : x)));
+/** Lowest with the legs apart, and highest going over the one stood on. */
+const bobbed = (m: Moment): number => (m.phase === null ? 0 : Math.round(Math.abs(Math.cos((m.phase / 16) * Math.PI * 2)) * 2));
 
 // ---------------------------------------------------------------- the captain
 
@@ -101,10 +106,10 @@ export const CAPTAIN_PAINT: Paints = {
 };
 export const OIL: Ramp = [rgb('#ffe27c'), rgb('#f0b936'), rgb('#bd7a2a')];
 export const FAR_OIL: Ramp = [rgb('#e4ab38'), rgb('#cc8c2a'), rgb('#9c5e2c')];
-export const RUBBER: Ramp = [rgb('#6d6884'), rgb('#403c52'), rgb('#26213a')];
-export const MUG = ramp('#e9eef0', '#b9c6d0');
-export const HARD_SKIN: Ramp = [rgb('#fbd0b2'), rgb('#e6a586'), rgb('#a8624e')];
-export const FAR_HARD: Ramp = [rgb('#e6ac8c'), rgb('#c98a70'), rgb('#8c4e48')];
+const MUG = ramp('#e9eef0', '#b9c6d0');
+export const SEA_RUBBER = mat('#17131f #26213a #403c52 #6d6884');
+export const SEA_BOOT = mat('#0f0c16 #17131f #2c2840 #55506c');
+export const HARD = mat('#6a302c #a8624e #e6a586 #fbd0b2');
 /* A jersey that comes up to her chin. */
 const NECK = rowsOf('.VVvvvvv. VVvvvvvvv VvVvvvvvv');
 
@@ -120,97 +125,104 @@ export const COAT_PAINT: Paints = { ...CAPTAIN_PAINT, Y: rgb('#f2a05c'), y: rgb(
 export const COAT: readonly string[] = COLLAR;
 export const [SUEDE, FAR_SUEDE]: [Ramp, Ramp] = [[rgb('#f0a064'), rgb('#d4693a'), rgb('#933c34')], [rgb('#b85836'), rgb('#9c4432'), rgb('#6a2a34')]];
 
-/** What she has on, from her shoulders to where it stops: a flap down the front of it, a cape across the back, and a hem that stands out behind. */
+/** What she has on, from her shoulders to `n` rows down: a flap down the front of it, a cape across the back, and a hem that stands out behind. */
 export function oilskin(sheet: Sheet, c: Tones, up: number, n: number, swing: number, back = false): void {
-  sheet.next();
-  const f = cutter(sheet, 0, up);
+  const m: Mat = [towards(c[3], INK, 0.55), c[3], c[1], c[0]];
   // A foot of it at the bottom, as it was cut for a bigger man.
-  const hem = (x: number) => x + Math.round((swing * n) / 21);
-  f(c[1], -6, 1, 6, 1, 10, 4, 12, 11, hem(12), n - 2, hem(14), n, hem(-14), n, hem(-12), n - 4, -11, 11, -11, 4);
-  f(c[0], -6, 1, -2, 1, -6, 9, hem(-9), n, hem(-14), n, hem(-12), n - 4, -11, 11, -11, 4);
-  f(c[3], 7, 2, 10, 4, 12, 11, hem(12), n - 2, hem(14), n, hem(8), n, 9, 9);
+  const end = up + n;
+  const hem = (x: number): number => x + Math.round((swing * n) / 25);
+  const on = body.paint(sheet, body.poly([-5, up], [5, up], [10.5, up + 3], [12.5, up + 10], [11, up + 16], [hem(13.5), end], [hem(-14), end], [-12, up + 16], [-12.5, up + 8], [-10.5, up + 3]), m, { dim: 0.26 });
+  const mark = (tone: 0 | 1 | 3, x0: number, y0: number, x1: number, y1: number): void => body.line(sheet, m, tone, [x0, y0], [x1, y1], on);
+  body.band(sheet, on, end - 2, m, 1);
   if (back) {
     // It hangs over itself once, for the rain, and opens at the bottom, for the legs.
-    crease(sheet, c[3], -11, up + 9, 11, up + 9);
-    crease(sheet, c[2], -6, up + 10, 11, up + 10);
-    facet(sheet, c[3], 0, up + 12, 1, up + 12, 3, up + n, 0, up + n);
-    crease(sheet, c[0], -1, up + 13, -1, up + n - 1);
+    mark(1, -10, up + 10, 10, up + 10);
+    mark(3, -9, up + 11, 9, up + 11);
+    mark(0, 0, up + 16, 0, end - 1);
+    mark(3, 1, up + 16, 1, end - 1);
     return;
   }
-  // Under her chin, which has a say in this too.
-  f(c[2], -4, 1, 7, 1, 8, 3, -2, 3);
   // The flap, one side over the other.
-  crease(sheet, c[3], 2, up + 3, hem(2), up + n - 1);
-  crease(sheet, c[0], 1, up + 3, hem(1), up + n - 1);
-  if (n < 17) return;
+  mark(1, 1, up + 3, hem(1), end - 1);
+  mark(3, 2, up + 3, hem(2), end - 1);
+  if (n < 19) return;
   // Pockets for a rope and a sandwich, which have been in them for years.
-  for (const [x, w] of [[-7, 5], [5, 5]] as const) crease(sheet, c[3], x, up + 14, x + w - 1, up + 14);
-  // Where it stands out from her there is nobody in it.
-  f(c[3], hem(-4), n - 4, hem(-3), n - 4, hem(-2), n, hem(-5), n);
+  for (const x of [-10, 6]) {
+    mark(1, x, up + 18, x + 4, up + 18);
+    mark(3, x, up + 17, x + 4, up + 17);
+  }
 }
 
 /** As she is every day, or in the coat she packed in 1974. */
 export function captain(m: Moment, coat = false): Picture {
   const sheet = new Sheet(m.face);
   const [paint, near, back] = coat ? [COAT_PAINT, SUEDE, FAR_SUEDE] : [CAPTAIN_PAINT, OIL, FAR_OIL];
-  const hem = m.sitting ? 13 : 0;
-  if (!m.sitting) legs(sheet, m, { hip: -10, gap: 5, w: 7, hem: 6, cloth: RUBBER }, (n, x, y, tip) => clog(sheet, n ? RUBBER : farOf(RUBBER), rgb('#17131f'), x, y, { shaft: tip ? 0 : 3, tip }));
-  const up = -29 + hem - m.breath;
+  // Sat down she is cut off at the hip, with her head where it was.
+  const hip = m.sitting ? -1 : -22 + bobbed(m);
+  const up = hip - 15 - m.breath;
+  if (!m.sitting) {
+    legs(sheet, m, { hip, apart: 7, cloth: SEA_RUBBER, widths: [7.6, 6.2, 5] }, (x, y, as, far) => {
+      body.paint(sheet, body.tube([[x, y - 8], [x, y - 2]], [8, 6.6]), SEA_BOOT, { far });
+      body.line(sheet, SEA_BOOT, 3, [x - 3, y - 8], [x + 3, y - 8]);
+      body.shoe(sheet, as, x, y, SEA_BOOT, far);
+    });
+  }
   // The mug stays where it is while she writes somebody down.
   const pencil = m.arms === 'fold';
   const mug = m.arms === 'hold' || pencil;
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-4, 7], [0, 14], [4, 7], [5, 14]) : REACH[m.arms];
-  const arm = (side: 1 | -1, elbow: Spot, hand: Spot, grip?: Grip, trim?: Paint) => {
-    const [x, y] = [side > 0 ? 7 : -8, up + 5];
-    const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: side > 0 ? back : near, skin: side > 0 ? FAR_HARD : HARD_SKIN, w: 7, grip, trim });
-    return to;
+  const [ne, nh, fe, fh] = m.arms === 'down' ? (m.sitting ? ([[-3, 7], [1, 10], [3, 7], [3, 10]] as const) : hangs(m, [-4.5, 8.5], [-3.5, 16], [4.5, 8.5], [4, 16])) : REACH[m.arms];
+  const cuff = matOf(coat ? '#fff3d6' : '#f6cd5c');
+  const arm = (far: boolean, elbow: Spot, hand: Spot, grip?: HandName) => {
+    const [x, y] = [far ? 9 : -9, up + 4.5];
+    // A shade deeper than the coat they lie against, or she has no arms.
+    const sleeve = far ? back : ([near[1], towards(near[1], near[2], 0.5), near[2]] as Ramp);
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: [x + hand[0], y + hand[1]], sleeve: [towards(sleeve[2], INK, 0.55), sleeve[2], sleeve[1], sleeve[0]], skin: HARD, widths: [7.2, 6.4, 5.4], cuff, grip, flip: grip !== 'hang' && hand[0] < 0, far });
   };
-  const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
-  // One hand on her hip, where it has been since the last captain.
-  if (pencil) {
-    const y = up + 1 - m.lift;
-    arm(1, [7, 5], [10, -4 - m.lift]);
-    sheet.next();
-    sheet.box(16, y - 9, 2, 9, ramp('#e88a3c', '#a84c2e'));
-    sheet.box(16, y - 11, 2, 2, rgb('#f0d8b0'));
-    sheet.box(17, y - 12, 1, 1, rgb('#33283a'));
-    sheet.box(16, y + 1, 2, 2, rgb('#e07a7a'));
-    palmed(sheet, FAR_HARD, 17, up + 1 - m.lift, 'fist');
-  } else if (mug) arm(1, [8, 6], [2, 12], 'fist');
-  else arm(1, fe, fh, held);
+  // A hand held out in front is drawn over the coat, or it floats.
+  const across = pencil || mug;
+  if (!across) arm(true, fe, fh, GRIPS[m.arms]);
   draw(sheet, paint, NECK, -5, up - 1);
   const stride = m.phase === null ? 0 : Math.sin((m.phase / 16) * Math.PI * 2);
-  oilskin(sheet, tonesOf(near), up, m.sitting ? 16 : 21, Math.round(stride));
+  oilskin(sheet, tonesOf(near), up, m.sitting ? up * -1 : hip + 11 - up, Math.round(stride));
+  // A belt, so that there is a middle to her.
+  if (!m.sitting) {
+    const leather = mat('#2a1c14 #4a3020 #6e4a2c #96704a');
+    body.paint(sheet, body.poly([-11.5, up + 13], [11.5, up + 13], [11.5, up + 16], [-11.5, up + 16]), leather);
+  }
   // A clasp is one that shuts with gloves on.
-  for (const y of m.sitting ? [6, 11] : [6, 11, 16]) {
+  for (const y of m.sitting ? [6, 11] : [6, 13, 19]) {
+    sheet.piece();
     sheet.box(0, up + y, 4, 1, paint.K);
     sheet.box(2, up + y, 1, 1, paint.G);
   }
   if (coat) draw(sheet, paint, COLLAR, -10, up);
+  if (pencil) {
+    // One hand up with the pencil in it.
+    const [x, y] = [17, up + 3 - m.lift];
+    arm(true, [6, 7], [x - 9, y - up - 4.5]);
+    sheet.next();
+    sheet.box(x - 1, y - 9, 2, 9, ramp('#e88a3c', '#a84c2e'));
+    sheet.box(x - 1, y - 11, 2, 2, rgb('#f0d8b0'));
+    sheet.box(x, y - 12, 1, 1, rgb('#33283a'));
+    sheet.box(x - 1, y + 1, 2, 2, rgb('#e07a7a'));
+    body.hand(sheet, 'hold', [x, y], HARD);
+  } else if (mug) arm(true, [4, 9], [-2, 13], 'fist');
   let rows = m.mouth ? over(CAPTAIN, 12, CAPTAIN_MOUTH[m.mouth]) : CAPTAIN;
   if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
   draw(sheet, CAPTAIN_PAINT, rows, -9, up - 13);
-  const plait = () => draw(sheet, CAPTAIN_PAINT, PLAIT, -10, up + 1);
+  const plait = () => draw(sheet, CAPTAIN_PAINT, PLAIT, -12, up + 1);
   if (!mug) {
-    arm(-1, ne, nh, held);
     plait();
+    arm(false, ne, nh, GRIPS[m.arms]);
     return sheet.finish();
   }
-  const [hx, hy] = [10, up + 8 - m.lift];
-  // Her other hand has gone in under that elbow, where it is warm.
-  if (!pencil) {
-    sheet.next();
-    facet(sheet, tonesOf(back)[1], 6, up + 12, 11, up + 11, 12, up + 17, 6, up + 19);
-    facet(sheet, tonesOf(back)[3], 6, up + 17, 12, up + 15, 12, up + 17, 6, up + 19);
-    palmed(sheet, HARD_SKIN, 4, up + 16, 'fist');
-  }
-  arm(-1, [1, 10], [hx + 7, hy - up - 5], undefined, paint.K);
+  const [hx, hy] = [13, up + 11 - m.lift];
+  arm(false, [1, 11], [hx + 5, hy - up - 5]);
   plait();
   sheet.next();
-  sheet.box(hx + 2, hy - 3, 6, 7, MUG);
-  sheet.box(hx + 3, hy - 3, 4, 1, rgb('#7a4a30'));
-  palmed(sheet, HARD_SKIN, hx, hy + 1, 'fist');
+  sheet.box(hx + 1, hy - 4, 6, 8, MUG);
+  sheet.box(hx + 2, hy - 4, 4, 1, rgb('#7a4a30'));
+  body.hand(sheet, 'hold', [hx, hy], HARD);
   return sheet.finish();
 }
 
@@ -288,17 +300,17 @@ const HALF_BEARD = rowsOf(`
   ......xWwx........
   .......xwx........
   ........wx........`);
-/* A wellington, 1 to 4 from the light to the dark, wider at the top than whatever goes into it, and its sole. */
+/* A wellington, 1 to 4 from the light to the dark, its top turned down, its toe forward, and its sole. */
 const WELLY = rowsOf(`
-  .1112224.
-  .1122334.
-  .1122334.
-  .1222334.
-  .1222334.
-  .11222234
-  .11222233
-  .12222334
-  .SSS.SSSS`);
+  1111222334.
+  .33333344..
+  .112234....
+  .112234....
+  .112234....
+  .1122344...
+  .11222333..
+  .112222334.
+  .SSSSSSSSS.`);
 const TIPPED_WELLY = rowsOf(`
   .1112....
   1112234..
@@ -315,15 +327,13 @@ const FISHER_PAINT: Paints = {
   P: rgb('#e0504a'), B: rgb('#fffdf5'), W: rgb('#ece6dc'), w: rgb('#cbc2c4'), x: rgb('#9c91a4'),
   A: rgb('#5f9db4'), a: rgb('#3f7a94'), z: rgb('#2b5268'), H: rgb('#e6eeea'), h: rgb('#a9bcc6'), K: rgb('#2a3338')
 };
-/* His jersey three times over, since the hoops go round the sleeves one way and round him another. */
-const WOOL: Ramp = [rgb('#6aa8bc'), rgb('#3f7a94'), rgb('#2a4a6a')];
-const SLEEVE: Ramp = [rgb('#6ba9bd'), rgb('#407b95'), rgb('#2b4b6b')];
-const FAR_WOOL: Ramp = [rgb('#3c7490'), rgb('#305c78'), rgb('#233a58')];
-const HOOP: Ramp = [rgb('#fbf8ec'), rgb('#e2e4e2'), rgb('#b2bacc')];
-const FAR_HOOP: Ramp = [rgb('#c0c8d0'), rgb('#a4aec0'), rgb('#8088a4')];
-const OLD_SKIN: Ramp = [rgb('#efbd98'), rgb('#d2946f'), rgb('#94593f')];
-const FAR_OLD: Ramp = [rgb('#d49a76'), rgb('#b57a58'), rgb('#7c4a3c')];
-const SEA_TROUSERS: Ramp = [rgb('#748088'), rgb('#4a565e'), rgb('#2c323e')];
+/* His jersey, near and far, and the hoops on each. */
+const WOOL = mat('#1c3148 #2a4a6a #3f7a94 #6aa8bc');
+const FAR_WOOL = mat('#182840 #233a58 #305c78 #3c7490');
+const HOOP = mat('#3c4a66 #b2bacc #e2e4e2 #fbf8ec');
+const FAR_HOOP = mat('#30385a #8088a4 #a4aec0 #c0c8d0');
+const OLD = mat('#5c3230 #94593f #d2946f #efbd98');
+const SEA_TROUSERS = mat('#1c1f28 #2c323e #4a565e #748088');
 const WELLIES: Ramp = [rgb('#8ccc78'), rgb('#4a9c5a'), rgb('#256048')];
 const FAR_WELLIES: Ramp = [rgb('#4c9458'), rgb('#33784a'), rgb('#1c4a3e')];
 /** How wide his sheet is, for finding the rows of it. */
@@ -349,32 +359,20 @@ export interface Jaume {
 
 /** One of them on, with the foot at `x`, `y`. */
 function welly(sheet: Sheet, near: boolean, x: number, y: number, tip = false): void {
-  const c = tonesOf(near ? WELLIES : FAR_WELLIES);
+  const c = near ? WELLIES : FAR_WELLIES;
   const rows = tip ? TIPPED_WELLY : WELLY;
-  draw(sheet, { 1: c[0], 2: c[1], 3: c[2], 4: c[3], S: rgb('#1b2f2c') }, rows, Math.round(x) - 4, Math.round(y) + 1 - rows.length);
-}
-
-/** A leg sat down: a thigh flat enough to put a cup on, a corner at the knee with the light on it, and a shin straight down out of that into the boot. */
-function lap(sheet: Sheet, cloth: Ramp, x: number, y: number, knee: number): void {
-  const c = tonesOf(cloth);
   sheet.next();
-  facet(sheet, c[1], x, y, knee, y, knee, y + 5, knee - 1, y + 9, knee - 6, y + 9, knee - 7, y + 5, x, y + 5);
-  facet(sheet, c[0], x + 2, y - 1, knee - 1, y - 1, knee, y, knee, y + 1, x, y + 1);
-  facet(sheet, c[3], x, y + 4, knee - 7, y + 4, knee - 7, y + 6, x, y + 6);
-  facet(sheet, c[3], knee - 7, y + 4, knee - 6, y + 4, knee - 5, y + 9, knee - 7, y + 9);
-  sheet.box(knee - 2, y - 1, 2, 1, towards(c[0], [255, 250, 232], 0.45));
-  crease(sheet, c[2], knee - 5, y + 3, knee - 3, y + 2);
+  draw(sheet, { 1: c[0], 2: c[1], 3: towards(c[1], c[2], 0.6), 4: c[2], S: rgb('#1b2f2c') }, rows, Math.round(x) - (tip ? 4 : 5), Math.round(y) + 1 - rows.length);
 }
 
 /** The hoops go round whatever is in it: `where` says how far along that is, and whether there is one there. */
-function hooped(sheet: Sheet, face: 1 | -1, wool: Ramp, hoop: Ramp, where: (x: number, y: number) => number): void {
-  const [from, to] = [tonesOf(wool), tonesOf(hoop)];
+function hooped(sheet: Sheet, face: 1 | -1, wool: Mat, hoop: Mat, where: (x: number, y: number) => number): void {
   sheet.color.forEach((c, i) => {
-    const tone = c ? from.indexOf(c as Paint) : -1;
-    if (tone < 0) return;
+    const tone = c ? wool.indexOf(c as Paint) : -1;
+    if (tone < 1) return;
     const [x, y] = [(i % WIDE) - (WIDE >> 1), Math.floor(i / WIDE) - (sheet.color.length / WIDE - 7)];
     const at = where(face > 0 ? x : -1 - x, y);
-    if (((Math.round(at) % 4) + 4) % 4 === 1) sheet.color[i] = to[tone];
+    if (((Math.round(at) % 4) + 4) % 4 === 1) sheet.color[i] = hoop[tone];
   });
 }
 /** How far down an arm somewhere is. */
@@ -392,50 +390,47 @@ const downArm = (a: Spot, b: Spot, c: Spot) => (x: number, y: number): number =>
 
 export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, glances }: Jaume = {}): Picture {
   const sheet = new Sheet(m.face, WIDE);
-  const hip = m.sitting ? -BARREL : -15;
+  const hip = m.sitting ? -BARREL : -21 + bobbed(m);
+  const up = hip - (m.sitting ? 13 : 14) - m.breath;
+  // His head sinks into his shoulders until there is something to hold it up for.
+  const slumped = !(straight || combed || hurrah || stuck);
   // On its side, held on by thirty years.
   if (stuck) draw(sheet, CASK_PAINT, LYING, -21, hip - 10);
-  if (m.sitting) {
-    lap(sheet, farOf(SEA_TROUSERS), 2, hip - 2, 18);
-    welly(sheet, false, 17, 0);
-    lap(sheet, SEA_TROUSERS, -5, hip - 1, 13);
-    welly(sheet, true, 11, 0);
-  }
-  const walks = () => legs(sheet, m, { hip, gap: 3.4, w: 6, hem: 5, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
-  if (!m.sitting) walks();
-  const up = hip - 13 - m.breath;
+  const walks = () => legs(sheet, m, { hip, apart: 4, cloth: SEA_TROUSERS, widths: [6.8, 5.6, 4.6] }, (x, y, as, far) => welly(sheet, !far, x, y, as !== 'flat' && y < 0));
   const hush = m.sitting && m.arms === 'hips';
   const rod = m.arms === 'hold' || hush || (m.sitting && m.arms === 'fold');
   const shows = m.talking && m.arms === 'hold';
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-3, 7], [0, 14], [4, 6], [3, 13]) : REACH[m.arms];
-  const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
+  const [ne, nh, fe, fh] = m.arms === 'down' ? (m.sitting ? ([[0, 7], [10, 10], [4, 6], [9, 8]] as const) : hangs(m, [-2.5, 8], [-1, 15], [3, 8], [3, 15])) : REACH[m.arms];
   const along: Partial<Record<'near' | 'far', (x: number, y: number) => number>> = {};
-  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
-    const from: Spot = [near ? -5 : 4, up + 4];
+  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: HandName) => {
+    const from: Spot = [near ? -6.5 : 6, up + 4];
     const [e, to]: [Spot, Spot] = [[from[0] + elbow[0], from[1] + elbow[1]], [from[0] + hand[0], from[1] + hand[1]]];
-    sleeved(sheet, { from, elbow: e, hand: to, sleeve: near ? SLEEVE : FAR_WOOL, skin: near ? OLD_SKIN : FAR_OLD, w: 6, trim: near ? rgb('#5c98ae') : rgb('#346a86'), grip });
+    body.arm(sheet, { shoulder: from, elbow: e, wrist: to, sleeve: near ? WOOL : FAR_WOOL, skin: OLD, widths: [6.4, 5.6, 4.8], grip, flip: grip !== 'hang' && hand[0] < 0, far: !near });
     along[near ? 'near' : 'far'] = downArm(from, e, to);
   };
   // The far one comes out from behind him either way, and with a rod in it goes on up to that.
-  if (rod) arm(false, [8, 6], [7, 6]);
-  else arm(false, fe, fh, held);
-  // On its way back that hand goes by behind his legs, and does not meet the other in front of them.
-  if (m.phase !== null && !m.sitting && !rod) walks();
+  const far = () => (rod ? arm(false, [6, 7], [5, 6]) : arm(false, fe, fh, GRIPS[m.arms]));
+  if (m.sitting) {
+    body.leg(sheet, { hip: [3, hip - 2], knee: [19, hip - 3], ankle: [20, -5], cloth: SEA_TROUSERS, widths: [6.6, 5.4, 4.6], far: true });
+    welly(sheet, false, 20, 0);
+    far();
+  } else {
+    far();
+    walks();
+  }
   // A back that has been bent over a hole in the ice, or would have been if there were any.
-  const c = tonesOf(WOOL);
-  const f = cutter(sheet, 0, up);
-  sheet.next();
-  f(tonesOf(SEA_TROUSERS)[3], -6, 11, 6, 11, 6, 14, -6, 14);
-  sheet.next();
-  f(c[1], -5, 0, 4, 0, 7, 3, 8, 11, 6, 13, -6, 13, -9, 10, -9, 3);
-  f(c[0], -5, 0, -2, 0, -5, 6, -6, 13, -9, 10, -9, 3);
-  f(c[3], 5, 1, 7, 3, 8, 11, 6, 13, 3, 13, 5, 7);
-  crease(sheet, c[4], -5, up + 11, -2, up + 10);
-  crease(sheet, c[3], 1, up + 11, 4, up + 9);
-  // His head sinks into his shoulders until there is something to hold it up for.
-  const chin = up + (straight || combed || hurrah || stuck ? 0 : 2);
+  const trunk: body.Torso = { top: [0, up], hem: [0, hip + 2], sh: 8, waist: 6.4, low: 6.8, hunch: slumped ? 1.5 : 0 };
+  const jersey = body.torso(sheet, trunk, WOOL);
+  body.band(sheet, jersey, hip, WOOL, 1, 2);
+  // The lap goes in front of the jersey.
+  if (m.sitting) {
+    body.leg(sheet, { hip: [-3, hip], knee: [12, hip], ankle: [10, -5], cloth: SEA_TROUSERS, widths: [7, 5.8, 4.8] });
+    welly(sheet, true, 10, 0);
+  }
+  const chin = up + (slumped ? 2 : 0);
   // His arm goes in under the beard, as everything does.
   const beard = () => {
+    sheet.next();
     draw(sheet, FISHER_PAINT, face, -8, chin - 15);
     draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin + 2);
   };
@@ -443,22 +438,22 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
   const bald = combed ? [...(capped ? FISHER.slice(0, 9) : COMBED), ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;
   const bare = glances ? over(bald, 12, [bald[12].replace(/Sek/g, 'ekS')]) : bald;
   const face = m.blink && !hurrah ? over(bare, 12, [bare[12].replace(/[ek]/g, 'D')]) : bare;
-  if (rod && !shows && !hush && !hurrah) arm(true, [-2, 7], [8, 8]);
+  if (rod && !shows && !hush && !hurrah) arm(true, [-1, 8], [10, 8]);
   beard();
   if (rod) {
     // The butt of it, tucked under his arm; the rest is drawn in the harbour, where it moves.
     sheet.limb(2, ramp('#a87c48', '#7a5a34'), 4, hip + 2, 10, hip - 8);
-    palmed(sheet, FAR_OLD, 10, up + 9, 'fist');
+    body.hand(sheet, 'hold', [10, up + 9], OLD);
   }
-  if (hurrah) arm(true, [-7, -4], [-8, -16 - m.lift], 'open');
+  if (hurrah) arm(true, [-7, -4], [-8.5, -16 - m.lift], 'open');
   // A finger up to where his mouth must be.
-  else if (hush) arm(true, [-2, 7], [10, 2], 'finger');
-  else if (rod && !shows) palmed(sheet, OLD_SKIN, 4, hip - 2, 'fist');
+  else if (hush) arm(true, [-1, 8], [12, 2], 'finger');
+  else if (rod && !shows) body.hand(sheet, 'fist', [4, hip - 2], OLD);
   // It was this big.
-  else if (rod) arm(true, [-6, 5], [-10, -3 - m.lift], 'open');
-  else arm(true, ne, nh, held);
-  hooped(sheet, m.face, WOOL, HOOP, (x, y) => y - up + (x > 4 ? 1 : x < -6 ? 1 : 0));
-  if (along.near) hooped(sheet, m.face, SLEEVE, HOOP, along.near);
+  else if (rod) arm(true, [-6, 6], [-11, -3 - m.lift], 'open');
+  else arm(true, ne, nh, GRIPS[m.arms]);
+  hooped(sheet, m.face, WOOL, HOOP, (x, y) => y - up + (x > 5 ? 1 : x < -7 ? 1 : 0));
+  if (along.near) hooped(sheet, m.face, WOOL, HOOP, along.near);
   if (along.far) hooped(sheet, m.face, FAR_WOOL, FAR_HOOP, along.far);
   const made = sheet.finish();
   return m.sitting ? { ...made, oy: made.oy - BARREL } : made;
@@ -491,26 +486,6 @@ export const DOLORS_MOUTH = [[], rowsOf(`
   ...oddrSREEEERSs..
   .....dDSRMMMMRd...
   ......dddRRRRd....`)];
-/* Q q u her blouse; A a c her apron. */
-export const BLOUSE = rowsOf(`
-  .......DddSSs...........
-  ....QQQQDdsSSQQqu.......
-  ..QQQqqqQDdsSQqqqquu....
-  .QQqqqqqqQDdQqqqqqquu...
-  .QqqqqqAAAAAAAAaqqqqu...
-  QQqqqAAAAAAAAAAAaaqquu..
-  QqqqAAAAAAAAAAAAAaaqquu.
-  QqqAAAAAAAAAAAAAAaaaquu.
-  QqqAAAAAAAAAAAAAAAaacuu.
-  uqqAAAAAAAAAAAAAAAaaccu.
-  .uqaAAAAAAAaAAAAAaaacu..
-  .uuqaaAAAaaaaaAAaaaccu..
-  ..uuccccccccccccccccu...
-  ..uQCCCCCCCCCCCCCCaau...
-  ..qccccccccccccccccccu..
-  .qAAAAAacAAAAAacAAaacu..
-  .qAAAAAacAAAAAacAAaacu..
-  .AAAAAaacAAAAaacAaaccc..`);
 /** Her face when an answer has gone home. */
 const DOLORS_HIT = rowsOf(`
   .hhhxdbbSSSSbbhhx.
@@ -528,58 +503,56 @@ export const DOLORS_PAINT: Paints = {
   H: rgb('#d8663a'), h: rgb('#a8402a'), x: rgb('#6e2430'), j: rgb('#f0c04c'), b: rgb('#6e2430'), o: rgb('#f0c04c'), R: rgb('#c8283c'),
   Q: rgb('#d9667a'), q: rgb('#b8455a'), u: rgb('#7c2c46'), A: rgb('#fbf8ee'), a: rgb('#d9d2d4'), c: rgb('#aca0b4'), C: rgb('#e6dfe0')
 };
-export const BLOUSE_SLEEVE = ramp('#b8455a', '#8a2f42');
-export const FAR_BLOUSE: Ramp = [rgb('#a03c54'), rgb('#842c44'), rgb('#5c1f3a')];
 export const HAM: Ramp = [rgb('#fbd3b8'), rgb('#eab094'), rgb('#b06a5c')];
-export const FAR_HAM: Ramp = [rgb('#ecb89c'), rgb('#d29680'), rgb('#96584e')];
 const CLOTH = ramp('#e4ecee', '#a4b4c8');
-const APRON = ramp('#fbf8ee', '#c9c0c8');
-const DOLORS_SHOE = ramp('#5a4038');
-const UNDER_APRON: Ramp = [rgb('#f7c2b4'), rgb('#e0857c'), rgb('#a84c58')];
 const GLASS = ramp('#d5e6e4', '#9dbcc4');
+const LINEN = mat('#6e5a68 #c4b8c6 #efe9e4 #fffcf2');
+export const RED_BLOUSE = mat('#4e1830 #8a2f42 #b8455a #d9667a');
+export const FAR_RED = mat('#3e1428 #5c1f3a #842c44 #a03c54');
+const SKIRT = mat('#4a1c2c #7c2c46 #a84c58 #e0857c');
+export const HAM_SKIN = mat('#7c3c34 #b06a5c #eab094 #fbd3b8');
+const STOCKING = mat('#1d1722 #33283a #4a3a4a #6a5668');
+const HER_SHOE = mat('#1d1722 #33283a #5a4038 #7c5a48');
 
 /** What a bout does to them: `strikes` with a finger out for whoever they are against, or `reels` from what came back. */
 export type Bout = 'strikes' | 'reels';
 
-/** What is under the bar when there is one: her apron with its frill, and the skirt with its own. */
+/** What is under the bar when there is one: her skirt and the apron with its frill. */
 function skirts(sheet: Sheet, hip: number): void {
-  const [r, a] = [tonesOf(UNDER_APRON), tonesOf(APRON)];
-  sheet.next();
-  facet(sheet, r[1], -11, hip + 5, 9, hip + 5, 11, hip + 12, -12, hip + 12);
-  facet(sheet, r[0], -11, hip + 5, -7, hip + 5, -8, hip + 12, -12, hip + 12);
-  facet(sheet, r[3], 5, hip + 5, 9, hip + 5, 11, hip + 12, 6, hip + 12);
-  for (const x of [-7, -2, 3]) facet(sheet, r[3], x, hip + 7, x + 1, hip + 7, x + 2, hip + 12, x, hip + 12);
-  sheet.box(-12, hip + 11, 23, 1, r[2]);
-  sheet.next();
-  facet(sheet, a[0], -10, hip - 1, 8, hip - 1, 11, hip + 7, -12, hip + 7);
-  facet(sheet, a[2], 5, hip - 1, 8, hip - 1, 11, hip + 7, 6, hip + 7);
+  const skirt = body.paint(sheet, body.poly([-10, hip - 2], [10, hip - 2], [12, hip + 12], [-13, hip + 12]), SKIRT, { dim: 0.22 });
+  for (const x of [-7, 7]) body.line(sheet, SKIRT, 1, [x * 0.8, hip + 1], [x, hip + 11], skirt);
+  const apron = body.paint(sheet, body.poly([-7, hip - 1], [8, hip - 1], [10, hip + 8], [-10, hip + 8]), LINEN, { dim: 0.25 });
   // Gathered at the waist, so its folds open on the way down.
-  for (const x of [-5, 1]) {
-    facet(sheet, a[2], x - 1, hip, x + 1, hip, x + 2, hip + 7, x - 1, hip + 7);
-    crease(sheet, a[3], x + 1, hip, x + 1, hip + 6);
-  }
-  // The frill: one tuck after another, each lit on its near side.
-  for (let i = 0; i < 6; i++) {
-    const x = -12 + i * 4;
-    sheet.box(x, hip + 7, 3, 1, i > 4 ? a[2] : a[0]);
-    sheet.box(x, hip + 8, 3, 1, i > 4 ? a[3] : a[2]);
-    if (i < 5) sheet.box(x + 3, hip + 7, 1, 1, a[3]);
-  }
+  for (const x of [-3, 4]) body.line(sheet, LINEN, 1, [x * 0.7, hip + 1], [x, hip + 5], apron);
+  // The frill: one tuck after another.
+  body.band(sheet, apron, hip + 6, LINEN, 1);
+  for (let x = -9; x < 10; x += 3) body.dots(sheet, LINEN, 1, [[x, hip + 7]], apron);
+}
+
+/** Her from the neck to the waist: a blouse open at the throat, and the bib of the apron over it. `by` is how far she has gone with it. */
+function bodice(sheet: Sheet, up: number, hip: number, by = 0): void {
+  const trunk: body.Torso = { top: [by, up], hem: [0, hip], sh: 11.5, waist: 8, low: 10 };
+  const on = body.torso(sheet, trunk, RED_BLOUSE);
+  body.paint(sheet, body.poly([by - 4, up], [by + 4, up], [by + 0.5, up + 6]), HAM_SKIN, { flat: 2, patch: true });
+  const bib = body.both(body.poly([by - 5, up + 7], [by + 6, up + 7], [8, hip], [-7, hip]), on);
+  body.paint(sheet, bib, LINEN, { dim: 0.22 });
+  for (const side of [-1, 1]) body.line(sheet, LINEN, 2, [by + side * 5, up + 7], [by + side * 6, up + 1], on);
+  body.band(sheet, on, hip - 2, LINEN, 1, 2);
 }
 
 export function dolors(m: Moment, bout?: Bout): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? 0 : -15;
-  sheet.modelled = true;
+  // Behind the bar she is drawn from the waist, with her head where it was.
+  const hip = m.sitting ? 0 : -21 + bobbed(m);
+  const up = hip - 18 - m.breath + (m.sitting ? 0 : 1);
   if (!m.sitting) {
-    legs(sheet, m, { hip: -12, gap: 4, w: 6, cloth: ramp('#4a3a4a', '#33283a') }, (near, x, y, tip) => clog(sheet, near ? DOLORS_SHOE : farOf(DOLORS_SHOE), rgb('#1d1722'), x - 1, y, { tip }));
+    legs(sheet, m, { hip, apart: 4, cloth: STOCKING, widths: [6.4, 5, 4] }, (x, y, as, far) => body.shoe(sheet, as, x, y, HER_SHOE, far));
     skirts(sheet, hip);
   }
-  const up = hip - 18 - m.breath;
-  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
-    const [x, y] = [near ? -9 : 9, up + 5];
+  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: HandName) => {
+    const [x, y] = [near ? -9.5 : 9.5, up + 5];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? BLOUSE_SLEEVE : FAR_BLOUSE, skin: near ? HAM : FAR_HAM, w: 8, bare: 6, ends: 'rolled', size: 2, grip });
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: to, sleeve: near ? RED_BLOUSE : FAR_RED, skin: HAM_SKIN, widths: [8, 6.8, 5.4], to: 0.25, grip, flip: grip !== 'hang' && hand[0] < 0, far: !near });
     return to;
   };
   if (bout) {
@@ -587,11 +560,12 @@ export function dolors(m: Moment, bout?: Bout): Picture {
     const by = hit ? -3 : 3;
     // The whole of her goes with it, one way or the other.
     if (hit) arm(false, [6, -1], [9, -10 - m.lift], 'open');
-    draw(sheet, DOLORS_PAINT, BLOUSE, by - 12, up);
+    bodice(sheet, up, hip, by);
     let rows = hit ? over(DOLORS, 7, DOLORS_HIT) : DOLORS;
     if (m.mouth) rows = over(rows, 14, DOLORS_MOUTH[m.mouth]);
+    sheet.next();
     draw(sheet, DOLORS_PAINT, rows, by * 2 - 9, up - (hit ? 14 : 12));
-    if (!hit) arm(false, [6, 3], [15, 3 - m.lift], 'point');
+    if (!hit) arm(false, [5, 7], [15, 5 - m.lift], 'point');
     arm(true, hit ? [0, 7] : [-6, 5], hit ? [10, 4] : [1, 11], hit ? 'flat' : 'fist');
     return sheet.finish();
   }
@@ -600,30 +574,42 @@ export function dolors(m: Moment, bout?: Bout): Picture {
   const leaning = m.sitting && m.arms === 'fold';
   const planted = leaning || (m.sitting && m.arms === 'down');
   const scolding = m.talking && !planted && m.arms !== 'up' && m.arms !== 'fold';
-  const [ne, nh, fe, fh] = leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const) : REACH[m.arms];
-  const held: Grip = planted ? 'flat' : m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
-  if (!polishing && !scolding) arm(false, fe, fh, held);
-  draw(sheet, DOLORS_PAINT, BLOUSE, leaning ? -11 : -12, up);
+  const [ne, nh, fe, fh] = leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const)
+    : m.arms === 'down' ? hangs(m, [-3.5, 8], [-1, 15], [3.5, 8], [1, 15]) : m.arms === 'fold' ? ([[-2, 11], [12, 11], [3, 8], [-11, 5]] as const) : REACH[m.arms];
+  const held: HandName = planted ? 'flat' : GRIPS[m.arms];
+  // Folded, or planted on the bar, they lie across her.
+  const across = leaning || m.arms === 'fold';
+  if (!polishing && !scolding && !across) arm(false, fe, fh, held);
+  bodice(sheet, up, hip, leaning ? 1 : 0);
+  const under = across && !polishing ? arm(false, fe, fh, held) : null;
   let rows = m.mouth ? over(DOLORS, 14, DOLORS_MOUTH[m.mouth]) : DOLORS;
   if (m.blink) rows = over(rows, 10, [rows[10].replace(/[lk]/g, 'S'), rows[11].replace(/[ek]/g, 'l')]);
+  sheet.next();
   draw(sheet, DOLORS_PAINT, rows, leaning ? -3 : -9, up - (leaning ? 11 : 15));
   if (scolding) {
     // One finger, which has emptied this room before.
     arm(false, [5, 5], [11, -4 - m.lift], 'finger');
     arm(true, [-7, 6], [-1, 11], 'fist');
   } else if (polishing) {
-    const [x, y] = arm(false, [3, 6], [2, 4]);
+    const [x, y] = arm(false, [3, 7], [-2, 5]);
     sheet.next();
     sheet.box(x - 1, y - 7, 6, 8, GLASS);
     sheet.box(x, y - 6, 1, 5, [255, 255, 255]);
-    palmed(sheet, HAM, x, y, 'fist', 2);
-    const [hx, hy] = arm(true, [0, 8], [12, 5 - m.breath * 2]);
+    body.hand(sheet, 'hold', [x, y], HAM_SKIN);
+    const [hx, hy] = arm(true, [0, 9], [12, 6 - m.breath * 2]);
     sheet.next();
     sheet.box(hx - 1, hy - 3, 6, 5, CLOTH);
     sheet.box(hx + 1, hy + 2, 4, 4, CLOTH);
     sheet.box(hx + 1, hy + 4, 4, 1, rgb('#c9524a'));
-    palmed(sheet, HAM, hx - 2, hy, 'fist', 2);
-  } else arm(true, ne, nh, held);
+    body.hand(sheet, 'fist', [hx, hy], HAM_SKIN);
+  } else {
+    arm(true, ne, nh, held);
+    // Folded, the other hand comes out over the arm on top.
+    if (under && !leaning) {
+      sheet.piece();
+      body.hand(sheet, 'flat', under, HAM_SKIN);
+    }
+  }
   return sheet.finish();
 }
 
@@ -658,44 +644,35 @@ const QUIM_PAINT: Paints = {
   1: rgb('#a08c6c'), 2: rgb('#786450'), 3: rgb('#4a3a3c'), p: rgb('#4a3a3c'), H: rgb('#cfc8cc'), h: rgb('#a49ca8'), x: rgb('#6e6478'), b: rgb('#8a8290'), R: rgb('#ff9a86'), q: rgb('#a83444'),
   J: rgb('#9cae70'), j: rgb('#7a8a5a'), v: rgb('#4c5a40'), W: rgb('#f4ead2'), w: rgb('#d3c3b4'), u: rgb('#a8968e'), C: rgb('#d9544a'), c: rgb('#983244'), K: rgb('#43302a'), G: rgb('#f0c04c'), B: rgb('#8a5a3a')
 };
-const TWEED: Ramp = [rgb('#a9b87c'), rgb('#76875a'), rgb('#445046')];
-const FAR_TWEED: Ramp = [rgb('#74835a'), rgb('#5c6a48'), rgb('#3e4a42')];
-const CORDS: Ramp = [rgb('#9c8260'), rgb('#705a48'), rgb('#46343a')];
-const PINK: Ramp = [rgb('#fbcaa8'), rgb('#e8a180'), rgb('#a85c4c')];
-const FAR_PINK: Ramp = [rgb('#e2a484'), rgb('#c98568'), rgb('#8c4c44')];
-const BROGUES: Ramp = [rgb('#a8643c'), rgb('#74402a'), rgb('#422428')];
+const TWEED = mat('#2e3630 #445046 #76875a #a9b87c');
+const FAR_TWEED = mat('#28302c #3e4a42 #5c6a48 #74835a');
+const CORDS = mat('#2c2028 #46343a #705a48 #9c8260');
+const PINK = mat('#6a302c #a85c4c #e8a180 #fbcaa8');
+const BROGUES = mat('#2a1418 #422428 #74402a #a8643c');
+const SHIRTING = mat('#6e5a58 #c9b49c #ecdfc6 #fffaf0');
 
 /** A jacket that has not met in the middle since 1988, and what has come between the two halves of it. */
-function belly(sheet: Sheet, x: number, up: number): void {
-  const [j, w] = [tonesOf(TWEED), [QUIM_PAINT.W, QUIM_PAINT.w, QUIM_PAINT.u]];
-  const f = cutter(sheet, x, up);
-  sheet.next();
-  // The far half, which is mostly behind him.
-  f(tonesOf(FAR_TWEED)[1], 4, 0, 7, 0, 11, 4, 10, 15, 5, 15);
-  sheet.next();
-  f(w[0], -2, 1, 5, 1, 8, 3, 11, 8, 11, 11, 8, 13, -2, 13);
-  f(w[1], 11, 8, 11, 11, 8, 13, -2, 13, -2, 12, 6, 11, 9, 8);
+function belly(sheet: Sheet, x: number, up: number, hip: number): void {
+  const trunk: body.Torso = { top: [x, up], hem: [x * 0.5, hip + 2], sh: 8.6, waist: 8.8, low: 8.8, belly: 4, hunch: 1 };
+  const coat = body.torso(sheet, trunk, TWEED);
+  // Out between the fronts of the jacket, which gave up on meeting over it.
+  sheet.piece();
+  const shirt = body.paint(sheet, body.poly([x, up + 1], [x + 5, up + 1], [x + 7, up + 5], [x + 9, up + 9], [x + 9, hip - 2], [x + 6, hip], [x + 1, hip], [x, up + 8]), SHIRTING);
+  const at = (y: number): number => Math.round(body.middle(trunk, y)) + 5;
   // It pulls at the buttons that are left.
-  crease(sheet, w[1], x + 3, up + 5, x + 4, up + 5);
-  crease(sheet, w[2], x + 3, up + 9, x + 5, up + 8);
-  sheet.box(x + 6, up + 5, 1, 1, QUIM_PAINT.B);
-  sheet.box(x + 7, up + 9, 1, 1, QUIM_PAINT.B);
-  sheet.next();
-  f(QUIM_PAINT.K, -3, 13, 9, 13, 8, 15, -3, 15);
-  f(QUIM_PAINT.G, 4, 13, 6, 13, 6, 15, 4, 15);
-  sheet.next();
-  f(j[1], -6, 1, -1, 0, 2, 3, 0, 8, 1, 14, -1, 15, -10, 15, -9, 9, -9, 4);
-  f(j[0], -6, 1, -4, 1, -5, 8, -7, 15, -10, 15, -9, 9, -9, 4);
-  f(j[3], 0, 5, 1, 5, 0, 8, 1, 14, -1, 15, -3, 15, -2, 9);
-  // A lapel with a corner to it.
-  f(j[0], -2, 1, 0, 1, 2, 4, 0, 6, -1, 5, -2, 6);
-  crease(sheet, j[3], x - 2, up + 6, x, up + 7);
+  for (const y of [up + 6, up + 10]) {
+    body.line(sheet, SHIRTING, 1, [at(y) - 2, y], [at(y) - 1, y], shirt);
+    body.dots(sheet, BROGUES, 2, [[at(y), y]]);
+  }
+  body.band(sheet, shirt, hip - 2, BROGUES, 1, 2);
+  // One brace down it, which is all that is left in charge.
+  body.line(sheet, CORDS, 1, [x + 1, up + 1], [x + 3, hip - 3], shirt);
+  sheet.piece();
+  sheet.box(at(hip - 2), hip - 2, 2, 2, QUIM_PAINT.G);
   // A pocket, with the flap out.
-  f(j[0], -8, 10, -4, 10, -4, 12, -8, 12);
-  crease(sheet, j[3], x - 8, up + 12, x - 4, up + 12);
-  sheet.next();
-  f(QUIM_PAINT.C, -2, -1, 5, -1, 5, 1, 3, 2, 2, 5, 0, 2);
-  f(QUIM_PAINT.c, 2, 1, 5, 0, 5, 1, 3, 2, 2, 5, 1, 3);
+  body.line(sheet, TWEED, 0, [x - 7, hip - 4], [x - 3, hip - 4], coat);
+  body.line(sheet, TWEED, 3, [x - 7, hip - 5], [x - 3, hip - 5], coat);
+  body.paint(sheet, body.poly([x - 2, up], [x + 6, up], [x + 4, up + 3], [x + 3, up + 6], [x + 1, up + 3]), matOf('#d9544a', '#983244'));
 }
 /** How high his stool is, in pixels. */
 const STOOL = 21;
@@ -713,22 +690,20 @@ const QUIM_HIT = rowsOf(`
 /** `dry` is wherever nobody has given him anything: he holds up the hand that it ought to be in, and looks at that. */
 export function quim(m: Moment, bout?: Bout, dry = false): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? -STOOL : -14;
-  if (m.sitting) {
-    leg(sheet, { hip: [1, hip - 3], knee: [12, hip - 3], foot: [14, hip + 8], cloth: farOf(CORDS), w: 6 });
-    clog(sheet, farOf(BROGUES), rgb('#241d28'), 15, hip + 11);
-    leg(sheet, { hip: [-4, hip - 2], knee: [8, hip - 2], foot: [5, hip + 10], cloth: CORDS, w: 7, hem: 6 });
-    clog(sheet, BROGUES, rgb('#241d28'), 6, hip + 13);
-  }
-  const walks = () => legs(sheet, m, { hip, gap: 3.6, w: 7, hem: 6, cloth: CORDS }, (near, x, y, tip) => clog(sheet, near ? BROGUES : farOf(BROGUES), rgb('#241d28'), x, y, { tip }));
-  if (!m.sitting) walks();
+  const hip = m.sitting ? -STOOL : -21 + bobbed(m);
   const up = hip - 13 - m.breath;
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-3, 7], [0, 14], [4, 6], [4, 13]) : REACH[m.arms];
-  const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
-  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
-    const [x, y] = [near ? -6 : 5, up + 4];
+  const shod = (x: number, y: number, as: Foot['as'], far: boolean) => body.shoe(sheet, as, x, y, BROGUES, far);
+  const walks = () => legs(sheet, m, { hip, apart: 5, cloth: CORDS, widths: [7, 5.6, 4.6] }, shod);
+  if (m.sitting) {
+    // One foot up on the rung and the other a little farther out.
+    body.leg(sheet, { hip: [1, hip - 2], knee: [13, hip - 2], ankle: [14, -12], cloth: CORDS, widths: [6.6, 5.4, 4.4], far: true });
+    shod(14, -9, 'flat', true);
+  }
+  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-2.5, 8], [-1, 15], [3, 8], [4, 15]) : REACH[m.arms];
+  const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: HandName) => {
+    const [x, y] = [near ? -7 : 6, up + 4];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? TWEED : FAR_TWEED, skin: near ? PINK : FAR_PINK, w: 6, grip });
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: to, sleeve: near ? TWEED : FAR_TWEED, skin: PINK, widths: [6.6, 5.6, 4.8], grip, flip: grip !== 'hang' && hand[0] < 0, far: !near });
     return to;
   };
   const pint = (x: number, y: number) => {
@@ -737,42 +712,55 @@ export function quim(m: Moment, bout?: Bout, dry = false): Picture {
     sheet.box(x, y - 8, 6, 2, ramp('#fff8e4', '#e2d2ba'));
     sheet.box(x + 1, y - 5, 1, 6, rgb('#ffe08a'));
   };
+  const lap = () => {
+    if (!m.sitting) return;
+    body.leg(sheet, { hip: [-4, hip - 1], knee: [8, hip - 1], ankle: [6, -10], cloth: CORDS, widths: [7.2, 5.8, 4.6] });
+    shod(6, -7, 'flat', false);
+  };
+  const done = (): Picture => {
+    const made = sheet.finish();
+    return m.sitting ? { ...made, oy: made.oy - STOOL } : made;
+  };
   if (bout) {
     const hit = bout === 'reels';
     const by = hit ? -2 : 2;
     arm(false, hit ? [6, -3] : [7, 2], hit ? [10, -12 - m.lift] : [15, 0 - m.lift], hit ? 'open' : 'point');
-    belly(sheet, by, up);
+    if (!m.sitting) walks();
+    belly(sheet, by, up, hip);
+    lap();
     const mouth = m.mouth || hit ? QUIM_MOUTH[m.mouth || 1] : QUIM.slice(14, 16);
+    sheet.next();
     draw(sheet, QUIM_PAINT, hit ? [...QUIM_HIT, ...QUIM.slice(10, 14), ...mouth] : over(QUIM, 14, mouth), by * 2 - 9, up - (hit ? 11 : 12));
     if (hit) draw(sheet, QUIM_PAINT, QUIM.slice(0, 5), -17, up - 22);
-    const [hx, hy] = arm(true, hit ? [0, 8] : [-1, 8], hit ? [12, 6] : [11, 8]);
+    const [hx, hy] = arm(true, hit ? [0, 8] : [-1, 8], hit ? [13, 6] : [12, 8]);
     pint(hx + 1, hy);
     // Some of it has not stopped yet.
     if (hit) for (const [dx, dy] of [[8, -10], [10, -7], [5, -12]]) sheet.box(hx + dx, hy + dy, 1, 2, rgb('#eda63c'));
-    palmed(sheet, PINK, hx, hy + 1, 'fist');
-    const made = sheet.finish();
-    return m.sitting ? { ...made, oy: made.oy - STOOL } : made;
+    body.hand(sheet, 'hold', [hx, hy + 1], PINK);
+    return done();
   }
   // On its way up, his beer stops for anything worth hearing.
   const stopped = m.sitting && m.arms === 'up';
   const drinking = m.arms === 'hold' || stopped;
-  if (!drinking) {
-    arm(false, fe, fh, held);
-    if (m.phase !== null && !m.sitting) walks();
-  }
-  else if (m.talking) arm(false, [7, 4], [12, -3 + m.lift], 'open');
-  belly(sheet, 0, up);
+  // A hand held out in front is drawn over the jacket, or it floats.
+  const across = m.arms === 'fold';
+  if (!drinking && !across) arm(false, fe, fh, GRIPS[m.arms]);
+  if (!m.sitting) walks();
+  belly(sheet, 0, up, hip);
+  lap();
+  if (drinking && m.talking) arm(false, [7, 5], [12, -3 + m.lift], 'open');
+  if (across) arm(false, fe, fh, 'fist');
   let rows = m.mouth ? over(QUIM, 14, QUIM_MOUTH[m.mouth]) : QUIM;
   if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
+  sheet.next();
   draw(sheet, QUIM_PAINT, rows, -9, up - 14);
-  if (drinking && dry) arm(true, [-1, 8], [14, 3], 'palm');
+  if (drinking && dry) arm(true, [0, 9], [15, 3], 'palm');
   else if (drinking) {
-    const [x, y] = arm(true, stopped ? [4, 8] : [-1, 8], stopped ? [13, -4] : [14, 5 - m.lift]);
+    const [x, y] = arm(true, stopped ? [5, 8] : [0, 9], stopped ? [14, -4] : [15, 5 - m.lift]);
     pint(x + 1, y);
-    palmed(sheet, PINK, x, y + 1, 'fist');
-  } else arm(true, ne, nh, held);
-  const made = sheet.finish();
-  return m.sitting ? { ...made, oy: made.oy - STOOL } : made;
+    body.hand(sheet, 'hold', [x, y + 1], PINK);
+  } else arm(true, ne, nh, GRIPS[m.arms]);
+  return done();
 }
 
 // ------------------------------------------------- what they have about them
@@ -893,5 +881,5 @@ export const boots = (all: boolean): Picture => once(`boots${all}`, sheet => (al
 /** For the test. */
 export const CREW: readonly Drawing[] = [
   ...drawings(CAPTAIN_PAINT, CAPTAIN, ...CAPTAIN_MOUTH, NECK, PLAIT), ...drawings(FISHER_PAINT, FISHER, ...FISHER_MOUTH, BEARD, COMBED, SHAVEN, ...HALF_MOUTH, HALF_BEARD), ...drawings({ 1: WELLIES[0], 2: WELLIES[1], 3: WELLIES[1], 4: WELLIES[2], S: WELLIES[2] }, WELLY, TIPPED_WELLY),
-  ...drawings(DOLORS_PAINT, DOLORS, ...DOLORS_MOUTH, DOLORS_HIT, BLOUSE), ...drawings(QUIM_PAINT, QUIM, ...QUIM_MOUTH, QUIM_HIT), ...drawings(CASK_PAINT, CASK, LYING), ...PILE.map(([rows, light, dark, sole]): Drawing => [rows, leather(light, dark, sole)])
+  ...drawings(DOLORS_PAINT, DOLORS, ...DOLORS_MOUTH, DOLORS_HIT), ...drawings(QUIM_PAINT, QUIM, ...QUIM_MOUTH, QUIM_HIT), ...drawings(CASK_PAINT, CASK, LYING), ...PILE.map(([rows, light, dark, sole]): Drawing => [rows, leather(light, dark, sole)])
 ];

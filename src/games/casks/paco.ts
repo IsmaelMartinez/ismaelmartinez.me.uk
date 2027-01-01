@@ -7,7 +7,7 @@
 import type { Act } from './acting';
 import { HANDFUL, handful } from './icons';
 import type { Item } from './beats';
-import { mouthAt, phaseAt, stepAt, type Foot, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
+import { mouthAt, phaseAt, stepAt, type Foot, rgb, Sheet, towards, type Paint, type Picture } from './figure';
 import * as body from './body';
 import { DENIM, LEATHER as BROWN, MUSTARD, RUBBER as GUMBOOT, WHITE, type Spot } from './body';
 import { hatOn } from './animals';
@@ -127,37 +127,6 @@ export const OPEN: Record<1 | 2, string> = {
   ....dttMMMMMt..
   .....ddTTTt....`
 };
-/* OLD: the trunk, the colours, `bulge` and `shoe`, below, are the short body's, for the modules that have not moved to `body.ts`. They go when the last one has. */
-/*
- * o O q Q  his shirt, light to dark, open and half of it out of his trousers
- * V v      the vest under it           S s d  his neck
- * K G      belt and buckle
- */
-export const TRUNK = `
-  .....oOsSSOo...
-  ...oooOqsSVOOq.
-  ..oooOOqVVVvOOq
-  .oooOOOqVVVvqOq
-  .ooOOOOqVVVvqOq
-  .ooOOOqVVVVvqOq
-  .ooOOOqVVVVvqOq
-  .oOOOqqVVVvVvqq
-  .oOOOOqVVVVVvqq
-  .oOOOqOqVVVVvq.
-  .oOOOOOqVVVvvq.
-  .oOOOOqKKKGKKK.
-  .oOOOqq........
-  .oOOqOq........
-  ..OOqq.........`;
-
-export const SHIRT = ramp('#e08f3c', '#bd6f2c');
-export const JEANS = ramp('#5f7db4', '#435a8c');
-export const FAR_JEANS = ramp('#435a8c');
-export const SKIN = ramp('#e8b088', '#c98a62');
-export const FAR_SKIN = ramp('#cf9470');
-const LEATHER = ramp('#9a5a30', '#74401f');
-export const FAR_LEATHER = ramp('#7f4a28', '#5c341d');
-export const RUBBER = ramp('#4fa65e', '#2f7040');
 const HAIR: Paint = [70, 45, 38];
 const S: Paint = rgb('#efba93');
 export const PAINT: Record<string, Paint> = {
@@ -343,80 +312,26 @@ export function handOf(act: Act, breath: number): Spot {
   const reach = p[side];
   return [1 + (p.lean ?? 0) + SHOULDER[side] + reach[2], collarY(p.dip ?? 0, breath) + 2.6 + reach[3]];
 }
-/*
- * A cask down a trouser leg, in denim: 0 what lies over a hoop, 1 to 3 from the light to the dark,
- * 4 what is under a hoop and in a fold, 5 the seam down the outside of it.
- */
-const BARREL = rowsOf(`
-  ...112223...
-  ..11122233..
-  .1111222533.
-  000001222333
-  444444444444
-  111142225333
-  111412225333
-  114112225433
-  000001222333
-  444444444444
-  .1112222533.
-  ..11222533..
-  ...222333...`);
-/** With its staves straight, its hoops standing out, and the cloth pulled tight between the two. */
-export function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
-  sheet.next();
-  const tones = [towards(c[0], SUN, 0.2), c[0], c[1], c[2], towards(c[2], DUSK, 0.3), towards(c[2], DUSK, 0.12)];
-  const [x, y] = [Math.round(cx) - 6, Math.round(cy) - 6];
-  BARREL.forEach((row, j) => [...row].forEach((q, i) => q !== '.' && sheet.dot(x + i, y + j, tones[Number(q)])));
-}
-
-/** A cask down his own trouser leg: the denim swells round it, and the hoops show through in two straight bands. */
-function cask(sheet: Sheet, x: number, y: number, far: boolean): void {
-  const on = body.paint(sheet, body.poly([x - 2, y - 8], [x + 2, y - 8], [x + 5, y - 3], [x + 5, y + 2], [x + 2, y + 7], [x - 2, y + 7], [x - 5, y + 2], [x - 5, y - 3]), DENIM, { far, onto: !far, dim: 0.34 });
-  for (const row of [y - 3, y + 3]) {
-    body.band(sheet, on, row, DENIM, 1);
-    body.band(sheet, on, row - 1, DENIM, far ? 2 : 3);
+/** A cask down his own trouser leg: the denim is stretched round it, paler than the rest, with the hoops and a stave showing through. */
+export function cask(sheet: Sheet, x: number, y: number, far: boolean): void {
+  const on = body.paint(sheet, body.poly([x - 3, y - 8], [x + 3, y - 8], [x + 6, y - 3], [x + 6, y + 3], [x + 3, y + 8], [x - 3, y + 8], [x - 6, y + 3], [x - 6, y - 3]), STRETCHED, { far, onto: true, dim: 0.28 });
+  body.line(sheet, STRETCHED, far ? 1 : 3, [x - 3, y - 2], [x - 3, y + 2], on);
+  body.line(sheet, STRETCHED, far ? 0 : 1, [x + 1, y - 7], [x + 1, y + 6], on);
+  for (const row of [y - 5, y + 4]) {
+    body.band(sheet, on, row, STRETCHED, 0);
+    body.band(sheet, on, row - 1, STRETCHED, far ? 2 : 3);
   }
 }
-
-export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean, shod = false): void {
-  const [fx, fy] = [Math.round(x), Math.round(y)];
-  sheet.next();
-  if (near || boot || shod) {
-    const brown = near || shod;
-    const c = near ? LEATHER : shod ? FAR_LEATHER : RUBBER;
-    const sole = rgb(brown ? '#3d2417' : '#e6dcc4');
-    if (!brown) sheet.box(fx - 2, fy - 7, 5, 6, c);
-    if (tip) {
-      sheet.box(fx - 2, fy - 2, 4, 3, c);
-      sheet.box(fx, fy, 4, 2, c);
-      sheet.box(fx - 2, fy + 1, 2, 1, sole);
-      return;
-    }
-    sheet.box(fx - 2, fy - 3, 5, 1, c);
-    sheet.box(fx - 2, fy - 2, 8, 2, c);
-    sheet.box(fx - 2, fy, 8, 1, sole);
-    if (brown) sheet.dot(fx + 2, fy - 3, rgb('#f0e2c4'));
-    return;
-  }
-  // The other one is still out there somewhere.
-  if (tip) {
-    sheet.box(fx - 1, fy - 2, 3, 3, FAR_SKIN);
-    sheet.box(fx + 1, fy, 3, 2, FAR_SKIN);
-    return;
-  }
-  sheet.box(fx - 2, fy - 2, 5, 1, FAR_SKIN);
-  sheet.box(fx - 2, fy - 1, 7, 2, FAR_SKIN);
-  sheet.dot(fx + 5, fy, FAR_SKIN[1]);
-  sheet.dot(fx + 3, fy, FAR_SKIN[2]);
-}
+/** Denim with a barrel behind it. */
+const STRETCHED = body.mat('#232338 #46598a #6b87b4 #a4bdd8');
 
 /* His left foot: a bare one, flat or on its toes. */
 const BAREFOOT = rowsOf('.kssk... .ksssskk kllsssdk .kkkkkk.');
 const BARETOES = rowsOf('.kk.. .klk. .klsk .ksdk ..kkk');
-const BAREUP = rowsOf('.kk. klsk klsk kssk kdsk .kk.');
+export const BAREUP = rowsOf('.kk. klsk klsk kssk kdsk .kk.');
 
 /** What is on the end of a leg: the shoe he has, and on the other the other one, a fisherman's boot or nothing. */
-function foot(sheet: Sheet, p: PacoLook, side: 'near' | 'far', { x, up, as }: Foot): void {
+export function foot(sheet: Sheet, p: Pick<PacoLook, 'shod' | 'boot'>, side: 'near' | 'far', { x, up, as }: Foot): void {
   const y = -Math.round(up);
   const far = side === 'far';
   if (!far || p.shod) return body.shoe(sheet, as, x, y, BROWN, far);
@@ -431,7 +346,7 @@ function foot(sheet: Sheet, p: PacoLook, side: 'near' | 'far', { x, up, as }: Fo
 }
 
 /** The jacket, open over a white shirt, or side on when he walks, with a sliver of it down the front. */
-function jacket(sheet: Sheet, side: boolean, t: body.Torso): void {
+export function jacket(sheet: Sheet, side: boolean, t: body.Torso): void {
   const [x, y0] = [Math.round(t.top[0]), Math.round(t.top[1])];
   const hem = Math.round(t.hem[1]);
   const coat = body.torso(sheet, t, MUSTARD);
@@ -452,6 +367,14 @@ function jacket(sheet: Sheet, side: boolean, t: body.Torso): void {
   body.dots(sheet, MUSTARD, 3, [[belt, hem - 3]]);
   body.band(sheet, coat, hem - 1, MUSTARD, 0);
   body.collar(sheet, [x, y0], WHITE);
+}
+/** The jacket from behind, which is nothing but its hem and the top of a collar. */
+export function jacketBack(sheet: Sheet, t: body.Torso): void {
+  const [x, y0, hem] = [Math.round(t.top[0]), Math.round(t.top[1]), Math.round(t.hem[1])];
+  const coat = body.torso(sheet, t, MUSTARD);
+  body.band(sheet, coat, hem - 3, MUSTARD, 1);
+  body.band(sheet, coat, hem - 1, MUSTARD, 0);
+  body.dots(sheet, WHITE, 2, [[x - 2, y0], [x - 1, y0], [x, y0], [x + 1, y0]]);
 }
 function buildPaco(p: PacoLook): Picture {
   const sheet = new Sheet(p.face);
@@ -535,11 +458,16 @@ function buildPaco(p: PacoLook): Picture {
     leg('near', (walking ? -1.5 : -3) + lean, near);
     if (p.casks > 1) cask(sheet, Math.round(near.x * 0.45 - 3), hip + 10 - Math.round(near.up * 0.3), false);
   }
-  // Whatever of his jacket is not done up goes with the wind.
+  // The side of his jacket that is not done up is blown back, and shows its lining.
   if (windy) {
     const way = p.face < 0 ? -1 : 1;
-    const tip = way * (18 + p.beat);
-    body.paint(sheet, body.poly([way * 4, up + 7], [tip, hip - 7 - p.beat * 2], [way * 11, hip], [way * 3, hip + 3]), MUSTARD, { lying: true });
+    const out = way * (14 + p.beat);
+    const low = hip - 2 - p.beat * 2;
+    const side = body.paint(sheet, body.poly([way * 4, up + 4], [way * 9, up + 9], [out, low - 4], [out, low], [way * 9, hip + 1], [way * 3, hip + 2]), MUSTARD);
+    // Turned back along the bottom, and hemmed.
+    body.paint(sheet, body.both(body.poly([way * 5, hip - 7], [out, low - 2], [out, low + 1], [way * 3, hip + 3]), side), MUSTARD, { flat: 1, patch: true });
+    body.line(sheet, MUSTARD, 0, [way * 6, hip - 7], [out - way, low - 2], side);
+    body.line(sheet, MUSTARD, 3, [out - way, low], [way * 9, hip], side);
   }
   jacket(sheet, walking, trunk);
   if (!pose.over && forward) farArm();
@@ -623,5 +551,5 @@ export function paco(p: Now, pose: PacoLook['pose'], wet = false, sky: Sky | nul
 }
 
 /** Only the colours, for the test that looks for letters with none. */
-export const PACO_ROWS = [...MIMED, ...[HEAD, OPEN[1], OPEN[2], TRUNK].map(rowsOf), WET, FRIZZ, ...BLOWN.behind, ...BLOWN.before, ...Object.values(MIENS).map(rows => Object.values(rows)).filter(rows => rows.length)];
+export const PACO_ROWS = [...MIMED, ...[HEAD, OPEN[1], OPEN[2]].map(rowsOf), WET, FRIZZ, ...BLOWN.behind, ...BLOWN.before, ...Object.values(MIENS).map(rows => Object.values(rows)).filter(rows => rows.length)];
 export const PACO_PAINT = PAINT;

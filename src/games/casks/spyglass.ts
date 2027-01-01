@@ -235,7 +235,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     // Upright, which takes some getting used to for everybody.
     const up = Math.min(1, age / 0.9);
     nearer(c, [-36, 14], c => {
-      person(c, -8, FEET + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
+      person(c, -8, FEET + 12 + Math.round((1 - up) * 30) * 2, CAST.lawyer, { face: 1, clock: t, talking, arms: up < 1 ? 'down' : talking ? 'wide' : 'up' });
       // What it comes to so far.
       const long = 26 + Math.round(Math.min(1, age / 3) * 24) * 2;
       slab(c, '#5a4a56', 27, -44, 30, long + 4);

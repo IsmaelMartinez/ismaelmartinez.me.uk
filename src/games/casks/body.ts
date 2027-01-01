@@ -7,7 +7,7 @@
  * Points are on the sheet, x forward and y down, and row 0 is what a shoe stands
  * on. The light is from the left and above, for somebody who faces right.
  */
-import type { Paint, Ramp, Sheet } from './figure';
+import type { Paint, Sheet } from './figure';
 import { paintOf } from './pixels';
 import { rowsOf } from './puppet';
 
@@ -30,8 +30,6 @@ export function matOf(light: string, dark = light): Mat {
   const shade = dark === light ? towards(plain, DUSK, 0.32) : towards(rgb(dark), DUSK, 0.14);
   return [towards(shade, INK, 0.62), shade, plain, towards(plain, SUN, 0.3)];
 }
-/** For what still wants three tones, light to dark. */
-export const rampOf = (m: Mat): Ramp => [m[LIT], m[PLAIN], m[SHADE]];
 
 export const DENIM = mat('#262740 #39446a #516690 #7c93b4');
 export const MUSTARD = mat('#4a2c1e #925f28 #bd8a36 #e0b252');
@@ -362,7 +360,8 @@ export function torso(sheet: Sheet, t: Torso, m: Mat): Shape {
   const { top: [, y0], hem: [, y1], sh, waist, low, belly, hunch } = t;
   const rows: Spot[] = [[sh * 0.45, y0], [sh - 1, y0 + 1.6], [sh, y0 + 3.4], [waist, y0 + (y1 - y0) * 0.68], [low, y1]];
   const right = rows.map(([w, y]): Spot => [middle(t, y) + w, y]);
-  if (belly) right.splice(3, 0, [middle(t, y0 + (y1 - y0) * 0.6) + waist + belly, y0 + (y1 - y0) * 0.62]);
+  // A belly is round: one point of it would be a wing.
+  if (belly) right.splice(3, 1, ...[[0.48, 0.7], [0.62, 1], [0.76, 1], [0.9, 0.6]].map(([k, out]): Spot => [middle(t, y0 + (y1 - y0) * k) + waist + belly * out, y0 + (y1 - y0) * k]));
   const left = rows.map(([w, y]): Spot => [middle(t, y) - w, y]);
   // A rounded back.
   if (hunch) left.splice(2, 1, [middle(t, y0 + 2) - sh - hunch + 1, y0 + 1.5], [middle(t, y0 + 5) - sh - hunch, y0 + 5]);

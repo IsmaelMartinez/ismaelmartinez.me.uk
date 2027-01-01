@@ -15,7 +15,7 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
-export { cycleOf, strideOf } from './figure';
+export { strideOf } from './figure';
 export { drawCask, drawCat, drawCrab, drawCushion, drawGull, drawHat, drawPancetta, drawSteak, drawTin, drawTowel } from './animals';
 export { smudgeOf } from './animals';
 export { drawCow, drawLeaving } from './cow';
@@ -101,7 +101,7 @@ export function drawCaptain(ctx: Ctx, x: number, y: number, talking: boolean, cl
   person(ctx, x, y, look, { face: -1, talking, clock, arms });
   for (let i = 0; i < 2; i++) {
     const t = (clock * 0.4 + i / 2) % 1;
-    if (t < 0.8) stroke(ctx, `rgba(255,255,255,${0.6 - t * 0.6})`, 2, x - 27 + Math.sin(t * 7 + i) * 2, y - 50 - t * 16, x - 27 + Math.sin(t * 7 + i + 1) * 2, y - 53 - t * 16);
+    if (t < 0.8) stroke(ctx, `rgba(255,255,255,${0.6 - t * 0.6})`, 2, x - 27 + Math.sin(t * 7 + i) * 2, y - 62 - t * 16, x - 27 + Math.sin(t * 7 + i + 1) * 2, y - 65 - t * 16);
   }
 }
 

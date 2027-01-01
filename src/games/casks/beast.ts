@@ -5,7 +5,7 @@
  */
 import { under as shadow, type Ctx } from './brush';
 import { rgb, type Paint, type Picture, type Sheet } from './figure';
-import { crease, facet, type Tones } from './limbs';
+import { crease, facet, type Tones } from './planes';
 import { stamp } from './pixels';
 import { joint } from './puppet';
 

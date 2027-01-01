@@ -4,55 +4,44 @@
  * last two are half as big again as everybody else, and so have more drawn on
  * them. What is on their tables is here as well, since their hands are on it.
  */
-import { ramp, rgb, Sheet, type Moment, type Paint, type Picture, type Ramp, towards } from './figure';
-import { arm, crease, facet, farOf, hand, leg, shoe, tonesOf, type Grip, type Spot } from './limbs';
+import * as body from './body';
+import { mat, type Mat, type Spot } from './body';
+import { rgb, Sheet, stepAt, towards, type Moment, type Paint, type Picture, type Ramp } from './figure';
 import { glow, inked, oval, poly, slab, stroke, type Ctx } from './pixels';
 import { words } from './brush';
 import { picture, steam } from './tones';
-import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
+import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
 type Paints = Readonly<Record<string, Paint>>;
 const paints = (c: Record<string, string>): Paints => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)]));
-const toned = (light: string, own: string, dark: string): Ramp => [rgb(light), rgb(own), rgb(dark)];
 
-/** Two legs in trousers, standing or walking. */
-function legs(sheet: Sheet, near: Ramp, far: Ramp, leather: Ramp, phase: number | null, long: number, w: number): number {
-  const step = (u: number): { x: number; up: number; tip: boolean } => {
-    const k = u % 1;
-    if (k < 0.5) return { x: long * (0.42 - k * 1.68), up: 0, tip: k > 0.44 };
-    const q = (k - 0.5) * 2;
-    return { x: long * (-0.42 + q * q * (3 - 2 * q) * 0.84), up: Math.sin(q * Math.PI) * long * 0.2, tip: q < 0.42 };
-  };
-  const feet = phase === null ? [{ x: w * 0.7, up: 0, tip: false }, { x: -w * 0.5, up: 0, tip: false }] : [step(phase / 16 + 0.5), step(phase / 16)];
-  const hip = -long + (phase === null ? 0 : Math.round(Math.abs(feet[0].x - feet[1].x) / long));
-  feet.forEach(({ x, up, tip }, i) => {
-    const hx = i ? -w * 0.2 : w * 0.3;
-    const [kx, ky] = joint(hx, hip + 1, x, -3 - up, long * 0.45, long * 0.45, 1);
-    leg(sheet, { hip: [hx, hip + 1], knee: phase === null ? [x + 0.6, -3 - long * 0.42] : [kx, ky], foot: [x, -3 - up], cloth: i ? near : far, w, hem: w - 1 });
-    shoe(sheet, i ? leather : farOf(leather), rgb('#17101c'), x, -up, { small: true, tip });
-  });
-  return hip;
-}
+const OLD_SKIN = mat('#6b382c #ab6f60 #e6b596 #f8d8bc');
+const LACE_CUFF = mat('#5a4a6a #a494b8 #e6dcec #fbf6fb');
+export const LACE = LACE_CUFF;
 
 /** A skirt to the ground that opens in folds on the way down, and the toes of two boots under it. */
-export function gown(sheet: Sheet, c: Ramp, phase: number | null, hip: number, waist: number, hem: number, leather: Ramp): void {
+export function gown(sheet: Sheet, m: Mat, phase: number | null, hip: number, waist: number, hem: number, leather: Mat): void {
   const swing = phase === null ? 0 : Math.sin((phase / 8) * Math.PI);
   for (const s of [1, -1]) {
     const rise = phase !== null && s * Math.cos((phase / 8) * Math.PI) > 0.5 ? 1 : 0;
-    shoe(sheet, s > 0 ? farOf(leather) : leather, rgb('#17101c'), s * hem * 0.36 + 1 + s * swing * hem * 0.36, -rise, { small: true });
+    body.shoe(sheet, 'small', s * hem * 0.36 + 1 + s * swing * hem * 0.36, -rise, leather, s > 0);
   }
-  const t = tonesOf(c);
   const [l, r] = [-hem - Math.max(0, -swing) * 1.6, hem + Math.max(0, swing) * 1.6];
-  const at = (k: number, foot: boolean): number => (foot ? l + (r - l) * k : -waist + waist * 2 * k);
-  const cut = (tone: Paint, a0: number, a1: number, b0: number, b1: number, from = hip) => facet(sheet, tone, at(a0, false), from, at(a1, false), from, at(b1, true), -1, at(b0, true), -1);
-  sheet.next();
-  cut(t[1], 0, 1, 0, 1);
-  cut(t[0], 0, 0.16, 0, 0.22);
-  cut(t[3], 0.74, 1, 0.7, 1);
+  const skirt = body.paint(sheet, body.poly([-waist, hip], [waist + 1, hip], [r + 1, -2], [l, -2]), m, { dim: 0.25 });
   // Each fold is dark on the side that is away from the light, and what stands out beside it is lit.
-  cut(t[3], 0.32, 0.38, 0.3, 0.42, hip + 3);
-  cut(t[0], 0.4, 0.42, 0.42, 0.5, hip + 6);
-  cut(t[4], 0.62, 0.66, 0.62, 0.7, hip + 2);
+  for (const [k, tone] of [[0.32, 1], [0.66, 1], [0.38, 3]] as const) body.line(sheet, m, tone, [-waist + waist * 2 * k, hip + 3], [l + (r - l) * k, -4], skirt);
+}
+
+/* Hands for the two who are half as big again: k line, d dark, s plain, l lit. The numbers are the pixel at the wrist. */
+const BIG = {
+  fist: [2, 3, rowsOf('..kkkk.. .klllsk. kllllssk klkskssk klssssdk .ksdddk. ..kkkk..')],
+  open: [4, 8, rowsOf('.k.k.k... klklklk.. klklklk.k klklklklk klllllksk kllssssk. .klsssk.. ..ksddk.. ...kkk...')],
+  flat: [2, 2, rowsOf('.kkkkkk.. kllllllsk klssssssk .kdkdkdk. ..k.k.k..')]
+} as const;
+export type BigName = keyof typeof BIG;
+export function bigHand(sheet: Sheet, name: BigName, [x, y]: Spot, skin: Mat): void {
+  const [ax, ay, rows] = BIG[name];
+  body.stamp(sheet, rows, Math.round(x) - ax, Math.round(y) - ay, skin);
 }
 
 /*
@@ -90,30 +79,16 @@ const GRANNY_OPEN: Record<1 | 2, string> = {
   ....dsSSdMMMMs...
   .....ddsssTTs....`
 };
-const GRANNY_TRUNK = `
-  .....VVVvvddd....
-  ...VVVVVvvvfdvv..
-  ..VVVVvvvvvqGqvv.
-  .VVVvvvvvvqPqqvvq
-  .VVvvvvvvqqPPrqvq
-  VVvvvvqqqvPPPrqvq
-  VVvvqqVVvqPPPrrqq
-  VvqqVVvvqPPPPrrqQ
-  VVVVvvvqqPPPPrrQQ
-  VVvvvvqqPPPPPrrrQ
-  vvvqqqqPPPPPPrrr.
-  q.q.q.QPPPPPPrrr.
-  Q.Q.Q.PPPPPPPrrr.`;
 const GRANNY_PAINT = paints({
   H: '#fffdf4', h: '#dcd5d6', D: '#a397ad', S: '#f6d3b6', s: '#e6b797', d: '#c48f7a', f: '#9d6a66', n: '#ffe6cc', p: '#eba896', g: '#3a2b46', w: '#fffdf6', k: '#241a30', L: '#cfe6ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
   V: '#a893c9', v: '#7f69a6', q: '#5a4783', Q: '#42335f', P: '#54436f', r: '#3c2f54', G: '#f0c45a', e: '#f0c45a'
 });
-const GRANNY_SLEEVE = toned('#8674aa', '#5f4e82', '#3a2c56');
-const FAR_GRANNY_SLEEVE = farOf(GRANNY_SLEEVE);
-const GRANNY_SKIRT = toned('#6e5f8c', '#463960', '#2c2240');
-const OLD_SKIN = toned('#f8d8bc', '#e6b596', '#ab6f60');
-const FAR_OLD_SKIN = farOf(OLD_SKIN);
-const BOOT = ramp('#4c3c54', '#2a2034');
+const SHAWL = mat('#2a1f45 #5a4783 #7f69a6 #a893c9');
+const BLOUSE = mat('#3a2038 #684062 #8c5a80 #ae789a');
+const GRANNY_SLEEVE = mat('#251a38 #3f3260 #5f4e82 #8674aa');
+const GRANNY_SKIRT = mat('#221830 #33284a #463960 #6e5f8c');
+const BOOT = mat('#17101c #2a2034 #4c3c54 #6a5a72');
+const GOLD = mat('#5a3a20 #a5702c #f0c45a #ffe08a');
 
 /** Four holes, which is two and two. */
 const BUTTON = `
@@ -127,36 +102,46 @@ const BUTTON_PAINT = paints({ R: '#ff8a6c', r: '#d8443a', D: '#8f2438', k: '#3a1
 /** `baton` is where her hand is, from her shoulder, when there is a tile in it and somebody to keep in time; or the button, that is to be one. */
 export function granny(m: Moment, baton?: Spot, button = false): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? 0 : -14;
-  if (!m.sitting) gown(sheet, GRANNY_SKIRT, m.phase, hip - 2, 6, 9, BOOT);
+  const hip = m.sitting ? 0 : -17;
+  if (!m.sitting) gown(sheet, GRANNY_SKIRT, m.phase, hip - 1, 7, 10, BOOT);
   const up = hip - 12;
   const down = !m.sitting && !m.talking && m.arms === 'down';
-  const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -4 : 5, up + 4], elbow, hand: to, sleeve: near ? GRANNY_SLEEVE : FAR_GRANNY_SLEEVE, skin: near ? OLD_SKIN : FAR_OLD_SKIN, w: 5, grip });
+  const reach = (near: boolean, elbow: Spot, wrist: Spot, grip?: body.HandName) =>
+    body.arm(sheet, { shoulder: [near ? -5 : 5, up + 3], elbow, wrist, sleeve: GRANNY_SLEEVE, skin: OLD_SKIN, widths: [5, 4.4, 3.8], cuff: body.WHITE, grip, far: !near });
+  const y = up - m.breath;
+  body.neck(sheet, [1, y - 2], OLD_SKIN);
+  const on = body.torso(sheet, { top: [1, y], hem: [0, hip + 1], sh: 8, waist: 6.6, low: 7.6, hunch: 1.5 }, BLOUSE);
+  body.line(sheet, BLOUSE, 1, [2, y + 4], [1, hip - 1], on);
+  // Her shawl, over the shoulders and down the back, with a fringe to it.
+  const back = body.paint(sheet, body.poly([-3, y], [-6, y], [-10, y + 5], [-10, hip - 3], [-6, hip - 1], [-1, y + 7], [0, y + 1]), SHAWL, { onto: true });
+  body.line(sheet, SHAWL, 1, [-5, y + 2], [-7, hip - 4], back);
+  body.paint(sheet, body.poly([3, y], [7, y + 1], [9, y + 4], [8, y + 7], [4, y + 6], [2, y + 3]), SHAWL, { onto: true });
+  body.dots(sheet, GOLD, 2, [[2, y + 4], [3, y + 4], [2, y + 5]]);
+  body.dots(sheet, GOLD, 3, [[2, y + 3]]);
   // The far hand keeps her tiles where nobody can see them.
   if (m.arms === 'up') reach(false, [11, up - 1], [12, up - 10], 'open');
-  else if (!down) reach(false, [8, up + 9], [13, up + 7], 'fist');
-  draw(sheet, GRANNY_PAINT, rowsOf(GRANNY_TRUNK), -9, up - m.breath);
+  else if (!down) reach(false, [8, up + 8], [12, up + 7], 'fist');
   const rows = rowsOf(GRANNY_HEAD);
   if (m.mouth) rows.splice(-3, 3, ...rowsOf(GRANNY_OPEN[m.mouth]));
   if (m.blink) for (const j of [9, 10, 11, 12]) rows[j] = rows[j].replace(/[wkL]/g, j === 11 ? 'd' : 'S');
   draw(sheet, GRANNY_PAINT, rows, -6, up - rows.length + 2 - m.breath);
   if (baton) {
-    const [x, y] = [baton[0], up + baton[1]];
-    reach(true, y < up - 5 ? [Math.min(11, x - 1), up + 7] : [0, up + 10], [x + 1, y + 2]);
+    const [x, by] = [baton[0], up + baton[1]];
+    // Up high, her elbow goes well out, or her arm is across her own glasses.
+    reach(true, by < up - 5 ? [Math.max(13, x + 3), up + 5] : [0, up + 9], [x + 1, by + 2]);
     sheet.next();
-    if (button) draw(sheet, BUTTON_PAINT, rowsOf(BUTTON), x - 1, y - 6);
+    if (button) draw(sheet, BUTTON_PAINT, rowsOf(BUTTON), x - 1, by - 6);
     else {
-      sheet.box(x, y - 5, 4, 7, rgb('#fbf4e0'));
-      sheet.box(x + 3, y - 5, 1, 7, rgb('#cdbf9f'));
-      sheet.box(x, y - 2, 4, 1, rgb('#8a6a58'));
-      for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, y + dy, rgb('#3a2b34'));
+      sheet.box(x, by - 5, 4, 7, rgb('#fbf4e0'));
+      sheet.box(x + 3, by - 5, 1, 7, rgb('#cdbf9f'));
+      sheet.box(x, by - 2, 4, 1, rgb('#8a6a58'));
+      for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, by + dy, rgb('#3a2b34'));
     }
-    hand(sheet, OLD_SKIN, x + 1, y + 2, 'fist');
+    body.hand(sheet, 'fist', [x + 1, by + 2], OLD_SKIN);
   } else if (m.arms === 'up') reach(true, [-11, up], [-10, up - 10], 'open');
-  else if (m.talking) reach(true, [2, up + 10], [14, up + 4 - m.lift], 'finger');
-  else if (down) reach(true, [-5, up + 10], [2, up + 11], 'flat');
-  else reach(true, [-3, up + 10], [7, up + 8], 'flat');
+  else if (m.talking) reach(true, [1, up + 9], [11, up + 4 - m.lift], 'finger');
+  else if (down) reach(true, [-8, up + 8], [-4, up + 11], 'hang');
+  else reach(true, [-4, up + 9], [6, up + 8], 'flat');
   return sheet.finish();
 }
 
@@ -196,84 +181,83 @@ const LAWYER_OPEN: Record<1 | 2, string> = {
   ....dsMTTMs.....
   .....dssd.......`
 };
-const LAWYER_TRUNK = `
-  .....ddSs.....
-  ....WddsSW....
-  ..KKWWdsWWcc..
-  .KKKCWWRWWCcC.
-  .KccCcWRvcCccC
-  KKccCCcRrcCccC
-  KccccCCRrCcccj
-  KccccccRrCcCCj
-  KcccccccrccCCj
-  jcccccccCccCjj
-  CcccccccCvcCjj
-  KccccccCccccCj
-  KccccccCcccCCj
-  KcccccC.CccCj.`;
 const LAWYER_PAINT = paints({
   H: '#6f6a86', h: '#33283a', D: '#1c1524', S: '#f0cdb2', s: '#dcae92', d: '#b98474', n: '#ffe3cb', b: '#2a1f30', g: '#4a4358', w: '#fffdf6', k: '#241a30', m: '#8a5250', M: '#5c1828', T: '#d06a68', E: '#faf4e8',
   K: '#6d7593', c: '#434a63', C: '#2e3349', j: '#22253a', W: '#f8f4ea', v: '#c9c2cf', R: '#c4485a', r: '#8a2f42'
 });
-const SUIT = toned('#7c86a8', '#4a5270', '#282c46');
-const SUIT_FAR = farOf(SUIT);
-const OXFORD = ramp('#4a3a48', '#241c2a');
-const CUFF = rgb('#f8f4ea');
+const SUIT = mat('#161a2e #282c46 #434a66 #6d7593');
+const OXFORD = mat('#0e0a12 #1c1524 #33283e #5a4a64');
+const TIE = mat('#4a1826 #8a2f42 #c4485a #e07080');
 
 export function lawyer(m: Moment): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? -2 : legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 17, 5);
+  const walking = !m.sitting && m.phase !== null;
+  const foot = (u: number, stand: number) => (walking ? stepAt(u, 5, 3) : { x: stand, up: 0, as: 'flat' as const });
+  const u = walking ? m.phase! / 16 : 0;
+  const [near, far] = [foot(u, -4.5), foot(u + 0.5, 5)];
+  const hip = m.sitting ? -2 : -24 + (walking ? Math.round(Math.abs(near.x - far.x) / 8) : 0);
   // On the floor there is no height for the whole of him, so his jacket has ridden up as he sat down.
-  const trunk = m.sitting ? rowsOf(LAWYER_TRUNK).slice(0, 10) : rowsOf(LAWYER_TRUNK);
-  const up = hip + 1 - trunk.length;
-  if (m.sitting) {
-    // The far knee up, for his drink to stand on.
-    leg(sheet, { hip: [2, hip], knee: [9, hip - 5], foot: [12, -4], cloth: SUIT_FAR, w: 5, hem: 4 });
-    sheet.box(11, -3, 3, 1, rgb('#c4485a'));
-    shoe(sheet, farOf(OXFORD), rgb('#17101c'), 13, 1, { small: true });
-  }
+  const up = m.sitting ? -11 : hip - 13 - m.breath;
   // Each arm with the other leg.
-  const swing = m.phase === null ? 0 : -Math.cos((m.phase / 8) * Math.PI);
+  const swing = walking ? -Math.cos((m.phase! / 8) * Math.PI) : 0;
   const down = !m.sitting && !m.talking && m.arms === 'down';
   const both = (side: 1 | -1) => {
     const x = side > 0 ? 5 : -5;
-    const at = (elbow: Spot, to: Spot, grip: Grip) =>
+    const at = (elbow: Spot, wrist: Spot, grip: body.HandName) =>
       // An inch of cuff, no more.
-      arm(sheet, { from: [x, up + 5], elbow: [x + elbow[0], up + elbow[1]], hand: [x + to[0], up + to[1]], sleeve: side > 0 ? SUIT_FAR : SUIT, skin: side > 0 ? FAR_OLD_SKIN : OLD_SKIN, w: 5, trim: CUFF, grip });
+      body.arm(sheet, { shoulder: [x, up + 3], elbow: [x + elbow[0], up + elbow[1]], wrist: [x + wrist[0], up + wrist[1]], sleeve: SUIT, skin: OLD_SKIN, widths: [5.4, 4.6, 4], cuff: body.WHITE, grip, far: side > 0 });
     if (m.sitting && side > 0) {
       sheet.next();
       sheet.box(x + 8, up - 2, 4, 5, rgb('#d98f3c'));
       sheet.box(x + 8, up - 3, 1, 5, rgb('#ffffff'));
       sheet.box(x + 11, up - 3, 1, 5, rgb('#a8bcc4'));
       sheet.box(x + 9, up - 1, 1, 3, rgb('#f3c06a'));
-      at([4, 9], [9, 3], 'fist');
-    } else if (m.arms === 'up') at([side * 6, 2], [side * 6, -7], 'open');
-    else if (down) at([side * 1.5 - side * swing * 2 - 1, 10], [side * 0.5 - side * swing * 6, 15], 'loose');
-    else if (side < 0 && m.talking) at(m.sitting ? [3, 9] : [5, 11], m.sitting ? [17, 8 - m.lift] : [17, 3 - m.lift], m.sitting ? 'palm' : 'finger');
-    else if (side < 0) at(m.sitting ? [-1, 9] : [-2, 11], m.sitting ? [7, 7] : [8, 9], 'flat');
-    else at([4, 10], [8, 7], 'fist');
+      at([3, 8], [8, 3], 'fist');
+    } else if (m.arms === 'up') at([side * 6, 1], [side * 6, -8], 'open');
+    else if (down) at([side * 1.5 - side * swing * 2 - 1, 10], [side * 0.5 - side * swing * 6, 17], 'hang');
+    else if (side < 0 && m.talking) at(m.sitting ? [3, 8] : [4, 10], m.sitting ? [16, 7 - m.lift] : [15, 3 - m.lift], m.sitting ? 'palm' : 'finger');
+    else if (side < 0) at(m.sitting ? [-1, 8] : [-2, 10], m.sitting ? [7, 7] : [8, 9], 'flat');
+    else at([4, 9], [8, 7], 'fist');
   };
-  both(1);
-  // On its way back his far hand goes by behind him, or it would meet the near one in front.
-  if (down && m.phase !== null) legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 17, 5);
-  draw(sheet, LAWYER_PAINT, trunk, -7, up);
+  // Behind him, unless it is held out in front.
+  const behind = down || m.arms === 'up';
+  if (behind) both(1);
+  if (m.sitting) {
+    // The far knee up, for his drink to stand on.
+    body.leg(sheet, { hip: [2, hip], knee: [11, hip - 7], ankle: [14, -3], cloth: SUIT, widths: [5.6, 4.8, 4] });
+    sheet.piece();
+    sheet.box(13, -3, 3, 1, TIE[2]);
+    body.shoe(sheet, 'flat', 14, 0, OXFORD);
+  } else {
+    body.neck(sheet, [0, up - 2], OLD_SKIN);
+    for (const [hx, f, dark] of [[2.5, far, true], [-2.5, near, false]] as const) {
+      const ankle: Spot = [f.x, -2 - f.up];
+      body.leg(sheet, { hip: [hx, hip], knee: [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2], ankle, cloth: SUIT, widths: [6, 5, 4], far: dark });
+      body.shoe(sheet, f.as, f.x, -Math.round(f.up), OXFORD, dark);
+    }
+  }
+  const t: body.Torso = { top: [0, up], hem: [0, m.sitting ? 0 : hip + 2], sh: 7.4, waist: 5.4, low: 6.4 };
+  const coat = body.torso(sheet, t, SUIT);
+  body.front(sheet, coat, t, body.WHITE, { fx: 1, top: 2.6, low: 0.5, bottom: up + 9, lapel: SUIT });
+  body.paint(sheet, body.poly([0, up + 1], [2, up + 1], [2.4, up + 8], [1, up + 9], [-0.4, up + 8]), TIE, { patch: true, flat: 2 });
+  body.dots(sheet, TIE, 1, [[1, up + 3], [1, up + 4], [1, up + 5], [1, up + 6], [1, up + 7]]);
+  body.dots(sheet, SUIT, 3, [[1, up + 11]]);
+  body.collar(sheet, [0, up], body.WHITE);
+  if (!behind) both(1);
   const rows = rowsOf(LAWYER_HEAD);
   if (m.mouth) rows.splice(-4, 4, ...rowsOf(LAWYER_OPEN[m.mouth]));
   if (m.blink) for (const j of [9, 10]) rows[j] = rows[j].replace(/[wk]/g, j === 10 ? 'd' : 'S');
   // He keeps his head down, in both senses.
-  draw(sheet, LAWYER_PAINT, rows, m.sitting ? -5 : -6, up - rows.length + (m.sitting ? 4 : 2) - (m.sitting ? 0 : m.breath));
+  draw(sheet, LAWYER_PAINT, rows, m.sitting ? -5 : -6, up - rows.length + (m.sitting ? 4 : 2));
   if (m.sitting) {
     // The near leg folded in front, with a document on it.
-    const c = tonesOf(SUIT);
-    shoe(sheet, OXFORD, rgb('#17101c'), -4, 1, { small: true });
+    const folded = body.paint(sheet, body.poly([-6, -5], [5, -5], [12, -2], [12, 1], [-4, 1], [-7, -2]), SUIT, { lying: true, onto: true });
+    body.line(sheet, SUIT, 3, [-4, -4], [6, -4], folded);
+    body.line(sheet, SUIT, 0, [-2, -2], [10, -1], folded);
+    body.shoe(sheet, 'flat', -5, 1, OXFORD);
     sheet.next();
-    facet(sheet, c[1], -7, hip - 2, 6, hip - 3, 11, hip - 1, 9, 2, 0, 2, -6, 1);
-    facet(sheet, c[0], -7, hip - 2, 6, hip - 3, 11, hip - 1, 4, hip - 1, -7, hip);
-    facet(sheet, c[3], -2, 0, 10, 0, 9, 2, 0, 2);
-    crease(sheet, c[3], 5, hip, 8, hip - 1);
-    sheet.next();
-    sheet.box(-1, hip - 2, 8, 2, CUFF);
-    sheet.box(0, hip - 1, 6, 1, rgb('#a99fb0'));
+    sheet.box(-1, hip - 2, 8, 2, body.WHITE[3]);
+    sheet.box(0, hip - 1, 6, 1, body.WHITE[1]);
   }
   both(-1);
   return sheet.finish();
@@ -336,77 +320,57 @@ const AVIA_OPEN: Record<1 | 2, string> = {
   .........fffdddsssmmmssd....
   ..........dfffddddddd.......`
 };
-const AVIA_TRUNK = `
-  ..............vvvvvvvv............
-  .............QvWvWvWvvQ...........
-  ...........KqQvvvvvvvvQQ..........
-  ........KKKqqWWWWGGWWWvQqq........
-  ......KKKqqqqWWWGRRGWWvQqqqqQ.....
-  .....KKKqqqqqqWGRRRRGWvQqqqqqQQ...
-  ....KKKqqqqqqqWWGRRGWWvQqqqqqqQQ..
-  ...KKKqqqqqqqqWWWGGWWvQqqqqqqqQQ..
-  ...KKqqqqqqKKKqWWWWWWvQqKKqqqqQQQ.
-  ...KKqqqqqKKqqqWWvWWvQqKKqqqqqQQQ.
-  ...KKqqqqqKKqqqqWWWvQqqKqqqqqqQQj.
-  ....KqqqqqKqqqqqqWvQqqqqqqqqqQQQj.
-  ....KQqqqqqqqqqqqqQqqqqqqqqqQQQj..
-  ....KQQQqqqqqqqqQQqqqqqqqqQQQQj...
-  .....KqQQQQQQQQQQqGqQQQQQQQQjj....
-  .....KKqqqQqqQQqqqqqqqQQqqQQj.....
-  .....KKqqqQqqqQqqqGqqqQqqqQQj.....
-  .....KKqqqqQqqQqqqqqqqQqqQQQj.....
-  .....KKqqqqQqqqQqqGqqQqqqQQQj.....
-  .....KKqqqqQqqqQqqqqqQqqQQQQj.....
-  .....KKqqqqqQqqQqqGqqQqqQQQQj.....
-  .....KKqqqqqQqqQqqqqqQqqQQQQj.....`;
 export const AVIA_PAINT = paints({
   H: '#fffcf2', h: '#ded6dc', D: '#ab9fb8', E: '#7a6c8c', S: '#f3ceb2', s: '#e2b195', d: '#c48c7c', f: '#94626a', n: '#ffe2c8', b: '#6f5f80', l: '#c79684', g: '#d9a83e', L: '#fff6d8', w: '#fdfaf0', k: '#2a1c36', m: '#9c3a48', M: '#54142a', T: '#cf6068', t: '#f6efe2', P: '#fff8ea',
   c: '#5c2a26', C: '#a4553a', K: '#7d678f', q: '#4b3d5d', Q: '#30253f', j: '#1f172b', W: '#fbf6fb', v: '#a494b8', G: '#f0c45a', R: '#d8455a'
 });
-export const GOWN = toned('#7d678f', '#4b3d5d', '#2c213a');
-export const GOWN_FAR = farOf(GOWN);
-export const LACE = rgb('#e6dcec');
-export const MORAG_SKIN = toned('#f8d8bc', '#e2b195', '#a5685c');
-export const MORAG_FAR = farOf(MORAG_SKIN);
-const SILVER = ramp('#c4cdd3', '#7f8a96');
+export const GOWN = mat('#1b1228 #30253f #4b3d5d #6c5880');
+export const MORAG_SKIN = mat('#6b3a34 #b47a68 #ecc0a2 #fcdec4');
+export const SILVER = mat('#45566a #7f8a96 #c4cdd3 #f4f8fa');
 const BROTH = [rgb('#ffb45c'), rgb('#e08230')] as const;
 
 export function avia(m: Moment): Picture {
   const sheet = new Sheet(m.face, 132, 104);
-  const hip = m.sitting ? 0 : -26;
-  if (!m.sitting) gown(sheet, GOWN, m.phase, hip - 1, 13, 19, OXFORD);
+  const hip = m.sitting ? 0 : -27;
+  if (!m.sitting) gown(sheet, GOWN, m.phase, hip - 1, 12, 19, OXFORD);
   const up = hip - 21 - m.breath;
   const y = up + 4 - m.lift;
-  const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -11 : 12, up + 8], elbow, hand: to, sleeve: near ? GOWN : GOWN_FAR, skin: near ? MORAG_SKIN : MORAG_FAR, w: near ? 9 : 8, trim: LACE, grip, size: 2 });
-  if (m.arms === 'up') reach(false, [21, up + 2], [20, up - 14], 'fist');
+  const reach = (near: boolean, elbow: Spot, wrist: Spot, grip: BigName) => {
+    body.arm(sheet, { shoulder: [near ? -12 : 12, up + 7], elbow, wrist, sleeve: GOWN, skin: MORAG_SKIN, widths: near ? [10, 8.6, 7] : [9, 8, 6.6], cuff: LACE, far: !near });
+    bigHand(sheet, grip, wrist, MORAG_SKIN);
+  };
+  body.neck(sheet, [0, up - 2], MORAG_SKIN);
+  const t: body.Torso = { top: [0, up], hem: [0, hip + 2], sh: 17, waist: 12.5, low: 14 };
+  const dress = body.torso(sheet, t, GOWN);
+  // Pleats either side of the lace, and a band where there was once a waist.
+  for (const x of [-9, -5, 6, 10]) body.line(sheet, GOWN, 1, [x, up + 8], [x * 0.85, hip - 1], dress);
+  body.band(sheet, dress, up + 16, GOWN, 0);
+  body.band(sheet, dress, up + 17, GOWN, 3);
+  const yoke = body.paint(sheet, body.poly([-7, up], [8, up], [7, up + 5], [2, up + 13], [-1, up + 13], [-6, up + 5]), LACE, { dim: 0.25 });
+  for (let j = 2; j < 11; j += 3) body.dots(sheet, LACE, 1, [[-3, up + j], [4, up + j]], yoke);
+  body.paint(sheet, body.poly([-1, up + 2], [2, up + 2], [4, up + 5], [2, up + 8], [-1, up + 8], [-3, up + 5]), GOLD);
+  body.paint(sheet, body.poly([-1, up + 4], [2, up + 4], [2, up + 6], [-1, up + 6]), TIE, { flat: 2, patch: true });
+  if (m.arms === 'up') reach(false, [21, up + 2], [20, up - 13], 'fist');
   else if (m.arms === 'hold' || m.talking) {
     // The ladle, which points at whoever has not finished.
-    const [silver, , , dull] = tonesOf(SILVER);
-    reach(false, [17, up + 16], [25, y + 3]);
+    reach(false, [17, up + 16], [25, y + 3], 'fist');
     sheet.next();
     // A hook to hang it by, a handle to one edge of the bowl, and what is in it.
-    crease(sheet, dull, 21, y + 11, 23, y + 9);
-    facet(sheet, SILVER[1], 23, y + 8, 25, y + 9, 35, y - 15, 33, y - 16);
-    crease(sheet, silver, 23, y + 7, 33, y - 16);
+    body.line(sheet, SILVER, 1, [21, y + 11], [23, y + 9]);
+    body.paint(sheet, body.poly([23, y + 8], [25, y + 9], [35, y - 15], [33, y - 16]), SILVER);
+    body.paint(sheet, body.poly([33, y - 15], [47, y - 15], [46, y - 12], [43, y - 9], [37, y - 9], [34, y - 12]), SILVER);
     sheet.next();
-    [[33, 14], [33, 14], [34, 12], [34, 12], [35, 10], [37, 6]].forEach(([l, w], j) => {
-      sheet.box(l, y - 15 + j, w, 1, SILVER[1]);
-      sheet.box(l, y - 15 + j, 3, 1, silver);
-      sheet.box(l + w - 4, y - 15 + j, 4, 1, dull);
-    });
     sheet.box(35, y - 17, 10, 1, BROTH[0]);
     sheet.box(33, y - 16, 14, 1, BROTH[1]);
     sheet.box(43, y - 15, 2, 3, BROTH[1]);
-    hand(sheet, MORAG_FAR, 25, y + 3, 'fist', 2);
-  } else reach(false, [16, up + 16], [14, up + 23], 'fist');
-  draw(sheet, AVIA_PAINT, rowsOf(AVIA_TRUNK), -17, up);
+    bigHand(sheet, 'fist', [25, y + 3], MORAG_SKIN);
+  } else reach(false, [17, up + 16], [15, up + 23], 'fist');
   const rows = rowsOf(AVIA_HEAD);
   if (m.mouth) rows.splice(-6, 6, ...rowsOf(AVIA_OPEN[m.mouth]));
   if (m.blink) for (const j of [20, 21]) rows[j] = rows[j].replace(/[wk]/g, j === 20 ? 'l' : 'S');
   draw(sheet, AVIA_PAINT, rows, -11, up - rows.length + 3);
-  if (m.arms === 'up') reach(true, [-22, up + 2], [-20, up - 14], 'fist');
-  else reach(true, [-14, up + 17], [4, up + 17], 'fist');
+  if (m.arms === 'up') reach(true, [-22, up + 2], [-20, up - 13], 'fist');
+  else reach(true, [-15, up + 17], [2, up + 17], 'fist');
   return sheet.finish();
 }
 
@@ -457,35 +421,16 @@ const FERRAN_OPEN: Record<1 | 2, string> = {
   ....DhhhhhhDhhMMMMMMhDhhh
   .....hhDhhhDhhHMMMhhDhhhD`
 };
-const FERRAN_TRUNK = `
-  .........qqvvvvvvqq.......
-  .......KKqWvvvvvvqcC......
-  .....KKKcqWWWWWWvqcCCC....
-  ....KKcccKqWWwWvqqccCCC...
-  ...KKccccKKqWWvqqvKcCCCC..
-  ...KccccKKVVqvqvvqKcccCCj.
-  ...KcccKKVVVVvvvvqKKccCCj.
-  ...KccccKVVVVGvvvqcKccCCj.
-  ...KccccKVVVvvvvqqcKccCCj.
-  ...KccccKVVVvGvvqqcKccCCj.
-  ...KccccKVVVvvvvqCcKccCCj.
-  ...KcccccKVVvGvvqCccKcCCj.
-  ...KccccGKVVvvvvqCccKcCCj.
-  ...KcccccGGVvGvqCcccKcCCj.
-  ...KccccccKGGGvqCcccKcCCj.
-  ...KcccccccKVvGqCccccCCCj.
-  ....KccccccKVvvqCccccCCj..
-  ....KccccCccKVqCcccCcCCj..
-  ....KcccCcccKVqCccCccCCj..
-  ....KcccCccccKqCcCcccCCj..`;
 export const FERRAN_PAINT = paints({
   H: '#ffffff', h: '#dcf3f5', D: '#96c4d2', S: '#b9dde4', s: '#98c6d4', d: '#78a9be', f: '#5a88a8', n: '#dcf5f5', N: '#8fbccc', b: '#3f6c92', w: '#ffffff', k: '#22406a', m: '#4a7898', M: '#33587a',
   K: '#c8e6ea', c: '#8ebccb', C: '#74a5b8', j: '#5a8aa4', V: '#e4f7f5', v: '#b9dfe0', q: '#8dbcc6', W: '#ffffff', G: '#f3f8d8'
 });
 export const COAT: Ramp = [rgb('#d4eef0'), rgb('#94c1cf'), rgb('#6290ab')];
-export const COAT_FAR: Ramp = [rgb('#94c1cf'), rgb('#74a5b8'), rgb('#52809c')];
 export const PEWTER: Ramp = [rgb('#ffffff'), rgb('#d3edf0'), rgb('#86b4c6')];
-export const PEWTER_FAR: Ramp = [rgb('#dcf3f5'), rgb('#aed6df'), rgb('#719fb4')];
+/* The same, for whatever of him is made as everybody is. */
+export const FROCK = mat('#2f5c7e #6290ab #94c1cf #d4eef0');
+export const PALM = mat('#3a6a8a #86b4c6 #d3edf0 #ffffff');
+const VEST = mat('#4a7a96 #8dbcc6 #b9dfe0 #e4f7f5');
 const COLD: Paint = [58, 104, 142];
 const RIM: Paint = [176, 236, 244];
 
@@ -495,32 +440,32 @@ export function ferran(m: Moment): Picture {
   const up = hip - 20 - m.breath;
   const raised = m.arms === 'hold' || m.talking;
   const y = up + 9 - m.lift;
-  const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -8 : 9, up + 6], elbow, hand: to, sleeve: near ? COAT : COAT_FAR, skin: near ? PEWTER : PEWTER_FAR, w: 7, trim: PEWTER[0], grip, size: 2 });
-  if (raised) {
-    // A spoon, held ready these hundred years.
-    reach(false, [14, up + 15], [21, y + 1]);
-    sheet.next();
-    sheet.box(21, y - 8, 2, 14, PEWTER[1]);
-    sheet.box(21, y - 8, 1, 14, PEWTER[0]);
-    sheet.next();
-    facet(sheet, PEWTER[1], 20, y - 16, 24, y - 16, 26, y - 13, 26, y - 10, 23, y - 7, 21, y - 7, 18, y - 10, 18, y - 13);
-    facet(sheet, PEWTER[2], 24, y - 14, 26, y - 13, 26, y - 10, 23, y - 7, 21, y - 7, 24, y - 10);
-    facet(sheet, PEWTER[0], 20, y - 16, 22, y - 16, 20, y - 9, 18, y - 10, 18, y - 13);
-    hand(sheet, PEWTER_FAR, 21, y + 1, 'fist', 2);
-  } else reach(false, [13, up + 15], [12, up + 22], 'fist');
+  const reach = (near: boolean, elbow: Spot, wrist: Spot, grip: BigName) => {
+    body.arm(sheet, { shoulder: [near ? -10 : 10, up + 5], elbow, wrist, sleeve: FROCK, skin: PALM, widths: [8.4, 7.4, 6], cuff: PALM, far: !near });
+    bigHand(sheet, grip, wrist, PALM);
+  };
   if (!m.sitting) {
     // There is less and less of him on the way down, and what there is hangs in folds.
     const wave = m.phase === null ? 0 : Math.round(Math.sin((m.phase / 8) * Math.PI) * 2);
-    const c = tonesOf(COAT);
-    sheet.next();
-    facet(sheet, c[1], -11, hip - 1, 11, hip - 1, 9 + wave, hip + 9, 2 - wave, hip + 18, -4 - wave, hip + 20, -8 + wave, hip + 10);
-    facet(sheet, c[0], -11, hip - 1, -7, hip - 1, -4 + wave, hip + 10, -4 - wave, hip + 20, -8 + wave, hip + 10);
-    facet(sheet, c[3], 5, hip - 1, 11, hip - 1, 9 + wave, hip + 9, 2 - wave, hip + 18, -1 - wave, hip + 19, 4 + wave, hip + 9);
-    crease(sheet, c[3], -1, hip, 1 + wave, hip + 9);
-    crease(sheet, c[2], 1 + wave, hip + 9, -2 - wave, hip + 17);
+    const tail = body.paint(sheet, body.poly([-11, hip - 1], [12, hip - 1], [10 + wave, hip + 9], [3 - wave, hip + 18], [-4 - wave, hip + 21], [-8 + wave, hip + 10]), FROCK);
+    body.line(sheet, FROCK, 1, [-1, hip], [1 + wave, hip + 9], tail);
+    body.line(sheet, FROCK, 1, [1 + wave, hip + 9], [-2 - wave, hip + 17], tail);
   }
-  draw(sheet, FERRAN_PAINT, rowsOf(FERRAN_TRUNK), -14, up);
+  const t: body.Torso = { top: [0, up], hem: [0, hip + 1], sh: 15, waist: 11, low: 12 };
+  const coat = body.torso(sheet, t, FROCK);
+  const vest = body.front(sheet, coat, t, VEST, { fx: 2, top: 7, low: 4, lapel: FROCK });
+  body.paint(sheet, body.poly([-2, up + 4], [7, up + 4], [4, up + 12], [2, up + 9], [0, up + 12]), PALM);
+  for (let j = 9; j < 20; j += 3) body.dots(sheet, PALM, 3, [[2, up + j]], vest);
+  body.line(sheet, PALM, 2, [-1, up + 14], [2, up + 16], vest);
+  body.line(sheet, PALM, 2, [2, up + 16], [6, up + 14], vest);
+  if (raised) {
+    // A spoon, held ready these hundred years.
+    reach(false, [15, up + 15], [21, y + 1], 'fist');
+    sheet.next();
+    body.paint(sheet, body.poly([20, y - 9], [23, y - 9], [23, y + 6], [20, y + 6]), PALM);
+    body.paint(sheet, body.poly([20, y - 16], [24, y - 16], [26, y - 13], [26, y - 10], [23, y - 7], [21, y - 7], [18, y - 10], [18, y - 13]), PALM);
+    bigHand(sheet, 'fist', [21, y + 1], PALM);
+  } else reach(false, [14, up + 15], [13, up + 22], 'fist');
   const rows = rowsOf(FERRAN_HEAD);
   if (m.mouth) {
     const open = rowsOf(FERRAN_OPEN[m.mouth]);
@@ -529,7 +474,7 @@ export function ferran(m: Moment): Picture {
   if (m.blink) for (const j of [13, 14]) rows[j] = rows[j].replace(/[wk]/g, j === 14 ? 'f' : 'S');
   draw(sheet, FERRAN_PAINT, rows, -11, up - 25);
   // The other hand on his stomach, which has been empty just as long.
-  reach(true, [-11, up + 15], [3, up + 14], 'flat');
+  reach(true, [-13, up + 15], [2, up + 15], 'flat');
   return shine(sheet, sheet.finish());
 }
 
@@ -832,6 +777,6 @@ export function feast(ctx: Ctx, clock: number, expected = false): void {
 
 /** For the test. */
 export const ELDERS: readonly Drawing[] = [
-  ...drawings(GRANNY_PAINT, GRANNY_HEAD, ...Object.values(GRANNY_OPEN), GRANNY_TRUNK), ...drawings(LAWYER_PAINT, LAWYER_HEAD, ...Object.values(LAWYER_OPEN), LAWYER_TRUNK),
-  ...drawings(AVIA_PAINT, AVIA_HEAD, ...Object.values(AVIA_OPEN), AVIA_TRUNK), ...drawings(FERRAN_PAINT, FERRAN_HEAD, ...Object.values(FERRAN_OPEN), FERRAN_TRUNK)
+  ...drawings(GRANNY_PAINT, GRANNY_HEAD, ...Object.values(GRANNY_OPEN)), ...drawings(LAWYER_PAINT, LAWYER_HEAD, ...Object.values(LAWYER_OPEN)),
+  ...drawings(AVIA_PAINT, AVIA_HEAD, ...Object.values(AVIA_OPEN)), ...drawings(FERRAN_PAINT, FERRAN_HEAD, ...Object.values(FERRAN_OPEN))
 ];

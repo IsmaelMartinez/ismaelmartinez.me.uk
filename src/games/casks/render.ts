@@ -213,9 +213,9 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   if (stage === 'harbour' && s.weather === 'rain' && (who === 'captain' || (who === 'fisher' && s.flags.courted))) return { x: BOOTH.x + (who === 'fisher' ? 26 : 66), y: 190 };
   // He sits as high as there is, so his go beside him too.
   if (who === 'gull' && stage === 'square') return s.flags.gullGone ? { x: 1148, y: 122, from: 1188, beside: true } : { x: 1054, y: 40, to: 1020, beside: true };
-  if (up && who === 'hamish') return { x: BELOW + 26, y: 206, from: BELOW + 44, beside: true };
+  if (up && who === 'hamish') return { x: BELOW + 26, y: 194, from: BELOW + 44, beside: true };
   // Over the man in his hands as well.
-  if (line?.startsWith('throw.hup')) return { x: 702, y: 158 };
+  if (line?.startsWith('throw.hup')) return { x: 702, y: 130 };
   if (up && who === 'crowd') return { x: camera + W / 2, y: 312 };
   // Whoever has the breath for it, and not whoever is on top of them all.
   if (stage === 'square' && who === 'tower' && !s.away) {

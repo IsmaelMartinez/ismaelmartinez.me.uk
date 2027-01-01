@@ -14,10 +14,10 @@ import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle,
 import { CARME } from './carme';
 import { drawBalcony } from './choir';
 import { fisher, quim } from './crew';
-import { DUSK, figure, ramp, rgb, Sheet, SUN, towards, type Look, type Picture, type Pose, type Ramp } from './figure';
+import * as body from './body';
+import { figure, Sheet, type Look, type Picture, type Pose } from './figure';
 import { late } from './beats';
 import { CYCLE } from './paco';
-import { crease, facet, tonesOf } from './limbs';
 import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person } from './people';
 import { stamp, within } from './pixels';
@@ -141,7 +141,7 @@ function hung(ctx: Ctx, f: Frame, says: Says, t: number): void {
       within(ctx, x + sway - 80, 0, 80, H, () => hangs('down'));
     } else hangs('up');
     wrapped(ctx, x + sway, 188 + holds, 238 + holds, 34 - holds, -sway);
-    if (who === 'hamish' && (key === 'ham.cries' || key === 'ham.cry') && t) for (let i = 0; i < 2; i++) drop(ctx, x - 12 + i * 14, 146 + ((t * 40 + i * 30) % 70), 1);
+    if (who === 'hamish' && (key === 'ham.cries' || key === 'ham.cry') && t) for (let i = 0; i < 2; i++) drop(ctx, x - 12 + i * 14, 132 + ((t * 40 + i * 30) % 70), 1);
   }
   if (gone(f, 'fisher')) {
     // All of him that would not go under.
@@ -197,16 +197,16 @@ function caller(ctx: Ctx, f: Frame, says: Says, t: number): void {
     face, clock: f.still && !says(who) ? 0 : f.clock, talking: says(who) && !dusts, stride: tiptoe ? x : undefined,
     arms: dusts ? 'up' : tiptoe ? (who === 'hamish' ? 'hold' : 'down') : looks ? 'down' : who === 'quim' && key?.startsWith('ham.five') ? 'wide' : handsOf(who, f) ?? 'down'
   });
-  if (dusts) duster(ctx, x + 32, 214, t);
+  if (dusts) duster(ctx, x + 32, 204, t);
   if (who === 'fisher') for (let i = 0; i < 3; i++) {
     const k = t ? (t * 0.9 + i / 3) % 1 : 0.5;
-    drop(ctx, x - 16 + i * 14, 262 + k * 40, 1);
+    drop(ctx, x - 16 + i * 14, 250 + k * 50, 1);
     slab(ctx, 'rgba(190,226,244,0.5)', x - 20 + i * 14, 305, 10, 2);
   }
   if (looks) {
     // The size of an egg, and in no hurry.
     const k = f.still ? 0.6 : Math.min(1, age / 1.5);
-    if (k < 1) drop(ctx, 484 - k * 20, 206 + k * k * 34, 2);
+    if (k < 1) drop(ctx, 484 - k * 20, 192 + k * k * 48, 2);
     else for (const [dx, dy] of [[-16, -4], [-8, -12], [2, -14], [12, -8], [18, 0]]) slab(ctx, '#9fdcf6', 462 + dx, 236 + dy + Math.min(20, (age - 1.5) * 40), 4, 4);
   }
 }
@@ -237,7 +237,7 @@ export function drawHidden(ctx: Ctx, f: Frame): void {
   const { canvas, ox, oy } = atWork(task, { face: 1, talking: f.speaking === 'paco' && task !== 'stiff', clock: f.still ? 0 : f.clock, boot: f.paco.boot, shod: f.paco.shod });
   stroke(ctx, '#33293c', 4, SPARE, RAIL, SPARE + swing - 6, 172);
   stroke(ctx, '#c4ced8', 2, SPARE, RAIL, SPARE + swing - 6, 172);
-  dimly(ctx, DIM, RIM, c => stamp(c, canvas, SPARE + swing, 228 - (key === 'own.breath' ? 2 : 0), ox, oy));
+  dimly(ctx, DIM, RIM, c => stamp(c, canvas, SPARE + swing, 250 - (key === 'own.breath' ? 2 : 0), ox, oy));
 }
 
 /** Somebody known by nothing but his edges. */
@@ -260,10 +260,10 @@ function edged(ctx: Ctx, name: string, look: Look, pose: Pose, x: number, y: num
 
 /** Who is up there, which way they swing, and where in their faces the eyes are, from where they hang. */
 export const HANGING = [
-  { who: 'hamish', look: CAST.hamish, face: -1, x: 522, y: 234, sways: 1, eyes: [-10, -106] },
-  { who: 'dolors', look: CAST.dolors, face: -1, x: 366, y: 238, sways: -1, eyes: [-8, -78] },
-  { who: 'quim', look: DRY, face: 1, x: 420, y: 232, sways: 1, eyes: [-4, -66] },
-  { who: 'granny', look: CAST.granny, face: 1, x: 594, y: 222, sways: -1, eyes: [0, -70] }
+  { who: 'hamish', look: CAST.hamish, face: -1, x: 522, y: 234, sways: 1, eyes: [-10, -120] },
+  { who: 'dolors', look: CAST.dolors, face: -1, x: 366, y: 238, sways: -1, eyes: [-8, -88] },
+  { who: 'quim', look: DRY, face: 1, x: 420, y: 232, sways: 1, eyes: [-4, -80] },
+  { who: 'granny', look: CAST.granny, face: 1, x: 594, y: 222, sways: -1, eyes: [0, -76] }
 ] as const;
 
 /** Three hundred and ten people, all of them alone. */
@@ -352,11 +352,11 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
       crated(ctx, x);
       person(ctx, x, 282, DRY, { ...p, sitting: true });
     } else person(ctx, x, RING[who], who === 'captain' ? herLook(f.story) : LOOKS[who], p);
-    if (who === 'nuria' && !fed) banana(ctx, x + face * 14, RING.nuria - 42);
+    if (who === 'nuria' && !fed) banana(ctx, x + face * 14, RING.nuria - 52);
     if (who === 'lawyer' && key === 'air.abstain') for (let i = 0; i < 3; i++) {
-      slab(ctx, '#33202c', x + 18 + i * 4, 241 - i * 4, 18, 24);
-      slab(ctx, '#fffaf0', x + 20 + i * 4, 243 - i * 4, 14, 20);
-      for (const d of [4, 8, 12]) slab(ctx, '#9aa4b8', x + 22 + i * 4, 243 + d - i * 4, 10, 1);
+      slab(ctx, '#33202c', x + 18 + i * 4, 229 - i * 4, 18, 24);
+      slab(ctx, '#fffaf0', x + 20 + i * 4, 231 - i * 4, 14, 20);
+      for (const d of [4, 8, 12]) slab(ctx, '#9aa4b8', x + 22 + i * 4, 231 + d - i * 4, 10, 1);
     }
   }
   if (f.story.flags.against) return;
@@ -446,41 +446,28 @@ export function chair(ctx: Ctx, x: number, y: number, face: 1 | -1): void {
   slab(ctx, '#7c4c2c', at(-12, 22), y - 8, 22, 3);
 }
 
-/** Two legs folded on a floor, for anybody who is cut off at the hip. */
+/** Two legs folded on a floor, for anybody who is cut off at the hip: what is on the thighs, what is below the knee, and the shoes. */
 const LAPS = {
-  nuria: [ramp('#f1eadb', '#cfc5b0'), ramp('#cfc5b0'), rgb('#7c5a34')], dolors: [ramp('#4a3a4a', '#33283a'), ramp('#33283a'), rgb('#4a3630')], hamish: [ramp('#2f6a4c', '#1f4a3a'), ramp('#e9b48c', '#c98d68'), rgb('#33272b')]
-} as const satisfies Record<string, readonly [Ramp, Ramp, readonly [number, number, number]]>;
+  nuria: [body.matOf('#f1eadb', '#cfc5b0'), null, body.matOf('#7c5a34')], dolors: [body.matOf('#4a3a4a', '#33283a'), null, body.matOf('#4a3630')], hamish: [body.matOf('#2f6a4c', '#1f4a3a'), body.matOf('#e9b48c', '#c98d68'), body.matOf('#33272b')]
+} as const satisfies Record<string, readonly [body.Mat, body.Mat | null, body.Mat]>;
 const laps = new Map<string, Picture>();
 function floored(ctx: Ctx, x: number, y: number, look: Look, who: keyof typeof LAPS, p: Pose): void {
   const big = who === 'hamish' ? 1.5 : who === 'dolors' ? 1.3 : 1;
-  oval(ctx, 'rgba(38,26,52,0.24)', x + 2, y, 26 * big, 6);
+  oval(ctx, 'rgba(38,26,52,0.24)', x + 2, y, 30 * big, 6);
   person(ctx, x, y - 8, look, { ...p, sitting: true });
   let lap = laps.get(who);
   if (!lap) {
-    const [near, far, sole] = LAPS[who];
+    const [cloth, bare, leather] = LAPS[who];
     const sheet = new Sheet(1);
-    const high = big > 1 ? 7 : 5;
-    /** From a hip to a shoe on the other side: what is on top is lit, and what is on the floor is not. */
-    const shin = (c: Ramp, from: number, to: number, y: number) => {
-      const [lit, own, , dark, deep] = tonesOf(c);
-      const way = Math.sign(to - from);
-      sheet.next();
-      facet(sheet, own, from, y - high, to - way * 3, y - high + 2, to, y - 3, to, y, from, y);
-      facet(sheet, lit, from, y - high, to - way * 3, y - high + 2, to - way, y - 3, from, y - high + 2);
-      facet(sheet, dark, from, y - 2, to, y - 2, to, y, from, y);
-      crease(sheet, deep, from + way * high, y - 3, from + way * high * 1.5, y - high + 2);
-    };
-    const shod = (x: number, wide: number) => {
-      sheet.next();
-      sheet.box(x, -5, wide, 5, sole);
-      sheet.box(x, -5, wide, 1, towards(sole, SUN, 0.3));
-      sheet.box(x, 0, wide, 1, DUSK);
-    };
-    sheet.modelled = true;
-    shin(far, 7 * big, -8 * big, 0);
-    shod(-12 * big, 5);
-    shin(near, -8 * big, 10 * big, 1);
-    shod(9 * big, 6);
+    const w = big > 1 ? 8 : 6;
+    // Crossed: from each hip to a shoe on the other side, the far one first.
+    for (const [way, up, far] of [[-1, 2, true], [1, 0, false]] as const) {
+      const knee = [way * 7 * big, -4 - up] as const;
+      const ankle = [-way * 7 * big, -2] as const;
+      body.leg(sheet, { hip: [-way * 5 * big, -5 - up], knee, ankle: bare ? [(knee[0] + ankle[0]) / 2, -3 - up] : ankle, cloth, widths: [w, w - 1, w - 2], far });
+      if (bare) body.shank(sheet, { hip: [(knee[0] + ankle[0]) / 2, -2 - up], knee: [(knee[0] + 3 * ankle[0]) / 4, -2], ankle, cloth: bare, far });
+      body.shoe(sheet, 'flat', ankle[0] - way * 2, 0, leather, far);
+    }
     laps.set(who, (lap = sheet.finish()));
   }
   stamp(ctx, lap.canvas, x, y + 2, lap.ox, lap.oy);
@@ -669,7 +656,7 @@ export function butcherMouth(who: Speaker, s: Story, line: LineKey | null, camer
   if (near) return nearMouth(who, near, camera);
   if (!atTea(s)) return null;
   if (who === 'carme' && line.startsWith('tue.')) return { x: 678, y: 146 };
-  if (who === 'paco') return line === 'crumb.bread' || line.startsWith('tue.') ? { x: CHAIR, y: 226 } : { x: STANDS, y: 224 };
+  if (who === 'paco') return line === 'crumb.bread' || line.startsWith('tue.') ? { x: CHAIR, y: 212 } : { x: STANDS, y: 204 };
   if (who === 'crowd') return { x: camera + 250, y: 140 };
   return who in TEA ? { x: TEA[who as keyof typeof TEA][0], y: TEA[who as keyof typeof TEA][1] - 6 } : null;
 }
@@ -749,7 +736,7 @@ export function drawButcher(ctx: Ctx, f: Frame, weather: Weather, t: number, say
         if (does[0] === 'sits' || does[0] === 'rises' || does[0] === 'eats') chair(ctx, does[1], 318, does[2]);
         const { canvas, ox, oy } = atWork(does[0], { face: does[2], talking: says('paco'), clock: f.still && !says('paco') ? 0 : f.clock, boot: f.paco.boot, shod: f.paco.shod });
         stamp(ctx, canvas, does[1], does[0] === 'kneels' || does[0] === 'waits' ? 342 : does[0] === 'rolled' ? f.paco.y : 318, ox, oy);
-        if (key === 'cut.knife') for (const [dx, dy, q] of [[24, -84, 0], [14, -66, 1.2], [32, -70, 2.4]]) twinkle(ctx, does[1] + dx, 318 + dy, f.still ? 1.5 : t * 4 + q);
+        if (key === 'cut.knife') for (const [dx, dy, q] of [[36, -130, 0], [26, -112, 1.2], [44, -116, 2.4]]) twinkle(ctx, does[1] + dx, 318 + dy, f.still ? 1.5 : t * 4 + q);
       }
     };
     if (up >= 1) all();

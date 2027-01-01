@@ -58,8 +58,8 @@ export const HEAD = `
   .dSsSwkSSwk..
   .dSsSSSSSSnn.
   ..dsSSSSSSnn.
-  ..dttmmmmt...
-  ..dttttttt...
+  ..dsSSSSSSS..
+  ..dttSmmmS...
   ..ddttttt....`;
 /** His hair with a fountain in it. */
 const WET = rowsOf(`
@@ -106,13 +106,13 @@ const FRIZZ = rowsOf(`
 /** His mouth when it is open, laid on the last three rows. */
 export const OPEN: Record<1 | 2, string> = {
   1: `
-  ..dttMMMMt...
-  ..dtttTTtt...
-  ..ddttttt....`,
+  ..dsSSSSSSS..
+  ..dttSMMMS...
+  ..ddttTTt....`,
   2: `
-  ..dttEEEEt...
-  ..dttMMMMt...
-  ..ddtTTt.....`
+  ..dsSSEEES...
+  ..dttSMMMS...
+  ..ddttTTt....`
 };
 /*
  * o O q Q  his shirt, light to dark, open and half of it out of his trousers
@@ -279,12 +279,12 @@ export const POSTURES: Readonly<Record<Act, Posture>> = {
 /** What a mood does to his face: rows to put in the place of the ones there are, and a mouth for when it is shut. */
 const MIENS: Readonly<Record<Mien, Readonly<Record<number, string>>>> = {
   plain: {},
-  glad: { 8: '..dsSSSSSmnn.', 9: '..dtmEEEmt...', 10: '..dttmmmtt...' },
-  startled: { 4: '.hhDbbSSbbSD.', 5: '.hDsSwwSSww..', 9: '..dtttMMtt...', 10: '..dtttMMtt...' },
-  doubtful: { 4: '.hhDSSSSSbbD.', 5: '.hDsbbbSSSS..', 9: '..dtttmmmt...', 10: '..dtttttmt...' },
+  glad: { 8: '..dsSSSSSmnn.', 9: '..dsSmEEEm...', 10: '..dttSmmmS...' },
+  startled: { 4: '.hhDbbSSbbSD.', 5: '.hDsSwwSSww..', 9: '..dsSSSMMS...', 10: '..dttSSMMS...' },
+  doubtful: { 4: '.hhDSSSSSbbD.', 5: '.hDsbbbSSSS..', 9: '..dsSSSSSmS..', 10: '..dttSmmSS...' },
   cross: { 4: '.hhDbSSSSSbD.', 5: '.hDsSbbSbbS..' },
-  pained: { 4: '.hhDSSbSbSSD.', 5: '.hDsSbSSSbS..', 6: '.dSsbbbSSbb..', 9: '..dtmEmEmt...', 10: '..dttmmmmt...' },
-  moved: { 4: '.hhDSSbSbSSD.', 5: '.hDsbSSSSSb..', 6: '.dSsSllSSll..', 8: '..dsSSSSSmnn.', 9: '..dtttmmmt...' },
+  pained: { 4: '.hhDSSbSbSSD.', 5: '.hDsSbSSSbS..', 6: '.dSsbbbSSbb..', 9: '..dsSmEmEm...', 10: '..dttSmmmS...' },
+  moved: { 4: '.hhDSSbSbSSD.', 5: '.hDsbSSSSSb..', 6: '.dSsSllSSll..', 8: '..dsSSSSSmnn.', 9: '..dsSmSSSS...' },
   upward: { 4: '.hhDbbSSSbbD.', 5: '.hDsSwkSSwk..', 6: '.dSsSwwSSww..' }
 };
 const between = (a: number, b: number, k: number): number => a + (b - a) * k;

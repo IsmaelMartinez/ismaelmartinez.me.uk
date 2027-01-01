@@ -52,24 +52,24 @@ const GORDON_OPEN: Record<1 | 2, string> = {
 const GORDON_TRUNK = `
   ........ddsss.........
   ........ddsss.........
-  ......SSddsssxs.......
-  ...SSSSsxdddddXSssss..
-  ..SSSSsxxxddddxXsssdd.
-  ..SSssxxxxxxxxxXXsddd.
-  ..SSssxxxxxxxxxxXXsdd.
-  ..SssxxxxxxxxxxxXXsdd.
-  ..SsxxxxxxxxxxxxXXXdd.
-  ...xxxxxxxxxxxxxXXXX..
-  ...xxxxxxxxxxxxxXXXX..
-  ...xxxxxxxxxxxxxXXXX..
-  ..xxxxxxxxxxxxxxXXXXX.
-  ..xxxxxxxxxxxxxxXXXXX.
-  ..VVVVVVVVVVVVVVvvvvv.
-  ..SSSSSSSSSSossssssdd.
-  ..SSSSSSSSSSossssssdd.
-  ..sSSSSSSSSSosssssddd.
-  ...ddddddddddddddddd..
-  ...JJjJJJjJJJjjJjjJjj.`;
+  .SSSSSSSddsssxSSSsss..
+  SSSSSSsxdddddXssssdddd
+  SSSSssxxxddddxXsssdddd
+  SSSssxxxxxxxxxxXXsdddd
+  SSSssxxxxxxxxxxxXXsddd
+  SSSssxxxxxxxxxxxXXsddd
+  SSSssxxxxxxxxxxxXXsddd
+  ..SsxxxxxxxxxxxxXXXd..
+  ..xxxxxxxxxxxxxxXXXX..
+  ..xxxxxxxxxxxxxxXXXX..
+  .xxxxxxxxxxxxxxxXXXXX.
+  .xxxxxxxxxxxxxxxXXXXX.
+  .VVVVVVVVVVVVVVVvvvvv.
+  .SSSSSSSSSSSossssssdd.
+  .SSSSSSSSSSSossssssdd.
+  .SSSSSSSSSSSosssssddd.
+  .ddddddddddddddddddd..
+  ..JJjJJJjJJJjjJjjJjj..`;
 /** A vest made mostly of holes, which is what keeps one warm. */
 const knitted = (rows: string[]): string[] => rows.map((row, j) => [...row].map((c, i) => {
   if (c !== 'x' && c !== 'X') return c;
@@ -83,40 +83,40 @@ const knitted = (rows: string[]): string[] => rows.map((row, j) => [...row].map(
  * the rest as in him
  */
 const REMEI_HEAD = `
-  ...oooooooooo....
-  .oo..........oo..
-  .yYy........yYo..
-  ..yYYYYYYYYYYy...
-  .................
-  ...HH..h...hh....
-  ..HHHhh.HHhhee...
-  HHHHhhhhhhheEEe..
-  .HhhDDhhDhhheehhh
-  HHhhhhhHHhhhhDDD.
-  HHhDhhHHhhhhhhDDD
-  .hhDDhHHhhDDhhDD.
-  HhhDDhDDDDDDhDDDD
-  .hhDSSSSSSSSSDD..
-  .hhDSbbSSSSbbDD..
-  .hhDllllSSllllD..
-  .hDswwkkSSwwkkD..
-  .hhdSuuuSSuuuSn..
-  ..hdSSSSSSSSSnn..
-  ...dSSSSSSSSnn...
-  ...dpSSSSSSSp....
-  ...dpSSSSSSSS....
-  ...dpSSmmmmSS....
-  ...ddsSSSSSSS....
-  ......dsSs.......`;
+  .....oooooooooo......
+  ...oo..........oo....
+  HH.yYy........yYo..hh
+  HH..yYYYYYYYYYYy...hh
+  ..HHHh..HHhh..hh.....
+  ..HHHhhhHHhhhheee....
+  HHhhhhhhhhDhheeeeEhhh
+  HHhhDDhhhhDheeeEDDhhh
+  ..HHhhhhHHhhhhEEDD...
+  ..HhDhhhHHhhDDhhhhD..
+  HHhhDhhhHHhhhDDhhDDDD
+  HHhhDDhhDDhhDhhDDDDDD
+  ..hhhDDhDDDDDDhDDDh..
+  ..hhhDSSSSSSSSSDDD...
+  ..hhhDSbbSSSSbbDDD...
+  ..hhhDllllSSllllDD...
+  ..hhDswwkkSSwwkkDD...
+  ...hhdSuuuSSuuuSn....
+  ....hdSSSSSSSSSnn....
+  .....dSSSSSSSSnn.....
+  .....dpSSSSSSSp......
+  .....dpSSSSSSSS......
+  .....dpSSmmmmSS......
+  .....ddsSSSSSSS......
+  ........dsSs.........`;
 const REMEI_OPEN: Record<1 | 2, string> = {
   1: `
-  ...dpSSMMMMSS....
-  ...ddsSSTTSSS....
-  ......dsSs.......`,
+  .....dpSSMMMMSS......
+  .....ddsSSTTSSS......
+  ........dsSs.........`,
   2: `
-  ...dpSMEEEEMS....
-  ...ddsSMMMMSS....
-  ......dsTTs......`
+  .....dpSMEEEEMS......
+  .....ddsSMMMMSS......
+  ........dsTTs........`
 };
 const REMEI_TRUNK = `
   .....ddss......
@@ -211,19 +211,16 @@ export const POSES: Readonly<Record<Attitude, Pose>> = {
 
 const FEATHER: Ramp = [rgb('#ffffff'), rgb('#dbdbdb'), rgb('#9292b6')];
 const FAR_FEATHER: Ramp = [rgb('#dbdbdb'), rgb('#b6b6db'), rgb('#6d6d92')];
-/** One feather: straight to near its end, and then a point; dark on the side that lies under the next. */
-function quill(sheet: Sheet, c: Ramp, x: number, y: number, a: number, long: number, wide: number, side: 1 | -1): void {
+/** One feather: a long flat plane, straight to near its end, where it steps in once. */
+function quill(sheet: Sheet, tone: Paint, x: number, y: number, a: number, long: number, wide: number, side: 1 | -1): void {
   const [ux, uy] = [side * Math.cos(a), Math.sin(a)];
-  const at = (k: number, w: number) => [Math.round(x + ux * long * k + uy * w), Math.round(y + uy * long * k - ux * w)];
+  // `w` goes across it, and more than nothing is away from the tip of the wing.
+  const at = (k: number, w: number) => [Math.round(x + ux * k + side * uy * w), Math.round(y + uy * k - side * ux * w)];
   const h = wide / 2;
   sheet.next();
-  facet(sheet, c[1], ...at(0, -h), ...at(0.8, -h), ...at(1, 0), ...at(0.86, h), ...at(0, h));
-  // The light is to the left of all of them, whichever way they point.
-  const lit = uy > 0.4 ? -1 : side;
-  facet(sheet, c[2], ...at(0, lit * -h), ...at(0.8, lit * -h), ...at(0.98, 0), ...at(0.6, lit * -h + lit * 1.6), ...at(0, lit * -h + lit * 1.6));
-  facet(sheet, c[0], ...at(0, lit * h), ...at(0.8, lit * h), ...at(0.7, lit * (h - 2)), ...at(0, lit * (h - 2)));
+  facet(sheet, tone, ...at(0, -h), ...at(long, -h), ...at(long, 0), ...at(long - 3, 0), ...at(long - 3, h), ...at(0, h));
 }
-/** One wing out of a shoulder: a bent arm, and feathers all the way along it, one of them always pointing somewhere else. */
+/** One wing out of a shoulder: a bent arm, and a few long feathers all the way along it, one of them always pointing somewhere else. */
 function wing(sheet: Sheet, side: 1 | -1, x: number, y: number, open: number, seed: number): void {
   const c = side > 0 ? FAR_FEATHER : FEATHER;
   const to = (a: number, b: number) => a + (b - a) * open;
@@ -232,26 +229,18 @@ function wing(sheet: Sheet, side: 1 | -1, x: number, y: number, open: number, se
   const on = (k: number): readonly [number, number] => (k < 0.5 ? [x + (ex - x) * k * 2, y + (ey - y) * k * 2] : [ex + (tx - ex) * (k * 2 - 1), ey + (ty - ey) * (k * 2 - 1)]);
   const odd = 1 + (seed % 3);
   // Open, there is more of the arm to hang them from, and no daylight between them.
-  const many = open > 0.4 ? 8 : 5;
+  const many = open > 0.4 ? 5 : 4;
   for (let i = 0; i < many; i++) {
     const k = i / (many - 1);
     // Straight down when they are shut, and round to level at the tip when they are not.
-    const bent = i === odd ? to(0.4, 0.25) : 0;
-    const a = Math.PI / 2 - to(0.05 + k * 0.25, k * k * 1.15) - bent + (hash01(seed + i, 5) - 0.5) * 0.14;
-    quill(sheet, c, ...on(k), a, to(13 + Math.sin(k * Math.PI) * 5, 9 + k * 9) + hash01(seed + i, 7) * 2, 6, side);
+    const bent = i === odd ? to(0.3, 0.2) : 0;
+    const a = Math.PI / 2 - to(0.05 + k * 0.25, k * k * 1.15) - bent;
+    quill(sheet, c[i % 2 ? 2 : 1], ...on(0.15 + k * 0.85), a, to(15 + Math.sin(k * Math.PI) * 4, 14 + k * 5), to(7, 9), side);
   }
-  // The short ones that lie over where those begin.
-  for (let i = 0; i < 3; i++) {
-    const k = 0.22 + i * 0.28;
-    quill(sheet, c, ...on(k), Math.PI / 2 - to(0.1 + k * 0.25, k * 0.9), to(8, 7), 7, side);
-  }
-  const [lit, own, , dark] = tonesOf(c);
+  // The short ones that lie over where those begin, all in one piece along the arm.
   const [px, py, qx, qy, rx, ry] = [x, y, ex, ey, tx, ty].map(Math.round);
   sheet.next();
-  facet(sheet, own, px, py - 2, qx - side, qy - 2, qx + side * 2, qy - 1, rx + side, ry - 1, rx, ry + 2, qx, qy + 3, px, py + 3);
-  crease(sheet, lit, px, py - 2, qx, qy - 2);
-  crease(sheet, lit, qx, qy - 1, rx, ry - 1);
-  crease(sheet, dark, qx, qy + 2, px, py + 2);
+  facet(sheet, c[0], px, py - 2, qx, qy - 2, rx + side, ry - 1, rx, ry + 2, qx, qy + 3, px, py + 3);
 }
 
 function face(rows: string[], mien: Mien, blink: boolean): string[] {
@@ -386,7 +375,7 @@ function angel(who: Angel, m: Moment, how: Attitude, open: number): Picture {
   const rows = rowsOf(his ? GORDON_HEAD : REMEI_HEAD);
   const looked = face(rows, pose.mien ?? 'plain', m.blink);
   const [aside, down] = pose.head ?? [0, 0];
-  const [left, top] = [(his ? -6 : -8) + aside, up - rows.length + 2 + down];
+  const [left, top] = [(his ? -6 : -10) + aside, up - rows.length + 2 + down];
   if (m.mouth) looked.splice(-3, 3, ...rowsOf((his ? GORDON_OPEN : REMEI_OPEN)[m.mouth]));
   if (his) draw(sheet, GORDON_PAINT, looked, left, top);
   else {

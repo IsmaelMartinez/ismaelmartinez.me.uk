@@ -15,7 +15,7 @@ type Mouth = 0 | 1 | 2;
 type At = readonly [number, number];
 
 /*
- * N M D  his coat, light to dark     W w  his muzzle and round his eyes
+ * N M D  his coat, light to dark     h W w v  his muzzle and round his eyes
  * E K    the white and the black of an eye    o  a nostril    m  his mouth
  */
 export const DONKEY = `
@@ -26,28 +26,28 @@ export const DONKEY = `
   .....NNNlllNllllWMMMD.
   .....NNNWKENWKKEWMMMD.
   .....NNNWKWNWKKWMMMMD.
-  WWWWWWNNNNNNNNNMMMMMD.
-  WWWWWWNNNNNNNNMMMMMDD.
-  WWWWWWWWNNNNNMMMMMDD..
-  WooWWWooWNNNNMMMMMDD..
-  WooWWWooWWNNNMMMMDD...
-  WWWWWWWWWWwwMMMDDD....`;
+  ..hhhhNNNNNNNNNMMMMMD.
+  .hhhWWWNNNNNNNMMMMMDD.
+  WWoWWWoWNNNNNMMMMMDD..
+  WWoWWWoWwNNNNMMMMMDD..
+  WWWWWWWwwwNNNMMMMDD...
+  .wwwwwwwwwvvMMMDDD....`;
 export const DONKEY_JAW: Record<Mouth, string> = {
   0: `
-  wmWWWWWmmwwMMDD.......
-  .wmmmmmWWwwMDD........
-  ..wwwwwwwwwDD.........`,
+  vmwwwwwmmvvMMDD.......
+  .vmmmmmwwvvMDD........
+  ..vvvvvvvvvDD.........`,
   1: `
-  wmmmmmmmmwwMMDD.......
-  .mTTTTTTmwwMDD........
-  ..WWWWWWwwwMD.........
-  ...wwwwwwwDD..........`,
+  vmmmmmmmmvvMMDD.......
+  .mTTTTTTmvvMDD........
+  ..wwwwwwvvvMD.........
+  ...vvvvvvvDD..........`,
   2: `
-  wmmmmmmmmwwMMDD.......
-  .mZZZZMMmwwMDD........
-  .mMTTTTTmwwMD.........
-  ..WZZZWWwwwMD.........
-  ...wwwwwwwDD..........`
+  vmmmmmmmmvvMMDD.......
+  .mZZZZMMmvvMDD........
+  .mMTTTTTmvvMD.........
+  ..wZZZwwvvvMD.........
+  ...vvvvvvvDD..........`
 };
 /** His coat, his far side, and the hair that is nearly black. */
 export const COAT = tones('#b6b6b6', '#929292', '#6d6d92', '#49496d', '#242449');
@@ -55,8 +55,8 @@ export const FAR = tones('#6d6d92', '#6d6d6d', '#49496d', '#494949', '#242449');
 export const MANE = tones('#6d6d6d', '#49496d', '#494949', '#242449', '#242424');
 const PALE = tones('#f7f0ea', '#dccfd2', '#c6b7c2', '#a294ab', '#80738f');
 export const DONKEY_PAINT: Letters = {
-  N: COAT[0], M: COAT[1], D: COAT[3], W: rgb('#f7f0ea'), w: rgb('#c9bcc4'), l: rgb('#544a62'), E: [255, 253, 246], K: [38, 26, 46],
-  o: rgb('#6a4a58'), m: rgb('#7a5260'), T: rgb('#e08d8c'), Z: rgb('#fff6d8')
+  N: COAT[0], M: COAT[1], D: COAT[3], h: rgb('#ffffdb'), W: rgb('#dbdbdb'), w: rgb('#dbb6b6'), v: rgb('#b69292'), l: rgb('#544a62'), E: [255, 253, 246], K: [38, 26, 46],
+  o: rgb('#240024'), m: rgb('#7a5260'), T: rgb('#e08d8c'), Z: rgb('#fff6d8')
 };
 const CROSS = MANE[1];
 const INSIDE = rgb('#e3a9a4');

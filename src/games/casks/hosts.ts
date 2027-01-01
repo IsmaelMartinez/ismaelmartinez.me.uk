@@ -13,33 +13,33 @@ import { draw, drawings, rowsOf, type Drawing } from './puppet';
  * g w k L l her glasses, P a pearl, m M T t her mouth, K q Q j her dress, W w v lace, G R the brooch.
  */
 const AVIA_HEAD = `
-  ....HHHHh.......
-  .c.HHhhhD.......
-  cCcHhDDhD.......
-  .CCHhhhhD.......
-  .cCHHhhhhhh.....
-  .HHhhhhhhhhhD...
-  HHhDDDDDDhhhD...
-  HhDdSSSSSSSDD...
-  hhDsbbbSSSbbbS..
+  .......HHHh.....
+  ......HHhDDD....
+  ......HhDDhD....
+  ..cCc..EDhE.....
+  ...CCHHhhDhDD...
+  ..cCHHhDDhhDD...
+  ......EDhhDE....
+  .HHHHHhDSDhhDDD.
+  HHhhDDDSDhhhDD..
+  HhDdsbbSSSSbbS..
   hDdsSSbbSbbSSS..
   hDdgggggSgggggg.
   .hdgwwkgggwwkgn.
   .PdgggggSggggnnn
-  ..dsSffSSSSSnn..
-  ..fsSSmmmmmSS...
-  ..fdsSSSSSSSs...
-  ...fddssssss....
+  ..dsSffSSSSfnn..
+  ..fdsSmmmmmSS...
+  ...fddssSSSs....
   ....PPPsPPP.....`;
 const AVIA_OPEN: Record<1 | 2, string> = {
   1: `
-  ..fsSSmmmmmSS...
-  ..fdsSSMMMSss...
-  ...fddsTTsss....`,
+  ..fdsSMMMMMSS...
+  ...fddsTTTss....
+  ....PPPsPPP.....`,
   2: `
-  ..fsSmttttmSS...
-  ..fdsmMMMMmss...
-  ...fddsTTTss....`
+  ..fdsSttttmSS...
+  ...fddMMMMms....
+  ....PPPTTPP.....`
 };
 const AVIA_TRUNK = `
   .......sssS.......
@@ -150,20 +150,20 @@ function host(m: Moment, how: Host): Picture {
   }
 
   const rows = rowsOf(AVIA_HEAD);
-  if (m.mouth) rows.splice(-4, 3, ...rowsOf(AVIA_OPEN[m.mouth]));
-  if (how === 'reels' && !m.mouth) rows.splice(-4, 3, '..fsSSSmmmSS....', '..fdsSmMMMmss...', '...fddssmmms....');
+  if (m.mouth) rows.splice(-3, 3, ...rowsOf(AVIA_OPEN[m.mouth]));
+  if (how === 'reels' && !m.mouth) rows.splice(-3, 2, '..fdsSmmmmmss...', '...fddmMMmms....');
   const soft = how === 'offers' || how === 'gives' || how === 'pours' || how === 'washes';
   // Without the frown there is somebody else altogether.
   if (soft) {
-    rows[8] = 'hhDsSbbSSSbbSS..';
-    rows[9] = 'hDdsbSSSSSSSbS..';
-    if (!m.mouth) rows.splice(-4, 2, '..fsSmSSSSSmS...', '..fdsSmmmmmss...');
+    rows[9] = 'HhDdsSbbSSSbbS..';
+    rows[10] = 'hDdsbSSSSSSSbS..';
+    if (!m.mouth) rows.splice(-4, 2, '..dsSmSSSSSmn...', '..fdsSmmmmmSS...');
   }
   if (how === 'reels') {
-    rows[8] = 'hhDsSSbbSbbSSS..';
-    rows[9] = 'hDdsbbSSSSSbbS..';
+    rows[9] = 'HhDdsSSbbSbbSS..';
+    rows[10] = 'hDdsbbSSSSSbbS..';
   }
-  if (m.blink) rows[11] = rows[11].replace(/[wkL]/g, 'l');
+  if (m.blink) rows[12] = rows[12].replace(/[wkL]/g, 'l');
   const nod = how === 'leans' ? 0.16 : how === 'washes' ? 0.1 : how === 'reels' ? -0.12 : 0;
   draw(sheet, AVIA_PAINT, rows, -7 + Math.round(over * 1.2), up - rows.length + 2 + (how === 'leans' ? 1 : 0), nod ? i => Math.round((i - 7) * nod) : undefined);
 
@@ -248,23 +248,26 @@ export function heap(sheet: Sheet, x: number, y: number, size: number): void {
 }
 
 const FERRAN_HEAD = `
-  ....HHHHHhhh....
-  ...HHhhhhhhhD...
-  ..HhhDDSSSDhhD..
-  ..hDDsSSSSSDDh..
-  ..hDdsbbSSbbSD..
-  ..hhdsSSSSSSSs..
-  ..hDdsfwkSfwks..
-  ..hhDdsffSSffsnn
-  ..hDddssSSdSSnnN
-  ..hhDdHHHsdHHHn.
-  ..DhhHhhhHHhhhH.
-  ..DhhhhDmmmmhhH.
-  ..DhhDhhHHHhhhD.
-  ...DhhDhhhhhhD..
-  ...DhhDhhDhhhD..
-  ....DDhhDhhDD...`;
-const FERRAN_SAYS: Record<1 | 2, string[]> = { 1: ['..DhhhhDMMMMhhH.'], 2: ['..DhhhhDMMMMhhH.', '..DhhDhhMMMMhhD.'] };
+  ....HHHHHHHH.....
+  ..HHhhhhhhhhDD...
+  .HhhhHHHhhhhhD...
+  .HhhDDSSSSSSDhD..
+  .HhDDSSSSSSSSDD..
+  HhhDSxxxSSSxxxs..
+  HhhDsSwMSSSSwMs..
+  hhhDsSddSSSSddSd.
+  .hDDdsSSSSsdSSSd.
+  .hDyWWWWWWdWWWdd.
+  .hDWWwyyyyyyywwW.
+  ..xWwywxxxxwywx..
+  ..xWwywwwwwwywx..
+  ..xWwywwwwwwywx..
+  ..xWwywwywwywwx..
+  ...xWwywywywwx...
+  ...xWwywyxwywx...
+  ....xWyx..xWyx...
+  .....xx....xx....`;
+const FERRAN_SAYS: Record<1 | 2, string[]> = { 1: ['..xWwywMMMMwywx..'], 2: ['..xWwywMMMMwywx..', '..xWwywMMMMwywx..'] };
 const FERRAN_TRUNK = `
   .....qqvvvvqq...
   ..KKKcqWWvqcCCC.
@@ -337,15 +340,15 @@ function guest(m: Moment, how: Guest): Picture {
   draw(sheet, FERRAN_PAINT, rowsOf(FERRAN_TRUNK), -8, up);
   const rows = rowsOf(FERRAN_HEAD);
   if (m.mouth) rows.splice(11, m.mouth, ...FERRAN_SAYS[m.mouth]);
-  else if (how === 'eats' && m.lift < 0) rows.splice(11, 1, '..DhhhhDDmmhhhH.');
+  else if (how === 'eats' && m.lift < 0) rows.splice(11, 1, '..xWwywwxxwwywx..');
   // Shut, and turned up at the corners.
   if (how === 'full' || (how === 'eats' && m.lift < 1)) {
-    rows[5] = '..hDdsSffSSffs..';
-    rows[6] = '..hDdsfSSfSfSSs.';
-    if (!m.mouth) rows[11] = '..DhhhmDhhhDmhH.';
-    if (!m.mouth) rows[12] = '..DhhDhmmmmhhhD.';
-  } else if (m.blink || how === 'hands') rows[6] = '..hDdsfffSffSs..';
-  draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 5);
+    rows[5] = 'HhhDSSxxSSSSxxs..';
+    rows[6] = 'HhhDsfSSfSfSSs...';
+    if (!m.mouth) rows[11] = '..xWwxywwwwyxwx..';
+    if (!m.mouth) rows[12] = '..xWwywxxxxwywx..';
+  } else if (m.blink || how === 'hands') rows[6] = 'HhhDsSxxSSSSxxs..';
+  draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 8);
   if (how === 'claps') bent('near', [-3, y + 7], [9 - m.lift, y], 'flat');
   else if (how === 'hands') bent('near', [-12, y + 8], [-13, y - 1 - m.breath], 'open');
   else if (how === 'stands') bent('near', [-9, y + 6], [1, y + 6], 'flat');

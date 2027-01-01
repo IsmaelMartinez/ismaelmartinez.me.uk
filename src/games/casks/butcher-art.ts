@@ -22,7 +22,7 @@ import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person, strideOf } from './people';
 import { stamp, within } from './pixels';
 import { dimly } from './dimly';
-import { H, W, WIDTH } from './places';
+import { FED, H, W, WIDTH } from './places';
 import type { Frame, Mouth } from './render';
 import { LIGHT } from './scene';
 import { signed } from './signs';
@@ -656,6 +656,8 @@ export function butcherMouth(who: Speaker, s: Story, line: LineKey | null, camer
   const near = closing({ story: s, line: { key: line, age: 1 } });
   if (near === 'door' && who === 'paco') return { x: camera + LEAVES, y: 232 };
   if (near) return nearMouth(who, near, camera);
+  // They are down there from the first bite, which is before the story has it.
+  if ((who === 'nuria' || who === 'carme') && (line === 'veg.first' || line === 'veg.counter')) return { x: FED[who][0], y: FED[who][1] };
   if (!atTea(s)) return null;
   if (who === 'carme' && line.startsWith('tue.')) return { x: 678, y: 146 };
   if (who === 'paco') return line === 'crumb.bread' || line.startsWith('tue.') ? { x: CHAIR, y: 212 } : { x: STANDS, y: 204 };

@@ -1469,7 +1469,7 @@ export function initCasksGame(): void {
           if (Math.floor(stride / Math.PI) !== before) {
             sound.step(story.place);
             // A grade more or less only as a foot comes down, when the two are most alike.
-            trots = trotAt(pace, story.place);
+            trots += Math.sign(trotAt(pace, story.place) - trots);
           }
         }
       }

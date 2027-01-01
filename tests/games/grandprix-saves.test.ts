@@ -10,17 +10,24 @@ import { buildTrack } from '../../src/games/grandprix/track';
 import { SEASON } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
-const seen = vi.hoisted(() => ({ podia: [] as string[], stages: 0 }));
+const seen = vi.hoisted(() => ({ podia: [] as string[], stages: 0, stage: null as { lost: boolean; load: () => Promise<void> } | null, hushed: false, broken: false }));
+vi.mock('../../src/games/grandprix/sound', async real => {
+  const all = await real<typeof import('../../src/games/grandprix/sound')>();
+  return { ...all, createRaceSound: (...o: Parameters<typeof all.createRaceSound>) => {
+    const s = all.createRaceSound(...o), { hush } = s;
+    return Object.assign(s, { hush: (on: boolean) => (seen.hushed = on, hush(on)) });
+  } };
+});
 vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => ({}) }));
 vi.mock('../../src/games/grandprix/gl/stage', async () => {
   const { createArrival } = await import('../../src/games/grandprix/arrival');
   return { createStage: () => {
     seen.stages++;
     const nothing = (): void => {};
-    return {
+    return seen.stage = {
       gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: async () => {}, recast: async () => {}, prepare: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing, rehearse: nothing,
+      load: async () => { if (seen.broken) throw new Error('no circuit'); }, recast: async () => {}, prepare: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing, rehearse: nothing,
       podium: (...o: unknown[]) => (seen.podia.push(JSON.stringify(o.slice(1))), o[0]),
       arrive: (cars: unknown, who: number, top: number[]) => ({ cars, plan: createArrival(0.3, (top.indexOf(who) + 1) as 1 | 2 | 3) })
     };
@@ -103,6 +110,7 @@ describe('a career on the device', () => {
     localStorage.setItem(SETTINGS, JSON.stringify({ toll: 'none', laps: 3 }));
     [last, flag, runner] = [null, 0, ''];
     seen.podia.length = 0;
+    seen.broken = seen.hushed = false;
   });
   afterEach(() => {
     document.dispatchEvent(new Event('astro:before-swap'));
@@ -280,6 +288,76 @@ describe('a career on the device', () => {
     await wait(1000);
     expect(root().textContent).toContain(fill(T.round, { n: 3, of: 16 }));
     expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('takes up what another window saves while the finished season is on the page', async () => {
+    await season({ ...newCareer('pro'), round: SEASON.length, points: { [PLAYER.id]: 120 } });
+    await wait(1500);
+    key('Enter');
+    await wait(1000);
+    expect(root().querySelector('.gp-scene')).toBeNull();
+    const on: Career = { ...newCareer('pro'), titles: 1, year: 1, round: 2 };
+    await elsewhere(CAREER, on);
+    expect(root().textContent).toContain(fill(T.round, { n: 3, of: 16 }));
+    expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('begins no career by itself when another window wipes the device', async () => {
+    await season({ ...newCareer('pro'), round: 4 });
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    await wait(1000);
+    expect(localStorage.getItem(CAREER)).toBeNull();
+    expect(button(T.newSeason)).toBeDefined();
+  }, 30000);
+
+  it('does not try again at a race that the season has left behind', async () => {
+    await season(newCareer('pro'));
+    await wait(5000);
+    // The next circuit asked for is another one, and it does not come.
+    await elsewhere(CAREER, { ...stored(), round: 1 });
+    seen.broken = true;
+    press(raceFrom);
+    await wait(8000);
+    const again = button(T.tryAgain)!;
+    expect(again).toBeDefined();
+    const on = further();
+    await elsewhere(CAREER, on);
+    seen.broken = false;
+    last = null;
+    again.click();
+    await wait(8000);
+    expect(root().textContent).toContain(fill(T.round, { n: 4, of: 16 }));
+    expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('is silent while the picture is lost after the flag, and is heard again with it', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    await season(newCareer('pro'));
+    await out(raceFrom);
+    await cross(5);
+    expect(seen.hushed).toBe(false);
+    seen.stage!.lost = true;
+    await wait(200);
+    expect(seen.hushed).toBe(true);
+    seen.stage!.lost = false;
+    await wait(200);
+    expect(seen.hushed).toBe(false);
+  }, 30000);
+
+  it('builds the picture at the level another window chose once the options are left', async () => {
+    await season(newCareer('pro'));
+    await wait(5000);
+    const had = seen.stages;
+    await elsewhere(SETTINGS, { toll: 'none', laps: 3, quality: 'low' });
+    press(T.back);
+    await wait(200);
+    press(T.options);
+    await wait(200);
+    expect(seen.stages).toBe(had);
+    press(T.back);
+    await wait(3000);
+    expect(seen.stages).toBe(had + 1);
   }, 30000);
 
   it('lays nothing in a tab that has been put to sleep, whatever another window saves', async () => {

@@ -310,6 +310,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     career = loadCareer();
     named = null;
     if (run?.kind === 'season' && !run.end && run.stamp !== stampOf(career)) overtaken();
+    // Wiped over there: the season's page would begin another career by itself.
+    else if (page && !career) menu();
     else page?.();
   });
   listenUntilSwap(window, 'blur', () => {
@@ -790,7 +792,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       site = null;
       filming = -1;
       // The film can be done without; a session cannot.
-      if (kind !== 'demo') show(screens.lost(T, () => afresh(o.again), home));
+      if (kind !== 'demo') show(screens.lost(T, () => (kind === 'season' && o.stamp !== stampOf(career) ? season() : afresh(o.again)), home));
       return true;
     }
     at.fresh = at.bare = false;
@@ -1680,12 +1682,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (filming !== asked) void film();
     menu();
   }
+  /** The level the picture was made at, which another window's choice does not change until this one's options are left. */
+  let made = settings.quality;
   /** `held` when a race is on hold behind it. */
   function options(back: () => void, held = false): void {
-    const was = settings.quality;
     const then = (go: () => void) => (): void => {
-      if (settings.quality === 'auto' && was !== 'auto') forgetLevel();
-      if (settings.quality !== was) remake();
+      if (settings.quality === 'auto' && made !== 'auto') forgetLevel();
+      if (settings.quality !== made) remake();
+      made = settings.quality;
       go();
     };
     show(screens.options(T, settings, () => saveSettings(settings), then(back), held ? then(resume) : undefined));
@@ -1775,6 +1779,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     canvas.replaceWith(fresh);
     canvas = fresh;
     stage = drawing!.createStage(canvas, stock, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
+    made = settings.quality;
     down = false;
     fit();
   }
@@ -1824,10 +1829,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
           saveCareer(career);
           season();
         }, home));
+        page = redraw;
       };
       if (standings(c)[0].id === PLAYER.id && run && feted !== c) crown(c, end);
       else end();
-      page = redraw;
+      page = redraw; // From the podium on.
       return;
     }
     const id = circuitOf(c);
@@ -2015,6 +2021,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         veil = screens.loading(T.building).el;
         root.append(veil);
       }
+      // After the flag there is no pause menu to quieten it: what goes on sounding would be held at its last note.
+      if (!paused && !parlour && (scene || run?.s.phase === 'done')) sound.hush(lost || document.hidden);
     }
     // Some browsers never give it back to the same canvas.
     if (lost && stage && !stage.busy && (waited += dt) > 8) {

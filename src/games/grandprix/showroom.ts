@@ -1,34 +1,38 @@
 /**
- * The showroom: the cars one at a time, standing at their own boxes on whatever circuit is up, for choosing one or for a look.
- * The words change at once and the car follows when a choice has stood for a moment; until there is one a drawing stands in, so
- * that nobody ever waits. A circuit is never laid for it.
+ * The showroom: the cars one at a time in a studio of their own (`gl/studio.ts`), for choosing one or for a look. It needs no circuit, so
+ * it is open as soon as there is a car to show. The words change at once; the old car rolls out of the light as they do, and the
+ * next one in once a choice has stood for a moment, so whoever runs through all eight waits for the last and for none on the way.
  */
-import type { Racer } from './race';
-import type { Stage } from './gl/stage';
-import { pitSide } from './pits';
-import { createStand, PARTS, type Room } from './showcase';
+import type { Entry } from './race';
+import type { Studio } from './gl/studio';
+import { createChange, createStand, type Part, type Room } from './showcase';
+import { smooth } from './change';
 import * as screens from './screens';
 import type { Strings } from './strings';
 import { TEAM_IDS, type Driver, type TeamId } from './teams';
-import type { Track } from './track';
 import { clamp } from '../engine/math';
 
 /** Seconds a choice has to have stood before its car is fetched, and from when it is there to when its engine is started. */
-const STANDS = 0.25;
-const STARTS = 0.9;
-/** How far a finger may go and still have pressed, px, and how far over the words is on to the next car. */
+const STANDS = 0.12;
+const STARTS = 1.4;
+/** And without a studio until the drawing of a car is shown in its place: before that there is only its shape before the wall. */
+const NEVER = 1.5;
+/** How far a finger may go and still have pressed, px, and how far over the words is on to the next car; and milliseconds between two presses that are one. */
 const PRESS = 9;
 const SWIPE = 44;
+const TWICE = 320;
 
 export interface Host {
-  /** The stage and the circuit on it, or nothing while there is neither. */
-  stage(): { stage: Stage; track: Track } | null;
-  /** Has nobody but a car of this team on the circuit, and gives it back once it can be drawn. */
-  fetch(team: TeamId): Promise<Racer>;
+  /** The studio on the card there is, or nothing while there is none. Another one than last time knows nothing of what was in that. */
+  studio(): Studio | null;
+  /** Who would drive a car of this team, and with what on it. */
+  entry(team: TeamId): Entry;
   /** The engine of the one that is on, so many seconds after it came, and off for good after any number of them. */
   engine(team: TeamId, t: number): void;
   /** Who drives for a team. */
   crew(team: TeamId): Driver[];
+  /** How a car that cannot be taken here is come by. */
+  why?(team: TeamId): string;
   tick(): void;
   /** With the car, or without it for somebody who only came to look or thought better of it. */
   done(team: TeamId | null): void;
@@ -38,20 +42,25 @@ export interface Parlour {
   frame(dt: number): void;
   /** On to the next car, or the one before. */
   step(by: number): void;
-  /** Whether an arrow key was for the row of cars. */
+  /** Whether an arrow key was for the cars. */
   key(code: string): boolean;
 }
 
-/** `look` for somebody who cannot choose: the seat they have is won and not picked. */
-export function createShowroom(T: Strings, mine: TeamId, host: Host, look = false): Parlour {
-  const stand = createStand();
+/** `look` for somebody who cannot choose: the seat they have is won and not picked. `calm` for whoever wants nothing to move by itself. */
+export function createShowroom(T: Strings, mine: TeamId, host: Host, look = false, calm = false): Parlour {
+  const stand = createStand(true, calm);
+  const change = createChange(calm);
   let team = mine;
   let since = STANDS;
-  /** The car that is up, what it is up on, and for how long. */
-  let on: { team: TeamId; stage: Stage; cars: Racer[]; age: number } | null = null;
+  /** The studio that is open, whose car is in it, and for how long. */
+  let open: Studio | null = null;
+  let on: TeamId | null = null;
+  let age = 0;
   let fetching = false;
   /** One that could not be had is not asked for again and again. */
   let failed: TeamId | null = null;
+  /** For how long there has been no studio at all, which now and then means never. */
+  let without = 0;
   /** Whether an engine has been left to somebody else to stop: one whose car is on its way out would hold its last note until the next has come. */
   let runs: TeamId | null = null;
   const still = (): void => {
@@ -64,112 +73,176 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
     team = id;
     since = 0;
     failed = null;
+    change.go();
     screen.set(id);
-    // The card draws nothing while it is being given another car.
-    screen.live(false);
     host.tick();
   };
-  const closer = (): void => {
-    if (!on) return;
-    stand.next();
-    screen.next(PARTS[(PARTS.indexOf(stand.part) + 1) % PARTS.length]);
+  const near = (part: Part): void => {
+    stand.next(part);
+    screen.near(part);
   };
-  const screen = screens.showroom(T, mine, { pick, look: closer, take: look ? null : () => host.done(team), back: () => host.done(null), crew: host.crew });
+  const hear = (): void => {
+    still();
+    // From the start again, and this time at once.
+    if (on === team) age = STARTS;
+  };
+  const screen = screens.showroom(T, mine, {
+    pick, look: near, hear, step: by => step(by), take: look ? null : () => host.done(team), crew: host.crew, why: host.why,
+    // Out of a close picture first, and only then out of the room.
+    back: () => (stand.part === 'whole' ? host.done(null) : near('whole'))
+  });
   screen.set(mine);
   const { el, view } = screen;
-  const deck = el.querySelector<HTMLElement>('.gp-deck')!;
   const words = el.querySelector<HTMLElement>('.gp-tells')!;
-  const cars = el.querySelector<HTMLElement>('.gp-swatches')!;
+  const bars = el.querySelector<HTMLElement>('.gp-spec')!;
+  const foot = el.querySelector<HTMLElement>('.gp-deck')!;
+  const parts = el.querySelector<HTMLElement>('.gp-closeups')!;
   const step = (by: number): void => pick(TEAM_IDS[(TEAM_IDS.indexOf(team) + by + TEAM_IDS.length) % TEAM_IDS.length]);
 
-  // ---- a finger on the picture turns the car, and presses it for a closer look; one over the words goes on to the next ----
-  let held: { id: number; x: number; from: number; at: number } | null = null;
+  // ---- a finger on the picture turns the car, two bring it nearer, and two quick presses go close and back; one over the words goes on to the next ----
+  const held = new Map<number, { x: number; y: number; at: number }>();
+  let from = 0;
+  let apart = 0;
+  let moved = false;
+  let pressed = -Infinity;
+  const gap = (): number => {
+    const [a, b] = [...held.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
   view.addEventListener('pointerdown', e => {
-    if (held) return;
-    held = { id: e.pointerId, x: e.clientX, from: e.clientX, at: e.timeStamp };
+    if (held.size > 1) return;
+    held.set(e.pointerId, { x: e.clientX, y: e.clientY, at: e.timeStamp });
     view.setPointerCapture?.(e.pointerId);
+    if (held.size === 2) {
+      apart = gap();
+      moved = true;
+    } else {
+      from = e.clientX;
+      moved = false;
+    }
     stand.hold(true);
   });
   view.addEventListener('pointermove', e => {
-    if (held?.id !== e.pointerId) return;
-    if (Math.abs(e.clientX - held.from) > PRESS || stand.part === 'whole') {
-      if (Math.abs(e.clientX - held.from) > PRESS && stand.part !== 'whole') screen.next('nose');
-      stand.drag((e.clientX - held.x) / Math.max(320, view.clientWidth), (e.timeStamp - held.at) / 1000);
+    const p = held.get(e.pointerId);
+    if (!p) return;
+    const [by, dt] = [e.clientX - p.x, (e.timeStamp - p.at) / 1000];
+    Object.assign(p, { x: e.clientX, y: e.clientY, at: e.timeStamp });
+    if (held.size > 1) {
+      const now = Math.max(20, gap());
+      stand.zoom(now / Math.max(20, apart));
+      apart = now;
+      return;
     }
-    held.x = e.clientX;
-    held.at = e.timeStamp;
+    moved ||= Math.abs(e.clientX - from) > PRESS;
+    if (!moved && stand.part !== 'whole') return;
+    if (stand.part !== 'whole') screen.near('whole');
+    stand.drag(by / Math.max(320, view.clientWidth), dt);
   });
   const let_ = (e: PointerEvent): void => {
-    if (held?.id !== e.pointerId) return;
+    if (!held.delete(e.pointerId) || held.size) return;
     stand.hold(false);
-    if (e.type === 'pointerup' && Math.abs(e.clientX - held.from) <= PRESS) closer();
-    held = null;
+    if (e.type !== 'pointerup' || moved) return;
+    if (e.timeStamp - pressed < TWICE) {
+      pressed = -Infinity;
+      if (stand.part !== 'whole' || stand.near) {
+        stand.zoom(0);
+        near('whole');
+      } else stand.zoom(2);
+    } else pressed = e.timeStamp;
   };
   view.addEventListener('pointerup', let_);
   view.addEventListener('pointercancel', let_);
+  view.addEventListener('wheel', e => {
+    e.preventDefault();
+    stand.zoom(Math.exp(-clamp(e.deltaY, -120, 120) * 0.0022));
+  }, { passive: false });
   let swipe: number | null = null;
-  deck.addEventListener('pointerdown', e => void (swipe = e.clientX));
-  deck.addEventListener('pointerup', e => {
+  words.addEventListener('pointerdown', e => void (swipe = e.clientX));
+  words.addEventListener('pointerup', e => {
     if (swipe !== null && Math.abs(e.clientX - swipe) > SWIPE) step(e.clientX < swipe ? 1 : -1);
     swipe = null;
   });
 
   /** What the words leave of the screen, which goes by its shape and the language. */
-  const room: Room = { top: 0.05, foot: 0.4 };
-  const measure = (): number => {
+  const room: Required<Room> = { top: 0.05, foot: 0.4, side: 0 };
+  const seen = { ...room };
+  let first = true;
+  const measure = (dt: number): number => {
     const all = el.getBoundingClientRect();
-    const [w, row] = [words, cars].map(e => e.getBoundingClientRect());
     if (!all.height) return 1.6;
-    // On a phone on its side the words stand above, beside the car, and only the row of cars is under it.
-    const above = w.bottom < row.top - 60;
-    room.foot = clamp((all.bottom - (above ? row.top : w.top)) / all.height, 0, 0.62);
-    room.top = above ? 0.1 : 0.05;
-    return all.width / all.height;
+    const aspect = all.width / all.height;
+    room.top = clamp((words.getBoundingClientRect().bottom - all.top) / all.height, 0, 0.4) * (aspect < 0.9 ? 1 : 0.9);
+    // On a wide screen the bars stand beside the car, whose nose goes under them; a tyre does not, once it is turned to its side or its tail. Held upright they are under it.
+    const near = stand.part !== 'whole';
+    room.side = aspect < 0.9 ? 0 : clamp((all.right - (near ? parts : bars).getBoundingClientRect().left) / all.width, 0, 0.4) * (near ? 0.95 : all.height < 521 ? 0.95 : 0.7 + 0.3 * smooth(1.05, 1.5, Math.abs(stand.turn)));
+    room.foot = clamp((all.bottom - (aspect < 0.9 && bars.offsetHeight ? bars : foot).getBoundingClientRect().top) / all.height, 0, 0.62);
+    // No faster than it can be followed: the words of one car are longer than those of another.
+    const by = 1 - Math.exp(-dt * 9);
+    for (const k of ['top', 'foot', 'side'] as const) seen[k] = first ? room[k] : seen[k] + (room[k] - seen[k]) * by;
+    first = false;
+    return aspect;
   };
 
   return {
     el, step,
     frame(dt) {
       since += dt;
-      const here = host.stage();
-      if (!here) {
+      const here = host.studio();
+      if (here !== open) {
         still();
-        return void (fetching || screen.live(false));
+        open = here;
+        on = null;
+        fetching = false;
+        change.go();
+        change.tick(1);
+        failed = null;
       }
-      if ((on?.team !== team || on.stage !== here.stage) && since > STANDS && !fetching && failed !== team) {
-        const wanted = team;
-        fetching = true;
-        still();
-        host.fetch(wanted).then(racer => {
-          fetching = false;
-          const now = host.stage();
-          if (!now) return;
-          on = { team: wanted, stage: now.stage, cars: now.stage.show([racer], 0), age: 0 };
-          screen.live(wanted === team);
-        }, () => {
-          fetching = false;
-          failed = wanted;
-          on = null;
-          screen.live(false);
-        });
-        return;
-      }
-      if (on?.team !== team || fetching) return;
-      on.age += dt;
-      host.engine((runs = on.team), on.age - STARTS);
+      without = here ? 0 : without + dt;
+      if (!here) return screen.live(false, without > NEVER);
+      change.tick(dt);
       stand.tick(dt);
-      const { stage, cars, age } = on;
-      stage.film(cars, 0, dt, stand.look(measure(), room, pitSide(here.track)));
-      stage.frame(cars, 0, dt, { aid: false, rush: 0, flash: 0, fade: Math.min(1, age * 3), blur: 0, hot: age > STARTS && age < STARTS + 8 });
+      el.classList.toggle('gp-close', stand.part === 'whole' && stand.near);
+      if (change.dark) {
+        here.hang(team);
+        if (on !== team && since > STANDS && !fetching && failed !== team) {
+          const wanted = team;
+          fetching = true;
+          // From here on the old one may be gone, and for whoever goes back to it at once it is fetched again.
+          on = null;
+          here.dress(host.entry(wanted)).then(done => {
+            if (open !== here) return;
+            fetching = false;
+            if (!done) return;
+            on = wanted;
+            if (wanted !== team) return;
+            age = 0;
+            stand.face();
+            change.come();
+            screen.live(true);
+          }, () => {
+            if (open !== here) return;
+            fetching = false;
+            failed = wanted;
+            on = null;
+            // Better a drawing of it than an empty studio.
+            screen.live(false, true);
+          });
+        } else if (on === team) change.come();
+      } else if (on === team) {
+        age += dt;
+        host.engine((runs = on), age - STARTS);
+      }
+      const aspect = measure(dt);
+      here.draw({ look: stand.look(aspect, seen, 1), dt, light: change.light, sweep: change.sweep, ahead: change.ahead, side: seen.side }, aspect);
     },
     key(code) {
-      const row = [...el.querySelectorAll<HTMLElement>('.gp-swatch')];
-      const at = row.indexOf(document.activeElement as HTMLElement);
       const by = { ArrowLeft: -1, ArrowRight: 1 }[code];
-      if (at >= 0 && by) step(by);
-      else if (at >= 0 || code !== 'ArrowUp') return false;
-      row[TEAM_IDS.indexOf(team)].focus({ preventScroll: true });
-      return true;
+      if (by) {
+        if (stand.part === 'whole') step(by);
+        else screen.beside(by);
+        return true;
+      }
+      return screen.focus(code === 'ArrowUp' ? -1 : 1);
     }
   };
 }

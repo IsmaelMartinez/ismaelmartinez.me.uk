@@ -12,7 +12,7 @@ import * as screens from '../../../src/games/grandprix/screens';
 import { entriesOf, fightOf, newCareer, nextSeason, recordRound, rivalChoices, type Career } from '../../../src/games/grandprix/season';
 import { TUNES } from '../../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../../src/games/grandprix/strings';
-import { TEAMS } from '../../../src/games/grandprix/teams';
+import { PLAYER, TEAMS } from '../../../src/games/grandprix/teams';
 
 const go = (): void => {};
 /** Four rounds in, with a win in the last of them. */
@@ -69,6 +69,10 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   single: T => circuits(T, true), trial: T => circuits(T, false),
   // Over a grey ground in place of the car, since there is no game behind it.
   cars: T => showroom(T, 'faenza', false), look: T => showroom(T, 'rossa', true),
+  // How the next car up is come by, with the last race of a duel to go, and from close by with the longest name.
+  way: T => showroom(T, 'faenza', true, 'emerald', false, 1), far: T => showroom(T, 'faenza', true, 'azur', true),
+  // The longest name, beside the other's figures and from close by.
+  azur: T => showroom(T, 'faenza', false, 'azur'), near: T => showroom(T, 'faenza', false, 'azur', true),
   grid: T => screens.grid(T, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
   round: T => {
     const { c, rows, round, was, foe } = career(true, 2);
@@ -111,9 +115,14 @@ const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => scre
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 
-const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean): HTMLElement => {
-  const s = screens.showroom(T, team, { pick: go, look: go, take: look ? null : go, back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
-  s.set(team);
+const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean, on: 'faenza' | 'rossa' | 'azur' | 'emerald' = team, near = false, duel = 0): HTMLElement => {
+  const c = { ...newCareer(), duel };
+  c.seats[PLAYER.id] = team;
+  if (duel) c.rival = rivalChoices(c)[0];
+  const s = screens.showroom(T, team, { pick: go, look: go, hear: go, step: go, take: look ? null : go, why: t => screens.wayTo(T, c, null, t), back: go, crew: t => entriesOf(newCareer()).filter(e => e.team === t).map(e => e.driver) });
+  s.set(on);
+  s.live(true);
+  if (near) s.near('nose');
   return s.el;
 };
 

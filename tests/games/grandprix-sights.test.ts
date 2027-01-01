@@ -343,4 +343,15 @@ describe('the shadows of the near cars', () => {
     expect(where()).toEqual([0, 10, 20]);
     expect(mesh.castShadow).toBe(false);
   });
+  it('take nothing of the cars\' along when they go, since the shapes are kept for the next field and the page has no copy of them', () => {
+    const light = all[0].geometry;
+    // What the renderer does then: whatever hangs on a shape as it says goodbye is wiped off the card.
+    const wiped: unknown[] = [];
+    let gone = 0;
+    light.addEventListener('dispose', () => (gone++, wiped.push(...[light.index, ...Object.values(light.attributes)].filter(Boolean))));
+    shades.dispose();
+    expect(gone).toBe(1);
+    expect(wiped).toEqual([]);
+    expect(wheel.index!.count + wheel.getAttribute('position').count).toBeGreaterThan(0);
+  });
 });

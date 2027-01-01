@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { joined, leaned, withProxy, type Ranges } from '../../src/games/grandprix/gl/bodies';
-import { caked, lies, merge, shod, sidewall, type CarView } from '../../src/games/grandprix/gl/cars';
+import { behind, caked, lies, shod, type CarView } from '../../src/games/grandprix/gl/cars';
+import { merge } from '../../src/games/grandprix/gl/makes';
+import { inHand, shapesFor } from '../../src/games/grandprix/gl/shapes';
+import { over } from '../../src/games/grandprix/gl/slim';
 import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
@@ -28,6 +31,17 @@ it('lies on the road as that does under it, uphill, across the camber and sidewa
     expect(nose.y / Math.hypot(nose.x, nose.z)).toBeCloseTo(climbs, 5);
     expect(nose.dot(side)).toBeCloseTo(0, 6);
     expect(side.y).toBeCloseTo(across * Math.cos(askew) - sampleAt(t, t.grade, s) * Math.sin(askew), 2);
+  }
+});
+
+it('has everybody in its mirrors but those who are well in front, whichever way it goes', () => {
+  const car = new THREE.Object3D();
+  car.position.set(300, 20, -80);
+  for (const a of [0, 1.1, 2.9, -2]) {
+    car.rotation.y = -a;
+    car.updateMatrixWorld();
+    const at = (ahead: number, aside: number): boolean => behind(car, new THREE.Vector3(300 + Math.cos(a) * ahead - Math.sin(a) * aside, 20, -80 + Math.sin(a) * ahead + Math.cos(a) * aside));
+    expect([at(-30, 2), at(-3, -4), at(4, 3), at(8, 0), at(40, -5)]).toEqual([true, true, true, false, false]);
   }
 });
 
@@ -125,20 +139,6 @@ describe('the ring of the softer tyres', () => {
     wear(v, c, false);
     expect(v.soft).toEqual([true, true, true, true]);
   });
-  it('is the same shape, with the lettering where it was', () => {
-    const [plain, soft] = [sidewall(0.33, 0.2), sidewall(0.33, 0.2, true)];
-    expect([...soft.getAttribute('position').array]).toEqual([...plain.getAttribute('position').array]);
-    const [a, b] = [plain.getAttribute('uv'), soft.getAttribute('uv')];
-    let least = Infinity;
-    for (let k = 0; k < a.count; k++) {
-      const by = b.getX(k) - a.getX(k);
-      expect(by).toBeCloseTo(Math.round(by), 5);
-      expect(b.getY(k)).toBe(a.getY(k));
-      least = Math.min(least, b.getX(k) - Math.max(0, a.getX(k)));
-    }
-    // Told apart in the shader from anything the plain one has.
-    expect(least).toBeGreaterThan(4);
-  });
 });
 
 describe('a shape made out of others', () => {
@@ -212,5 +212,34 @@ describe('a shape made out of others', () => {
     }
     expect(joined([b]).index!.array).toBeInstanceOf(Uint32Array);
     expect(() => joined([a, box()])).toThrow('cannot be joined');
+  });
+});
+
+describe('a shape that draws from the corners of another', () => {
+  /** What goes off the card with a shape: the renderer wipes whatever is on it at that moment. */
+  const wiped = (g: THREE.BufferGeometry): string[] => {
+    const names: string[] = [];
+    g.addEventListener('dispose', () => names.push(...Object.keys(g.attributes)));
+    g.dispose();
+    return names;
+  };
+  it('leaves them on the card when it goes, and takes them with it when nobody else is to have them', () => {
+    const lent = new THREE.BoxGeometry();
+    const mine = over(lent, 'uv');
+    mine.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(48), 2));
+    expect(wiped(mine)).toEqual(['uv']);
+    expect(Object.keys(lent.attributes)).toContain('position');
+    const given = new THREE.BoxGeometry();
+    given.userData.given = true;
+    expect(wiped(over(given))).toEqual(Object.keys(lent.attributes));
+  });
+  it('is one car\'s alone before there is a circuit, whose shapes go for good, and whose model is put away again even if it is given up', async () => {
+    let out = 0;
+    const kit = { car: new Map(), unpack: async () => void out++, putAway: () => void out-- } as unknown as Parameters<typeof shapesFor>[0];
+    await expect(shapesFor(kit, true, 'didcot', async () => {
+      throw new Error('overtaken');
+    })).rejects.toThrow();
+    expect(out).toBe(0);
+    expect(inHand(kit as never, true)).toBeNull();
   });
 });

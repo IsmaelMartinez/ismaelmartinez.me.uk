@@ -2,9 +2,11 @@
 /** The ride home and the ceremony through the real screens: how long they last by themselves, and that a key, a tap or a press of the pad is all it takes to be past them. The drawing is stood in for. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STRINGS } from '../../src/games/grandprix/strings';
+import { newCareer, type Career } from '../../src/games/grandprix/season';
+import { PLAYER, TEAM_IDS } from '../../src/games/grandprix/teams';
 import type { Session } from '../../src/games/grandprix/race';
 
-const seen = vi.hoisted(() => ({ rehearsed: [] as string[], shown: [] as string[] }));
+const seen = vi.hoisted(() => ({ rehearsed: [] as string[], shown: [] as string[], prepared: 0, cast: null as (() => void) | null, slow: false }));
 vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => ({}) }));
 vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
@@ -13,7 +15,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     return {
       gone: false, busy: false, lost: false, beat: 1, strain: 0, uproar: 1, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing,
+      load: async () => {}, recast: () => (seen.slow ? new Promise<void>(ok => { seen.cast = ok; }) : Promise.resolve()), prepare: async () => void seen.prepared++, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing,
       rehearse: (...o: unknown[]) => void seen.rehearsed.push(as(...o)), podium: (...o: unknown[]) => (seen.shown.push(as(...o)), o[0])
     };
   }
@@ -30,8 +32,9 @@ describe('what comes after the flag', () => {
   const podium = (): HTMLElement | null => root().querySelector('.gp-scene');
   const results = (): boolean => root().querySelector('.gp-side') !== null;
   /** To the flag of a single race, in that place. */
-  const home = async (place: number): Promise<void> => {
+  const home = async (place: number, career?: Career): Promise<void> => {
     localStorage.setItem('arcade-gp-settings', JSON.stringify({ toll: 'none', laps: 3 }));
+    if (career) localStorage.setItem('arcade-gp-career', JSON.stringify(career));
     const { initGrandPrix } = await import('../../src/games/grandprix/game');
     initGrandPrix(root(), T, s => {
       last = s;
@@ -45,13 +48,20 @@ describe('what comes after the flag', () => {
       return { steer: 0, throttle: 1, brake: 0, boost: false };
     });
     await wait(500);
-    [...root().querySelectorAll('button')].find(q => q.textContent!.startsWith(T.single))!.click();
-    await wait(200);
-    root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-swatch')!.click();
-    root().querySelector<HTMLElement>('.gp-show .way')!.click();
-    await wait(200);
-    root().querySelector<HTMLElement>('.gp-row .way')!.click();
+    const press = (text: string): void => [...root().querySelectorAll('button')].find(q => q.textContent!.includes(text))!.click();
+    if (career) {
+      press(T.carryOn);
+      await wait(200);
+      press(T.raceFrom.split('{')[0].trim());
+    } else {
+      press(T.single);
+      await wait(200);
+      root().querySelector<HTMLElement>('.gp-mycar')!.click();
+      root().querySelector<HTMLElement>('.gp-swatch')!.click();
+      root().querySelector<HTMLElement>('.gp-show .way')!.click();
+      await wait(200);
+      root().querySelector<HTMLElement>('.gp-row .way')!.click();
+    }
     for (let k = 0; k < 60 && !last; k++) await wait(500);
     // Past the pictures of the grid.
     await wait(12000);
@@ -67,7 +77,9 @@ describe('what comes after the flag', () => {
     localStorage.clear();
     document.body.innerHTML = '<div id="gp"></div>';
     [last, flag] = [null, 0];
-    seen.rehearsed.length = seen.shown.length = 0;
+    seen.rehearsed.length = seen.shown.length = seen.prepared = 0;
+    seen.slow = false;
+    seen.cast = null;
     vi.resetModules();
   }, 20000);
   afterEach(() => {
@@ -118,5 +130,30 @@ describe('what comes after the flag', () => {
     await wait(200);
     expect(podium()).toBeNull();
     expect(results()).toBe(true);
+  }, 30000);
+
+  it('shows a seat that was won only once the car stands there: until then the podium stays, without a word', async () => {
+    const career = newCareer('pro');
+    const above = TEAM_IDS[TEAM_IDS.indexOf(career.seats[PLAYER.id]) - 1];
+    career.rival = Object.keys(career.seats).find(k => career.seats[k] === above)!;
+    career.duel = 1;
+    career.round = 3;
+    await home(1, career);
+    await wait(6000);
+    // While the player is still riding home.
+    expect(seen.prepared).toBe(1);
+    seen.slow = true;
+    key();
+    await wait(200);
+    expect(podium()).not.toBeNull();
+    await wait(1500);
+    key();
+    await wait(3000);
+    expect(seen.cast).not.toBeNull();
+    expect(root().querySelector('.gp-seat')).toBeNull();
+    expect(results()).toBe(false);
+    seen.cast!();
+    await wait(200);
+    expect(root().querySelector('.gp-seat')).not.toBeNull();
   }, 30000);
 });

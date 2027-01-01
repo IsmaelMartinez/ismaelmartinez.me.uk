@@ -1,17 +1,20 @@
 /** The joints across the road, which go by under the car: that there is one every forty to seventy metres and more, that they can be seen, and that none of them flickers. */
 import { describe, expect, it } from 'vitest';
+import { TRACKSIDE } from '../../src/games/grandprix/trackside';
 import source from '../../src/games/grandprix/gl/materials.ts?raw';
 
 const block = source.slice(source.indexOf('const JOINTS = '), source.indexOf('}`;', source.indexOf('const JOINTS = ')));
 // What a phone draws of it, in the shader's own words, with the tone it leaves the road in for an answer.
 const light = block.slice(block.indexOf('float jAt'), block.indexOf('#ifndef LITE'));
 const words = light.replace(/fwidth\(vRoad\.x\)/g, 'wide').replace(/vRoad\.x/g, 'x').replace(/vec2\(/g, 'two(').replace(/\bfloat /g, 'let ');
-const tone = new Function('x', 'wide', `
+// On the oldest road there is, whose lengths differ most.
+const PATCHED = Math.max(...Object.values(TRACKSIDE).map(l => 0.06 + 0.10 * l.age));
+const tone = new Function('PATCHED', 'x', 'wide', `
   const { floor, min, max } = Math, clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, step = (a, v) => (v < a ? 0 : 1), two = (a, b) => [a, b];
   const smoothstep = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const hash = p => { const v = Math.sin(p[0] * 12.9898 + p[1] * 78.233) * 43758.5453; return v - floor(v); };
   const bar = (a, lo, hi, p) => ${/float bar\([^)]*\) \{ return (.*?); \}/.exec(source)![1]};
-  let tar = 1; ${words} return tar;`) as (x: number, wide: number) => number;
+  let tar = 1; ${words} return tar;`).bind(null, PATCHED) as (x: number, wide: number) => number;
 
 /** The rows of a phone's picture below the horizon, from an eye just over a metre up: how far away each of them is, and how much road there is in it. */
 const rows = Array.from({ length: 190 }, (_, k) => (1.15 * 420) / (k + 3)).map((z, k, all) => ({ z, wide: k ? all[k - 1] - z : 0 })).slice(1);
@@ -64,6 +67,10 @@ describe('the joints across the road', () => {
     }
     expect(blink).toBeLessThan(0.12);
     expect(jump).toBeLessThan(0.2);
+  });
+
+  it('are measured above with the strength the road gives them', () => {
+    expect(source).toContain('#define PATCHED ${f1(0.06 + 0.10 * local.age)}');
   });
 
   it('are asked of the road alone, and the patches are not for a phone', () => {

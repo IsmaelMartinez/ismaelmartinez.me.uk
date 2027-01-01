@@ -66,6 +66,12 @@ export interface Weather {
 const EDGE = 'float edge(float d) { float w = fwidth(d) * 0.7 + 1e-5; return smoothstep(-w, w, d); }';
 
 /**
+ * How shadows fall on a car. The renderer turns the places it asks at from one dot of the screen to the next, which is a stipple that every shadow's edge drags along with it over
+ * the paint, and that stands still on the steering wheel. Here they stay put, and lie `spread` times as far apart where a square of the map is several dots of the picture.
+ */
+export const SHADED = `float spread = 1.0;\n${THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('interleavedGradientNoise( gl_FragCoord.xy ) * PI2', '0.6').replaceAll('shadowRadius * texelSize', 'shadowRadius * spread * texelSize')}`;
+
+/**
  * Splices all of it into the shader of a car's paint or of a helmet. It needs `vO`, the place on the model, and what
  * `car` works out about where the car is: `indoors`, `gShade`.
  */
@@ -148,6 +154,7 @@ export function lacquered(s: THREE.WebGLProgramParametersWithUniforms, of: 'pain
       float sticker = smoothstep(0.85, 0.92, drawn.a) * step(0.5, said);
       diffuseColor.rgb = mix(diffuseColor.rgb * drawn.rgb * ${(1 / new THREE.Color().setRGB(NEUTRAL / 255, 0, 0, THREE.SRGBColorSpace).r).toFixed(4)}, drawn.rgb, sticker);
       float plain = max(said, step(0.5, piece));
+      if (piece == 2.0) spread = 2.6;
       float glass = 0.0;` : /* glsl */ `
       vec4 drawn = texture2D(map, vMapUv);
       diffuseColor.rgb = drawn.rgb;
@@ -158,9 +165,11 @@ export function lacquered(s: THREE.WebGLProgramParametersWithUniforms, of: 'pain
       float flake = make.z * (1.0 - plain) * (1.0 - glass), dull = smoothstep(matt - 0.004, matt + 0.004, vO.x) * (1.0 - plain);
       ${paint ? /* glsl */ `
       // The rounded rim of a wing's plate is lit by itself, and where it is thinner than a dot some have it and some do not: dashes that run along it. There it goes with the side one sees, as does what is all but flat, or the rim's corners show as creases across the plate.
+      float rim = 0.0; vec3 flat_ = normal;
       if (piece > 0.5 && piece < 2.5 && at.z > 0.47) {
-        vec3 flat_ = normalMatrix * vec3(0.0, 0.0, 1.0); flat_ = normalize(flat_) * sign(dot(flat_, vViewPosition));
-        normal = normalize(mix(normal, flat_, max(smoothstep(0.82, 0.96, abs(vN.z)), smoothstep(0.0025, 0.0065, min(length(dFdx(vO)), length(dFdy(vO)))))));
+        flat_ = normalMatrix * vec3(0.0, 0.0, 1.0); flat_ = normalize(flat_) * sign(dot(flat_, vViewPosition));
+        rim = max(smoothstep(0.82, 0.96, abs(vN.z)), smoothstep(0.0025, 0.0044, min(length(dFdx(vO)), length(dFdy(vO)))));
+        normal = normalize(mix(normal, flat_, rim));
       }` : ''}
       ${lite ? '' : /* glsl */ `
       if (flake > 0.0) {
@@ -173,6 +182,7 @@ export function lacquered(s: THREE.WebGLProgramParametersWithUniforms, of: 'pain
       }`}`)
     .replace('#include <clearcoat_normal_fragment_maps>', /* glsl */ `#include <clearcoat_normal_fragment_maps>
       float drops = 0.0;
+      ${paint ? '// Its lacquer too, which would have the bright sky in it along the whole of the rim.\n      clearcoatNormal = normalize(mix(clearcoatNormal, flat_, rim));' : ''}
       ${wet && !lite ? BEADS(paint) : ''}`)
     .replace('#include <lights_physical_fragment>', /* glsl */ `
       float facing = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
@@ -186,7 +196,11 @@ export function lacquered(s: THREE.WebGLProgramParametersWithUniforms, of: 'pain
       ${wet ? 'material.clearcoat = mix(material.clearcoat, 1.0, 0.75); material.clearcoatRoughness = min(material.clearcoatRoughness, 0.05 + 0.2 * drops);' : ''}`)
     .replace('#include <lights_fragment_maps>', /* glsl */ `#include <lights_fragment_maps>
       clearcoatRadiance = around(clearcoatRadiance, transformDirectionByInverseViewMatrix(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), indoors, gShade);
-      radiance = mix(radiance, vec3(0.16, 0.13, 0.085), indoors);`);
+      radiance = mix(radiance, vec3(0.16, 0.13, 0.085), indoors);${paint ? /* glsl */ `
+      // Between the planes of the rear wing the lower one is seen through a slot, along its skin, with the sun on it and all the bright sky in its lacquer, though it is the flap
+      // that stands over it. From behind that is a line as wide as a dot, which breaks up into dashes: it is let go of as it gets there.
+      float slot = step(1.5, piece) * step(piece, 2.5) * smoothstep(0.30, 0.55, vN.y) * smoothstep(0.0025, 0.0044, min(length(dFdx(vO)), length(dFdy(vO)))), left = 1.0 - 0.7 * slot;
+      reflectedLight.directDiffuse *= left; reflectedLight.directSpecular *= left; clearcoatSpecularDirect *= left; clearcoatRadiance *= left; radiance *= left; irradiance *= left;` : ''}`);
 }
 
 /**

@@ -21,7 +21,7 @@ describe('the bodies of the teams', () => {
   const [tub, noseA, noseB, tailA, tailB] = [lump(0, 1), lump(2, 0.3), lump(2, 0.4, 16), lump(-2, 0.3), lump(-2, 0.4, 16)];
   const cars: Built[] = [[[noseA], [tub], [tailA]], [[noseB], [tub], [tailB]]];
   const light: Built = [[lump(2, 0.3, 5)], [lump(0, 1, 5)], [lump(-2, 0.3, 5)]];
-  const made = shared(cars, 0.2, light);
+  const made = shared(cars, 0.2, light).map(make => make());
 
   it('keep what they have in common once, and every corner once for all its wings', () => {
     const all = made.flatMap((b: Body) => [...b.whole, b.nose, b.tail]);
@@ -57,7 +57,7 @@ describe('the bodies of the teams', () => {
   });
   it('are kept in as many lots as short numbers can count', () => {
     const own = [0.3, 0.35, 0.4].map(r => lump(2, r, 160));
-    const many = shared(own.map((nose): Built => [[nose], [tub], [tailA]]));
+    const many = shared(own.map((nose): Built => [[nose], [tub], [tailA]])).map(make => make());
     // Twenty-six thousand corners each: two of them go together, and the third has a lot of its own.
     expect(many.map(b => b.whole[3].attributes.position === many[0].whole[3].attributes.position)).toEqual([true, true, false]);
     for (const [k, b] of many.entries()) {

@@ -269,9 +269,16 @@ export function createStudio(loan: Loan): Studio {
   const stands: Reflected = from => made!.fleet.reflected(from, true);
   const hung = { team: null as TeamId | null };
 
-  void document.fonts?.load('900 italic 40px "Barlow Condensed"').catch(() => {}).then(() => lettering(word, PLAYER.number));
+  /** The number on the wall, which for a champion is another: painted once the letters are there, and again when it changes. */
+  let number: number = PLAYER.number;
+  let inked = false;
+  void document.fonts?.load('900 italic 40px "Barlow Condensed"').catch(() => {}).then(() => ((inked = true), lettering(word, number)));
   const make = async (entry: Entry): Promise<boolean> => {
     const mine = ++asked;
+    if (entry.driver.number !== number) {
+      number = entry.driver.number;
+      if (inked) lettering(word, number);
+    }
     const wanted = (): boolean => mine === asked;
     drop();
     let began = performance.now();

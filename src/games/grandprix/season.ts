@@ -289,12 +289,24 @@ export interface Fight {
   /** Neither of the two can be caught any more, or catch up. */
   sure: boolean;
 }
+/** The most points there are still to be had for defending the best seat, with every duel from here on won. Nobody but the player gets any. */
+function defences(c: Career): number {
+  let [left, duel, won] = [SEASON.length - c.round, c.duel, 0];
+  while (left > 0) {
+    // The last race of the year settles a duel by itself.
+    left -= Math.min(left, RIVAL_TARGET - duel);
+    duel = 0;
+    won++;
+  }
+  // The first of them may have to win that seat.
+  return DEFENCE * Math.max(0, canClimb(c) ? won - 1 : won);
+}
 export function fightOf(c: Career): Fight {
   const all = standings(c);
   const at = all.findIndex(q => q.id === PLAYER.id);
   const mine = all[at].points;
   const left = (SEASON.length - c.round) * POINTS[0];
-  const open = (q?: Standing): boolean => q !== undefined && Math.abs(q.points - mine) <= left && left > 0;
+  const open = (q?: Standing): boolean => q !== undefined && left > 0 && (q.points > mine ? q.points - mine <= left + defences(c) : mine - q.points <= left);
   const [above, below] = [all[at - 1], all[at + 1]];
   const other = open(above) ? above : below ?? above;
   return { place: at + 1, points: mine, other: other.id, by: mine - other.points, sure: !open(other) };

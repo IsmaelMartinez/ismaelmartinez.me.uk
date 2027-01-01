@@ -127,6 +127,16 @@ describe('the engine of a car on show', () => {
     expect(document.activeElement).toBe(hear);
     expect(hear.textContent).toContain('V12');
   });
+  it('never sends the focus to the button for a closer look while there is only a drawing to look at', () => {
+    const look = room.el.querySelector<HTMLElement>('.gp-look')!;
+    const press = (): Element | null => (room.key('ArrowDown'), document.activeElement);
+    const round = (): (Element | null)[] => (room.el.querySelector<HTMLElement>('.gp-hear')!.focus(), Array.from({ length: 4 }, press));
+    expect(round()).toContain(look);
+    room.el.classList.add('gp-drawn');
+    const without = round();
+    expect(without).not.toContain(look);
+    expect(without).toContain(room.el.querySelector('.gp-row .gp-btn.back'));
+  });
 
   it('says in words what the bars say, and what they are measured against', () => {
     const rows = (): string[] => [...room.el.querySelectorAll('.gp-trait')].map(q => q.getAttribute('aria-label')!);

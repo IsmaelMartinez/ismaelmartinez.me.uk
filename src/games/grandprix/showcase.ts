@@ -259,27 +259,29 @@ export function createChange(calm = false): Change {
   let t = GOES;
   /** From how much light it went out: one that had hardly come is gone the sooner. */
   let from = 1;
+  /** When it went, and where it and the lamps were then. */
+  let [began, at, swept] = [0, 0, 0];
   const rise = (): number => smooth(0, COMES * 0.6, t);
   const change: Change = {
     get light() {
-      return way === 'in' ? rise() : from * (1 - smooth(0, GOES, t));
+      return way === 'in' ? rise() : from * (1 - smooth(began, GOES, t));
     },
     get sweep() {
-      return calm ? 0 : way === 'in' ? 1.1 * (1 - smooth(0, COMES * 1.5, t)) : 0;
+      return calm ? 0 : way === 'in' ? 1.1 * (1 - smooth(0, COMES * 1.5, t)) : swept;
     },
     get ahead() {
       if (calm) return 0;
-      const u = clamp(way === 'in' ? t / COMES : t / GOES, 0, 1);
-      return way === 'in' ? ROLLS[1] * (1 - u) ** 3 : ROLLS[0] * u * u;
+      const u = clamp(way === 'in' ? t / COMES : (t - began) / (GOES - began), 0, 1);
+      return way === 'in' ? ROLLS[1] * (1 - u) ** 3 : at + (ROLLS[0] - at) * u * u;
     },
     get dark() {
       return way === 'out' && t >= GOES;
     },
     go() {
       if (way === 'out') return;
-      from = rise();
+      [from, at, swept] = [rise(), change.ahead, change.sweep];
       way = 'out';
-      t = GOES * (1 - from) * 0.5;
+      t = began = GOES * (1 - from) * 0.5;
     },
     come() {
       way = 'in';

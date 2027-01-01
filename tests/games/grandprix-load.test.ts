@@ -83,9 +83,10 @@ const scenes = vi.hoisted(() => (name: string) => function* (_: unknown, __: unk
   const own = { dispose: () => void log.push(`no ${name}`) };
   yield [own];
   log.push(`${name} for ${(as.find(Array.isArray) as unknown[]).length}`);
-  return { ...own, group: { name } };
+  let time = 0;
+  return { ...own, group: Object.assign(new THREE.Group(), { name }), cars: [], update: (dt: number) => void log.push(`${name} at ${(time += dt).toFixed(1)}`), view: () => false };
 });
-vi.mock('../../src/games/grandprix/gl/podium', () => ({ podiumInParts: scenes('podium'), helmetIn: () => null, atBox: () => null }));
+vi.mock('../../src/games/grandprix/gl/podium', () => ({ podiumInParts: scenes('podium'), atOnce: (work: Generator<unknown, unknown>) => { for (;;) { const step = work.next(); if (step.done) return step.value; } }, helmetIn: () => null, atBox: () => null }));
 vi.mock('../../src/games/grandprix/gl/home', () => ({ homeInParts: scenes('home') }));
 
 const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
@@ -172,6 +173,20 @@ describe('the next circuit', () => {
     up.finish.forEach(f => f());
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
+  });
+  it('takes the podium up where it was after a card that was lost, and does not begin it again', async () => {
+    const heard: Record<string, () => void> = {};
+    const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await quiet();
+    stage.podium([{}] as never, 0, [0], '');
+    for (let k = 0; k < 42; k++) stage.film([], 0, 0.1, null as never);
+    log.length = 0;
+    heard.webglcontextlost();
+    heard.webglcontextrestored();
+    await vi.waitFor(() => expect(log.some(l => l.startsWith('podium at'))).toBe(true));
+    expect(log.filter(l => l.startsWith('podium at')).at(-1)).toBe('podium at 4.2');
+    stage.dispose();
   });
   it('waits with its next stretch while somebody is having a car made, and goes on without being asked', async () => {
     const stage = make();

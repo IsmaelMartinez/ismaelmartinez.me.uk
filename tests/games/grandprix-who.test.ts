@@ -28,6 +28,9 @@ describe('a name', () => {
     expect([...cleanName('a'.repeat(40))]).toHaveLength(NAME_MOST);
     // Typed as a letter and then its accent, it is the one letter all the same.
     expect(cleanName('Nu\u0301ria')).toBe('N\u00faria');
+    // A mark with no letter to stand on goes, and one that has a letter stays, however many there are.
+    expect(cleanName('\u0301Ana 7\u0301\u0302')).toBe('Ana 7');
+    expect(cleanName('x\u0323\u0302')).toBe('x\u0323\u0302');
     for (const name of ['Núria Gal·la', "Seán O'Brien", 'Jean-Luc', 'Ανδρέας', 'Марта', '王伟', 'अनिता']) expect(cleanName(name)).toBe(name);
   });
   it('leaves out what the lettering cannot draw, and markup with it, and is no name when nothing is left', () => {

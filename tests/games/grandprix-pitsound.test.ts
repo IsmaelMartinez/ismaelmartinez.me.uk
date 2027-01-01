@@ -1000,10 +1000,14 @@ describe('the go', () => {
     const out = b.node('out');
     const tones: number[] = [];
     const make = b.ctx.createOscillator;
-    b.ctx.createOscillator = () => Object.assign(make(), { start: (at: number) => void tones.push(at) });
+    let cut = 0;
+    b.ctx.createOscillator = () => Object.assign(make(), { start: (at: number) => void tones.push(at), stop: (at?: number) => void (at === undefined && cut++) });
     const sound = createRaceSound({ effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio, () => Promise.reject(new Error('none')));
     sound.chime(true, 1.2);
     expect(Math.min(...tones)).toBeCloseTo(1.2, 5);
+    // Nor do they ring over the menu of whoever leaves before it is their turn.
+    sound.stop();
+    expect(cut).toBe(3);
     const pit = { ...pitOf(WORK.tyres, 0, 0), left: 0.3 };
     const me = { x: 0, z: 0, a: 0, lap: 1, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 0, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop, health: WORK.tyres };
     const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;

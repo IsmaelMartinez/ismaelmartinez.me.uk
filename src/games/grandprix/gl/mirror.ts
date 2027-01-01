@@ -35,6 +35,8 @@ export type Light = (from: THREE.Vector3 | null, sharp: number, part: number) =>
 
 export interface Rear {
   texture: THREE.Texture;
+  /** To a dot of it. */
+  samples: number;
   /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right.
    * With `light` it is made a part at a time, `PARTS` frames running, and shown when all of it is there, or one frame in a few would be half as
    * long again as the rest: it is told which part is about to be drawn, where from and how many dots a metre has from a metre away, and null after it. `apart`: how many frames from one part to the next. */
@@ -51,6 +53,7 @@ export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 9
   let turn = 0;
   return {
     texture: target.texture,
+    samples: target.samples,
     draw(scene, c, slope, own, every, glance = 0, light = null, apart = 1) {
       // Once begun it is finished, however often it is wanted.
       if (turn++ % (part ? apart : light ? Math.max(every, apart) : every)) return;

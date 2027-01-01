@@ -13,7 +13,7 @@ import { lineDriver } from '../../../tests/games/grandprix-policies';
 
 type Three = [number, number, number];
 interface Cam { from: Three; to: Three; fov?: number }
-interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number }
+interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; finer?: number }
 interface Moment { in?: number; stop?: number; left?: number; out?: number; cam?: Cam | null }
 interface Stretch { from: number; k: number }
 interface Cell { label: string; picture: string }
@@ -173,9 +173,11 @@ function stretch({ from, k }: Stretch): Cell {
   }
   roll();
   const shot = picture();
-  const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')!;
-  copy.drawImage(canvas, 0, 0);
-  past.push(copy.getImageData(0, 0, canvas.width, canvas.height));
+  const [w, h] = [canvas.width, canvas.height].map(v => Math.floor(v / (spec.finer ?? 1)));
+  const copy = new OffscreenCanvas(w, h).getContext('2d')!;
+  copy.imageSmoothingQuality = 'high';
+  copy.drawImage(canvas, 0, 0, w, h);
+  past.push(copy.getImageData(0, 0, w, h));
   if (past.length > 3) past.shift();
   if (past.length === 3) compare();
   return { label: `${from} m, frame ${k + 1}: at ${run.toFixed(1)} m`, picture: shot };
@@ -216,15 +218,15 @@ const page = {
   /** How much of the stretch flickered, and where. Nothing with fewer than three frames. */
   flicker(): Cell | null {
     if (!shares.length) return null;
-    const x = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d')!;
     const last = past[2];
+    const x = new OffscreenCanvas(last.width, last.height).getContext('2d')!;
     for (let i = 0; i < marks.length; i++) {
       for (let q = 0; q < 3; q++) last.data[i * 4 + q] = marks[i] ? [255, 60, 200][q] : last.data[i * 4 + q] * 0.35;
     }
     x.putImageData(last, 0, 0);
     const c = document.createElement('canvas');
     [c.width, c.height] = [canvas.width, canvas.height];
-    c.getContext('2d')!.drawImage(x.canvas, 0, 0);
+    c.getContext('2d')!.drawImage(x.canvas, 0, 0, c.width, c.height);
     const mean = shares.reduce((a, b) => a + b, 0) / shares.length;
     return { label: `flicker ${(mean * 100).toFixed(2)}% of the dots`, picture: c.toDataURL('image/jpeg', 0.92) };
   },

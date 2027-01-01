@@ -1,4 +1,4 @@
-/** What `film.js` and `framecost.js` share: a page over one checkout of the game, and a browser that draws in software. */
+/** What `film.js` and `framecost.js` share: a page over one checkout of the game, and a browser that draws in software, or with `CARD=metal` (a Mac) or `CARD=vulkan` (Linux) on the machine's own card. */
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,7 +10,9 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 
 export const openBrowser = () => chromium.launch({
   executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
-  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+  args: process.env.CARD
+    ? ['--headless=new', `--use-angle=${process.env.CARD}`, '--ignore-gpu-blocklist']
+    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 });
 
 /**

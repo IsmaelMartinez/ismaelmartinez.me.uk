@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { createRear } from '../../src/games/grandprix/gl/mirror';
+import { LIGHT } from '../../src/games/grandprix/gl/post';
 import { warm } from '../../src/games/grandprix/gl/warm';
 
 /** A renderer that draws nothing and remembers what it was shown. */
@@ -46,6 +48,25 @@ function rig() {
 }
 
 describe('warming a circuit up', () => {
+  it.each([320, 640])('is for the very sorts of picture that are drawn later, the mirrors %i wide and the reflections included', async wide => {
+    const { gl, seen, scene, plain } = rig();
+    const sort = (t: unknown): string => {
+      const { texture, samples, depthBuffer } = t as THREE.WebGLRenderTarget;
+      return [texture.format, texture.type, samples, depthBuffer].join();
+    };
+    // What each of them draws into, by its own account.
+    const used: string[] = [];
+    const spy = { shadowMap: {}, autoClear: true, setRenderTarget: (t: unknown) => void (t && used.push(sort(t))), render() {}, clear() {}, getSize: (v: THREE.Vector2) => v, initRenderTarget() {} } as unknown as THREE.WebGLRenderer;
+    const rear = createRear(spy, wide);
+    rear.draw(scene, { x: 0, y: 0, z: 0, a: 0 } as never, 0, { visible: true }, 1);
+    expect(used).toHaveLength(1);
+    await warm(gl, scene, 4, [scene], () => true, undefined, undefined, rear.samples);
+    const made = new Set(seen.filter(q => q.mesh === plain).map(q => sort(q.film)));
+    expect(made).toContain(used[0]);
+    expect(made).toContain([THREE.RGBAFormat, THREE.HalfFloatType, 4, true].join());
+    // And the reflections, which are never smoothed.
+    expect(made).toContain([LIGHT.format, LIGHT.type, 0, true].join());
+  });
   it('draws everything there is and will be, shown or not, and leaves it as it was', async () => {
     const { renderer, gl, seen, scene, plain, empty, cards, later } = rig();
     const kids = scene.children;

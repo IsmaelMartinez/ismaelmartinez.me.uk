@@ -117,7 +117,12 @@ export function title(T: Strings, career: Career | null, level: Difficulty, tall
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), record.length ? h('div', { class: 'gp-record' }, facts(record)) : h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' }, button(T.trial, a.trial, '', tally.medals ? fill(T.medalsN, { n: tally.medals, of }) : ''), button(T.single, a.single, '', tally.won ? fill(T.winsN, { n: tally.won, of }) : '')),
     foot(null, [button(T.how, a.how), button(T.options, a.options), button(T.drillGo, a.drill), career ? button(T.newSeason, a.fresh) : null],
-      career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, of)}/${of} \u00b7 ${T[level]}`) : button(T.newSeason, a.fresh, 'main')));
+      !career ? button(T.newSeason, a.fresh, 'main') : seasonOver(career) ? button(T.seasonEnded, a.season, 'main') : button(T.carryOn, a.season, 'main', `${career.round + 1}/${of} \u00b7 ${T[level]}`)));
+}
+
+/** For a race that another window has left behind: there is nothing to do but go and see where the season has got to. */
+export function moved(T: Strings, go: Go): HTMLElement {
+  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back'))));
 }
 
 /** The safe answer is the way back, and the one the keyboard stands on. */

@@ -161,16 +161,15 @@ describe('what comes after the flag', () => {
     expect(podium()).not.toBeNull();
   }, 30000);
 
-  it('builds the scenes again at the next cut should somebody still lose a place, and the podium once the three are as they will be', async () => {
+  it('keeps the order of the flag, in every scene, whatever happens behind it during the ride', async () => {
     await home(1);
     await wait(2500);
     expect(seen.rehearsed).toHaveLength(1);
     const [two, three] = [2, 3].map(n => last!.cars.find(c => c.position === n)!);
     [two.position, three.position, two.finished, three.finished] = [3, 2, three.finished, two.finished];
-    await wait(4000);
-    expect(seen.rehearsed).toHaveLength(3);
-    await wait(1000);
-    expect(seen.arrived).toEqual([seen.rehearsed[1]]);
+    await wait(5500);
+    expect(seen.rehearsed).toHaveLength(2);
+    expect(seen.arrived).toEqual([seen.rehearsed[0]]);
   }, 30000);
 
   const tap = (): void => void root().dispatchEvent(new Event('pointerdown', { bubbles: true }));

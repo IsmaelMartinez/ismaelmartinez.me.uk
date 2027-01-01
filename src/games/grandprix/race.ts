@@ -329,6 +329,10 @@ export interface Session {
   corner: number;
   cleanLap: boolean;
   stuck: number;
+  /** How far the player had last got, and when: see `strand`. */
+  mark: { dist: number; at: number };
+  /** The player had stopped for good, and was placed where they stood. */
+  retired?: boolean;
   /** Called in, with a foot down and getting nowhere at the end of the pit wall: from where, and for how long, s. */
   snag: { u: number; time: number };
   dip: number;
@@ -417,7 +421,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
     track, mode: o.mode, level: o.difficulty, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
     manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: [], late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
-    corner: -1, cleanLap: true, stuck: 0, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
+    corner: -1, cleanLap: true, stuck: 0, mark: { dist: -Infinity, at: 0 }, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
   };
 }
 
@@ -539,6 +543,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     ranks[at] = k;
   }
   for (let q = 0; q < ranks.length; q++) score(s, ranks[q], events);
+  if (s.mode === 'race' && !s.demo && !me.finished) strand(s, me);
   rank(s);
   // Where they are placed, which with lapped cars about is not the order they came past the flag in.
   for (const e of events) {
@@ -552,6 +557,19 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
   }
   if (me.finished && s.phase === 'live') s.phase = 'done';
   return events;
+}
+
+/** Seconds after the winner, or after the last real progress if that came later, that the player is waited for; and the metres that count as progress. Anybody who is driving at all makes them many times over. */
+const [STALL, ROLLED] = [75, 50];
+/** Whoever has put the car down and gone for a coffee would otherwise hold the results back for ever. They are placed on the laps they did. */
+function strand(s: Session, me: Racer): void {
+  if (me.dist > s.mark.dist + ROLLED) s.mark = { dist: me.dist, at: s.time };
+  let won = Infinity;
+  for (const c of s.cars) if (c.finished) won = Math.min(won, c.finished);
+  if (s.time - Math.max(s.mark.at, won) <= STALL) return;
+  me.finished = s.time;
+  me.lap = Math.max(0, me.lap);
+  s.retired = true;
 }
 
 /** Seconds between the two of them within which the named rival has the player's stop to think about, and within which anybody else has. */

@@ -520,7 +520,8 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     if (k !== s.player || s.demo) turnIn(s, k, events);
   }
   if (!s.demo) pitRoad(s, events, dt);
-  for (let k = 0; k < s.cars.length; k++) if (s.cars[k].pit?.phase === 'stop') serve(s, k, input, dt, events);
+  for (let k = 0; k < s.cars.length; k++) if (k === s.player && s.retired) me.vx = me.vy = 0; // Left where it was put down: nobody takes it for a drive.
+    else if (s.cars[k].pit?.phase === 'stop') serve(s, k, input, dt, events);
     else if (k === s.player && !me.finished && !s.demo) drivePlayer(s, input, dt, events);
     else if (s.cars[k].pit) drivePit(s, k, dt, events);
     else driveRival(s, k, dt);

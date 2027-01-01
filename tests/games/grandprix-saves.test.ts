@@ -10,11 +10,12 @@ import { buildTrack } from '../../src/games/grandprix/track';
 import { SEASON } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
-const seen = vi.hoisted(() => ({ podia: [] as string[] }));
+const seen = vi.hoisted(() => ({ podia: [] as string[], stages: 0 }));
 vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => ({}) }));
 vi.mock('../../src/games/grandprix/gl/stage', async () => {
   const { createArrival } = await import('../../src/games/grandprix/arrival');
   return { createStage: () => {
+    seen.stages++;
     const nothing = (): void => {};
     return {
       gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
@@ -212,10 +213,89 @@ describe('a career on the device', () => {
     const on: Career = { ...stored(), round: 3, points: { [PLAYER.id]: 20 } };
     await elsewhere(CAREER, on);
     expect(root().textContent).toContain(T.movedOn);
+    // It came up by itself, so hands still on the car are let come to rest first.
+    await wait(1000);
     press(T.next);
     await wait(300);
     expect(root().textContent).toContain(fill(T.round, { n: 4, of: 16 }));
     expect(stored()).toEqual(on);
+  }, 30000);
+
+  /** The same career further down the road, as another window would leave it. */
+  const further = (): Career => ({ ...stored(), round: 3, points: { [PLAYER.id]: 20 }, results: [] });
+
+  it('stops a race that the season moved on from while its circuit was being laid', async () => {
+    await season(newCareer('pro'));
+    last = null;
+    press(raceFrom);
+    await elsewhere(CAREER, further());
+    await wait(8000);
+    expect(root().textContent).toContain(T.movedOn);
+    expect(stored()).toEqual({ ...stored(), round: 3 });
+  }, 30000);
+
+  it('will not race from a grid that the season has left behind', async () => {
+    await season(newCareer('pro'));
+    await out(T.qualify);
+    await cross(1);
+    const on = further();
+    await elsewhere(CAREER, on);
+    await wait(5000);
+    last = null;
+    press(T.race);
+    await wait(8000);
+    // The run that was finished may still be ticking over behind the screen; none has been begun.
+    expect((last as Session | null)?.phase ?? 'done').toBe('done');
+    expect(root().textContent).toContain(fill(T.round, { n: 4, of: 16 }));
+    expect(stored()).toEqual(on);
+  }, 60000);
+
+  it('goes to the season\'s page, and out to no race, from results that were overtaken on the way home', async () => {
+    await season(newCareer('pro'));
+    await out(raceFrom);
+    await cross(5);
+    const on = further();
+    await elsewhere(CAREER, on);
+    for (let k = 0; k < 20 && !root().querySelector('.gp-btn.main'); k++) {
+      key('Enter');
+      await wait(2000);
+    }
+    last = null;
+    (root().querySelector('.gp-btn.main') as HTMLButtonElement).click();
+    await wait(8000);
+    // The run that was finished may still be ticking over behind the screen; none has been begun.
+    expect((last as Session | null)?.phase ?? 'done').toBe('done');
+    expect(root().textContent).toContain(fill(T.round, { n: 4, of: 16 }));
+    expect(stored()).toEqual(on);
+  }, 60000);
+
+  it('does not offer a new season from a champion\'s podium that another window has left behind', async () => {
+    const won: Career = { ...newCareer('pro'), round: SEASON.length, points: { [PLAYER.id]: 120 } };
+    await season(won);
+    await wait(1500);
+    expect(root().querySelector('.gp-scene')).not.toBeNull();
+    const on: Career = { ...newCareer('pro'), titles: 1, year: 1, round: 2 };
+    await elsewhere(CAREER, on);
+    key('Enter');
+    await wait(1000);
+    expect(root().textContent).toContain(fill(T.round, { n: 3, of: 16 }));
+    expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('lays nothing in a tab that has been put to sleep, whatever another window saves', async () => {
+    await season(newCareer('pro'));
+    await wait(5000);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(120_000);
+    const had = seen.stages;
+    await elsewhere(CAREER, further());
+    await wait(5000);
+    expect(seen.stages).toBe(had);
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(5000);
+    expect(seen.stages).toBe(had + 1);
   }, 30000);
 
   it('gives the title that is won on countback its own ride and podium', async () => {
@@ -253,6 +333,10 @@ describe('a player who has stopped for good', () => {
     expect(s.time - won).toBeGreaterThan(60);
     expect(s.time - won).toBeLessThan(90);
     expect(s.cars[s.player].position).toBe(s.cars.length);
+    // And the car stays where it was put down, through the seconds before the results come up.
+    const { x, z } = s.cars[s.player];
+    for (let k = 0; k < 120 * 3; k++) tickSession(s, { steer: 0, throttle: 0, brake: 1, boost: false }, 1 / 120);
+    expect(Math.hypot(s.cars[s.player].x - x, s.cars[s.player].z - z)).toBeLessThan(0.5);
   }, 60000);
 
   it('is not mistaken for somebody who is only very slow', () => {

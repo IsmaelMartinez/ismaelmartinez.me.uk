@@ -712,6 +712,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     clearTimeout(scouting);
     const same = Boolean(site?.up) && fits(id, wet, entries, kept);
     scouting = window.setTimeout(() => {
+      // Another window's news may draw a page in a tab that has let go of everything: nothing is laid there until somebody looks.
+      if (asleep) return;
       if (fits(id, wet, entries, kept)) {
         // Not under the film, which would stop for it.
         if (!run && site!.up && !down && (site!.bare || cast(site!.entries) !== cast(entries))) dress(entries).catch(() => {});
@@ -817,6 +819,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     hud.coax(!settings.knowsBoost && settings.sawBoost);
     if (heard) music.play('race');
     if (kind === 'drill') stage!.rig.forget();
+    // The season may have been raced on elsewhere while this circuit was being laid, and there is no sense in driving a race that cannot count.
+    if (kind === 'season' && run.stamp !== stampOf(career)) overtaken();
     return true;
   }
 
@@ -870,7 +874,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     paused = true;
     music.pause(true);
     sound.hush(true);
-    show(screens.moved(T, () => (unpause(), leave())));
+    land(screens.moved(T, () => (unpause(), leave())));
   }
   function reopen(): void {
     paused = false;
@@ -1341,7 +1345,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const was = stampOf(c);
       return () => {
         sound.stop();
-        land(screens.grid(T, r.id, times.map(q => ({ id: q.entry.driver.id, team: q.entry.team, value: lapTime(q.time) })), c.rival, times[1].time - mine, () => race(times.map(q => q.entry)), leave, screens.planOf(T, settings.toll, settings.laps)));
+        // Should another window have raced on since the flag, this grid is of a round that has been and gone.
+        const go = (): void => (stampOf(career) !== was ? season() : race(times.map(q => q.entry)));
+        land(screens.grid(T, r.id, times.map(q => ({ id: q.entry.driver.id, team: q.entry.team, value: lapTime(q.time) })), c.rival, times[1].time - mine, go, leave, screens.planOf(T, settings.toll, settings.laps)));
         page = () => void (stampOf(career) !== was && season());
       };
     }
@@ -1422,7 +1428,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const id = circuitOf(c);
       const wet = wetRound(c, id, settings.weather);
       const stamp = stampOf(c);
-      const next = over || !c.rival ? season : (): void => (enlist(career!.rival), race(gridOf(career!)));
+      // Raced on elsewhere during the podium: to the season's page, which says where it has got to.
+      const next = over || !c.rival ? season : (): void => (stampOf(career) !== stamp ? season() : (enlist(career!.rival), race(gridOf(career!))));
       const main = over ? screens.button(T.next, season, 'main') : !c.rival ? screens.button(T.rivalPick, season, 'main') : screens.button(fill(T.nextAt, { name: screens.placeOf(T, id) }), next, 'main', [screens.stakeNote(T, c) || `P${startOf(c)}`, wet ? T.wet : ''].filter(Boolean).join(' \u00b7 '));
       if (champion) films.push(next => {
         feted = c;
@@ -1768,7 +1775,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (!career) return fresh();
     const c = career;
     if (seasonOver(c)) {
+      // Drawn again for another window's sake, it is not feted again.
+      const redraw = (): void => {
+        feted = career;
+        season();
+      };
       const end = (): void => {
+        // Another window may have moved on while the champion was up there, and this page's button would put the season back.
+        if (stampOf(career) !== stampOf(c)) return redraw();
         if (heard) music.play('menu');
         show(screens.seasonEnd(T, c, settings.difficulty, () => {
           career = nextSeason(c);
@@ -1780,11 +1794,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
           saveCareer(career);
           season();
         }, home));
-      };
-      // Drawn again for another window's sake, it is not feted again.
-      const redraw = (): void => {
-        feted = career;
-        season();
       };
       if (standings(c)[0].id === PLAYER.id && run && feted !== c) crown(c, end);
       else end();

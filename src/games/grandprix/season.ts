@@ -289,17 +289,21 @@ export interface Fight {
   /** Neither of the two can be caught any more, or catch up. */
   sure: boolean;
 }
-/** The most points there are still to be had for defending the best seat, with every duel from here on won. Nobody but the player gets any. */
+/** The most points there are still to be had for defending the best seat, with every race from here on won: the same road as in `recordRound`. Nobody but the player gets any. */
 function defences(c: Career): number {
-  let [left, duel, won] = [SEASON.length - c.round, c.duel, 0];
-  while (left > 0) {
-    // The last race of the year settles a duel by itself.
-    left -= Math.min(left, RIVAL_TARGET - duel);
-    duel = 0;
-    won++;
+  let [duel, raced, rank, won] = [c.duel, c.rival ? c.raced ?? 0 : 0, TEAMS[c.seats[PLAYER.id]].rank, 0];
+  // Whoever is named has a seat to win, and after that there are two to be climbed at a time.
+  let next = c.rival ? TEAMS[c.seats[c.rival]].rank : rank - 2;
+  for (let k = c.round; k < SEASON.length; k++) {
+    duel = k === SEASON.length - 1 || raced >= TRADED ? RIVAL_TARGET : duel + 1;
+    raced++;
+    if (duel < RIVAL_TARGET) continue;
+    if (rank === 1) won++;
+    rank = Math.max(1, Math.min(rank, next));
+    next = rank - 2;
+    duel = raced = 0;
   }
-  // The first of them may have to win that seat.
-  return DEFENCE * Math.max(0, canClimb(c) ? won - 1 : won);
+  return DEFENCE * won;
 }
 export function fightOf(c: Career): Fight {
   const all = standings(c);

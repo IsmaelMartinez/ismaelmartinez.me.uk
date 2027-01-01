@@ -84,6 +84,23 @@ describe('the engine of a car on show', () => {
     expect(room.el.classList).not.toContain('gp-drawn');
   });
 
+  it('says that there is no studio only once nothing is coming that could bring one', () => {
+    vi.spyOn(host, 'studio').mockReturnValue(null);
+    const there = host.there = vi.fn();
+    let coming = true;
+    host.coming = () => coming;
+    run(20);
+    expect(room.el.classList).toContain('gp-drawn');
+    expect(room.el.classList).not.toContain('gp-plain');
+    expect(there).not.toHaveBeenCalled();
+    coming = false;
+    run(2);
+    expect(room.el.classList).toContain('gp-plain');
+    expect(there).toHaveBeenCalled();
+    delete host.there;
+    delete host.coming;
+  });
+
   it('goes back out of a close picture before it goes out of the room', () => {
     const done = vi.spyOn(host, 'done');
     room.el.querySelector<HTMLElement>('.gp-look')!.click();

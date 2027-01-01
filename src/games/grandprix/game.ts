@@ -1689,8 +1689,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       throw error;
     }));
   }
-  /** Another try. Chromium keeps in mind that a script did not come and never asks for it again, so a page without the one that draws is loaded anew. */
-  const afresh = (retry: () => void): void => drawing ? retry() : location.reload();
+  /** Another try. Chromium keeps in mind that a script did not come and never asks for it again, so a page without the one that draws is loaded anew. With no line at all that would leave nobody anything to look at. */
+  const afresh = (retry: () => void): void => drawing || !navigator.onLine ? retry() : location.reload();
   /** A fresh renderer on a fresh canvas, with nothing on it yet. */
   function raise(): void {
     down = true;
@@ -1820,6 +1820,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         if (site?.up) site.bare = true;
         return stage.studio();
       },
+      coming: () => !drawing && fetching !== null,
       // In a season the field is the same whoever is asked for, and the player's own place in it is in the car they have.
       entry: team => ({ ...(field(team).find(e => e.player) ?? alone(team)[0]), team }),
       engine(team, t) {

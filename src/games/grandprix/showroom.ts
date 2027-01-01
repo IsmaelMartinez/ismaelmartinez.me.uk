@@ -25,6 +25,8 @@ const TWICE = 320;
 export interface Host {
   /** The studio on the card there is, or nothing while there is none. Another one than last time knows nothing of what was in that. */
   studio(): Studio | null;
+  /** What draws the cars is still on its way, which on a slow line takes longer than anybody would wait to say that there is none. */
+  coming?(): boolean;
   /** Who would drive a car of this team, and with what on it. */
   entry(team: TeamId): Entry;
   /** The engine of the one that is on, so many seconds after it came, and off for good after any number of them. */
@@ -199,7 +201,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
         change.tick(1);
         failed = null;
       }
-      without = here ? 0 : without + dt;
+      without = here || host.coming?.() ? 0 : without + dt;
       if (!here) {
         if (without > NEVER) host.there?.();
         return screen.live(false, without > NEVER);

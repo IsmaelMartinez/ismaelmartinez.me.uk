@@ -1,19 +1,23 @@
 /** What the title waits for: the rules and the words, and nothing that draws a circuit. */
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const HERE = resolve('src/games/grandprix');
 
-/** Every file, and every package, that comes with this one by what it imports for more than its types. */
+/** Every file, and every package, that comes with this one by what it imports for more than its types, as the compiler leaves it. */
 function comes(from: string, met = new Set<string>()): Set<string> {
   if (met.has(from)) return met;
   met.add(from);
-  for (const [, what = '', path] of readFileSync(from, 'utf8').matchAll(/^(?:import|export)\s(?:([^;]*?)\sfrom )?'([^']+)';/gm)) {
-    if (/^type\b/.test(what)) continue;
-    const names = /^\{([^}]*)\}$/.exec(what)?.[1].split(',').map(n => n.trim()).filter(Boolean);
-    if (names?.length && names.every(n => n.startsWith('type '))) continue;
-    const to = `${resolve(dirname(from), path)}.ts`;
+  const plain = ts.transpileModule(readFileSync(from, 'utf8'), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, verbatimModuleSyntax: true, removeComments: true } }).outputText;
+  for (const q of ts.createSourceFile(from, plain, ts.ScriptTarget.ESNext).statements) {
+    if (!(ts.isImportDeclaration(q) || ts.isExportDeclaration(q)) || !q.moduleSpecifier) continue;
+    // Names that were all types leave an empty pair of brackets behind.
+    const names = ts.isImportDeclaration(q) ? q.importClause?.namedBindings : q.exportClause;
+    if (names && (ts.isNamedImports(names) || ts.isNamedExports(names)) && !names.elements.length && !(ts.isImportDeclaration(q) && q.importClause?.name)) continue;
+    const path = (q.moduleSpecifier as ts.StringLiteral).text;
+    const to = resolve(dirname(from), path.replace(/\.ts$/, '')) + '.ts';
     if (!path.startsWith('.')) met.add(path);
     else if (existsSync(to)) comes(to, met);
   }

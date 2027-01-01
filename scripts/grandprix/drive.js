@@ -19,7 +19,7 @@ import { serve } from './film/serve.js';
 
 const [out = 'drive', asked = '{}', tree] = process.argv.slice(2);
 const { browser: kind = 'chromium', size = [1280, 720], dpr = 1, touch = false, seconds = 30, flag = false, ...settings } = JSON.parse(asked);
-const ARGS = { chromium: { executablePath: process.env.CHROMIUM || undefined, channel: process.env.CHROMIUM ? undefined : 'chromium', args: ['--headless=new', '--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] } };
+const ARGS = { chromium: { executablePath: process.env.CHROMIUM || undefined, channel: process.env.CHROMIUM ? undefined : 'chromium', args: ['--headless=new', `--use-angle=${process.env.CARD || 'metal'}`, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] } };
 
 mkdirSync(out, { recursive: true });
 const wrong = [];

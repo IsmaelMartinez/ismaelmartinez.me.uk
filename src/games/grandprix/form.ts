@@ -21,12 +21,20 @@ export const newForm = (): Form => ({ ...RIVAL_PACE });
 
 /** Whoever comes up from the level below finds the next one this much quicker than they had that, and not where it begins for somebody who starts there. */
 const STEP = 0.05;
-const BELOW: Partial<Record<Difficulty, Difficulty>> = { pro: 'rookie', ace: 'pro' };
-/** The pace the rivals have at a level: what they found for this player, or, where they have yet to meet, what the level below says of them. */
+/** And by this much at the least, or there is no order in them: in qualifying medium finds a little more for its one lap than hard does (`ONE_LAP`). */
+const LEAST = 0.02;
+const LEVELS: Difficulty[] = ['rookie', 'pro', 'ace'];
+/**
+ * The pace the rivals have at a level: what they found for this player, or, where they have yet to meet, what the levels beside it say of them.
+ * None is ever slower than the one below it: hard comes down for whoever is left behind there, and medium, never raced, was then the quicker of the two.
+ */
 export function paceAt(form: Form, d: Difficulty): number {
-  const below = BELOW[d];
-  const met = (q: Difficulty): boolean => form[q] !== RIVAL_PACE[q];
-  return !met(d) && below && met(below) ? clamp(form[below] + STEP, REACH[d][0], form[d]) : form[d];
+  const met = (q?: Difficulty): q is Difficulty => q !== undefined && form[q] !== RIVAL_PACE[q];
+  const [below, above] = [LEVELS[LEVELS.indexOf(d) - 1], LEVELS[LEVELS.indexOf(d) + 1]] as (Difficulty | undefined)[];
+  let pace = form[d];
+  if (!met(d) && met(below)) pace = clamp(form[below] + STEP, REACH[d][0], pace);
+  if (!met(d) && met(above)) pace = clamp(form[above] - STEP, REACH[d][0], pace);
+  return below ? Math.max(pace, paceAt(form, below) + LEAST) : pace;
 }
 
 type Stored = Partial<Record<Difficulty | 'won', unknown>>;

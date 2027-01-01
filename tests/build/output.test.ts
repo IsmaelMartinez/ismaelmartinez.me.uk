@@ -221,6 +221,8 @@ describe.skipIf(!hasDist)('build output', () => {
       expect(page('es')).toContain('Quejarse de');
       expect(page('cat')).toContain('Queixar-se de');
       expect(page('es')).not.toContain('Moan about');
+      // It once said under the game that it was not public, on the public page.
+      for (const locale of locales) expect(page(locale), locale).not.toMatch(/public site|web pública|web públic/);
     });
 
     // The gate once held a preview to the public set: release.ts handed its

@@ -44,7 +44,7 @@ export const cat: Lines = {
   'ui.banner': 'LA 104a ÚLTIMA VEGADA!',
   'ui.music': 'Música',
   'ui.cut': 'escurçades i anivellades. Gravacions de freesound.org.',
-  'ui.workshop': 'Encara en obres, fora del web públic.',
+  'ui.workshop': 'Encara en obres. Compte, que la pintura taca.',
   'ui.score': 'Guanyades: {right} de {win}. Perdudes: {wrong} de {lose}',
 
   'verb.look': 'Mirar', 'verb.take': 'Agafar', 'verb.use': 'Fer servir', 'verb.give': 'Donar', 'verb.talk': 'Parlar amb', 'verb.moan': 'Queixar-se de',

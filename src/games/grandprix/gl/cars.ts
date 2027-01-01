@@ -1,5 +1,6 @@
 /** The field: one modelled car dressed sixteen ways, leaning, steering and spinning its wheels. */
 import * as THREE from 'three';
+import { ghostShow } from '../feel';
 import type { Surfaces } from './materials';
 import type { Ranges } from './bodies';
 import { createDash, createHands, seatOf, wheelPrint } from './cockpit';
@@ -218,7 +219,8 @@ export interface Fleet {
   /** A part comes off and goes its own way. */
   shed(k: number, part: Part, from: Racer): void;
   /** The best lap's car, or null to hide it. */
-  ghost(at: { x: number; y: number; z: number; a: number } | null): void;
+  /** `car` is the player's and `eye` the camera: near either, the ghost is all but gone. */
+  ghost(at: { x: number; y: number; z: number; a: number } | null, car?: { x: number; z: number }, eye?: { x: number; z: number }): void;
   dispose(): void;
 }
 
@@ -520,9 +522,9 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
   };
 
   const ghostMat = keep(new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { show: { value: 1 } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 p = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-p.xyz); gl_Position = projectionMatrix*p; }',
-    fragmentShader: 'varying vec3 vN; varying vec3 vV; void main(){ float f = pow(max(0.0,1.0-abs(dot(normalize(vN),normalize(vV)))),1.6); gl_FragColor = vec4(vec3(0.25,0.75,1.0)*(0.08+0.75*f),1.0); }'
+    fragmentShader: 'uniform float show; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(max(0.0,1.0-abs(dot(normalize(vN),normalize(vV)))),1.6); gl_FragColor = vec4(vec3(0.25,0.75,1.0)*(0.08+0.75*f)*show,1.0); }'
   }));
   const spirit = new THREE.Group();
   spirit.add(new THREE.Mesh(bodyOf('paint', teams[0], 3, 1), ghostMat));
@@ -828,9 +830,11 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
       if (light) lightly(from, 13);
       else for (const o of all) o.count = from ? o.userData.close : o.userData.every;
     },
-    ghost(at) {
+    ghost(at, car, eye) {
       spirit.visible = Boolean(at);
       if (at) {
+        const far = (p?: { x: number; z: number }): number => (p ? Math.hypot(at.x - p.x, at.z - p.z) : Infinity);
+        ghostMat.uniforms.show.value = ghostShow(far(car), far(eye));
         spirit.position.set(at.x, at.y, at.z);
         spirit.rotation.y = -at.a;
       }

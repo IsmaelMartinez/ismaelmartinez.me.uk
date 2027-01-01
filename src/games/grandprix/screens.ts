@@ -5,7 +5,7 @@ import { TEAMS, TEAM_IDS, PLAYER, NAME_MOST, cleanName, shortOf, type Driver, ty
 import { flagOf, NATION_IDS, regionOf } from './nations';
 import { bestOf, canClimb, canDrop, circuitOf, clinches, decides, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, stakeOf, standings, startOf, type Career, type Fight, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
-import { MEDALS, type Medal } from './medals';
+import { aimAt, MEDALS, type Medal } from './medals';
 import { markChips } from './hud';
 import type { Places, Settings } from './records';
 import { pitWindow } from './stops';
@@ -413,12 +413,12 @@ export interface Drilled {
   won: Medal | null;
 }
 /** The medals in a row, each as wide as the time there is to it, and where on it this go came out. */
-function ladder(names: Record<Medal, string>, last: [string, number] | null, times: Record<Medal, number>, time: number | null): HTMLElement {
+function ladder(names: Record<Medal, string>, last: [string, number] | null, times: Record<Medal, number>, time: number | null, said = (t: number): string => t.toFixed(2)): HTMLElement {
   const steps: [string, string, number][] = [...[...MEDALS].reverse().map(([m]) => [m, names[m], times[m]] as [string, string, number]), ...(last ? [['flawless', ...last] as [string, string, number]] : [])];
   const n = time === null ? -1 : steps.filter(([, , at]) => time <= at).length - 1;
   const [from, to] = [steps[Math.max(0, n)][2], steps[n + 1]?.[2] ?? steps[n < 0 ? 0 : n][2] - 0.3];
   const at = time === null ? 0 : n < 0 ? 0 : n + Math.min(1, (from - time) / (from - to));
-  return h('div', { class: 'gp-ladder' }, steps.map(([cls, name, t], k) => h('p', { class: `gp-medal ${cls} ${k <= n ? 'won' : ''}` }, h('span', {}, name), h('b', {}, t.toFixed(2)))),
+  return h('div', { class: 'gp-ladder' }, steps.map(([cls, name, t], k) => h('p', { class: `gp-medal ${cls} ${k <= n ? 'won' : ''}` }, h('span', {}, name), h('b', {}, said(t)))),
     time === null ? null : h('i', { 'aria-hidden': 'true', style: `left:${((at / steps.length) * 100).toFixed(1)}%` }));
 }
 /** What came of one go at the pit stop. The way to another is the first thing on it, so that one key is enough. */
@@ -445,6 +445,36 @@ export function drilled(T: Strings, id: CircuitId, d: Drilled, again: Go, other:
     v ? h('dl', { class: 'gp-parts' }, ([T.wayIn, T.crewDid, T.wayOut]).map((name, k) => h('div', {}, h('dt', {}, name), h('dd', {}, v.parts[k].toFixed(2), off(v.parts[k], k))))) : null,
     best !== null ? facts([[T.yourBest, `${best.toFixed(2)} s`], ...(sum !== null && sum < best - 0.004 ? [[T.bestParts, `${sum.toFixed(2)} s`]] as [string, string][] : [])]) : null,
     foot(button(T.back, back, 'back'), [button(T.toCircuits, other)], button(T.again, again, 'main'))));
+}
+
+export interface Outing {
+  laps: number;
+  voided: number;
+  /** The best that counted this time out, and the best there is by now. */
+  lap: number | null;
+  best: number | null;
+  /** The best there was before. */
+  had: number | null;
+  medal: Medal | null;
+  times: Record<Medal, number>;
+}
+/** What came of a time attack, on the way out of it. */
+export function outing(T: Strings, id: CircuitId, o: Outing, again: Go, other: Go, back: Go): HTMLElement {
+  const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
+  const { medal: next, own } = aimAt(o.times, o.best);
+  const gain = o.lap !== null && o.had !== null && o.lap < o.had ? o.had - o.lap : null;
+  // One's own best where bronze is a long way off; the gap to the next medal; and with nothing left to take, one's own again.
+  const ahead = [
+    o.best === null ? T.lapNever : own ? fill(T.beatOwn, { time: lapTime(o.best) }) : null,
+    o.best !== null && next ? fill(T.forMedal, { s: (o.best - o.times[next]).toFixed(2), medal: names[next].toLowerCase() }) : null
+  ];
+  return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
+    head(o.lap === null ? T.lapNone : lapTime(o.lap), `${placeOf(T, id)} \u00b7 ${T.trial}`, gain === null ? null : h('p', { class: 'gp-big up' }, `\u2212${gain.toFixed(2)}`)),
+    o.medal ? h('div', { class: 'gp-tally' }, h('p', { class: `gp-medal ${o.medal} won` }, names[o.medal])) : null,
+    ladder(names, null, o.times, o.best, lapTime),
+    ahead.map(line => line && h('p', { class: 'gp-ahead' }, line)),
+    facts([[T.lapsDriven, o.voided ? `${o.laps} (${fill(T.lapsVoid, { n: o.voided })})` : String(o.laps)], ...(o.best !== null ? [[T.yourBest, lapTime(o.best)]] as [string, string][] : [])]),
+    foot(button(T.toMenu, back, 'back'), [button(T.toCircuits, other)], button(T.again, again, 'main'))));
 }
 
 /** `level` is what the season was raced at. */
@@ -831,9 +861,9 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
     foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
 }
 
-export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go): HTMLElement {
+export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go, leave = T.quit): HTMLElement {
   return screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
-    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
+    foot(button(leave, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
 export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void; set(fov: number): void } {

@@ -46,7 +46,7 @@ import { fill, h, lapTime, svg } from './dom';
 import * as screens from './screens';
 import { createPhoto, type Photo } from './photo';
 import { createShowroom, type Parlour } from './showroom';
-import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayLost, TRIAL_TEAM, type Medal } from './medals';
+import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayLost, TRIAL_TEAM, type Medal, aimAt } from './medals';
 import { lapClock } from './pace';
 import { skipped } from './frames';
 import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestPlaces, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerRace, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, SHARED, usualLevel } from './records';
@@ -64,6 +64,10 @@ interface Run {
   rival: string | null;
   /** The lap to beat, when there is one. */
   goal: number | null;
+  /** Against the clock: the laps driven, those that did not count, and the best there was before going out. */
+  laps: number;
+  voided: number;
+  had: number | null;
   ghost: number[] | null;
   medals: Record<Medal, number> | null;
   /** The best lap as a clock, for how the one being driven compares. */
@@ -831,14 +835,14 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     });
     const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping(wet)) : null;
     const best = kind === 'drill' ? bestVisit(id, wet, helping(wet)) : bestLaps()[id] ?? null;
-    let goal: number | null = trial ? nextMedal(trial, best) : null;
+    let goal: number | null = !trial ? null : kind === 'trial' ? lapGoal(trial, best) : nextMedal(trial, best);
     let field: Run['field'] = [];
     if (mode === 'quali') {
       field = qualifiers(track, career!, paceAt(loadForm(), difficulty));
       goal = (field.find(q => q.entry.driver.id === career!.rival) ?? field[0]).time;
     }
     const ghost = kind === 'trial' ? loadGhost(id) : null;
-    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, luck: (Math.random() * 2 ** 31) | 0, home: null, shown: false, again: o.again, stamp: o.stamp ?? '' };
+    run = { kind, level: difficulty, mode, id, s, rival: o.rival ?? null, goal, laps: 0, voided: 0, had: best, field, ghost, pace: ghost && lapClock(track, ghost), shares: mode === 'race' ? [] : sectorShares(track, speedProfile(track, specFor(TRIAL_TEAM, wet))), medals: trial, intro: mode === 'race' && kind !== 'demo' && kind !== 'drill' ? INTRO : 0, after: 0, luck: (Math.random() * 2 ** 31) | 0, home: null, shown: false, again: o.again, stamp: o.stamp ?? '' };
     paused = false;
     flash = 0;
     fade = 0;
@@ -888,12 +892,20 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const left = Object.values(times).filter(v => v < (best ?? Infinity));
     return left.length ? Math.max(...left) : best;
   };
+  /** The lap to drive for against the clock: a medal, or one's own best where that is the nearer thing. */
+  const lapGoal = (times: Record<Medal, number>, best: number | null): number => {
+    const { medal, own } = aimAt(times, best);
+    return own || !medal ? best! : times[medal];
+  };
   const surname = (e: Entry): string => e.driver.name.split(' ').at(-1)!;
   /** The times on the board: the pole and the rival's, or the three medals. */
   function aims(r: Run): Aim[] {
     if (r.medals) {
       const names = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
       const list = MEDALS.map(([m]) => ({ label: names[m], time: r.medals![m], kind: m as string, on: r.medals![m] === r.goal, won: (r.held ?? Infinity) <= r.medals![m] }));
+      // Against the clock one's own best is always up with them.
+      const mine = r.kind === 'trial' ? bestLaps()[r.id] : undefined;
+      if (mine !== undefined) return [...list, { label: T.best, time: mine, kind: 'mine', on: mine === r.goal }];
       // With them all taken it is the player's own best that is left to beat.
       return list.some(a => a.on) || r.goal === null ? list : [...list, { label: T.best, time: r.goal, on: true }];
     }
@@ -909,7 +921,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     paused = true;
     music.pause(true);
     sound.hush(true);
-    bench = screens.pause(T, site && !site.up ? T.building : padGone ? T.padGone : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()), canShoot(run) ? shoot : undefined);
+    bench = screens.pause(T, site && !site.up ? T.building : padGone ? T.padGone : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()), canShoot(run) ? shoot : undefined, run.kind === 'trial' ? T.quitTrial : T.quit);
     show(bench);
   }
   /** Not from among the crew, nor before there is anything to see. */
@@ -960,9 +972,17 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   }
   function leave(): void {
     const back = run?.kind === 'drill' ? drillBack : run?.kind === 'season' && career ? season : menu;
+    // Against the clock there is something to show for it, once a lap has been driven.
+    const card = run?.kind === 'trial' && run.laps ? outingOf(run) : null;
     lull();
     void film();
-    back();
+    if (card) show(card);
+    else back();
+  }
+  /** What came of a time attack. Everything on it was kept as it happened. */
+  function outingOf(r: Run): HTMLElement {
+    const me = r.s.cars[r.s.player];
+    return screens.outing(T, r.id, { laps: r.laps, voided: r.voided, lap: me.bestLap || null, best: bestLaps()[r.id] ?? (me.bestLap || null), had: r.had, medal: medals()[r.id] ?? null, times: r.medals! }, r.again, pickTrial, home);
   }
 
   function onEvent(e: RaceEvent): void {
@@ -989,13 +1009,23 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
         break;
       case 'lap': {
         if (e.car !== s.player || run!.kind === 'drill') break;
+        if (run!.kind === 'trial') {
+          run!.laps++;
+          // A lap that did not count is shown as that and nothing else.
+          if (!e.clean) {
+            run!.voided++;
+            hud.lap(e.time, 'lost');
+            hud.note(T.lapVoid, 'bad');
+          }
+        }
         // The first lap of a race is always the fastest so far, and at the flag there is better to say.
         if (e.clean && (s.mode !== 'race' || (e.best && me.lap > 1 && !me.finished))) lapDone(e.time);
         if (s.mode === 'race' && me.lap + 1 === s.laps) sayFinal(s);
         break;
       }
       case 'sector':
-        if (run!.kind === 'drill') break;
+        // Nor is a sector of a lap that will not count held against anything.
+        if (run!.kind === 'drill' || (s.mode === 'trial' && !s.cleanLap)) break;
         if (s.mode === 'race') {
           if (e.delta !== null) hud.sector(e.time, e.delta);
         } else {
@@ -1376,7 +1406,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       audio.playSfx('score');
     } else hud.lap(time, '');
     if (medal && awardMedal(r.id, medal)) sound.cheer(1);
-    r.goal = nextMedal(r.medals!, bestLaps()[r.id] ?? null);
+    r.goal = lapGoal(r.medals!, bestLaps()[r.id] ?? null);
     r.held = Math.min(r.held ?? Infinity, time);
     hud.aim(aims(r));
   }
@@ -2209,7 +2239,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)) || glances(pad));
     }
     if (!run) return;
-    if (run.ghost) stage.fleet?.ghost(me.lap >= 0 ? ghostAt(run.ghost, s.time - me.lapStart) : null);
+    if (run.ghost) stage.fleet?.ghost(me.lap >= 0 ? ghostAt(run.ghost, s.time - me.lapStart) : null, me, rig.camera.position);
 
     stage.world.lights(s.phase === 'grid' ? s.lights : 0);
     flash = Math.max(0, flash - dt * 1.6);

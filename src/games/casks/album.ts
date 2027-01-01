@@ -36,19 +36,19 @@ function himself(c: Ctx, x: number, y: number, arms: 'wide' | 'up' | 'right', ha
     slab(c, '#6a3a1e', x - 3, y - 1, 3, 1);
     slab(c, '#6a3a1e', x + 1, y - 1, 3, 1);
   }
-  slab(c, '#d9822e', x - 3, y - 10, 7, 6);
+  slab(c, '#bd8a36', x - 3, y - 10, 7, 6);
   slab(c, '#fff4dc', x, y - 10, 2, 5);
   slab(c, '#f3b98e', x - 2, y - 14, 5, 4);
   slab(c, '#2a1626', x + 1, y - 13, 1, 1);
   if (arms === 'wide') {
-    slab(c, '#d9822e', x - 6, y - 10, 13, 2);
+    slab(c, '#bd8a36', x - 6, y - 10, 13, 2);
     slab(c, '#f3b98e', x - 7, y - 11, 1, 2);
     slab(c, '#f3b98e', x + 7, y - 11, 1, 2);
   } else if (arms === 'up') for (const s of [-4, 4]) {
-    slab(c, '#d9822e', x + s, y - 12, 1, 4);
+    slab(c, '#bd8a36', x + s, y - 12, 1, 4);
     slab(c, '#f3b98e', x + s, y - 14, 1, 2);
   } else {
-    slab(c, '#d9822e', x + 2, y - 10, 5, 2);
+    slab(c, '#bd8a36', x + 2, y - 10, 5, 2);
     slab(c, '#f3b98e', x + 7, y - 10, 1, 2);
   }
   if (!hat) return slab(c, '#3a2424', x - 2, y - 15, 5, 2);

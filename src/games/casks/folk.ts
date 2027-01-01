@@ -1,213 +1,44 @@
 /**
- * What everybody else has on. A trunk is a drawing, a pixel at a time and
- * looking to the right, coloured by whoever wears it, so that a jacket is cut
- * once and worn by several. Its first row is the neck and it ends at the hip,
- * except for the tails of a coat, which hang below.
- *
- * o O q Q  the cloth, light to dark     S s d  a neck, and the shade of a chin on it
- * V v      what is worn under it        x X    a collar, a scarf, a tie, a stripe
- * U u      what the legs are in         K G    a belt, and its buckle or a button
+ * What everybody else has on. A trunk is a cut: how broad it is at the
+ * shoulder, the waist and the hem, and what is done to it. It is painted on the
+ * body everybody has (`figure.ts`, out of `body.ts`), in whatever colours
+ * whoever wears it has, so that a jacket is cut once and worn by several.
  */
 import { rowsOf } from './puppet';
 
-export interface Trunk {
-  rows: readonly string[];
-  /** How many of the rows hang below the hip. */
+export interface Cut {
+  /** Of the shoulders, and the waist and the hem as parts of them. */
+  sh: number;
+  waist: number;
+  low: number;
+  /** Rows of it that hang below the hip, for the tails of a coat. */
   tails?: number;
+  /** Sticks out in front by this much, whoever is in it. */
+  belly?: number;
 }
-
-const trunk = (rows: string, tails?: number): Trunk => ({ rows: rowsOf(rows), tails });
 
 export const TRUNKS = {
   /** A fisherman's jumper with a roll neck, on somebody with no shoulders to speak of. */
-  jumper: trunk(`
-    ...xxxxX...
-    .ooxQQXXOq.
-    ooOOXXXOOqq
-    oOOOOOOOOqq
-    oOOOOOOqOqQ
-    oOOOqOqOOqQ
-    oOOOOqOOqqQ
-    oOOOqOOOqqQ
-    .OOOOOOqqQ.
-    .oOOOqqOqQ.
-    .ooOqOOOqQ.
-    .xXxXxXxXX.`),
-  cardigan: trunk(`
-    ....SSSs...
-    .ooOSSdvOq.
-    ooOOVdVvOOq
-    oOOOqVVvqOq
-    oOOOqVVvqqQ
-    oOOOQVVvQqQ
-    .oOOqVVvqq.
-    .oOOGqVvqQ.
-    .oOOqOqOqQ.
-    .oOOGOqOqQ.
-    oOOOOqOOqqQ
-    xXXXXqXXXXX`),
-  blouse: trunk(`
-    ....SSSs...
-    .ooxxdxxOq.
-    ooOxXxXxOOq
-    oOOOxGXOOqQ
-    oOOqOGOqOqQ
-    oOOOqGOOqqQ
-    .oOOqGqOqQ.
-    .ooOOGqqqQ.
-    ..oOqGOqQ..
-    ..KKKKKKK..`),
+  jumper: { sh: 0.94, waist: 0.86, low: 0.86 },
+  cardigan: { sh: 1, waist: 0.84, low: 0.9 },
+  blouse: { sh: 0.92, waist: 0.64, low: 0.8 },
   /** Hoops, on somebody who used to play. */
-  jersey: trunk(`
-    ....VVdSVV.....
-    .oooOVVVVOOqq..
-    oOOOOOVvOOOOqq.
-    oxxxxxxxxxxxXX.
-    oxxxxxxxxxxXXX.
-    oOOOOOOOOOqOOqq
-    oOOOOOOOOqOOOqq
-    xxxxxxxxxxxxXXX
-    xxxxxxxxxxxXXXX
-    oOOOOOqOOOOOqqq
-    .OOOqqOOOOOqqq.
-    .xxxxxxxxxxXXX.`),
-  coat: trunk(`
-    ....xxxxx....
-    .oooxXXXXOqq.
-    ooOOxxXXOOOqq
-    oOOqOxXqOOqqq
-    oOOOqOqOOOqqQ
-    oOOGOqOGOOqqQ
-    oOOOOqOOOqqQQ
-    .oOGOqOGOqqQ.
-    .oOOOqOOqqqQ.
-    .oOGOqOGOqqQ.
-    oOOOOqOqqqqqQ
-    oOOqOqOOOOqqQ
-    oOOqOqOOqOqqQ
-    oOOqOqOOqOqqQ
-    oOqOOqOOqOOqQ
-    oOqOOQOOqOOqQ
-    oOqOqQqOOqOqQ
-    .Qqqq.qqqQqQ.`, 6),
-  trench: trunk(`
-    ....xxxxX...
-    .oooxXXXOqq.
-    oOoqOVVqOoOq
-    oOOoqVvqoOqq
-    oOOOoqqoOqqQ
-    .oOGOqOGOqQ.
-    .oOOOqOOqqQ.
-    .oOGOqOGqqQ.
-    .KKKGGKKKKK.
-    .oOqOqOqOqQ.
-    oOOqOqOqOqqQ
-    oOOqOqOOqOqQ
-    oOqOOqOOqOqQ
-    oOqOOQOOqOqQ
-    oOqOqQqOOqqQ
-    Qqqq..qqqQqQ`, 7),
-  dress: trunk(`
-    .....SSSs.....
-    ..ooSSdSSsqq..
-    .oOOOxSSxOOqq.
-    oOOOOOxxOOOOqq
-    oOOOOOOOOOOqqQ
-    oOOqqOOOqqOqqQ
-    oOOOOqOOOOOqqQ
-    .oOOOOqOOOqqQ.
-    .xxxxxxxxXXXX.
-    .oOqOOOqOOqqQ.`),
-  shawl: trunk(`
-    ....xxxxX....
-    ..xxxxXXXXX..
-    .xxxxXxxxXXX.
-    xxxxXxxxXxXXX
-    xxxXxxxxXxXXX
-    .xxXxxxXxXXX.
-    .oqXxXxXXqqQ.
-    .oOqqXXXqqqQ.
-    .oOOqqXqOqqQ.
-    .oOOOqOqOqqQ.`),
+  jersey: { sh: 1.12, waist: 0.8, low: 0.8 },
+  coat: { sh: 1.02, waist: 0.8, low: 1.16, tails: 8 },
+  trench: { sh: 1.02, waist: 0.7, low: 1.14, tails: 10 },
+  dress: { sh: 0.94, waist: 0.66, low: 0.86 },
+  shawl: { sh: 0.94, waist: 0.76, low: 0.88 },
   /** Shirt, braces and what the shirt has to go round. */
-  braces: trunk(`
-    ....OSSdsO.....
-    .oooOOdSqOxqq..
-    oOOxOOqOOOxOqq.
-    oOOxOOqOOOxOOqq
-    oOOxOOGOOOxOOqQ
-    oOOxOqOqOOxOOqQ
-    oOOxOOqOOOxOqqQ
-    oOOOxOGOOOOxqqQ
-    oOOOxOqOOOqxqqQ
-    oOOOxOqOOqOxqQ.
-    .qOOxOGqqOOxqQ.
-    ..KKKKKKKGGKK..`),
-  tweed: trunk(`
-    ....VsdVv....
-    .oooVVxVvOqq.
-    oOOqOVxvqOOqq
-    oOOOqVxvqOOqQ
-    oOOOqVXvqOOqQ
-    oOOOOqGqOOqqQ
-    oOOOqqOOVvqqQ
-    .OOOOqOOqqqQ.
-    .OOOOGOOOOqQ.
-    oOqqqqOqqqqqQ
-    oOOOOqOOOOqqQ
-    oOOOqqqOOOqqQ
-    .Qqqq..qqqqQ.`, 1),
+  braces: { sh: 1.06, waist: 0.9, low: 0.86, belly: 1.5 },
+  tweed: { sh: 1, waist: 0.9, low: 0.96, tails: 2, belly: 0.8 },
   /** For somebody who will grow into them. */
-  dungarees: trunk(`
-    ...oSdsq..
-    .oOOOOOqq.
-    oOuOOOuOqq
-    xxuxxxuxXX
-    oOUUUUUuOq
-    xxUuuUUuXX
-    .OUUUUuuq.
-    .uUUUUuuu.
-    .UUUUUUuu.`),
-  waistcoat: trunk(`
-    ....VsdVv....
-    .VVVVVxVVvv..
-    VVOOVxxVOOvvv
-    VVOOqVxvOOqvv
-    VVoOOqVqOOqvv
-    .VoOOOqOOqqv.
-    ..oOOGqOOqQ..
-    ..oOOOqOOqQ..
-    ..oOqGqOqqQ..
-    ..oOOOqOOqQ..
-    ..oOOqGqOqQ..`),
+  dungarees: { sh: 0.94, waist: 0.86, low: 0.9 },
+  waistcoat: { sh: 1.06, waist: 0.72, low: 0.74 },
   /** Frogs, epaulettes and a white belt: the whole band wore them once. */
-  tunic: trunk(`
-    ...xGGGGX...
-    GGGOxxxXOGGG
-    GGOOOqOOOOGG
-    oOGGGGGGGOqq
-    oOOOOqOOOqqQ
-    oOGGGGGGGqqQ
-    .oOOOqOOOqQ.
-    .oGGGGGGGqQ.
-    .oOOOqOOqqQ.
-    .VVVVGGVVVv.
-    .oOOOqOOqqQ.`),
+  tunic: { sh: 1.06, waist: 0.74, low: 0.82 },
   /** A bow tie at the top, a watch chain in the middle and lunch under both. */
-  chain: trunk(`
-    ......VVv......
-    .oooOxxXxxOqqq.
-    ooOOOOxXxOOOOqq
-    oOOOOqVVVqOOOqq
-    oOOOOOqVqOOOOqQ
-    oOOOOOOGOOOOOqQ
-    oOOOOOqqOOOOqqQ
-    oOOGOOOGOOOGqqQ
-    oOOOGGGqGGGOqqQ
-    oOOOOOOGOOOOqqQ
-    .oOOOqqqqOOqqQ.
-    .QqOq...qOqqQ..`)
-} as const satisfies Record<string, Trunk>;
+  chain: { sh: 0.98, waist: 0.96, low: 0.9, belly: 3 }
+} as const satisfies Record<string, Cut>;
 
 /** What some of them have in their hands: Y y Z brass, light to dark; e E white; R r Q red; w a rope; C cork or wood; b L beer. */
 export const HORN = rowsOf(`

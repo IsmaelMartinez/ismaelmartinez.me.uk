@@ -4,7 +4,7 @@ import { DRIPPING, PLACES, SPLASH } from '../../src/games/casks/places';
 
 /** What nobody walks in front of or behind, with room for an umbrella: anybody with a name, and what there is to read. */
 const KEPT: Record<Street, readonly (readonly [from: number, to: number])[]> = {
-  harbour: (['fisher', 'captain', 'sign', 'gull', 'booth', 'boots'] as const).map(spot => {
+  harbour: (['fisher', 'captain', 'phone', 'sign', 'gull', 'booth', 'boots'] as const).map(spot => {
     const [x, , w] = PLACES.harbour[spot]!.box;
     return [x, x + w] as const;
   }),

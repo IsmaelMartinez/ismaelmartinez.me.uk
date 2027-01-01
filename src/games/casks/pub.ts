@@ -10,7 +10,7 @@ import { GERALD } from './gerald';
 import { bar, crumbs, drier, empties, fire, floorLight, framed, glare, glass, limelight, loaf, once, outlook, plates, pubRoom, sill, slate, TABLE_FOUR, washed } from './inside';
 import { drawHer, drawKiss, gloved, kissing, lemon } from './kiss';
 import type { LineKey } from './lines/en';
-import { CAST, drawDonkey, drawPaco, passer, person } from './people';
+import { CAST, drawDonkey, drawPaco, passer, person, strideOf } from './people';
 import { wideOf } from './letters';
 import { stamp } from './pixels';
 import type { Frame } from './render';
@@ -167,7 +167,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     if (left === null || f.still) return;
     const x = 240 - (f.clock - left) * 62;
     if (x < 50) left = null;
-    else person(ctx, x, 304, passer(9), { face: -1, clock: f.clock, stride: (240 - x) * 0.13 });
+    else person(ctx, x, 304, passer(9), { face: -1, clock: f.clock, stride: strideOf(passer(9), 240 - x) });
   }
 
   /** What is written down goes up with the line that earns it, and the story catches up afterwards. */

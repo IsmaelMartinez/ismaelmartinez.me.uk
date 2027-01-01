@@ -13,7 +13,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     let end: ((ok: boolean) => void) | null = null;
     const nothing = (): void => {};
     const s = {
-      gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: null as unknown, world: null as unknown, fx: { spark: nothing, burst: nothing },
+      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: null as unknown, world: null as unknown, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: () => new Promise<void>((yes, no) => {
         s.busy = true;

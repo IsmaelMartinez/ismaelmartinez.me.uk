@@ -1,7 +1,7 @@
 /** What makes a race worth running: rivals who err, push and find the player's level, and a boost and a shunt that count for something. */
 import { describe, expect, it } from 'vitest';
 import { BOOST, newBody, newFooting, stepBody } from '../../src/games/grandprix/car';
-import { holds, newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
+import { holds, drivenGap, newForm, nextPace, raised, sane } from '../../src/games/grandprix/form';
 import { lanePath, pitSide } from '../../src/games/grandprix/pits';
 import { createSession, putOnTrack, revsOf, specFor, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
@@ -61,7 +61,7 @@ describe('the level of the field', () => {
     (['kyalami', 'interlagos', 'estoril', 'kyalami', 'interlagos'] as const).forEach((id, k) => {
       const s = race(id, lineDriver(0.92, true), k + 1, pace);
       gaps.push(wonBy(s));
-      pace = nextPace('rookie', pace, wonBy(s), s.time);
+      pace = nextPace('rookie', pace, drivenGap(wonBy(s), s.time, false), s.time);
     });
     expect(pace).toBeGreaterThan(0.68);
     expect(Math.abs(gaps[3]) + Math.abs(gaps[4])).toBeLessThan(18);

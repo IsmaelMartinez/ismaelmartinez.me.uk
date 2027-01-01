@@ -22,7 +22,7 @@ describe('the engine of a car on show', () => {
   let shot: Shot | null = null;
   let room: ReturnType<typeof createShowroom>;
   const studio: Studio = {
-    hang: () => {}, dispose: () => {}, busy: false, draw: s => void (shot = s),
+    hang: () => {}, dispose: () => {}, draw: s => void (shot = s),
     dress: ({ team }) => (wanted.push(team), new Promise((go, no) => void coming.push({ go: () => go(true), fail: () => no(new Error('gone')) })))
   };
   const host: Host = {

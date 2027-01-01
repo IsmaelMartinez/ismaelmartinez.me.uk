@@ -84,10 +84,10 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
     const { c, rows, round, was, foe } = career(true, 2);
     const order = [...rows.slice(1, 14), rows[0], ...rows.slice(14)];
     return screens.results(T, 'silverstone', order, foe, { ...round, duel: 'lost', score: -1 } as typeof round, c, [screens.button(T.toMenu, go, 'back'), [screens.button(T.seasonPage, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main', screens.stakeNote(T, c))],
-      { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, offer: { to: 'rookie', go }, notes: [T.wornNote] });
+      { level: 'pro', stops: [[T.yourStop, '3.92 s']], was, offer: { to: 'rookie', go }, short: { s: 9.8, name: 'Ashworth' }, better: 12.3, notes: [T.wornNote] });
   },
-  result: T => screens.results(T, 'interlagos', career(true, 2).rows, null, null, null, [screens.button(T.toMenu, go, 'back'), [screens.button(T.toCircuits, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main')],
-    { level: 'pro', stops: [[T.yourStop, '3.92 s \u00b7 P2']], notes: [fill(T.wonOf, { n: 12, of: 16 })] }),
+  result: T => screens.results(T, 'interlagos', (([a, b, ...rest]) => [b, a, ...rest])(career(true, 2).rows), null, null, null, [screens.button(T.toMenu, go, 'back'), [screens.button(T.toCircuits, go)], screens.button(fill(T.nextAt, { name: 'Magny-Cours' }), go, 'main')],
+    { level: 'pro', stops: [[T.yourStop, '3.92 s \u00b7 P2']], short: { s: 0.4, name: 'Fontenay' }, better: 1.8, notes: [fill(T.wonOf, { n: 12, of: 16 })] }),
   // After a race in the rain that threw somebody off the road, asked once.
   rain: T => {
     const { c, rows, round, was, foe } = career(true, 2);
@@ -111,7 +111,7 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
 };
 const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, back: go });
 const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
-  best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, won: {}, rain: () => 0.4, times: null,
+  best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, places: { magnycours: { rookie: 1, pro: 2 }, monza: { rookie: 3, pro: 9 }, spa: { pro: 8 } }, won: {}, rain: () => 0.4, times: null,
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 

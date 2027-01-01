@@ -163,6 +163,8 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
   depth.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aOwn; attribute vec4 color;').replace('#include <begin_vertex>', `#include <begin_vertex>\nif (aOwn.x > 0.5 && abs(color.a * 255.0 - ${SPOKE}.0) < 0.5) transformed = vec3(0.0);`);
   };
+  /** And for the light shape of one. The renderer's own is for shapes that stand alone, and would be looked up again for these and once more after them, in every frame. */
+  const plain = keep(new THREE.MeshDepthMaterial());
   const lots: Lot[] = [];
   const lot = (shape: THREE.BufferGeometry, look: THREE.Material, layer: 'real' | 'lean', cast: boolean): Lot => {
     const g = keep(over(shape));
@@ -184,10 +186,11 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
     let now = drawn[1];
     const show = (whole: boolean): void => g.setDrawRange(drawn[0], (now = drawn[1] - (whole ? 0 : spun)));
     show(true);
+    mesh.customDepthMaterial = proxy ? plain : depth;
     if (proxy) {
       mesh.onBeforeShadow = () => g.setDrawRange(...proxy);
       mesh.onAfterShadow = () => g.setDrawRange(drawn[0], now);
-    } else mesh.customDepthMaterial = depth;
+    }
     group.add(mesh);
     const all = { mesh, show, soil: soil.array as Float32Array, own: more.array as Float32Array };
     lots.push(all);

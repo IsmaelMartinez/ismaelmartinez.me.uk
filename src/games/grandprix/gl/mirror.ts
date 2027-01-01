@@ -37,8 +37,8 @@ export interface Rear {
   texture: THREE.Texture;
   /** Draws it, `every` so many frames. `own` is the player's car, which would fill the glass. `glance`, from -1 to 1, is a look over a shoulder: the left one, or the right.
    * With `light` it is made a part at a time, `PARTS` frames running, and shown when all of it is there, or one frame in a few would be half as
-   * long again as the rest: it is told which part is about to be drawn, where from and how many dots a metre has from a metre away, and null after it. */
-  draw(scene: THREE.Scene, c: Racer, slope: number, own: { visible: boolean }, every: number, glance?: number, light?: Light | null): void;
+   * long again as the rest: it is told which part is about to be drawn, where from and how many dots a metre has from a metre away, and null after it. `apart`: how many frames from one part to the next. */
+  draw(scene: THREE.Scene, c: Racer, slope: number, own: { visible: boolean }, every: number, glance?: number, light?: Light | null, apart?: number): void;
   dispose(): void;
 }
 
@@ -51,9 +51,9 @@ export function createRear(renderer: THREE.WebGLRenderer, width: number, far = 9
   let turn = 0;
   return {
     texture: target.texture,
-    draw(scene, c, slope, own, every, glance = 0, light = null) {
+    draw(scene, c, slope, own, every, glance = 0, light = null, apart = 1) {
       // Once begun it is finished, however often it is wanted.
-      if (turn++ % every && !part) return;
+      if (turn++ % (part ? apart : light ? Math.max(every, apart) : every)) return;
       // What stands there is seen from one place, both halves, and what moves from where the car is by then.
       if (part !== 1) aimed(camera, c, slope, glance);
       if (light) work ??= target.clone();

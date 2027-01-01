@@ -62,6 +62,9 @@ describe('wheels that are drawn all together', () => {
     call('onAfterShadow');
     expect(drawRange).toMatchObject({ start: 30, count: 12 });
   });
+  it('throw their shadows with a material of their own, or the renderer looks its one for everybody up again at every turn', () => {
+    for (const coarse of [false, true]) expect(make(coarse).wheels.lots.filter(l => l.castShadow).map(l => Boolean(l.customDepthMaterial))).not.toContain(false);
+  });
   it('do without their spokes for as long as every one of them goes too fast for spokes to be seen', () => {
     const { shapes } = make();
     const part = (material: string) => ({ geometry: new THREE.BoxGeometry(), material });

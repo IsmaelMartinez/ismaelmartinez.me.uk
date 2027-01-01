@@ -53,11 +53,11 @@ export interface Driver {
 /** In team order, two to a team; the player takes the second seat of one of them. */
 /** The names are nobody's: the game is public, so none may be a real driver's or read as one. Nor does any team have the two numbers that a real one had in those years, and number 1 is kept for a champion. An id only ties a saved career together, and stays when a name changes. */
 export const DRIVERS: readonly Driver[] = [
-  { id: 'serra', name: 'Caio Valente', short: 'VAL', nation: 'BRA', number: 3, taste: 1, skill: 1, helmet: ['#0c6c70', '#f1e6cf'] },
+  { id: 'serra', name: 'Caio Valente', short: 'VAL', nation: 'BRA', number: 3, taste: 1, skill: 0.95, helmet: ['#0c6c70', '#f1e6cf'] },
   { id: 'hauser', name: 'Gernot Hauser', short: 'HAU', nation: 'AUT', number: 5, taste: 2, skill: 0.86, helmet: ['#f0ede4', '#a8202c'] },
-  { id: 'marsden', name: 'Colin Ashworth', short: 'ASH', nation: 'GBR', number: 14, taste: 5, skill: 0.96, helmet: ['#4a2f86', '#f3d34a'] },
+  { id: 'marsden', name: 'Colin Ashworth', short: 'ASH', nation: 'GBR', number: 14, taste: 5, skill: 0.945, helmet: ['#4a2f86', '#f3d34a'] },
   { id: 'patrone', name: 'Remo Baldini', short: 'BAL', nation: 'ITA', number: 16, taste: 6, skill: 0.85, helmet: ['#e9e7e1', '#1f8a6b'] },
-  { id: 'proulx', name: 'Luc Fontenay', short: 'FON', nation: 'FRA', number: 17, taste: 27, skill: 0.95, helmet: ['#d5dae0', '#101a3c'] },
+  { id: 'proulx', name: 'Luc Fontenay', short: 'FON', nation: 'FRA', number: 17, taste: 27, skill: 0.935, helmet: ['#d5dae0', '#101a3c'] },
   { id: 'alessi', name: 'Théo Garance', short: 'GAR', nation: 'FRA', number: 18, taste: 28, skill: 0.88, helmet: ['#16181d', '#ff8a1f'] },
   { id: 'keller', name: 'Mats Keller', short: 'KEL', nation: 'GER', number: 8, taste: 19, skill: 0.93, helmet: ['#f0eee6', '#17181c'] },
   { id: 'picard', name: 'Duda Paixão', short: 'PAI', nation: 'BRA', number: 9, taste: 20, skill: 0.87, helmet: ['#c61b1e', '#f1efe9'] },

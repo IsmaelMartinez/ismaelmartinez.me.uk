@@ -1,5 +1,5 @@
 /** What the people in the stands sound like: that it follows how loud they are and where they sit, that no two of the rounds come together again, and that nothing of it is made in a race or left behind after one. */
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { AT_ONCE, createCrowdSound, crowdAt, openAt, partsOf, recordAll, recording, TAKES, type Take } from '../../src/games/grandprix/crowdsound';
 import { silence, type Shock, type Uproar } from '../../src/games/grandprix/gl/mood';
 import { createRaceSound } from '../../src/games/grandprix/sound';
@@ -239,5 +239,52 @@ describe('the desk of the race', () => {
     sound.hush(false);
     sound.cheer(1.6);
     expect(b.nodes.length).toBeGreaterThan(had);
+  });
+});
+
+describe('who makes the recordings', () => {
+  it('is somebody beside the page, and the page does what they leave undone', async () => {
+    vi.resetModules();
+    let ended = 0;
+    vi.stubGlobal('Worker', class {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        setTimeout(() => {
+          this.onmessage!({ data: ['murmur', new Float32Array(3)] });
+          this.onerror!();
+        });
+      }
+      terminate(): void {
+        ended++;
+      }
+    });
+    const again = await import('../../src/games/grandprix/crowdsound');
+    await again.recordAll();
+    vi.unstubAllGlobals();
+    expect(ended).toBe(1);
+    // All of them are there, the one that came first as it came.
+    const b = browser();
+    const lengths = new Set<number>();
+    const plain = b.ctx.createBuffer;
+    b.ctx.createBuffer = (n: number, length: number, rate: number) => (lengths.add(length), plain(n, length, rate));
+    again.createCrowdSound(b.ctx as unknown as BaseAudioContext, b.node('out') as unknown as AudioNode).update(uproar({}), 0.3);
+    expect([...lengths]).toEqual([3, Math.round(TAKES.shouts.last * TAKES.shouts.rate), Math.round(TAKES.claps.last * TAKES.claps.rate)]);
+  });
+  it('is through once the last of them has come, and the page has made none', async () => {
+    vi.resetModules();
+    const ended = vi.fn();
+    vi.stubGlobal('Worker', class {
+      onmessage: ((e: { data: unknown }) => void) | null = null;
+      terminate = ended;
+      constructor() {
+        setTimeout(() => Object.keys(TAKES).forEach((take, k) => this.onmessage!({ data: [take, new Float32Array(k + 1)] })));
+      }
+    });
+    const again = await import('../../src/games/grandprix/crowdsound');
+    const made = again.recordAll().then(() => 'made');
+    expect(await Promise.race([made, new Promise(r => setTimeout(() => r('still at it'), 300))])).toBe('made');
+    vi.unstubAllGlobals();
+    expect(ended).toHaveBeenCalledOnce();
   });
 });

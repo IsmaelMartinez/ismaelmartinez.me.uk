@@ -14,7 +14,7 @@ import spraysNUrl from '../assets/sprays-n.webp?url';
 import barkUrl from '../assets/bark.webp?url';
 import { loadPack, type Packed } from './pack';
 import { drained, painted, picture } from './slim';
-import { squash, squashShot } from './squash';
+import { squashed, squashShot } from './squash';
 import type { Surfaces } from './materials';
 import type { SkyRig } from './sky';
 import type { TreeKind } from '../circuits';
@@ -35,7 +35,7 @@ export async function loadTrees(): Promise<TreeKit> {
     const t = await picture(url, true, cover);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 4;
-    return squash(t, cover ? 'cover' : 'colour');
+    return squashed(t, cover ? 'cover' : 'colour');
   };
   const [{ head, data }, sprays, spraysN, bark] = await Promise.all([
     loadPack<{ trees: TreeKit['trees'] }>(binUrl), tex(spraysUrl, true, true), tex(spraysNUrl, false), tex(barkUrl, true)
@@ -46,6 +46,14 @@ export async function loadTrees(): Promise<TreeKit> {
 
 /** The thinnest branch the light copy of a tree has, in metres. */
 const TWIG = 0.028;
+
+/**
+ * From where a tree is photographed: about as far off as the pictures take over, and as high as the eye of whoever drives by. From infinitely far off, as
+ * it once was, every crown drew itself in by a tenth as its picture took over, since its near side is that much larger from the road.
+ */
+export const LENS = { far: 45, up: 2 } as const;
+/** How wide and how high a place `out` from the trunk and `y` up can come out in such a picture, whichever side it is taken from. */
+export const seenIn = (out: number, y: number): [number, number] => [out / Math.sqrt(1 - (out / LENS.far) ** 2), LENS.up + Math.max(0, y - LENS.up) * (LENS.far / (LENS.far - out))];
 
 /** One tree of the kit as triangles, in its own metres. */
 interface Model {
@@ -135,6 +143,8 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
       if (u.lengthSq() < 0.1) u.set(0, 0, 1).addScaledVector(d, -d.z);
       u.normalize();
       v.crossVectors(d, u);
+      // Begun a little inside the last one, or a stout trunk that bends is open at every joint.
+      if (q && ra > 0.05) a.addScaledVector(d, -0.25 * ra);
       const first = pos.length / 3;
       const round = Math.max(1, Math.round(ra * 2.6));
       for (let e = 0; e < 2; e++) {
@@ -200,8 +210,9 @@ function model(kit: TreeKit, name: Growth, which: number): Model {
           out.add((b.x / far) * 127, (((b.y - heart) * 0.8) / far) * 127, (b.z / far) * 127, 0);
           uv.add(s + 0.5, t);
           meta.add(T[c * 2], T[c * 2 + 1], 0, light ? 1 : 0);
-          wide = Math.max(wide, Math.hypot(b.x, b.z));
-          high = Math.max(high, b.y);
+          const [across, top] = seenIn(Math.hypot(b.x, b.z), b.y);
+          wide = Math.max(wide, across);
+          high = Math.max(high, top);
         }
       }
       for (let k = 0; k < rows; k++) for (let h = 0; h < w - 1; h++) { index.add(first + k * w + h, first + k * w + h + 1, first + (k + 1) * w + h); index.add(first + (k + 1) * w + h, first + k * w + h + 1, first + (k + 1) * w + h + 1); }
@@ -265,6 +276,17 @@ export const sample = (samples: number): string => /* glsl */ `
     return c;
   }`;
 
+/** How far a leaf is turned to face the way its part of the crown does, for the light: the same in a photograph, or the crown grows darker as that takes over. */
+const TURNED = 0.72;
+
+/**
+ * How much lighter the leaves of each are printed than they were photographed. A picture is softer than what it was taken of, and what is lost of
+ * the light ones and of the sky between them shows as a darker tree: measured at the distance at which the one takes over from the other.
+ */
+const PRINT: Record<Growth, number> = { beech: 1.06, birch: 1.21, bloom: 1.01, canopy: 1.08, cypress: 1.31, fir: 1.52, gum: 1.16, holm: 1.29, maple: 1.17, oak: 1.14, olive: 1.3, palm: 1.23, parana: 1.09, pine: 1.15, poplar: 1.2, shrub: 1.18, sugi: 1.42, thorn: 1.12, umbrella: 1.1, willow: 1.24 };
+/** And without samples, where the tree itself has lost as much: it is taken over from nearer to, and has no sky in its edges. */
+const PLAINER = 0.9;
+
 /** The light on leaves, whichever way they were drawn: `leaf`, `leafN` in the world, `deep`, `woody`. */
 /** Under cloud the light comes from the whole sky and goes a good way into a crown; under the sun the inside of one is dark. */
 const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
@@ -273,9 +295,10 @@ const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
   float open_ = 1.0 - deep;
   reflectedLight.directDiffuse *= mix(0.30 + 0.70 * open_, 1.0, woody * 0.5);
   reflectedLight.indirectDiffuse *= ${overcast ? '0.50 + 0.72 * open_' : '0.24 + 0.78 * open_ * open_'};
+  // Through a leaf the sun comes green and yellow, and through a flower in the flower's own colour.
   float through = pow(max(dot(normalize(-vViewPosition), (viewMatrix * vec4(${sunDir}, 0.0)).xyz), 0.0), 2.0);
   float backlit = clamp(dot(leafN, -${sunDir}) * 0.6 + 0.4, 0.0, 1.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.34 * through * backlit) * vec3(1.15, 1.0, 0.30) * open_ * (1.0 - woody);
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * (0.05 + 0.34 * through * backlit) * mix(vec3(1.15, 1.0, 0.30), vec3(0.9, 0.8, 1.1), smoothstep(0.9, 1.1, diffuseColor.b / max(diffuseColor.g, 0.001))) * open_ * (1.0 - woody);
   reflectedLight.indirectSpecular *= 0.07 * open_;
   // What shine there is belongs to the leaf: left white, a spray seen against the light looks frosted.
   reflectedLight.directSpecular *= mix(0.10 * mix(vec3(1.0), min(diffuseColor.rgb * 4.0, 1.0), 0.7), vec3(0.45), woody) * open_;`;
@@ -289,11 +312,13 @@ const light = (sunDir: string, overcast: boolean): string => /* glsl */ `
  * a crown full of those glitters. The outer ones stay open before that dark, or each is one
  * great leaf. So do the photographs (`shot`), where a crown is a single picture. Without
  * samples nothing is dealt out dot by dot but in those, whose leaves are all smaller than a pixel.
+ * Some way off (`afar`) a spray is one even shade of cover and no more than a third or so of it, and the outer ones
+ * count for more as well: without that a tree was bare from thirty metres on, and in leaf again as its picture took over.
  */
 export const cover = (samples: number, shot = false): string => /* glsl */ `
   float edge_ = max(fwidth(diffuseColor.a), 0.02);
   float shut = ${shot ? '1.0' : 'smoothstep(0.4, 0.75, deep)'};
-  float share = mix(smoothstep(0.42 - edge_ * 0.5, 0.42 + edge_ * 0.5, diffuseColor.a), min(1.0, diffuseColor.a * mix(1.0, ${shot ? '1.35' : '1.7'}, shut)), small);
+  float share = mix(smoothstep(0.42 - edge_ * 0.5, 0.42 + edge_ * 0.5, diffuseColor.a), min(1.0, diffuseColor.a * mix(${shot ? '1.0, 1.35' : 'mix(1.0, 1.5, afar), 1.7'}, shut)), small);
   ${samples ? 'share = mix(smoothstep(0.14, 0.72, share), smoothstep(0.08, 0.8, share), shut); if (share < 0.13) discard; diffuseColor.a = clamp(share, 0.0, 1.0);' : `if (share < ${shot ? '0.15 + 0.7 * lot' : 'mix(0.45, 0.35, shut)'}) discard; diffuseColor.a = 1.0;`}`;
 
 export interface Planted {
@@ -367,21 +392,21 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     const big = q.shot * 3;
     const film = new THREE.WebGLRenderTarget(big, big, { count: 2, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     const shoot = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: maps,
+      glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { ...maps, lighter: { value: 1 } },
       vertexShader: /* glsl */ `
         in vec4 aAlong; in vec4 aUp; in vec4 aMeta;
         out vec2 vUvT; out vec3 vAlong; out vec3 vUp; out vec3 vOut; out vec3 vMeta;
         void main() { vUvT = uv; vAlong = aAlong.xyz; vUp = aUp.xyz; vOut = normal; vMeta = vec3(aMeta.x, aMeta.y / 255.0, aMeta.z / 255.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oNormal;
+        layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oNormal; uniform float lighter;
         ${sample(4).replaceAll('varying', 'in').replaceAll('texture2D', 'texture')}
         void main() {
           vec3 n; vec4 c = leafAt(n);
           if (c.a < 0.45) discard;
           // Wood is marked by an alpha of one, which leaves never quite reach, and carries its shade in its colour.
-          n = normalize(mix(n, normalize(vOut), vMeta.z > 0.5 ? 0.0 : 0.5));
+          n = normalize(mix(n, normalize(vOut), vMeta.z > 0.5 ? 0.0 : ${TURNED}));
           bool wood = vMeta.z > 0.5;
-          oColor = vec4(sqrt(c.rgb * (wood ? 1.0 - 0.7 * vMeta.y : 1.0)), 1.0); oNormal = vec4(n * 0.5 + 0.5, wood ? 1.0 : 0.88 * (1.0 - vMeta.y));
+          oColor = vec4(sqrt(c.rgb * (wood ? 1.0 - 0.7 * vMeta.y : lighter)), 1.0); oNormal = vec4(n * 0.5 + 0.5, wood ? 1.0 : 0.88 * (1.0 - vMeta.y));
         }`
     });
     const print = new THREE.ShaderMaterial({
@@ -391,19 +416,19 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oNormal; in vec2 vAt; uniform sampler2D a; uniform sampler2D b;
         void main() {
           ivec2 at = ivec2(vAt * float(${big}) / 3.0) * 3; vec3 c = vec3(0.0); vec4 n = vec4(0.0); float w = 0.0;
-          for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) { vec4 s = texelFetch(a, at + ivec2(x, y), 0); c += s.rgb * s.a; n += texelFetch(b, at + ivec2(x, y), 0) * s.a; w += s.a; }
+          for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) { vec4 s = texelFetch(a, at + ivec2(x, y), 0); c += s.rgb * s.rgb * s.a; n += texelFetch(b, at + ivec2(x, y), 0) * s.a; w += s.a; }
           // Under the empty parts, the colour of whatever leaves are nearest: it is what the smaller copies blend with.
           bool bare = w < 0.5;
           if (bare) for (int r = 1; r < 6 && w < 0.5; r++) for (int k = 0; k < 8; k++) {
             ivec2 o = at + ivec2(round(vec2(cos(float(k) * 0.785), sin(float(k) * 0.785)) * float(r * r * 5)));
             if (o.x < 0 || o.y < 0 || o.x >= ${big} || o.y >= ${big}) continue;
-            vec4 s = texelFetch(a, o, 0); c += s.rgb * s.a; n += texelFetch(b, o, 0) * s.a; w += s.a;
+            vec4 s = texelFetch(a, o, 0); c += s.rgb * s.rgb * s.a; n += texelFetch(b, o, 0) * s.a; w += s.a;
           }
           if (w < 0.5) { oColor = vec4(0.32, 0.36, 0.22, 0.0); oNormal = vec4(0.5, 1.0, 0.5, 0.5); return; }
-          oColor = vec4(c / w, bare ? 0.0 : w / 9.0); oNormal = n / w;
+          oColor = vec4(sqrt(c / w), bare ? 0.0 : w / 9.0); oNormal = n / w;
         }`
     });
-    const cam = new THREE.OrthographicCamera(-1, 1, 1, 0, 1, 400);
+    const cam = new THREE.PerspectiveCamera();
     const set = new THREE.Scene();
     const sheet = new THREE.Scene();
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), print);
@@ -413,17 +438,21 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     renderer.setClearColor(0, 0);
     renderer.shadowMap.enabled = false;
     models.forEach((m, row) => {
+      // Of the light copy, which is the one they take over from.
+      m.geometry.setDrawRange(m.light, Infinity);
+      shoot.uniforms.lighter.value = PRINT[kinds[row >> 1]] * (q.samples ? 1 : PLAINER);
+      shoot.uniformsNeedUpdate = true;
       const mesh = new THREE.Mesh(m.geometry, shoot);
       mesh.frustumCulled = false;
       set.add(mesh);
-      cam.left = -m.span / 2;
-      cam.right = m.span / 2;
-      cam.top = m.span;
-      cam.updateProjectionMatrix();
+      // So that what is at the trunk comes out where it stands in the square the picture is shown on.
+      const k = 1 / LENS.far;
+      cam.projectionMatrix.makePerspective((-m.span / 2) * k, (m.span / 2) * k, (m.span - LENS.up) * k, -LENS.up * k, 1, 2 * LENS.far);
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       for (let v = 0; v < VIEWS; v++) {
         const t = (v / VIEWS) * Math.PI * 2;
-        cam.position.set(Math.cos(t) * 200, 0, Math.sin(t) * 200);
-        cam.lookAt(0, 0, 0);
+        cam.position.set(Math.cos(t) * LENS.far, LENS.up, Math.sin(t) * LENS.far);
+        cam.lookAt(0, LENS.up, 0);
         renderer.autoClear = true;
         renderer.setRenderTarget(film);
         renderer.render(set, cam);
@@ -514,11 +543,12 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
         vec3 ray = normalize((vec4(-vViewPosition, 0.0) * viewMatrix).xyz);
         // A spray seen edge on is a line, and no leaf is that.
         leaf.a *= mix(smoothstep(0.05, 0.26, abs(dot(ray, normalize(vUp)))), 1.0, woody);
-        float small = clamp(log2(max(length(dFdx(vUvT)), length(dFdy(vUvT))) * 512.0) * 0.5, 0.0, 1.0) * (1.0 - woody);
+        float texels = log2(max(length(dFdx(vUvT)), length(dFdy(vUvT))) * 512.0);
+        float small = clamp(texels * 0.5, 0.0, 1.0) * (1.0 - woody), afar = clamp(texels * 0.5 - 1.5, 0.0, 2.0) * (1.0 - woody);
         float turn = fract(vMeta.y * 13.0 + vUp.x * 7.0 + vUp.z * 3.0);
         if (woody < 0.5) leaf.a *= STAYS(turn, 1.0 - vFade.x) * STAYS(turn, vFade.y);
         // A leaf passes on the light that falls on its other side, so it is lit from above whichever side is seen.
-        if (woody < 0.5) leafN = normalize(mix(leafN, normalize(vOut), 0.72));
+        if (woody < 0.5) leafN = normalize(mix(leafN, normalize(vOut), ${TURNED}));
         diffuseColor = vec4(leaf.rgb * mix(vTone, vec3(0.9), woody) * ${damp.toFixed(2)}, leaf.a);`)
       .replace('#include <alphatest_fragment>', cover(q.samples))
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(leafN, 0.0)).xyz);')

@@ -65,6 +65,9 @@ stage.resize(innerWidth, innerHeight);
 const film = new THREE.WebGLRenderTarget(WIDE, TALL, { depthBuffer: true });
 let t: Track;
 
+/** Metres by which a piece of the circuit may have shifted, or grown, and still be the same one for its lists. */
+const NUDGED = 8;
+
 const camera = new THREE.PerspectiveCamera(90, 1, 0.3, 9000);
 /** Which things show from there, and how many dots of each: all round, or that way only. */
 function look(eye: [number, number, number], add: (k: number, dots: number) => void, turn?: number, whole = false, through?: { camera: THREE.PerspectiveCamera; lens: number; centre: THREE.Vector3 }): Uint8Array {
@@ -134,6 +137,26 @@ const page = {
     const things = stage.world!.still.map(q => q.thing);
     const strange = known(things, lists, Infinity)!.filter(k => k < 0).length;
     return { share: Math.max(strange, lists.things.length - things.length + strange) / lists.things.length, most: STRANGE };
+  },
+  /** The lists with what has only changed a little since, in its corners or its size and hardly in its place, known to them again. Says what is left. */
+  moved(file: number[]): { file: number[]; again: number; left: string[] } {
+    const lists = read(new Uint8Array(file).buffer);
+    const things = stage.world!.still.map(q => q.thing);
+    const which = known(things, lists, Infinity)!;
+    const free = new Set(lists.things.keys());
+    for (const k of which) free.delete(k);
+    const pairs = things.flatMap((q, k) => (which[k] >= 0 ? [] : [...free].filter(e => lists.things[e].name === q.name).map(e => {
+      const o = lists.things[e];
+      return { k, e, off: Math.hypot(o.x - q.x, o.y - q.y, o.z - q.z) + Math.abs(o.r - q.r) };
+    }))).filter(c => c.off < NUDGED).sort((a, b) => a.off - b.off);
+    let again = 0;
+    for (const { k, e } of pairs) {
+      if (which[k] >= 0 || !free.delete(e)) continue;
+      which[k] = e;
+      lists.things[e] = things[k];
+      again++;
+    }
+    return { file: [...written(lists)], again, left: things.filter((_, k) => which[k] < 0).map(q => `${q.name} ${q.count}`) };
   },
   look, THREE, stage,
   async load(id: CircuitId) {

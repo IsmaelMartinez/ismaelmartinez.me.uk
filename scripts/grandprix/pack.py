@@ -21,10 +21,10 @@ SKIES = {'day': 'kloofendal_48d_partly_cloudy_puresky', 'gold': 'kloppenheim_06_
          'rain': 'kloofendal_overcast_puresky', 'dusk': 'belfast_sunset_puresky'}
 RANGE = 1.8
 
-def save(name, bgr, q=84):
+def save(name, bgr, q=84, cover=90):
     p = os.path.join(OUT, name + '.webp')
     im = Image.fromarray(cv2.cvtColor(bgr, cv2.COLOR_BGRA2RGBA if bgr.shape[2] == 4 else cv2.COLOR_BGR2RGB))
-    im.save(p, quality=q, method=6, exact=True, alpha_quality=90)
+    im.save(p, quality=q, method=6, exact=True, alpha_quality=cover)
     print(name, im.size, os.path.getsize(p) // 1024, 'KB')
 
 def sky():
@@ -64,7 +64,7 @@ SPRAYS = ['maple', 'maple2', 'oak', 'oak2', 'beech', 'beech2', 'birch', 'poplar'
 # How bright a leaf is in the light, whatever its photograph was: (luminance, tint of blue, green, red).
 LEAF = {'maple': (.115, (.80, 1, .86)), 'maple2': (.115, (.80, 1, .92)), 'oak': (.095, (.80, 1, .88)), 'oak2': (.095, (.80, 1, .94)), 'beech': (.110, (.75, 1, .84)), 'beech2': (.105, (.75, 1, .90)),
         'birch': (.125, (.75, 1, .92)), 'poplar': (.110, (.85, 1, .90)), 'willow': (.130, (.85, 1, .92)), 'holm': (.070, (.95, 1, .92)), 'olive': (.140, (1.1, 1, .98)), 'gum': (.105, (1.1, 1, .98)), 'thorn': (.110, (.85, 1, .95)),
-        'canopy': (.090, (.70, 1, .82)), 'bloom': (.0, (1, 1, 1)), 'cedar': (.060, (.80, 1, .85)), 'fir': (.050, (1.0, 1, .85)), 'pine': (.075, (1.0, 1, .95)), 'umbrella': (.090, (.85, 1, .92)), 'palm': (.105, (.80, 1, .95))}
+        'canopy': (.090, (.70, 1, .82)), 'bloom': (.17, (1.15, .90, .86)), 'cedar': (.060, (.80, 1, .85)), 'fir': (.050, (1.0, 1, .85)), 'pine': (.075, (1.0, 1, .95)), 'umbrella': (.090, (.85, 1, .92)), 'palm': (.105, (.80, 1, .95))}
 
 def bled(im, size):
     """Smaller, premultiplied so the edges pick up no black, and with the colour carried outwards under the empty pixels."""
@@ -76,7 +76,8 @@ def bled(im, size):
 
 def branched(c, n, seed, count, big=1.0):
     """The end of a bough: the photographed sprig over again, small, to both sides of a twig. One sprig alone has the outline of
-    a leaf, and a tree hung with those looks as if its leaves were a metre long."""
+    a leaf, and a tree hung with those looks as if its leaves were a metre long. Few of them and large, with the sky between: what is left
+    of thirteen small ones two sizes down is a flat lobe with a clean edge. None reaches past the picture, which would cut it off straight."""
     N = c.shape[0]; col, nor, al = np.zeros((N, N, 3), np.float32), np.zeros((N, N, 3), np.float32) + .5, np.zeros((N, N), np.float32); rng = np.random.default_rng(seed)
     def lay(rgb, nrm, a, shade=1.0):
         nonlocal al
@@ -88,20 +89,20 @@ def branched(c, n, seed, count, big=1.0):
     order = list(range(len(spots))); rng.shuffle(order)
     for rank, k in enumerate(order):
         f, side = spots[k]; y = N * (.91 - .60 * f) if side else N * .34; size = big * ((.37 - .10 * f) * rng.uniform(.62, 1.28) if side else .30); ang = side * (72 - 38 * f + rng.normal(0, 15)) + (0 if side else rng.normal(0, 6))
-        r = math.radians(ang); flip = -1 if rng.random() < .5 else 1
+        r = math.radians(ang); size = min(size, .48 / (abs(math.sin(r)) + .30 * math.cos(r)), (y / N - .015) / (math.cos(r) + .30 * abs(math.sin(r)))); flip = -1 if rng.random() < .5 else 1
         # Turned about the foot of its stalk, which sits on the twig, and some of them seen from the back.
         a, b = math.cos(r) * size, math.sin(r) * size; M = np.array([[a * flip, -b, 0], [b * flip, a, 0]], np.float32); foot = M[:, :2] @ [N / 2, N * .985]; M[:, 2] = [xs(y) - foot[0], y - foot[1]]
         q = cv2.GaussianBlur(np.dstack([c[:, :, :3] * c[:, :, 3:], c[:, :, 3]]), (0, 0), .45 / size); w = cv2.warpAffine(q, M, (N, N), flags=cv2.INTER_LINEAR); m = cv2.warpAffine(np.dstack([n[:, :, :3] * c[:, :, 3:]]), M, (N, N), flags=cv2.INTER_LINEAR); wa = np.clip(w[..., 3], 0, 1)
         rgb = w[..., :3] / np.maximum(wa, 1e-3)[..., None]; v = m / np.maximum(wa, 1e-3)[..., None] * 2 - 1; x_, y_ = v[..., 2] * flip, -v[..., 1]
         v = np.dstack([v[..., 0], -(x_ * math.sin(r) + y_ * math.cos(r)), x_ * math.cos(r) - y_ * math.sin(r)])
         # Each hangs its own way, so that light picks out some and leaves others dark.
-        v = v + [0, rng.normal(0, .55), rng.normal(0, .55)]; v = v / np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-3); v[..., 0] = np.maximum(v[..., 0], .1); lay(rgb, v * .5 + .5, wa, (.55 + .45 * rank / len(spots)) * rng.uniform(.72, 1.25))
+        v = v + [0, rng.normal(0, .55), rng.normal(0, .55)]; v = v / np.maximum(np.linalg.norm(v, axis=2, keepdims=True), 1e-3); v[..., 0] = np.maximum(v[..., 0], .1); lay(rgb, v * .5 + .5, wa, (.68 + .32 * rank / len(spots)) * rng.uniform(.82, 1.16))
         if rank == len(order) // 2: lay(np.ones_like(col) * bark, np.zeros_like(nor) + [1, .5, .5], twig)
     return np.dstack([col / np.maximum(al, 1e-3)[..., None], al]), np.dstack([nor, al])
 
 # How many sprigs to a twig and how large, and then how many such twigs to a bough. Twigs alone are half a metre of leaves with
 # no light between them, which a few metres off is again one great leaf. Those not named are already as open as they should be.
-FINE = ((13, .9),)
+FINE = ((7, 1.62),)
 BOUGHS = {**{k: FINE for k in ('maple', 'maple2', 'oak', 'oak2', 'beech', 'beech2', 'birch', 'poplar', 'holm', 'olive', 'gum', 'canopy', 'bloom', 'thorn')}, 'cedar': ((9, 1.0),), 'pine': ((7, 1.0),), 'umbrella': ((9, 1.0),)}
 
 def sprays():
@@ -110,12 +111,13 @@ def sprays():
         c, n = (cv2.imread(f'{REN}/{t}_{x}.png', cv2.IMREAD_UNCHANGED).astype(np.float32) / 255 for x in 'cn')
         for j, (count, big) in enumerate(BOUGHS.get(t, ())): c, n = branched(c, n[:, :, :3], k + 20 * j, count, big)
         rgb, a = bled(c, 512); nrgb, _ = bled(n, 512); solid = a > .8; lin = rgb ** 2.2
+        if max(a[0].max(), a[:, 0].max(), a[:, -1].max()) > .4: raise SystemExit(f'{t}: a sprig is cut off by the edge of its picture')
         want, tint = LEAF[t]; lum = (lin * [.07, .72, .21]).sum(2); gain = want / np.median(lum[solid]) if want else .105 / np.median(lum[solid])
         lin = np.clip(lin * gain, 0, 1); g = (lin * [.07, .72, .21]).sum(2, keepdims=True)
         lin = g + (lin - g) * .78  # a photograph of one leaf on a table is greener than a leaf on a tree
         lin = lin * tint; y, x = (k // 5) * 512, (k % 5) * 512
         col[y:y + 512, x:x + 512, :3] = np.clip(lin, 0, 1) ** (1 / 2.2) * 255; col[y:y + 512, x:x + 512, 3] = np.clip(a * 1.1, 0, 1) * 255; nor[y:y + 512, x:x + 512] = np.clip(nrgb, 0, 1) * 255
-    save('sprays', col, 82); save('sprays-n', nor, 74)
+    save('sprays', col, 72, 78); save('sprays-n', nor, 58)
 
 def bark():
     """Four strips, each going round a trunk once and up it for ever: rough, smooth, birch, red."""

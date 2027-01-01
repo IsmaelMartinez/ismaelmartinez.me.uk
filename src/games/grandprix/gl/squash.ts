@@ -6,6 +6,7 @@
  * phones ASTC. Whatever goes wrong, the texture is left as it was.
  */
 import * as THREE from 'three';
+import { RANK, myTurn } from '../turns';
 import { closed, drained } from './slim';
 
 /** The one switch. */
@@ -315,6 +316,12 @@ function worn<T extends THREE.Texture>(t: T, packed: Uint8Array[], format: THREE
 
 /** How many rows of a picture are carried from one context to the other at a time. */
 const STRIP = 128;
+/** The same once nobody is waiting for the car on show: it takes the card, and the page with it, for a moment. */
+export const squashed = async (...of: Parameters<typeof squash>): Promise<THREE.Texture> => {
+  await myTurn(RANK.circuit);
+  return squash(...of);
+};
+
 /**
  * Packs what the game's own card has just painted. That has to come by way of
  * the page, and whole it is the largest thing there while a circuit loads, so

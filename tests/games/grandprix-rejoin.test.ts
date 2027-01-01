@@ -50,6 +50,8 @@ function beside(t: Track, back: number, apart: number, faster: number, seconds: 
     u += v * DT;
     // Held there by hand: what is asked is what the other one does.
     set(s, me, alone ? u + 900 : u, edge, v);
+    // What it finds to catch a leader 900 m up the road has nothing to do with it.
+    o.zeal = 0;
     const was = o.vx;
     tickSession(s, IDLE, DT);
     low += Math.max(0, was - o.vx);

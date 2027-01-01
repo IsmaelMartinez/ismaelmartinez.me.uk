@@ -19,7 +19,7 @@ vi.mock('../../src/games/grandprix/gl/stage', async () => {
     const nothing = (): void => {};
     const as = (...o: unknown[]): string => JSON.stringify(o.slice(1));
     return {
-      gone: false, busy: false, lost: false, beat: 1, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: (_t: unknown, _c: unknown, u: number, _dt: number, plan: Beat[]) => take !== (take = takeAt(plan, u)), forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: async () => {}, recast: () => (seen.slow ? new Promise<void>(ok => { seen.cast = ok; }) : Promise.resolve()), prepare: async () => void seen.prepared++, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing,
       rehearse: (what: string, ...o: unknown[]) => void seen.rehearsed.push(what === 'home' ? JSON.stringify([o[1], o[2], o[4], o[6]]) : as(...o)), podium: (...o: unknown[]) => (seen.shown.push(as(...o)), o[0]),

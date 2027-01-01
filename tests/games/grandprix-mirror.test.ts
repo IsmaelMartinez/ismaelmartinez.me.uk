@@ -8,7 +8,7 @@ import type { Racer } from '../../src/games/grandprix/race';
 
 const car = (x: number): Racer => ({ x, y: 0, z: 0, a: 0 }) as unknown as Racer;
 
-function rig(): { log: string[]; draw: (x: number, every: number, light: boolean) => void; own: THREE.Group; seen: boolean[]; back: boolean[]; renderer: { autoClear: boolean }; texture: THREE.Texture } {
+function rig(): { log: string[]; draw: (x: number, every: number, light: boolean, apart?: number) => void; own: THREE.Group; seen: boolean[]; back: boolean[]; renderer: { autoClear: boolean }; texture: THREE.Texture } {
   const log: string[] = [];
   const seen: boolean[] = [];
   const back: boolean[] = [];
@@ -29,7 +29,7 @@ function rig(): { log: string[]; draw: (x: number, every: number, light: boolean
     // The soft shadows of the field are gathered again once it is over, and the car's own was missing from the road in that frame.
     if (!from) back.push(own.visible);
   };
-  return { log, own, seen, back, renderer, texture: rear.texture, draw: (x, every, light) => rear.draw(new THREE.Scene(), car(x), 0, own, every, 0, light ? told : null) };
+  return { log, own, seen, back, renderer, texture: rear.texture, draw: (x, every, light, apart) => rear.draw(new THREE.Scene(), car(x), 0, own, every, 0, light ? told : null, apart) };
 }
 
 describe('a mirror made in parts', () => {
@@ -54,6 +54,16 @@ describe('a mirror made in parts', () => {
     });
     expect(frames.map(Number).join('')).toBe('1110000011100000');
     expect(PARTS).toBe(3);
+  });
+  it('takes every second frame off where the page is short of time, and is still finished', () => {
+    const { log, draw } = rig();
+    const frames = Array.from({ length: 12 }, (_, k) => {
+      const was = log.length;
+      draw(k, 3, true, 2);
+      return log.length > was;
+    });
+    expect(frames.map(Number).join('')).toBe('101010101010');
+    expect(log.filter(l => l === 'copied')).toHaveLength(2);
   });
   it('is drawn in one go on a faster machine', () => {
     const { log, draw } = rig();

@@ -8,6 +8,7 @@ import { PLAYER, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
 import { wetRound } from '../../src/games/grandprix/weather';
 import type { Session } from '../../src/games/grandprix/race';
 import type { Track } from '../../src/games/grandprix/track';
+import { DEFAULTS } from '../../src/games/grandprix/records';
 
 /** Every circuit that was built, and how often only the cars on one were changed. */
 const built: string[] = [];
@@ -53,7 +54,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     };
     return {
       studio: () => (studios = 1, studio), leave: () => void (studios = 0),
-      busy: false, lost: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: (t: Track) => (built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
       recast: () => (recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
@@ -122,11 +123,16 @@ describe('what is built while the menu is up', () => {
     expect(recasts).toBe(1);
   });
 
+  it('is the circuit a first single race is on as well, dry, so that whoever has just come waits for one and not for two', async () => {
+    await open(null);
+    expect(built).toEqual([DEFAULTS.circuit]);
+    expect(wetRound(newCareer(DEFAULTS.difficulty), DEFAULTS.circuit, DEFAULTS.weather)).toBe(false);
+  });
   it('has its own sky and land fetched along with what all of them share, or a slow line waits for them twice', async () => {
     slow = true;
     weather = 'wet';
     await open(null);
-    expect(early).toEqual([SEASON[0], 'rain']);
+    expect([...early].sort()).toEqual([SEASON[0], 'rain'].sort());
     expect(built).toEqual([]);
   });
 

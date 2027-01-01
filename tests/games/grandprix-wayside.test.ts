@@ -3,7 +3,7 @@ import { Chunks } from '../../src/games/grandprix/gl/build';
 import { chevronsOf, pointers } from '../../src/games/grandprix/gl/pitlane';
 import { buildWayside, waysides } from '../../src/games/grandprix/gl/wayside';
 import { fromLine, laneOf, outerAt, pitSide, pitWall } from '../../src/games/grandprix/pits';
-import { SEASON, type CircuitId, type TreeKind } from '../../src/games/grandprix/circuits';
+import { CIRCUITS, SEASON, type CircuitId, type TreeKind } from '../../src/games/grandprix/circuits';
 import { buildTrack, DS, groundY, locate, wrap, type Place, type Track } from '../../src/games/grandprix/track';
 
 /** Everything that stands along the slip roads: its corners from the line, beyond the barrier and above the ground there, and the trees asked for. */
@@ -67,6 +67,9 @@ describe('what stands along the slip roads', () => {
       expect(tree.out - tree.tall * 0.3 * 1.6, `${tree.u}`).toBeGreaterThan(1);
       expect(tree.u < 0 ? tree.u : L.off + 1, 'before the board').toBeGreaterThan(L.off);
     }
+    // Only what grows there: a row of violet jacarandas at Suzuka is the first thing one sees, and every kind more is photographed at load.
+    const grows = new Set<string>(['shrub', ...Object.keys(CIRCUITS[id].woods), ...Object.keys(CIRCUITS[id].planted)]);
+    expect(trees.map(k => k.kind).filter(k => !grows.has(k))).toEqual([]);
     expect(quads).toBeLessThan(9000);
     all.set(id, `${Math.round(quads / 50)} ${trees.map(k => k.kind).join()}`);
   });

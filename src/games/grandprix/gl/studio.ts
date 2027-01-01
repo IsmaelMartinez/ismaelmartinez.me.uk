@@ -14,6 +14,7 @@ import type { Look } from '../showcase';
 import { PLAYER, type TeamId } from '../teams';
 import type { Track } from '../track';
 import { TRACKSIDE } from '../trackside';
+import { leads, RANK } from '../turns';
 import { loadCar, type Assets } from './assets';
 import { createFleet, type Fleet } from './cars';
 import { createSurfaces, type GroundMap, type Surfaces } from './materials';
@@ -37,8 +38,6 @@ export interface Shot {
   side: number;
 }
 export interface Studio {
-  /** A car is being made: whatever else wants the page or the card had better wait. */
-  readonly busy: boolean;
   /** Has this car made, once it can be drawn whole. False when another was asked for meanwhile, or the studio is closed. */
   dress(entry: Entry): Promise<boolean>;
   /** Whose colours are on the wall. */
@@ -260,7 +259,6 @@ export function createStudio(loan: Loan): Studio {
   let closed = false;
   /** Whose the sheets are that the one car wears. */
   const wardrobe = {};
-  let busy = false;
   let time = 0;
   const drop = (): void => {
     if (made) scene.remove(made.fleet.group);
@@ -310,9 +308,6 @@ export function createStudio(loan: Loan): Studio {
     return true;
   };
   return {
-    get busy() {
-      return busy;
-    },
     hang(team) {
       if (hung.team === team) return;
       hung.team = team;
@@ -320,15 +315,8 @@ export function createStudio(loan: Loan): Studio {
       for (const k of ['field', 'edge', 'stripe', 'name'] as const) (wall.uniforms[k].value as THREE.Color).set(p[k]);
       own.glow.value = p.glow;
     },
-    async dress(entry) {
-      busy = true;
-      const mine = asked + 1;
-      try {
-        return await make(entry);
-      } finally {
-        if (mine === asked) busy = false;
-      }
-    },
+    // Whatever else wants the page or the card waits for it.
+    dress: entry => leads(RANK.car, make(entry)),
     draw({ look, dt, light, sweep, ahead, side }, aspect) {
       time += dt;
       const { from, to, fov } = look;

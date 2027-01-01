@@ -60,8 +60,8 @@ const ALONG: Record<Exclude<CircuitId, 'monaco'>, [Thing[], Thing[]]> = {
     [{ kind: 'trees', trees: 'pine', tall: 17, every: 9 }]
   ],
   hungaroring: [
-    [{ kind: 'fence', colour: [0.3, 0.17, 0.08], high: 1.7, gap: 0.3 }, { kind: 'trees', trees: 'bloom', tall: 7, every: 15 }],
-    [{ kind: 'bales' }, { kind: 'trees', trees: 'bloom', tall: 7, every: 22 }]
+    [{ kind: 'fence', colour: [0.3, 0.17, 0.08], high: 1.7, gap: 0.3 }, { kind: 'trees', trees: 'maple', tall: 7, every: 15 }],
+    [{ kind: 'bales' }, { kind: 'trees', trees: 'maple', tall: 7, every: 22 }]
   ],
   spa: [
     [{ kind: 'logs' }, { kind: 'trees', trees: 'fir', tall: 18, every: 8 }],
@@ -76,8 +76,8 @@ const ALONG: Record<Exclude<CircuitId, 'monaco'>, [Thing[], Thing[]]> = {
     [{ kind: 'wall', high: 1.6, body: LIME, cap: TILE, band: [0.02, 0.1, 0.42] }]
   ],
   suzuka: [
-    [{ kind: 'banners', colours: [[[0.72, 0.03, 0.03], [0.86, 0.86, 0.84]], [[0.86, 0.86, 0.84], [0.72, 0.03, 0.03]], [[0.04, 0.1, 0.4], [0.86, 0.86, 0.84]], [[0.8, 0.52, 0.03], [0.05, 0.05, 0.05]]] }, { kind: 'trees', trees: 'bloom', tall: 7, every: 14 }],
-    [{ kind: 'hedge', colour: [0.0546, 0.0806, 0.026], high: 1.4 }, { kind: 'trees', trees: 'bloom', tall: 7, every: 17 }]
+    [{ kind: 'banners', colours: [[[0.72, 0.03, 0.03], [0.86, 0.86, 0.84]], [[0.86, 0.86, 0.84], [0.72, 0.03, 0.03]], [[0.04, 0.1, 0.4], [0.86, 0.86, 0.84]], [[0.8, 0.52, 0.03], [0.05, 0.05, 0.05]]] }, { kind: 'trees', trees: 'maple', tall: 7, every: 14 }],
+    [{ kind: 'hedge', colour: [0.0546, 0.0806, 0.026], high: 1.4 }, { kind: 'trees', trees: 'maple', tall: 7, every: 17 }]
   ],
   adelaide: [
     [{ kind: 'tubs', colour: [0.7, 0.7, 0.67] }, { kind: 'trees', trees: 'maple', tall: 8, every: 17 }],

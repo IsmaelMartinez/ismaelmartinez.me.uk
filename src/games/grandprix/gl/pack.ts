@@ -5,8 +5,8 @@ export type Packed = Uint8Array | Int8Array | Int16Array | Uint16Array;
 /** What is in a packed file. A server that unpacks it on the way is no trouble either. */
 export const unpacked = async (url: string): Promise<ArrayBuffer> => opened(await fetched(url));
 /** The file as it comes, for whoever wants it more than once and has no room for it open. */
-export async function fetched(url: string): Promise<Uint8Array<ArrayBuffer>> {
-  const reply = await fetch(url);
+export async function fetched(url: string, how?: RequestInit): Promise<Uint8Array<ArrayBuffer>> {
+  const reply = await fetch(url, how);
   if (!reply.ok || !reply.body) throw new Error(`${url}: ${reply.status}`);
   return new Uint8Array(await reply.arrayBuffer());
 }

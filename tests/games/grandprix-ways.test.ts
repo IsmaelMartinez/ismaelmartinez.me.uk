@@ -20,7 +20,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
     const nothing = (): void => {};
     return {
-      gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: async () => laying.until ?? undefined, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
@@ -48,7 +48,8 @@ describe('the grid of a race nobody qualified for', () => {
       expect(grid).toHaveLength(16);
       expect(grid.findIndex(e => e.player) + 1).toBe(start);
       expect(new Set(grid.map(e => e.driver.id)).size).toBe(16);
-      expect(grid.filter(e => !e.player)).toEqual(entriesOf(c).filter(e => !e.player));
+      // By what they have in them that day, and the same however often it is asked.
+      expect(gridOf(c)).toEqual(grid);
     }
   });
 });
@@ -94,7 +95,7 @@ describe('the offer of other rivals', () => {
     });
     return { offers, rungs };
   };
-  it('comes after two easy wins in three, and after three in four further up', () => {
+  it('comes after two easy wins in three, and after three in eight further up', () => {
     const at = (level: 'rookie' | 'pro', place: number, by: number, raised = false, best = false): Sign => signOf(level, place, 16, by, raised, best);
     expect(at('pro', 1, 5.1)).toBe('won');
     expect(at('pro', 1, 5)).toBe('');
@@ -105,6 +106,8 @@ describe('the offer of other rivals', () => {
     expect(run('rookie', ['won', '', 'won']).offers).toEqual([null, null, 'pro']);
     expect(run('rookie', ['won', '', '', 'won']).offers).toEqual([null, null, null, null]);
     expect(run('pro', ['won', 'won', '', 'won']).offers).toEqual([null, null, null, 'ace']);
+    expect(run('pro', ['won', '', '', '', 'won', '', '', 'won']).offers.at(-1)).toBe('ace');
+    expect(run('pro', ['won', '', '', '', 'won', '', '', '', 'won']).offers.at(-1)).toBeNull();
     expect(run('ace', ['won', 'won', 'won', 'won']).offers).toEqual([null, null, null, null]);
   });
   it('is not made again to somebody who left it, before three more in a row', () => {
@@ -126,6 +129,9 @@ describe('the offer of other rivals', () => {
     saveRungs({ level: 'rookie', signs: ['won'], asked: false });
     expect(loadRungs('rookie').signs).toEqual(['won']);
     expect(loadRungs('pro')).toEqual(freshRungs('pro'));
+    saveRungs({ level: 'pro', signs: ['won', '', '', '', 'won', '', ''], asked: false });
+    expect(climb(loadRungs('pro'), 'pro', 'won').offer).toBe('ace');
+    saveRungs({ level: 'rookie', signs: ['won'], asked: false });
     expect(climb(loadRungs('rookie'), 'pro', 'won').offer).toBeNull();
     localStorage.setItem('arcade-gp-rungs', '{"level":"rookie","signs":["won","x",3]}');
     expect(loadRungs('rookie')).toEqual({ level: 'rookie', signs: ['won'], asked: false });
@@ -157,7 +163,7 @@ describe('the gaps in the results', () => {
     let out = 0;
     for (const seed of [11, 5000, 90000]) {
       // Rivals slow enough for this driver to be one of the first two, whose gap is known from elsewhere as well.
-      const s: Session = createSession(buildTrack('kyalami'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', pace: 0.6, seed });
+      const s: Session = createSession(buildTrack('kyalami'), { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', pace: 0.68, seed });
       const drive = lineDriver(1);
       while (s.phase !== 'done' && s.time < 700) tickSession(s, drive(s), 1 / 120);
       const gaps = gapsOf(s);

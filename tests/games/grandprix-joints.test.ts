@@ -69,6 +69,17 @@ describe('the joints across the road', () => {
     expect(jump).toBeLessThan(0.2);
   });
 
+  it('keep an edge as rough as the one a repair has for the ground nearby: further on that was a row of dark teeth', () => {
+    const line = /float ragged = (.*?);/.exec(source)![1];
+    const step = `(a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }`;
+    const ragged = new Function('mid', 'fine', 'laidPx', `const smoothstep = ${step}; return ${line};`) as (mid: number, fine: number, px: number) => number;
+    // How far the edge runs to and fro, for metres of road to a dot of the picture.
+    const swing = (px: number): number => Math.abs(ragged(0.8, 0.8, px) - ragged(0.2, 0.2, px));
+    expect(swing(0.03)).toBeGreaterThan(0.2);
+    for (const px of [0.1, 0.16, 0.25, 0.5, 2]) expect(swing(px), `${px}`).toBeLessThan(px * 3);
+    for (const px of [0.25, 0.5, 2]) expect(swing(px)).toBe(0);
+  });
+
   it('are measured above with the strength the road gives them', () => {
     expect(source).toContain('#define PATCHED ${f1(0.06 + 0.10 * local.age)}');
   });

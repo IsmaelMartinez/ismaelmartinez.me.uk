@@ -132,14 +132,17 @@ def make(kind, b, rng):
     if kind.startswith('maple'): broad(b, rng, 'LeafSet010', GREEN['maple'], brown, 0.185, 0.066, twigs=12 if kind[-1] == '2' else 11, spread=56, reach=0.5, pair=True, hang=0.5)
     elif kind.startswith('oak'): broad(b, rng, 'LeafSet016', GREEN['oak'], grey, 0.150, 0.034, twigs=13, spread=62, reach=0.48, angle=52, hang=0.15, lift=0.35)
     elif kind.startswith('beech'): broad(b, rng, 'LeafSet024', GREEN['beech'], grey, 0.125, 0.036, twigs=14, spread=52, reach=0.48, angle=52, hang=0.12, lift=0.12)
-    elif kind == 'birch': broad(b, rng, 'LeafSet004', (1.6, 1.42, 0.9), brown, 0.088, 0.024, twigs=16, spread=36, reach=0.42, angle=62, hang=0.3, wide=1.0, bend=0.2, stems=0.004)
-    elif kind == 'poplar': broad(b, rng, 'LeafSet004', (1.35, 1.25, 0.85), grey, 0.12, 0.034, twigs=14, spread=40, reach=0.44, angle=64, hang=0.4)
+    elif kind == 'birch': broad(b, rng, 'LeafSet004', (1.6, 1.42, 0.9), brown, 0.095, 0.024, twigs=16, spread=36, reach=0.42, angle=62, hang=0.3, wide=1.0, bend=0.2, stems=0.004, airy=1.4)
+    elif kind == 'poplar': broad(b, rng, 'LeafSet004', (1.35, 1.25, 0.85), grey, 0.135, 0.034, twigs=15, spread=40, reach=0.44, angle=64, hang=0.4, airy=1.25)
     elif kind == 'willow':
         # A length of curtain: slender shoots side by side, in leaf from one end to the other, so that one hung below another runs on.
         bx = boxes('LeafSet013'); m = b.mat('leaf', 'LeafSet013'); w = b.mat('wood', None, 0)
-        for k, x in enumerate((-0.235, -0.18, -0.125, -0.06, -0.015, 0.045, 0.10, 0.165, 0.225)):
-            u = np.linspace(0, 1, 16); long = (0.52, 0.84, 0.66, 0.97, 0.78, 1.0, 0.62, 0.88, 0.48)[k]
-            tw = np.stack([x + 0.018 * np.sin(u * 6 + k * 2.1) * u + rng.normal(0, 0.05) * u ** 2, u * long, 0.05 * np.sin(k * 2.4) + 0.02 * np.sin(u * 5 + k)], 1)
+        # Across the whole width of it, no two alike nor evenly apart: a fringe in bunches came out as the teeth of a comb.
+        at = np.cumsum([0.0] + [0.016 + 0.052 * v for v in rng.random(16) ** 1.4]); at = (at / at[-1] - 0.5) * 0.82
+        for k, x in enumerate(at):
+            u = np.linspace(0, 1, 16); long = 0.97 - 0.27 * rng.random() ** 1.3  # past where the next length of it begins, or it hangs there in dashes
+            sway = rng.normal(0, 0.05)
+            tw = np.stack([x + 0.022 * np.sin(u * rng.uniform(3, 7) + k * 2.1) * u + sway * u ** 2, u * long, 0.05 * np.sin(k * 2.4) + 0.02 * np.sin(u * 5 + k)], 1)
             stick(b, tw, 0.0026, 0.0012, (0.24, 0.21, 0.08), w)
             p, d, f = seats(rng, tw, 0.0115, 0.0); n = len(p); side = norm(np.cross(d, [0, 0, 1.0])) * np.where(np.arange(n) % 2, 1.0, -1.0)[:, None]
             a = np.radians(rng.uniform(14, 40, n)) * (1 - 0.7 * (f > 0.97)); al = d * np.cos(a)[:, None] + side * np.sin(a)[:, None] + rng.normal(0, 0.12, (n, 3))
@@ -159,13 +162,14 @@ def make(kind, b, rng):
                 rib = norm(d * 0.7 + lat + rng.normal(0, 0.25, d.shape)); L = 0.13 * rng.uniform(0.7, 1.2, len(p))
                 for q in np.linspace(0.12, 1, 11):
                     for z in (-1, 1):
-                        c = shades(rng, (0.105, 0.150, 0.045) if kind == 'thorn' else (0.10, 0.165, 0.045), len(p))
+                        c = shades(rng, (0.105, 0.150, 0.045) if kind == 'thorn' else (0.13, 0.24, 0.055), len(p))
                         blades(b, rng, p + rib * (L * q)[:, None], rib * 0.35 + np.cross(rib, [0, 0, 1.0]) * z + [0, 0, -0.1], 0.030 * (1.15 - q * 0.6), np.full(len(p), 0.011), m, c)
             if kind == 'bloom':
-                p, d, f = seats(rng, tw, 0.030, 0.35)
-                for q in range(7):
-                    n = len(p); at = p + rng.normal(0, 0.030, (n, 3)) + [0, 0, 0.035]
-                    blades(b, rng, at, rng.normal(0, 1, (n, 3)) + [0, 0, -0.3], np.full(n, 0.045), np.full(n, 0.026), m, shades(rng, (0.27, 0.17, 0.50), n, 0.25))
+                # The flowers stand in trusses at the ends of the twigs, and the leaves are seen between them.
+                p, d, f = seats(rng, tw, 0.022, 0.62)
+                for q in range(13):
+                    n = len(p); at = p + rng.normal(0, 0.034, (n, 3)) + [0, 0, 0.035]
+                    blades(b, rng, at, rng.normal(0, 1, (n, 3)) + [0, 0, -0.3], np.full(n, 0.056), np.full(n, 0.034), m, shades(rng, (0.36, 0.24, 1.0), n, 0.20))
     elif kind == 'cedar':
         bx = [(u0, v0, u1, v1, a) for u0, v0, u1, v1, a in boxes('LeafSet019')]; m = b.mat('leaf', 'LeafSet019', 0.15); w = b.mat('wood', None, 0)
         for k, tw in enumerate(frame(rng, 13, 44, 0.42, lift=0.2)):

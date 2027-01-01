@@ -2433,6 +2433,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       for (let i = 0; i < count; i++) {
         reached[i] = Number(!people[i].roofed && (!sunlit || hypot(at[i * 3] - sunlit.x, at[i * 3 + 1] - sunlit.y, at[i * 3 + 2] - sunlit.z) < (small ? 72 : 90)));
         kinds[i] = range[i] > (people[i].roofed ? sight * 0.4 : sight) ? 3 : full[i] ? 0 : 2 - reached[i];
+        // A phone draws nobody for nothing: out of the picture, with no shadow in it either, and too far off for the mirrors.
+        if (small && kinds[i] === 2 && aside[i] >= 6) kinds[i] = 3;
       }
       // One shape throws everybody's shadow, so it is also laid down for those drawn as another, marked by a half as nothing but a shadow. Those the
       // shadow map can reach come first, and it is given no others when told where it lies.

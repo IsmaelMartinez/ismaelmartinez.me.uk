@@ -231,6 +231,21 @@ describe('those in the garages', () => {
     expect(thrown()).toBe(1);
     people.dispose();
   });
+  it('are not drawn by a phone when they are behind it, unless they are near enough for the mirrors or for a shadow', () => {
+    const was = [figure.most, figure.view] as const;
+    Object.assign(figure, { most: 10, view: new THREE.PerspectiveCamera(50, 2) });
+    const people = createTroupe(figure, 1);
+    const grey = new THREE.Color(0.2, 0.2, 0.2);
+    people.wear(0, grey, grey, grey);
+    const drawn = (z: number): boolean => {
+      people.pose(0, { x: 0, y: 0, z, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
+      people.flush(new THREE.Vector3(), 400, 7.5, new THREE.Vector3());
+      return people.mesh.children.some(o => o.visible && (o as THREE.Mesh).receiveShadow);
+    };
+    expect([-100, 100, 40].map(drawn)).toEqual([true, false, true]);
+    people.dispose();
+    Object.assign(figure, { most: was[0], view: was[1] });
+  });
   /** The player's car comes down the lane, is worked on and goes: what the one who steps out does meanwhile. */
   const stop = (id: 'montmelo' | 'interlagos', mine: TeamId) => {
     const { mates, t, heading } = built(id, true, mine);

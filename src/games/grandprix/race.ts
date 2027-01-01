@@ -24,6 +24,8 @@ export { specFor };
 
 export type Mode = 'race' | 'quali' | 'trial';
 export type Difficulty = 'rookie' | 'pro' | 'ace';
+/** The easiest first. */
+export const LEVELS: readonly Difficulty[] = ['rookie', 'pro', 'ace'];
 
 /** What a driver's skill is worth: the gap from front to back is what makes a climb through the field possible. */
 const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
@@ -31,6 +33,9 @@ const skillPace = (d: Driver): number => 0.66 + 0.355 * d.skill;
 const spurred = (d: Driver, edge: number): number => Math.max(skillPace(d), Math.min(skillPace(d) * (1 + edge), 0.66 + 0.355));
 /** Everybody has circuits they like and circuits they do not. */
 const liking = (d: Driver, t: Track): number => 1 + 0.035 * Math.sin(d.taste * 12.9 + t.length);
+
+/** What an entry is worth whatever the circuit, for the order of a grid that nobody has driven for. */
+export const worthOf = ({ driver, team, form = 1 }: Entry): number => skillPace(driver) * TEAMS[team].grip * Math.sqrt(TEAMS[team].power) * form;
 
 /** Grip the rivals drive on, as a share of the player's car: where each setting starts, before `form.ts` finds the player's own level. */
 export const RIVAL_PACE: Record<Difficulty, number> = { rookie: 0.65, pro: 0.81, ace: 0.92 };
@@ -42,6 +47,8 @@ export interface Entry {
   driver: Driver;
   team: TeamId;
   player?: boolean;
+  /** What they have in them that day, as a share of what they usually get out of the car: see `inForm` in `season.ts`. */
+  form?: number;
 }
 
 export interface Racer extends Body {
@@ -84,6 +91,9 @@ export interface Racer extends Body {
   /** What each wheel stands on, and how much soil is stuck to it. Only the player ever leaves the road. */
   under: [Surface, Surface, Surface, Surface];
   soil: Four;
+  /** Rivals: how much faster through the bends they could still go than they do, as a share, and how much of that they are finding just now. */
+  spare: number;
+  zeal: number;
   /** Rivals: the lap they mean to stop at the end of, nought for not at all. */
   plan: number;
   /** The named rival: comes in because the player did. */
@@ -262,6 +272,7 @@ export type RaceEvent =
 export interface Session {
   track: Track;
   mode: Mode;
+  level: Difficulty;
   laps: number;
   cars: Racer[];
   player: number;
@@ -373,13 +384,13 @@ export function createSession(track: Track, o: SessionOptions): Session {
   const wet = Boolean(track.def.wet);
   const cars = o.entries.map((entry, k): Racer => {
     const spec = specFor(entry.team, wet);
-    const skill = rivalPace(o.difficulty, wet, o.pace) * spurred(entry.driver, entry.driver.id === o.foe ? o.edge ?? 0 : 0) * liking(entry.driver, track) * (0.96 + 0.08 * rng());
+    const skill = rivalPace(o.difficulty, wet, o.pace) * spurred(entry.driver, entry.driver.id === o.foe ? o.edge ?? 0 : 0) * liking(entry.driver, track) * (entry.form ?? 1) * (0.96 + 0.08 * rng());
     const place: Place = { i: 0, s: 0, d: 0 };
     const car: Racer = {
       ...newBody(), entry, spec, place, y: 0, lap: -1, dist: 0, lapStart: 0, lastLap: 0, bestLap: 0, finished: 0,
       position: k + 1, surface: 'road', tow: 0, boost: entry.player ? 0.35 : 0.3 * rng(), boosting: false,
       profile: speedProfile(track, spec, entry.player && !o.demo ? 1 : skill), offset: 0, mood: rng() * 9, throttle: 0, brake: 0,
-      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, covers: -1, hounded: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
+      health: newCondition(), hurt: effectsOf(newCondition()), pit: null, boxing: false, softs: false, spare: entry.player ? 0 : Math.max(0, 1 / Math.sqrt(skill) - 1), zeal: 0, plan: 0, answers: false, cede: 0, cedes: -1, stops: 0, quickest: 0, foot: 0, drift: 0, slant: 0, under: ['road', 'road', 'road', 'road'], soil: [0, 0, 0, 0], daze: 0, corner: -1, wide: 0, twirl: 0, guard: 0, covers: -1, hounded: 0, out: 1, botched: 0, start: 'perfect', shove: 0, joined: -99
     };
     // The grid staggers back from the line; a flying lap starts from the last straight.
     const back = o.mode === 'race' ? 9 + k * 8.5 : 230;
@@ -403,7 +414,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   const clock = new Float32Array(track.n + 1);
   for (let i = 0; i < track.n; i++) clock[i + 1] = clock[i] + DS / pace[i];
   return {
-    track, mode: o.mode, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
+    track, mode: o.mode, level: o.difficulty, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
     phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
     manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: [], late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
     corner: -1, cleanLap: true, stuck: 0, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
@@ -2093,6 +2104,23 @@ const SEEN = 0.1;
 const STROLL = 9;
 /** Seconds ahead a rival looks for its line. */
 const AHEAD = 0.2;
+/**
+ * What whoever is second finds in themselves to catch a player who leads, how far behind they have all of it, m, and how near they have
+ * none of it left: from there it is a race between two cars. And what anybody finds who is within `REACH` of the player on the last lap.
+ * It is never more than their own car can do (`Racer.spare`), and nobody who is in front is ever held back by it. Without it
+ * whoever led into the last lap had won, most often by seven seconds and with nobody in sight.
+ */
+const ZEAL: Record<Difficulty, number> = { rookie: 0.05, pro: 0.11, ace: 0.11 };
+const [ALL_OF_IT, NONE_OF_IT] = [72, 12];
+const REACH = 45;
+/** How much of it that is, for anybody near the player on the last lap, and how much faster the bar fills for them, a second. Twice as much of either took two leads in five from somebody with a thumb, and places behind the lead as well. */
+const LAST_LAP = 0.25;
+const KEPT_BACK = 0.1;
+const attacks = (s: Session, c: Racer, me: Racer): boolean => s.laps > 1 && me.lap === s.laps - 1 && !me.finished && !me.pit && me.dist > c.dist && me.dist - c.dist < REACH;
+function zealOf(s: Session, c: Racer, me: Racer): number {
+  const hunts = me.position === 1 && c.position === 2 && !me.pit ? ZEAL[s.level] * clamp((me.dist - c.dist - NONE_OF_IT) / (ALL_OF_IT - NONE_OF_IT), 0, 1) : 0;
+  return Math.min(c.spare, Math.max(hunts, attacks(s, c, me) ? ZEAL[s.level] * LAST_LAP : 0));
+}
 
 function driveRival(s: Session, k: number, dt: number): void {
   const t = s.track;
@@ -2113,7 +2141,12 @@ function driveRival(s: Session, k: number, dt: number): void {
     // until the last lap, when it is too late to make it and they are.
     const gap = c.dist - me.dist + (s.wear && me.lap < s.laps - 1 ? (c.stops - me.stops) * STOP_LOSS : 0);
     limit *= 1 - clamp((gap - 60) / 340, 0, 1) * 0.05 + clamp((-gap - 60) / 340, 0, 1) * 0.03;
+    // It comes and goes slowly, so that nobody is seen to lift when somebody else is second.
+    c.zeal += clamp((s.demo ? 0 : zealOf(s, c, me)) - c.zeal, -0.05 * dt, 0.05 * dt);
+    limit *= 1 + c.zeal;
   }
+  /** Close behind the player with the flag in sight, which is what the boost was kept for. */
+  const last = s.mode === 'race' && !s.demo && k !== s.player && attacks(s, c, me);
 
   const line = sampleAt(t, t.line, c.place.s + c.vx * AHEAD);
   const room = t.half - CAR_HALF - 0.15;
@@ -2223,7 +2256,7 @@ function driveRival(s: Session, k: number, dt: number): void {
   // A short shove past the car ahead, where there is a straight to use it on.
   let bends = 0;
   for (let q = 0; q <= 60; q += 10) bends = Math.max(bends, Math.abs(t.lineK[wrap(c.place.i + q, t.n)]));
-  c.boost = clamp(c.boost + dt * (c.boosting ? -BOOST.burn : 0.025 + 0.06 * c.tow), 0, 1);
+  c.boost = clamp(c.boost + dt * (c.boosting ? -BOOST.burn : 0.025 + 0.06 * c.tow + (last ? KEPT_BACK : 0)), 0, 1);
   c.boosting = c.boost > 0 && bends < 0.0025 && c.vx > 40 && !c.finished && (c.boosting || (c.boost > 0.6 && follow < Infinity) || (c.boost > 0.6 && keen));
   if (s.duel?.dares && s.duel.car === k && c.vx > 30 && bends < 0.006 && c.boost > 0) c.boosting = true;
   if (c.boosting) limit *= 1.05;
@@ -2382,6 +2415,9 @@ const TWIRL = 1.9;
 /** Metres behind a rival within which the player is on its tail, and how many times likelier a mistake gets at most for having them there corner after corner. */
 const HOUNDS = 20;
 const CRACKS = 10;
+/** What counts as still being there, corner by corner, and the most corners of it that are remembered: each one further back takes one off again, and not all of them. */
+const CLINGS = 30;
+const MOST_HOUNDED = 5;
 /** Seconds before a bend at which a rival makes its one move over to the inside of it, how near and how much faster the player has to be, s and m/s, and the least it has to slow for. */
 const [MOVES, THREAT, CATCHING, SLOWS] = [2.6, 0.8, 0.5, 0.82];
 /** What the tight line costs somebody who has chosen it, of the 0.13 it costs anybody else. */
@@ -2433,7 +2469,7 @@ function nerve(s: Session, c: Racer, limit: number, chased: number, keen: boolea
       if (!c.twirl) c.out = -Math.sign(t.lineK[t.corners[near].apex] || 1);
       const me = s.cars[s.player];
       const back = gapTo(me.place.s, c.place.s, t.length);
-      c.hounded = back > 0 && back < HOUNDS && !me.pit && !s.demo ? c.hounded + 1 : 0;
+      c.hounded = back > 0 && back < CLINGS && !me.pit && !s.demo ? Math.min(c.hounded + 1, MOST_HOUNDED) : Math.max(0, c.hounded - 1);
       // The less gifted, the wet and somebody in the mirrors all make it likelier, and somebody who will not go away most of all.
       const slip = 0.005 * (1.75 - c.entry.driver.skill) * (chased < 13 ? 2.2 : 1) * (t.def.wet ? 1.8 : 1) * Math.min(CRACKS, 1 + 2.5 * Math.max(0, c.hounded - 1));
       const luck = s.rng();
@@ -2673,12 +2709,11 @@ export function sectorShares(t: Track, v: Float32Array): number[] {
   return ends.map(e => e / ends[SECTORS - 1]);
 }
 
-/**
- * Qualifying times for the rivals, from the same profiles they race on, so a
- * grid is earned against the pace the race will be run at.
- */
+/** What the rivals find for one lap on their own and have not got for a whole race. Without it the best hands there are took every pole, and then had nobody in front of them. */
+const ONE_LAP: Record<Difficulty, number> = { rookie: 1.03, pro: 1.08, ace: 1.06 };
+/** Qualifying times for the rivals, from the same profiles they race on, so that a grid is earned against the pace the race will be run at. */
 export function rivalLap(track: Track, entry: Entry, difficulty: Difficulty, rng: () => number, pace?: number): number {
   const wet = Boolean(track.def.wet);
-  const v = speedProfile(track, specFor(entry.team, wet), rivalPace(difficulty, wet, pace) * skillPace(entry.driver) * liking(entry.driver, track));
+  const v = speedProfile(track, specFor(entry.team, wet), rivalPace(difficulty, wet, pace) * ONE_LAP[difficulty] * skillPace(entry.driver) * (entry.form ?? 1) * liking(entry.driver, track));
   return profileTime(track, v) * (0.998 + 0.008 * rng());
 }

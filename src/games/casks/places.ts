@@ -375,6 +375,8 @@ export const headIn = (s: Told, who: Cast): readonly [number, number] | undefine
 export const ENTRANCE: Partial<Record<Place, readonly [number, number]>> = { pub: [440, 326], square: [768, 326], shop: [368, 318], hill: [244, 318], house: [176, 328] };
 /** His place at the table, which is behind it: whoever stops there sits down. */
 export const CHAIR: readonly [number, number] = [276, 322];
+/** Where his feet would be as he is drawn there, which is a good way higher up. */
+export const SAT = 276;
 /** Where he is once he has got up from it. */
 export const RISES: readonly [number, number] = [164, CHAIR[1]];
 /** Where he goes after her, when she has got up to stand in front of the sink: everything else is in there by then. */

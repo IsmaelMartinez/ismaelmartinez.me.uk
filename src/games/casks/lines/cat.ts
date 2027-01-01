@@ -1938,7 +1938,7 @@ export const cat: Lines = {
   'hint.dinner': 'Plat buit, pregunta. Ella sempre compleix. Així t’enganxa per al plat següent.',
   'hint.dinner2': 'Parla amb l’àvia Morag. Per cada plat buit, una pregunta. El següent ja te’l portarà ella.',
   'hint.eat': 'Mirar-se’l tanta estona és de mala educació. I és més bo que no sembla.',
-  'hint.eat2': 'Menja-te’l tu: prem «Fer servir» i després el plat, dues vegades.',
+  'hint.eat2': 'Menja-te’l tu: «Fer servir», el plat, i després tu. Ets el que està mirant.',
   'hint.ferran': 'Tu ja estàs tip. Però en aquesta taula n’hi ha un a qui no passen res des del 1951.',
   'hint.ferran2': 'Dona el plat a l’oncle Ferran.',
   'hint.ferran3': 'El mateix d’abans: el plat, a l’oncle Ferran. No rebentarà. No pot.',
@@ -3045,7 +3045,7 @@ export const cat: Lines = {
   'fri.all4': 'Ni una de fallada! Quina boca més bruta, fill. Ta mare deu estar ben orgullosa.',
 
   // Ahir a la nit, a la platja, quan ja era tothom a casa. Tot li sembla bé.
-  'ui.fernando': 'Fernando',
+  'ui.paco': 'en Paco', 'ui.fernando': 'Fernando',
   'verb.praise': 'Afalagar',
   'spot.moon': 'la lluna',
   'spot.dry': 'la sorra eixuta',

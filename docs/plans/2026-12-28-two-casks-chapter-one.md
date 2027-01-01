@@ -382,3 +382,5 @@ The first version was the beach and the harbour. The owner found it basic and as
 ### Where it stands, on 1 January 2027
 
 Chapter one is finished, from the beach to the ferry, and can be played in English, Spanish and Catalan. It is not on the public site, only in previews. After the last round of testing the middle was made shorter (Paco is told when he has enough insults for the bridge) and the captain now makes sure before she takes away somebody who has left nearly everything undone. It ends with a hat on a peg, and a light on the other side of the island. Nothing has been written of a chapter two. What is still missing is the author's: the private jokes, a real play by somebody who did not help to make it, and the decision to publish.
+
+The choices behind it, and what was learned on the way, are in [ADR 006](../adr/006-two-casks-how-it-is-made.md).

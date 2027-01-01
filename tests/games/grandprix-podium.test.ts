@@ -654,3 +654,37 @@ describe('through the cameras', () => {
     expect(pictures / 60).toBeGreaterThan(0.3);
   });
 });
+
+describe('the gestures of one who is looked at', () => {
+  const VIEWPORT = 390 / 844;
+  const RACES = Array.from({ length: 12 }, (_, k) => createCeremony(2000 + k * 13, { ...PLAIN, ...TOLD[k % 4], mine: k % 3 }));
+
+  it('keeps the player in every picture of an upright screen, at the edge at least', () => {
+    const out: string[] = [];
+    for (const plan of RACES) {
+      const mine = plan.story.mine;
+      for (let t = 0.5; t < plan.until; t += 0.25) {
+        const { what } = shotAt(plan, t, true);
+        const w = does(plan, mine, t);
+        const tall = w.pose.hip / 0.932;
+        const head = new THREE.Vector3(w.pose.x, w.pose.y + 1.66 * tall, w.pose.z);
+        const chest = new THREE.Vector3(w.pose.x, w.pose.y + 1.25 * tall, w.pose.z);
+        for (const stand of [-1, 1] as const) {
+          const p = picture(plan, t, t, VIEWPORT, stand);
+          const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+          camera.position.set(...p.from);
+          camera.lookAt(...p.to);
+          camera.updateMatrixWorld();
+          const seen = [head, chest].some(q => {
+            const v = q.clone().project(camera);
+            return Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1 && v.z < 1;
+          });
+          if (!seen) out.push(`${what} ${mine} ${t.toFixed(2)}`);
+        }
+      }
+    }
+    const by: Record<string, number> = {};
+    for (const l of out) by[l.split(" ").slice(0, 2).join(" ")] = (by[l.split(" ").slice(0, 2).join(" ")] ?? 0) + 1;
+    expect(by).toEqual({});
+  });
+});

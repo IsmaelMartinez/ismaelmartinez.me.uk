@@ -20,6 +20,7 @@ export interface Act {
   feet?: [P3, P3];
   grip?: number | [number, number];
   over?: number;
+  cock?: number;
   mood?: { smile?: number; open?: number; strain?: number };
 }
 
@@ -59,10 +60,10 @@ export const DOWN = { x: -0.2, z: 1.2 } as const;
 /** How many of the crew run in. */
 export const MATES = 6;
 
-/** How the arms go up, once the driver stands on the seat. */
-const UP = ['fists', 'wide', 'one', 'punches', 'sky'] as const;
+/** How the arms go up, once the driver stands on the seat: few ways, all with the elbows bent and no two arms alike, or it is a pair of drainpipes. */
+const UP = ['fists', 'one', 'punches'] as const;
 /** What those who come running do when they are there; the first of them has his arms round the driver. */
-const DEEDS = ['thump', 'pat', 'jump', 'clap', 'fist', 'shout'] as const;
+const DEEDS = ['thump', 'pat', 'jump', 'clap', 'fist'] as const;
 type Deed = (typeof DEEDS)[number] | 'hug';
 
 export interface Mate { from: [number, number]; to: [number, number]; a: number; goes: number; comes: number; deed: Deed; seed: number }
@@ -84,6 +85,18 @@ export interface Arrival {
   thumps: number[];
   ways: { body: (t: number) => number[]; feet: [(t: number) => number[], (t: number) => number[]] };
 }
+
+/** Where the last picture is taken from: where it begins and where it ends. Whoever has got out turns to face it. */
+const LAST: Record<'far' | 'near', [P3, P3]> = { far: [[-2.0, 1.85, -1.5], [-1.8, 1.75, -1.5]], near: [[2.0, 1.6, -1.3], [1.75, 1.55, -1.25]] };
+const facing = (far: boolean): number => {
+  const [, [x, , z]] = LAST[far ? 'far' : 'near'];
+  return Math.atan2(z - DOWN.z, x - DOWN.x);
+};
+/** A place on the driver's back as he faces the camera: `q` 1 for his right shoulder, -1 for his left, so far behind the middle of him. */
+const behind = (far: boolean, q: number, back: number, y: number): P3 => {
+  const f = facing(far);
+  return [DOWN.x - Math.sin(f) * q - Math.cos(f) * back, y, DOWN.z + Math.cos(f) * q - Math.sin(f) * back];
+};
 
 export function createArrival(seed: number, place: Place, pod: number = PODS[0]): Arrival {
   const roll = dice(seed + 77);
@@ -113,17 +126,20 @@ export function createArrival(seed: number, place: Place, pod: number = PODS[0])
       [from + 0.2, -0.02, 0.84, q > 0 ? 0.24 : 0.12], [from + 0.38, side, p, 0.46], [jump, side, p, 0.46], [jump + 0.2, side, p * 0.75 + 0.03, 0.86], [down, side, 0, z + 0.02], [lasts + 9, side, 0, z + 0.02]
     ]);
   };
+  const far = roll() < 0.5;
   const mates: Mate[] = [];
   const deeds = shuffled(DEEDS, roll);
   // Those who can touch the driver are the first three there.
-  const spots: [number, number, number][] = [[x + 0.02, z + 0.43, -Math.PI / 2], [x + 0.6, z + 0.1, Math.PI], [x - 0.6, z + 0.14, 0], [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
+  // Whoever is first is right behind, and nobody stands between the driver and the camera.
+  const [bx, , bz] = behind(far, 0, 0.48, 0);
+  const spots: [number, number, number][] = [[bx, bz, facing(far)], [x + 0.52, z + 0.3, Math.PI], [x - 0.52, z + 0.32, 0], [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
   spots.forEach(([to, deep, a], n) => {
     const late = n < 3 ? n * 0.16 : 0.45 + (n - 3) * 0.2;
     const comes = held - 0.12 + late + 0.12 * roll();
     const from: [number, number] = [clamp(to * 1.9 + (roll() - 0.5) * 0.5, -2.2, 2.2) + (n === 5 ? 0.4 : 0), deep + 2.5 + 0.5 * roll()];
-    const far = Math.hypot(from[0] - to, from[1] - deep);
+    const run = Math.hypot(from[0] - to, from[1] - deep);
     const near = n === 0 ? 'hug' : n < 3 ? (deeds.indexOf('thump') < deeds.indexOf('pat') === (n === 1) ? 'thump' : 'pat') : deeds.filter(q => q !== 'thump' && q !== 'pat')[n - 3];
-    mates.push({ from, to: [to, deep], a, goes: comes - far / 2.6 - 0.25, comes, deed: near, seed: Math.floor(roll() * 1e4) });
+    mates.push({ from, to: [to, deep], a, goes: comes - run / 2.6 - 0.25, comes, deed: near, seed: Math.floor(roll() * 1e4) });
   });
   const thumps: number[] = [];
   for (const m of mates) if (m.deed === 'thump' || m.deed === 'pat') for (let k = 0; k < 4; k++) {
@@ -132,7 +148,7 @@ export function createArrival(seed: number, place: Place, pod: number = PODS[0])
   }
   thumps.sort((a, b) => a - b);
   const turns = roll() < 0.5 ? 1 : -1;
-  return { place, lasts, stops, off, stands, over, down, held, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far: roll() < 0.5, pod: p, mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
+  return { place, lasts, stops, off, stands, over, down, held, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far, pod: p, mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
 }
 /** Seconds from one thump to the next: nobody keeps the time of another. */
 const beatOf = (m: Mate): number => 0.34 + 0.12 * lot(m.seed, 5);
@@ -173,7 +189,7 @@ export interface Stance { x: number; y: number; z: number; hip: number; lean: nu
 export function stanceOf(p: Arrival, t: number): Stance {
   const [x, y, z, hip, lean, a] = p.ways.body(t);
   const feet = p.ways.feet.map(q => q(t) as P3) as [P3, P3];
-  return { x, y, z, hip, lean, a, feet: t > p.down + 0.5 ? null : feet };
+  return { x, y, z, hip, lean, a, feet: t > p.down + 0.1 ? null : feet };
 }
 
 /** The top of the edge of the cockpit, where hands push down. */
@@ -208,20 +224,14 @@ export function driverAt(p: Arrival, t: number): Act {
     act.look = [6 * Math.cos(sway * 1.4), 2.7, 6 * Math.sin(sway * 1.4)];
     if (p.place > 1 || p.up === 'one') {
       // One fist, and the other hand on the way down already or on the heart.
-      act.right = at(1.03 + pump, 0.24, 1);
+      act.right = at(0.92 + pump, 0.34, 1, 0.18);
       act.left = at(0.42, 0.06, -1, 0.17);
       act.grip = [0.4, 1];
-    } else if (p.up === 'wide') {
-      [act.left, act.right] = [at(0.86 + pump * 0.4, 0.6, -1), at(0.86 + pump * 0.4, 0.6, 1)];
-      act.grip = 0;
     } else if (p.up === 'punches') {
+      // Turn and turn about.
       const f = Math.sin(u * 8);
-      [act.left, act.right] = [at(0.85 + 0.2 * Math.max(0, f), 0.24, -1, 0.16), at(0.85 + 0.2 * Math.max(0, -f), 0.24, 1, 0.16)];
-    } else if (p.up === 'sky') {
-      [act.left, act.right] = [at(1.06, 0.2, -1, 0.02), at(1.06, 0.2, 1, 0.02)];
-      act.look = [2.4, 5, 0.4];
-      act.grip = 0.2;
-    } else [act.left, act.right] = [at(1.02 + pump, 0.3, -1), at(1.02 - pump, 0.3, 1)];
+      [act.left, act.right] = [at(0.6 + 0.32 * Math.max(0, f), 0.32, -1, 0.22), at(0.6 + 0.32 * Math.max(0, -f), 0.32, 1, 0.22)];
+    } else [act.left, act.right] = [at(0.6 - pump * 0.5, 0.48, -1, 0.14), at(0.92 + pump, 0.36, 1, 0.16)];
     return act;
   }
   if (t < p.down - 0.3) {
@@ -232,30 +242,21 @@ export function driverAt(p: Arrival, t: number): Act {
     act.grip = 0.4;
     return act;
   }
-  if (t < p.held - 0.2 && p.place === 1) {
-    [act.left, act.right] = [[s.x + 0.34, s.y + 1.35, s.z + 0.34], [s.x - 0.34, s.y + 1.35, s.z + 0.34]];
-    act.look = [p.mates[0].to[0], 1.6, p.mates[0].to[1] + 1];
-    act.grip = 0.2;
-    return act;
-  }
+  // Down: round to face whoever is filming it, and one fist, deliberately. The rest of him is left alone.
+  const round = smooth(p.down + 0.05, p.down + 0.55, t);
+  act.a = turned(s.a, facing(p.far), round);
   act.over = 0.4;
-  // Arms round whoever came first, one above the other, and a hand that claps the back.
-  const m = p.mates[0];
-  const pats = 0.05 * Math.max(0, Math.sin(t * 13));
-  if (p.place === 1) {
-    act.left = [m.to[0] + 0.13, 1.42, m.to[1] + 0.15 + pats];
-    act.right = [m.to[0] - 0.13, 1.22, m.to[1] + 0.15];
-    act.lean = 0.1;
-    act.z += 0.02;
-    act.look = [m.to[0] + 0.7, 1.55, m.to[1] + 0.35];
-    act.grip = 0.15;
-  } else {
-    // The hand of whoever was there before, and the other on that arm.
-    const shake = 0.03 * Math.sin((t - p.held) * 15) * smooth(p.held, p.held + 0.15, t);
-    act.right = between([s.x - 0.1, top + 0.16, s.z + 0.5], [m.to[0] - 0.02, 1.14 + shake, (s.z + m.to[1]) / 2], smooth(p.down - 0.3, p.down, t));
-    act.left = [m.to[0] + 0.12, 1.3, m.to[1] - 0.12];
-    act.grip = [0.4, 0.75];
-    act.look = [m.to[0], 1.62, m.to[1]];
+  const [, [ex, , ez]] = LAST[p.far ? 'far' : 'near'];
+  // A nod to it, once the fist is up, and the head laid over towards that fist.
+  const nods = smooth(p.down + 0.75, p.down + 0.9, t) * (1 - smooth(p.down + 0.95, p.down + 1.15, t));
+  act.look = [ex, 1.65 - 1.6 * nods, ez];
+  act.cock = 0.17 * smooth(p.down + 0.4, p.down + 0.8, t);
+  if (t > p.down + 0.1) {
+    const [c, sn] = [Math.cos(act.a), Math.sin(act.a)];
+    // Right up for a win, and no higher than the helmet for less.
+    const up = top + (p.place === 1 ? 0.98 : 0.66) + 0.07 * nods;
+    act.right = [s.x + c * 0.18 - sn * 0.4, up, s.z + sn * 0.18 + c * 0.4];
+    act.grip = [0.6, 1];
   }
   return act;
 }
@@ -298,13 +299,14 @@ function does(p: Arrival, n: number, t: number): Act {
     const gap = claps(t, m.seed);
     [act.left, act.right] = [by(0.36, 1.27 + CUPPED, -gap), by(0.36, 1.27, gap)];
   };
-  const fists = (h = 1.95): void => void ([act.left, act.right] = [by(0.12, h + 0.08 * Math.sin(own), -0.27), by(0.12, h - 0.08 * Math.sin(own + 0.5), 0.27)]);
+  /** Both up, one of them high and the other out in front: nobody holds the two alike. */
+  const fists = (h = 1.9): void => void ([act.left, act.right] = [by(0.3, h - 0.26 - 0.07 * Math.sin(own + 0.5), -0.28), by(0.14, h + 0.06 * Math.sin(own), 0.3)]);
   if (t < m.goes) {
     // Before that they watch the car come and the driver get up, and it is all over them already.
     const roused = t > p.stands - 0.2;
-    if (n % 3 === 0) fists(roused ? 1.98 : 1.85);
+    if (n % 3 === 0) fists(roused ? 1.92 : 1.8);
     else if (n % 3 === 1) applauds();
-    else if (roused) act.right = by(0.14, 1.95 + 0.09 * Math.sin(own * 1.4), 0.22);
+    else if (roused) act.right = by(0.14, 1.88 + 0.09 * Math.sin(own * 1.4), 0.26);
     if (roused && n % 2) hop(p.stands - 0.2, m.goes);
     return act;
   }
@@ -318,20 +320,13 @@ function does(p: Arrival, n: number, t: number): Act {
   const head = driver.y + driver.hip + 0.88;
   switch (m.deed) {
     case 'hug': {
-      if (p.place > 1) {
-        const shake = 0.03 * Math.sin((t - p.held) * 15) * smooth(p.held, p.held + 0.15, t);
-        act.right = [x - 0.0, 1.13 + shake, (z + DOWN.z) / 2];
-        act.left = [DOWN.x + 0.2, 1.36, DOWN.z + 0.05];
-        act.grip = [0.3, 0.75];
-        act.look = [DOWN.x, 1.7, DOWN.z];
-        break;
-      }
-      const pats = 0.06 * Math.max(0, Math.sin(t * 11 + 2));
-      act.left = [DOWN.x - 0.14, 1.2, DOWN.z - 0.16];
-      act.right = [DOWN.x + 0.14, 1.4, DOWN.z - 0.16 - pats];
+      // From behind, a hand on each shoulder, and one of them pats. Whoever was there before him, and did better, has one hand on him and no more.
+      const pats = p.place > 1 ? 0 : 0.06 * Math.max(0, Math.sin(t * 11 + 2));
+      act.right = behind(p.far, 0.2, 0.08, 1.48 + pats);
+      if (p.place === 1) act.left = behind(p.far, -0.2, 0.08, 1.46);
       act.lean = 0.1;
-      act.look = [DOWN.x - 0.6, 1.6, DOWN.z - 0.4];
-      act.grip = 0.15;
+      act.look = [DOWN.x, 1.7, DOWN.z];
+      act.grip = 0.25;
       break;
     }
     case 'thump':
@@ -339,9 +334,14 @@ function does(p: Arrival, n: number, t: number): Act {
       // A flat hand down on the helmet, or on the shoulder, time after time and never twice at the same place.
       const v = (u - 0.22) / beatOf(m);
       const lifted = v < 0 ? 1 : Math.abs(Math.cos(Math.PI * v));
-      const top: P3 = m.deed === 'thump' ? [DOWN.x + Math.sign(x - DOWN.x) * 0.07, head + 0.055, DOWN.z + 0.01] : [DOWN.x + Math.sign(x - DOWN.x) * 0.2, 1.52, DOWN.z - 0.05];
-      const hand: P3 = [top[0] + Math.sign(x - DOWN.x) * 0.1 * lifted, top[1] + 0.2 * lifted, top[2]];
-      const other: P3 = [DOWN.x + Math.sign(x - DOWN.x) * 0.17, 1.2, DOWN.z - 0.09];
+      const [tx, , tz] = behind(p.far, 0, 1, 0);
+      // Which of the driver's sides he is on.
+      const his = (x - DOWN.x) * -(tz - DOWN.z) + (z - DOWN.z) * (tx - DOWN.x) > 0 ? -1 : 1;
+      const side = Math.sign(x - DOWN.x);
+      const top: P3 = m.deed === 'thump' ? [DOWN.x + side * 0.18, head - 0.02, DOWN.z + 0.12] : behind(p.far, his * 0.2, 0.04, 1.52);
+      // Lifted no further than an elbow will do by itself, or it is a drainpipe coming down.
+      const hand: P3 = [top[0] + side * 0.04 * lifted, top[1] + 0.09 * lifted, top[2]];
+      const other = behind(p.far, his * 0.17, 0.14, 1.2);
       const right = c * (DOWN.z - z) - s * (DOWN.x - x) > 0;
       [act.left, act.right] = right ? [other, hand] : [hand, other];
       act.grip = 0.1;
@@ -355,12 +355,8 @@ function does(p: Arrival, n: number, t: number): Act {
     case 'clap':
       applauds();
       break;
-    case 'fist':
-      act.right = by(0.14, 1.96 + 0.1 * Math.sin(own * 1.5), 0.2);
-      break;
-    default: // hands round his mouth
-      [act.left, act.right] = [by(0.17, 1.58, -0.075), by(0.17, 1.58, 0.075)];
-      act.mood = { smile: 0.5, open: 1 };
+    default:
+      act.right = by(0.14, 1.88 + 0.09 * Math.sin(own * 1.5), 0.26);
   }
   return act;
 }
@@ -375,10 +371,11 @@ export function marshalAt(p: Arrival, t: number): Act {
   const by = (ahead: number, up: number, side: number): P3 => [act.x + c * ahead - s * side, up, act.z + s * ahead + c * side];
   if (t < p.stops - 0.35) {
     const f = Math.sin(t * 7.5);
-    [act.left, act.right] = [by(0.3 - 0.1 * f, 1.52 + 0.14 * f, -0.26), by(0.3 - 0.1 * f, 1.52 + 0.14 * f, 0.26)];
+    // One arm out to guide and the other to beckon: a pair of them pumping together is a clockwork marshal.
+    [act.left, act.right] = [by(0.34, 1.28, -0.46), by(0.3 - 0.1 * f, 1.52 + 0.14 * f, 0.26)];
     act.grip = 0.1;
   } else if (t < p.stops + 0.4) {
-    [act.left, act.right] = [by(0.46, 1.42, -0.2), by(0.46, 1.42, 0.2)];
+    [act.left, act.right] = [by(0.44, 1.34, -0.24), by(0.4, 1.58, 0.22)];
     act.grip = 0;
   } else if (t > p.stands - 0.1) {
     const gap = claps(t, 9);
@@ -404,8 +401,8 @@ export function shotsOf(p: Arrival): Shot[] {
       : { from: p.stands - 0.42, eye: [1.6, 0.7, 3.1], eye2: [1.2, 0.75, 3.2], at: [0, 1.32, -0.1], at2: [0, 1.42, -0.05], wide: 1.2, tall: 1.12 },
     { from: p.over + 0.1, eye: [3.6, 1.4, -0.3], eye2: [3.1, 1.45, -0.5], at: [x + 0.1, 1.2, 0.7], at2: [x + 0.1, 1.05, z + 0.1], wide: 1.2, tall: 1.26 },
     // Across the car, where the faces are of all who come running; past its nose, or over its tail.
-    p.far ? { from: p.held - 0.3, eye: [-2.0, 1.85, -1.5], eye2: [-1.8, 1.75, -1.5], at: [x, 1.3, z + 0.2], at2: [x, 1.42, z + 0.15], wide: 1.05, tall: 0.78 }
-      : { from: p.held - 0.3, eye: [2.0, 1.6, -1.3], eye2: [1.75, 1.55, -1.25], at: [x + 0.05, 1.3, z + 0.25], at2: [x + 0.05, 1.42, z + 0.2], wide: 1.05, tall: 0.78 }
+    p.far ? { from: p.held - 0.3, eye: LAST.far[0], eye2: LAST.far[1], at: [x, 1.3, z + 0.2], at2: [x, 1.42, z + 0.15], wide: 1.05, tall: 0.78 }
+      : { from: p.held - 0.3, eye: LAST.near[0], eye2: LAST.near[1], at: [x + 0.05, 1.3, z + 0.25], at2: [x + 0.05, 1.42, z + 0.2], wide: 1.05, tall: 0.78 }
   ];
   return list;
 }

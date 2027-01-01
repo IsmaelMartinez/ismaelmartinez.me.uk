@@ -430,6 +430,8 @@ const FOLD: [P3, P3][] = [[[-0.06, 1.17, 0.18], [-0.95, 0.06, -0.3]], [[0.065, 1
 const PALM = { along: 0.09, open: 0.014, shut: 0.034 } as const;
 /** Which knee each of them goes down on, the left or the right; 2 is neither, but low on both feet. */
 const DOWN = [0, 1, 2, 1, 0, 1, 0, 2, 1] as const;
+/** How far down an own helmet looks, radians: 32 degrees, and what the trunk and a cocked head add on top keeps it under 35. */
+const TIPS = 0.55;
 /** Half the width and depth of a chest with an arm beside it, and how far its middle is in front of the shoulders'. */
 const RIBS = { wide: 0.222, deep: 0.178, ahead: 0.03 } as const;
 /** How fast an elbow comes round the line from its shoulder to its wrist, radians a second: any quicker and the arm is a toy's. */
@@ -484,6 +486,8 @@ export interface Pose {
   over?: number;
   /** What the face does, each from 0 to 1. Left out, it goes with the work: set over anything heavy, shouting with a fist in the air. */
   mood?: { smile?: number; open?: number; strain?: number };
+  /** The head laid over towards the right shoulder, radians: half of what a man in a helmet has to say for himself. */
+  cock?: number;
   /** How closed the hands are, flat at 0, hanging loose at 0.6 and round a handle at 1, or the left and the right. Left out, they close on what they are given. */
   grip?: number | readonly [number, number];
   /** Which way the palm of either hand has to face, a length of one; nought where it is as the arm has it. */
@@ -1810,6 +1814,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     woman: boolean;
     shirt: boolean;
     helmet: boolean;
+    /** That helmet is his own, out of the car: larger than the crew's, and not to be hung over his boots. */
+    borrowed: boolean;
+    cocked: number;
     roofed: boolean;
     /** How he stands when he has nothing to do: on one leg with the other out, feet apart, a shoulder down and his head forward, or leaning back. */
     stands: 0 | 1 | 2 | 3;
@@ -1821,7 +1828,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
     fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
     roll: 0, weight: 0, hip: { at: 0.94, v: 0 }, back: { at: 0.1, v: 0 }, turned: { at: 0.1, v: 0 }, nods: { at: 0.1, v: 0 }, face: { at: 0.1, v: 0 }, up: 1, high: { at: 0.94, v: 0 }, over: 0, chest: 0, soon: { at: 0, v: 0 }, heft: { at: 0, v: 0 }, wrung: { at: 0, v: 0 }, lopsided: { at: 0, v: 0 }, out: [0, 0],
-    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0, elbow: V(), way: { at: 1, long: 1, turn: V(), spin: V(), far: 0, from: 0, on: 0, out: 0 } })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
+    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0, elbow: V(), way: { at: 1, long: 1, turn: V(), spin: V(), far: 0, from: 0, on: 0, out: 0 } })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, borrowed: false, cocked: 0, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
   }));
   /**
    * Takes a foot that is in the air on to where it is to come down by `t`, which may have moved since: it covers what is left of the way in what is
@@ -2106,6 +2113,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       yaw = clamp(yaw, -free, free);
       nod = clamp(-Math.atan2(v.b.y - 0.55 * tall, Math.max(0.3, flat)), chestTip - 0.75, chestTip + 0.6);
     }
+    // A big helmet on a thin neck tips no further than this, or it hangs off him like a ball on a stick: a stoop is the chest's to do.
+    if (r.borrowed) nod = Math.min(nod, TIPS);
+    r.cocked += ((p.cock ?? 0) - r.cocked) * soon(11);
     // The eyes are there first, and wander a little on what they look at; the head comes after them.
     const e = r.eyes;
     if ((e[4] -= dt) < 0) {
@@ -2161,7 +2171,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     unit(aloft.setFromMatrixColumn(chest, 1));
     const big = (0.55 + 0.45 * tall) * (r.woman ? 0.965 : 1);
     v.side.copy(F).multiplyScalar(Math.cos(r.turned.at)).addScaledVector(S, Math.sin(r.turned.at));
-    v.T.copy(v.side).multiplyScalar(Math.sin(r.nods.at)).setY(Math.cos(r.nods.at)).addScaledVector(S, 0.35 * r.roll + 0.03 * Math.sin(r.clock * 0.4 + i * 3));
+    v.T.copy(v.side).multiplyScalar(Math.sin(r.nods.at)).setY(Math.cos(r.nods.at)).addScaledVector(S, 0.35 * r.roll + r.cocked + 0.03 * Math.sin(r.clock * 0.4 + i * 3));
     v.a.copy(v.N).addScaledVector(v.T, L.head.long);
     skull.copy(set(i, SKULL, v.N, v.a, v.side, big, big));
     print(i * 3 + 2, v.H.x, p.y + LAID, v.H.z, r.face.at, 0.66, 0.56, 0.5 + 0.2 * low, 0);
@@ -2612,7 +2622,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         belt?.r ?? 0, belt?.g ?? 0, belt?.b ?? 0, belt ? own_ + 1 : 0
       ], i * PLACES * 4);
       dress.needsUpdate = true;
-      Object.assign(people[i], { tall: look?.high ?? 1, wide: look?.wide ?? 1, woman: Boolean(look && who.woman), shirt: Boolean(look?.shirt), helmet, roofed: lit, stands: look?.stands ?? 0 });
+      Object.assign(people[i], { tall: look?.high ?? 1, wide: look?.wide ?? 1, woman: Boolean(look && who.woman), shirt: Boolean(look?.shirt), helmet, borrowed: Boolean(look?.own), roofed: lit, stands: look?.stands ?? 0 });
       moved = true;
     },
     drench(i, wet, foam, damp) {

@@ -370,7 +370,8 @@ export function hangerAt(n: number, since: number, place: number, now: number): 
   // Not all in the same moment.
   const up = smooth(0.02 + 0.045 * ((n * 3) % 5), 0.24 + 0.05 * ((n * 3) % 5), since);
   const y = down ? 0 : LEDGE;
-  const hold = (side: 1 | -1): P3 => (down ? [x + side * 0.25, 1.05, z - 0.3] : [x + side * 0.27, NET + 0.02, MID]);
+  // Out and down on the net: held up by the shoulders, an arm is folded in two and its elbow goes where it pleases.
+  const hold = (side: 1 | -1): P3 => (down ? [x + side * 0.25, 1.05, z - 0.3] : [x + side * 0.36, NET - 0.27, MID]);
   const it: Hanger = { x, y, z, a: -Math.PI / 2, hip: 0.92, lean: 0.1, left: hold(-1), right: hold(1), look: [x - 9, 1.2, -5], grip: 0.8, mood: { smile: 0.2, open: 0 } };
   if (since <= 0) return it;
   // They follow it past and look after it.
@@ -392,8 +393,8 @@ export function hangerAt(n: number, since: number, place: number, now: number): 
       // Two who have each other round the neck, one on the wall and one below him.
       const o = PLACES[13 - n];
       it.a = -Math.PI / 2 + (n === 6 ? 0.9 : -0.5) * up;
-      it.left = to(hold(-1), n === 6 ? reach(-1, 1.92 + beat, 0.12) : [o[0] - 0.12, 1.75, o[1] + 0.12]);
-      it.right = to(hold(1), n === 6 ? [o[0] - 0.05, 1.62, o[1] - 0.1] : reach(1, 1.95 + beat, 0.05));
+      it.left = to(hold(-1), n === 6 ? reach(-1, 1.78 + beat, 0.1) : [o[0] - 0.12, 1.75, o[1] + 0.12]);
+      it.right = to(hold(1), n === 6 ? [o[0] - 0.05, 1.62, o[1] - 0.1] : reach(1, 1.86 + beat, 0.12));
       it.hip = 0.92 - 0.05 * up * (1 + Math.sin(own * 0.9)) * 0.5;
     } else if (n === 4) {
       // One who cannot believe it.
@@ -403,13 +404,13 @@ export function hangerAt(n: number, since: number, place: number, now: number): 
       it.grip = 0.15;
       it.lean = 0.1 - 0.1 * up;
     } else if (n === 1) {
-      it.left = to(hold(-1), reach(-1, 1.93 + beat, 0.2));
-      it.right = to(hold(1), reach(1, 1.93 - beat, 0.2));
+      it.left = to(hold(-1), reach(-1, 1.68 + beat, 0.3, 0.34));
+      it.right = to(hold(1), reach(1, 1.86 - beat, 0.16));
       it.hip = 0.92 - 0.07 * up * (0.5 + 0.5 * Math.sin(own * 0.8));
     } else {
       // An arm as far over it as it goes, and the other holds on.
       const right = n !== 5;
-      const far = reach(right ? 1 : -1, n === 3 ? 1.62 + beat : 1.78 + beat, 0.62, 0.1);
+      const far = reach(right ? 1 : -1, n === 3 ? 1.62 + beat : 1.8 + beat, 0.42, 0.16);
       if (right) it.right = to(hold(1), far);
       else it.left = to(hold(-1), far);
       it.lean = 0.1 + 0.12 * up;

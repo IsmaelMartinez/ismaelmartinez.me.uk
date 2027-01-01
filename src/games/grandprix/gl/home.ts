@@ -14,6 +14,9 @@ import { createTroupe, type Figure } from './figure';
 import { driverLook, helmeted, lookOf } from './looks';
 import { atBox, atOnce, wornOn, type Helmet, type Podium, type InParts } from './podium';
 
+/** How much of the team's colour is left in the shirts round the driver. */
+const SHADE = 0.3;
+
 /** A scene like the podium, that ends by itself and has a car in it that moves. */
 export interface Home extends Omit<Podium, 'cues' | 'time'> { readonly plan: Arrival }
 
@@ -105,15 +108,16 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
     const sum = q.r + q.g + q.b;
     return sum > 2.2 ? q.setRGB(0.62, 0.62, 0.6) : sum < 0.16 ? q.addScalar(0.05) : q;
   };
-  const wear = (who: typeof folk, n: number, id: TeamId, look: Parameters<typeof folk.wear>[5]): void => {
+  const wear = (who: typeof folk, n: number, id: TeamId, look: Parameters<typeof folk.wear>[5], dim = 1): void => {
     const paint = TEAMS[id];
     const second = pale(new THREE.Color(paint.second === paint.base ? paint.accent : paint.second));
-    who.wear(n, pale(new THREE.Color(paint.base)), second, second, TEAM_IDS.indexOf(id), look);
+    who.wear(n, pale(new THREE.Color(paint.base)).multiplyScalar(dim), second, second, TEAM_IDS.indexOf(id), look);
   };
   yield made;
   const hand = gloves(field[mine].entry.driver.helmet);
   wear(alone, 0, team, helmeted(field[mine].entry.driver, [hand.r, hand.g, hand.b], Boolean(helmet)));
-  for (let n = 0; n < MATES; n++) wear(folk, n, team, { ...lookOf(team, n + 2, n % 3 === 2 ? 'staff' : 'crew'), helmet: false });
+  // Those who get to him first are in the team's shirts, and darker: the overalls round the helmet are his alone, or he is lost among them.
+  for (let n = 0; n < MATES; n++) wear(folk, n, team, { ...lookOf(team, n + 2, n < 3 ? 'staff' : 'crew'), helmet: false }, n < 3 ? SHADE : 1);
   // Whoever has won is there before anybody else, with a hand out.
   if (place > 1) wear(folk, 0, field[top[0]].entry.team, driverLook(field[top[0]].entry.driver));
   folk.wear(MATES, new THREE.Color(0.75, 0.3, 0.03), new THREE.Color(0.6, 0.6, 0.57), new THREE.Color(0.75, 0.3, 0.03), -1, { ...lookOf(null, 5, 'staff'), helmet: false, cap: true });

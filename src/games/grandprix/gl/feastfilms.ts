@@ -49,9 +49,10 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
     case 'two': return alone(1);
     case 'three': return alone(2);
     case 'over': {
-      // From behind the winner's shoulder: his people, the road and those in the stand.
+      // From behind the winner's shoulder, or on an upright screen the player's, who would otherwise be out of it: his people, the road and those in the stand.
       const k = clamp(t / 4, 0, 1.4);
-      return tall ? shows([-stand * (0.55 - 0.1 * k), h + 2, -2.4], [stand * 1.1, 2.4, 3.4], 1.2, 2.7, 30, 62) : shows([-stand * (1 - 0.25 * k), h + 1.95, -2.4], [stand * (1.6 + 0.4 * k), 2.45, 4], 3.4, 2.15, 30, 62);
+      const s = STEPS[host];
+      return tall ? shows([s.x - stand * (0.55 - 0.1 * k), s.h + 2, -2.4], [s.x + stand * 1.1, 2.4, 3.4], 1.2, 2.7, 30, 62) : shows([-stand * (1 - 0.25 * k), h + 1.95, -2.4], [stand * (1.6 + 0.4 * k), 2.45, 4], 3.4, 2.15, 30, 62);
     }
     case 'stand': {
       // Through a long lens from over the heads of those by the road.
@@ -64,9 +65,14 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       const k = smooth(0, 5, t);
       // Three ways to look at them, one after another: past his cup, and along the row of faces from either end of his step.
       const which = Math.abs(Math.floor(since * 2.7)) % 3;
-      if (which === 0 || tall) return shows([s.x + (tall && which ? -0.9 + 0.1 * k : 0.98 - 0.1 * k), s.h + 1.15 - 0.12 * k, 0.55], [s.x - 0.1, 1.42, 1.75], tall ? 0.62 : 1.35, tall ? 0.95 : 0.75, 20, 74);
+      // On an upright screen over one shoulder or the other, or it is their picture and he is nowhere in it.
+      if (tall) {
+        const side = which ? -1 : 1;
+        return shows([s.x + side * (0.62 - 0.1 * k), s.h + 2.05, -1.35], [s.x - side * 0.1, 1.5, 1.85], 0.8, 1.3, 20, 74);
+      }
+      if (which === 0) return shows([s.x + 0.98 - 0.1 * k, s.h + 1.15 - 0.12 * k, 0.55], [s.x - 0.1, 1.42, 1.75], 1.35, 0.75, 20, 74);
       const side = which === 1 ? 1 : -1;
-      return shows([s.x + side * 1.3, s.h + (s.x ? 1.35 : 1.05) - 0.2 * k, 0.7], [s.x - side * (1 - 0.3 * k), 1.45, 1.95], tall ? 0.7 : 1.5, tall ? 1 : 0.8, 20, 74);
+      return shows([s.x + side * 1.3, s.h + (s.x ? 1.35 : 1.05) - 0.2 * k, 0.7], [s.x - side * (1 - 0.3 * k), 1.45, 1.95], 1.5, 0.8, 20, 74);
     }
     case 'bottles':
       // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
@@ -74,7 +80,7 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
     case 'hit': return shows([-1.15 + 0.5 * v + aside, h + 0.95, aside ? 5.2 : 4.2], [aside, h + (aside ? 0.95 : 1.2), 0], tall ? two(0.78) : 1.45, tall ? 1.2 : 0.95);
     case 'rest': {
       const a = 0.5 * Math.sin(time * 0.12) - 0.1;
-      return shows([Math.sin(a) * 9.4, 2.7, Math.cos(a) * 9.4], [tall ? aside * 0.7 + (aside ? 0.7 : 1.1) * Math.sin(time * 0.21) : 0, tall ? 1.8 : 1.85, 0.2], tall ? 1.7 : 4, tall ? 1.9 : 1.9);
+      return shows([Math.sin(a) * 9.4, 2.7, Math.cos(a) * 9.4], [tall ? aside * 1.1 + (aside ? 0.45 : 1.1) * Math.sin(time * 0.21) : 0, tall ? 1.8 : 1.85, 0.2], tall ? 1.7 : 4, tall ? 1.9 : 1.9);
     }
     case 'whole': {
       if (tall) {

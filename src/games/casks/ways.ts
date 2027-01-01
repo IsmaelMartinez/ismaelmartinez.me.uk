@@ -169,6 +169,8 @@ export function leave(s: Story): Beat[] {
   if (!s.flags.cowGone) return paco('path.cow');
   const with_ = [has(s, 'empty') || has(s, 'table'), has(s, 'full')].filter(Boolean).length;
   if (with_ < 2) return paco(with_ ? 'path.cask' : 'path.casks');
+  // What lay under the towel is still lying there, and it is a long way to come back for it.
+  if (has(s, 'towel') && s.weather !== 'fog' && !s.flags.sawHarbour && !['tin', 'boot'].some(i => has(s, i as 'tin')) && !asked(s, 'tin.left')) return [...say('fernando', 'tin.left'), ask('tin.left')];
   return [...goTo(s, 'harbour'), ...(s.flags.sawHarbour ? [] : [flag('sawHarbour'), ...paco('harbour.first')])];
 }
 

@@ -378,3 +378,7 @@ The first version was the beach and the harbour. The owner found it basic and as
 - After the ending one can go back for ten loose ends.
 - It was played from beginning to end by testers in all three languages, round after round, and mended after each. It takes three hours or so for somebody who looks at everything, by their estimate, and about half that for somebody who only follows the hints.
 - The private jokes are still empty, waiting for the author.
+
+### Where it stands, on 1 January 2027
+
+Chapter one is finished, from the beach to the ferry, and can be played in English, Spanish and Catalan. It is not on the public site, only in previews. After the last round of testing the middle was made shorter (Paco is told when he has enough insults for the bridge) and the captain now makes sure before she takes away somebody who has left nearly everything undone. It ends with a hat on a peg, and a light on the other side of the island. Nothing has been written of a chapter two. What is still missing is the author's: the private jokes, a real play by somebody who did not help to make it, and the decision to publish.

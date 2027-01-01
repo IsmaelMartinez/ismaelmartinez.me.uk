@@ -30,6 +30,16 @@ export function gangway(s: Story, ticket: boolean): Beat[] {
   return [...(ticket ? [...say('captain', 'ferry.staying'), ask('ticket')] : []), ...(ready(s) ? board(s) : ticket ? [] : say('captain', has(s, 'table') ? 'sail.fare' : 'ferry.two'))];
 }
 
+/** The ends there are to tie up, and whether each of them is. */
+export const ends = (s: Story): boolean[] => [
+  ...(['courted', 'danced', 'shod', 'scarf', 'halo', 'weekend', 'served', 'band'] as const).map(flag => !!s.flags[flag]), ...['gap', 'week.fed'].map(id => asked(s, id))
+];
+/** With so many of them loose she makes sure, once, before the first time that she takes him away. */
+const MANY = 5;
+const hasty = (s: Story): boolean => !times(s, 'ended') && !asked(s, 'sail.many') && ends(s).filter(tied => !tied).length >= MANY;
+/** How he puts it that he is done, which is more carefully once she has looked at him. */
+export const saysAll = (s: Story): 'all' | 'most' => (asked(s, 'sail.many') && !times(s, 'ended') ? 'most' : 'all');
+
 /** What he would be leaving behind undone, in the captain's words. */
 export function pending(s: Story): LineKey[] {
   const f = s.flags;
@@ -83,7 +93,8 @@ export function riddles(s: Story): LineKey[] {
 const BREATH = 3;
 
 export function answer(s: Story, id: string): Beat[] {
-  const put = paco(`ask.leaving.${id}` as LineKey);
+  const put = paco(`ask.leaving.${id === 'all' ? saysAll(s) : id}` as LineKey);
+  if (id === 'all' && hasty(s)) return [...put, ...say('captain', 'sail.many'), ask('sail.many')];
   if (id === 'case') return [...put, talk(null), ...remembers()];
   // Everything else there is to ask her is still there to be asked, however ready he is.
   if (id === 'else') return [...put, ...say('captain', times(s, 'else') ? 'else.captain2' : 'else.captain'), again('else'), talk('captain')];
@@ -132,7 +143,7 @@ function farewells(s: Story): Beat[] {
 /** The last of them, and then the sea. */
 const out = (s: Story): Beat[] => [
   ...say('hamish', 'bye.hamish'), ...wishes(s), ...say('crowd', 'bye.crowd'),
-  ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
+  ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'), ...say('fernando', 'sail.hurt'),
   ...aboardFirst(s), ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
   ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),
   ...paco('sail.ready'), ...say('captain', 'sail.years'), ...paco('sail.home'), ...say('captain', 'sail.1974'), ...monday(s),
@@ -152,7 +163,7 @@ function dusk(s: Story, before = false): Beat[] {
     ...say('captain', 'sail.why'), ...paco('sail.dontknow'), ...say('title', 'sail.pause'),
     ...(before ? [] : [
       ...paco('sail.this'), ...say('captain', 'sail.side'), ...paco('sail.ofsea'), ...say('captain', 'sail.island'),
-      ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay'), ...say('dog', 'mean.dream'))
+      ...meanwhile(s, ...say('avia', 'mean.away'), ...say('ferran', 'mean.back'), ...say('avia', 'mean.lay', 'mean.light'), ...say('dog', 'mean.dream'))
     ]),
     flag('done'), cue('end')
   ];

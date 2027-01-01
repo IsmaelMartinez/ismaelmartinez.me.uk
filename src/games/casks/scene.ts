@@ -343,7 +343,7 @@ export function paintPlace(ctx: Ctx, stage: Stage, weather: Weather): void {
   if (stage === 'house') return manor(ctx);
   if (stage === 'pub') return pubRoom(ctx);
   if (stage === 'shop') return shopRoom(ctx);
-  if (stage === 'still') return still(ctx);
+  if (stage === 'still') return still(ctx, weather);
   if (stage === 'butcher') return butcherRoom(ctx);
   if (stage === 'wreck') return wreckRoom(ctx);
   if (stage === 'night') return lastBeach(ctx);

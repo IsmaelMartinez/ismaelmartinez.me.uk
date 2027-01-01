@@ -21,14 +21,14 @@ const spots = (all: string): Spot[] => all.trim().split(/\s+/) as Spot[];
 const ONE: Record<Flat, readonly Spot[]> = {
   take: spots(`snail sea prints castle camp light path wreck rules slept back shop door tally up phone bollard fisher ferry sign booth captain van
     out portrait pipes fire menu sink lawyer donkey dolors quim down band stall statue tower hamish church banner shopdoor father calendar slate counter scales urn porthole hatch
-    cushion chart darts register`),
+    cushion chart darts register bill hooks card bulb`),
   use: spots(`snail prints camp light crab rules thistle gull slept pots boots tomatoes fisher sign portrait fire bottles loaf eggs lawyer donkey dolors quim ham
-    band tower hamish nuria hat banner father calendar gerald shelf tenant cushion chart darts register`),
+    band tower hamish nuria hat banner father calendar gerald shelf tenant cushion chart darts register bill card bulb`),
   talk: spots(`sea prints chair camp trumpet light hill path wreck rules thistle towel slept back shop tally poster up pots boots tomatoes ferry sign van
     out pipes fire menu bottles loaf eggs sink ham down stall fountain church hat banner shopdoor drawers father calendar till shelf
     burn bridge signpost still yard copper samples book hook soup street slate counter scales urn block belts notice case tables service roll teapot porthole heap gate
-    cushion chart darts register`),
-  moan: spots('snail prints trumpet tenant back bollard van out loaf down cushion chart darts register'),
+    cushion chart darts register bill hooks card bulb`),
+  moan: spots('snail prints trumpet tenant back bollard van out loaf down cushion chart darts register bill hooks card bulb'),
   give: spots('donkey cow cat gull bollard goat dog waiter')
 };
 /** Whoever is offered nothing at all has something to say about it. */
@@ -36,9 +36,13 @@ const NOTHING: Partial<Record<Spot, Speaker>> = {
   captain: 'captain', fisher: 'fisher', dolors: 'dolors', quim: 'quim', granny: 'granny', lawyer: 'lawyer', gerald: 'gerald', hamish: 'hamish', nuria: 'nuria', tower: 'tower', band: 'piper', troll: 'troll', angels: 'gordon', avia: 'avia', ferran: 'ferran'
 };
 
+/** What is in a frame, or on a wee board with its mouth open: each is a picture of its own, and is otherwise only on the wall. */
+const HUNG: readonly Spot[] = ['team', 'loch', 'trout'];
+
 /** What depends on how things stand. */
 function depends(s: Story, verb: Flat, spot: Spot): LineKey | Beat[] | null {
   const f = s.flags;
+  if (HUNG.includes(spot) && verb !== 'give') return `quip.${verb}.hung`;
   const indoors = s.place === 'pub' || s.place === 'shop' || s.place === 'butcher';
   switch (`${verb}.${spot}`) {
     case 'take.sky': return indoors ? 'quip.take.skyIn' : s.place === 'still' || s.place === 'wreck' ? 'quip.take.skyUp' : 'quip.take.sky';
@@ -77,7 +81,7 @@ const ON: Partial<Record<Spot, readonly ('any' | Item)[]>> = {
   pots: ['any', 'boot'], booth: ['any'], ferry: ['any'], light: ['any'], tally: ['any', 'boot', 'four'], tomatoes: ['any', 'rubbed', 'sandwich'],
   chair: ['any', 'empty', 'full'], prints: ['any'], trumpet: ['any'], towel: ['any'], rules: ['any'], thistle: ['any', 'empty', 'full'],
   counter: ['any'], block: ['any'], urn: ['any'], stall: ['pancetta'], menu: ['pancetta'], banner: ['towel'], poster: ['any'],
-  cushion: ['any'], chart: ['any'], darts: ['any'], register: ['any']
+  cushion: ['any'], chart: ['any'], darts: ['any'], register: ['any'], bill: ['any'], hooks: ['any'], card: ['any'], bulb: ['any'], team: ['any'], loch: ['any'], trout: ['any']
 };
 /** Whatever is as good as another of the same. */
 const SAME: Partial<Record<Item, Item>> = { sandwich: 'rubbed', fishy: 'rubbed', full: 'empty' };
@@ -92,6 +96,7 @@ export function offered(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (known.includes(item)) return paco(`quip.on.${spot}.${SAME[item] ?? item}` as LineKey);
   // What can be done with a cask is told elsewhere.
   if (!known.includes('any') || item === 'empty' || item === 'full') return null;
+  if (HUNG.includes(spot)) return paco('quip.on.hung.any');
   return paco(spot === 'towel' && !s.flags.cowGone ? 'quip.on.towel.cow' : (`quip.on.${spot}.any` as LineKey));
 }
 
@@ -119,7 +124,7 @@ export function mine(s: Story, verb: Verb, item: Item): Beat[] | null {
 
 /** For the test: everything here that is counted. */
 export const QUIPPED = [...(Object.keys(ONE) as Flat[]).flatMap(v => ONE[v].map(spot => `quip.${v}.${spot}`)), ...Object.keys(NOTHING).map(who => `quip.give.${who}`),
-  'quip.cask', ...['talk.clock', 'talk.plant', 'take.sky', 'talk.sky', 'take.hill', 'take.nuria', 'take.granny', 'talk.patch', 'use.towel', 'use.booth', 'take.street', 'use.slate'].map(k => `quip.${k}`),
+  'quip.cask', ...[...HUNG.flatMap(spot => (['take', 'use', 'talk', 'moan'] as const).map(v => `${v}.${spot}`)), 'talk.clock', 'talk.plant', 'take.sky', 'talk.sky', 'take.hill', 'take.nuria', 'take.granny', 'talk.patch', 'use.towel', 'use.booth', 'take.street', 'use.slate'].map(k => `quip.${k}`),
   ...(['talk', 'moan'] as const).flatMap(v => MINE[v]!.map(item => `quip.${v}.my.${item}`))];
 
 /** Two things that have nothing to do with one another, and get on. */

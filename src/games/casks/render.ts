@@ -20,7 +20,7 @@ import { gripOf } from './figure';
 import { mountain } from './helpings';
 import { drawCaller, drawMum, inTheBox, MUM_WORDS, onThePhone } from './mum';
 import { CAPTION, drawPromises, reading } from './papers';
-import { inked, PIXEL, stamp, within } from './pixels';
+import { inked, paned, PIXEL, stamp, within } from './pixels';
 import { paco } from './paco';
 import { turnedTo } from './gaze';
 import { BANK, bathing, BURN, ENTRY, H, hatted, headIn, HEADS, held, HURLED, PLACE_NAMES, seated, SETTLED as MOVED_IN, SPLASH, STEEPLE, W } from './places';
@@ -250,6 +250,12 @@ const KEPT = 8;
 const QUIET = 6;
 /** And so many more after a change, which has enough to do. */
 const SETTLED = 20;
+/** How many columns of a place are painted ahead in one frame, how many quiet frames come between one strip and the next, and for how many thousandths of a second what is wanted now is painted before the browser has its turn. */
+const STRIP = 130;
+/** The first strip of a place is narrow, because whatever has never been painted before is slow the first time. */
+const FIRST = 30;
+const BREATH = 2;
+const HURRY = 40;
 
 interface Baked {
   stage: Stage;
@@ -259,6 +265,8 @@ interface Baked {
   near: StaticLayer | null;
   /** What is out there in the fog, as shapes. */
   murk: Partial<Murk> | null;
+  /** The layer that is being painted, and as far as which column it has been. */
+  begun: { made: StaticLayer; paper: Ctx; done: number } | null;
 }
 
 /** Seconds for the fog to go, and to come. */
@@ -267,26 +275,42 @@ const LIFTS = 0.9;
 /** Something is going on that is worth looking at, and the street is left to it. */
 const staged = (f: Frame): boolean => f.cued !== null || f.story.talk !== null || (f.speaking !== null && f.speaking !== 'paco') || aloft(f.paco) || f.paco.turn !== 0 || !!f.story.dance || (f.line !== null && (f.line.key.startsWith('court.') || f.line.key.startsWith('throw.'))) || (f.splash !== null && f.splash < 4);
 
+/** What a place is kept under: indoors it is the same in any weather, but for the distillery, whose open roof is painted along with the room. */
+export const keyOf = (of: Stage, by: Weather): string => (outdoors(of) || of === 'still' ? `${of} ${by}` : of);
+
 /** Where a finished layer is looked at. */
 let peek: Ctx | null = null;
 
-/** Paints the next of the layers a picture still wants, and says whether there was one. Nothing is far away indoors, and nothing is near in the house. */
-function bake(set: Baked): boolean {
+/**
+ * Paints the next of the layers a picture still wants, or the next strip of it
+ * where there is no hurry, and says whether there was anything to paint.
+ * Nothing is far away indoors, and nothing is near in the house.
+ */
+function bake(set: Baked, hurry = true): boolean {
   const { stage, weather } = set;
-  const layer = (wide: number, paint: (c: Ctx, s: Stage, w: Weather) => void): StaticLayer => {
-    const made = createStaticLayer(Math.ceil(wide / PIXEL) * PIXEL, H, c => {
-      paint(c, stage, weather);
-      // A canvas only takes notes until somebody looks at it, and would do all the work in the frame that shows it.
-      peek ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-      peek.drawImage(c.canvas, 0, 0);
-      peek.getImageData(0, 0, 1, 1);
-    });
-    made.rebuild(1 / PIXEL);
+  const layer = (wide: number, paint: (c: Ctx, s: Stage, w: Weather) => void, strip = STRIP): StaticLayer | null => {
+    if (!set.begun) {
+      let paper: Ctx | null = null;
+      const made = createStaticLayer(Math.ceil(wide / PIXEL) * PIXEL, H, c => void (paper = c));
+      made.rebuild(1 / PIXEL);
+      set.begun = { made, paper: paper!, done: 0 };
+    }
+    const { made, paper, done } = set.begun;
+    const all = paper.canvas.width;
+    const to = hurry ? all : Math.min(all, done + (done ? strip : Math.max(FIRST, strip - STRIP + FIRST)));
+    paned(paper, done, to, () => paint(paper, stage, weather));
+    // A canvas only takes notes until somebody looks at it, and would do all the work in the frame that shows it.
+    peek ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+    peek.drawImage(paper.canvas, -done, 0);
+    peek.getImageData(0, 0, 1, 1);
+    set.begun.done = to;
+    if (to < all) return null;
+    set.begun = null;
     return made;
   };
   if (!set.main) set.main = layer(stageWidth(stage), paintPlace);
   else if (!set.far && outdoors(stage)) set.far = layer(farWidth(stage), paintFar);
-  else if (!set.near) set.near = layer(nearWidth(stage), paintNear);
+  else if (!set.near) set.near = layer(nearWidth(stage), paintNear, Infinity);
   else if (weather === 'fog' && outdoors(stage) && !whole(set.murk)) set.murk = murk(stage, set.murk);
   else return false;
   return true;
@@ -312,8 +336,8 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
   const kept = new Map<string, Baked>();
   /** The layers of a place in a weather, painted or not, which are now the last to be let go of. */
   function baked(of: Stage, by: Weather): Baked {
-    const key = outdoors(of) ? `${of} ${by}` : of;
-    const set = kept.get(key) ?? { stage: of, weather: by, far: null, main: null, near: null, murk: null };
+    const key = keyOf(of, by);
+    const set = kept.get(key) ?? { stage: of, weather: by, far: null, main: null, near: null, murk: null, begun: null };
     kept.delete(key);
     kept.set(key, set);
     for (const old of kept.keys()) if (kept.size > KEPT) kept.delete(old);
@@ -733,7 +757,13 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (quiet < QUIET) return;
     quiet = 0;
     if (nights?.ahead(f)) return;
-    for (const [where, by] of ahead(f.story)) if ((here || !past(where)) && bake(baked(where, by))) return;
+    for (const [where, by] of ahead(f.story)) {
+      if (!here && past(where)) continue;
+      const set = baked(where, by);
+      if (!bake(set, false)) continue;
+      if (set.begun) quiet = QUIET - BREATH;
+      return;
+    }
   }
 
   /** The sky over the far layer, painted when a frame first has room for it, and what the last picture was of. */
@@ -814,9 +844,9 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     // The bridge has a hump, and so has whoever is on it, unless he is being thrown off.
     if (now === 'hill' && f.cued?.name !== 'dunk' && !inBurn(f)) f.paco.y -= rise(f.paco.x, f.paco.y);
     const set = baked(now, s.weather);
-    // Whatever is not ready yet is painted a layer to a frame, and what was on show stays until it is.
+    // Whatever is not ready yet is painted for as long as a frame may take, and what was on show stays until it is done.
     // The first picture as well, or a phone can do nothing else for as long as a second.
-    if (bake(set)) return;
+    for (const began = performance.now(); bake(set); ) if (performance.now() - began > HURRY) return;
     if (set !== shown) quiet = -SETTLED;
     if (shown && stage !== now) turned = null;
     else if (shown && weather !== s.weather) turned = { from: weather, at: f.clock };
@@ -837,7 +867,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
           page.drawImage(small, 0, 0, W, H);
           return;
         }
-      } else bake(quay);
+      } else bake(quay, false);
     }
     const there = visible(s);
     const says = (who: Speaker) => f.speaking === who;

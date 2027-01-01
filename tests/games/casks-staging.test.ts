@@ -62,6 +62,7 @@ describe('Two Casks: staging', () => {
 
   it('makes room on the quay for a table before it is looked at', () => {
     const s = staged('harbour', 'sun', ['cowGone', 'quest', 'hat', 'down', 'crossed', 'angels', 'sent', 'washed', 'against', 'given', 'courted'], ['full', 'table', 'tenner', 'ticket']);
+    s.count.ended = 1;
     const first = act(s, 'use', 'ferry');
     run(s, first);
     const list = [...told(first), ...(s.talk === 'leaving' ? told(choose(s, 'all')) : [])];

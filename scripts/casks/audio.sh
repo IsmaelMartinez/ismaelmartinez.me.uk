@@ -113,7 +113,8 @@ done_all
 also shot moo 275154_4745081 0 1.65
 also shot bray 763352_13999124 0.2 2.35
 also shot ring 38229_305574 0.3 2.6
-also shot plates 128285_60825 0 2.1 '' 8
+# A heap of small sharp noises is a crackle unless the sharpness is taken off it.
+also shot plates 128285_60825 0 2.1 'lowpass=f=5000' 8
 done_all
 also shot door 219492_4056007 0 1.4 '' 6
 also shot paper 710764_15274928 0 3 'lowpass=f=6000' 14

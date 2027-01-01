@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createGameAudio, type GameAudio } from '../../src/games/engine';
 import { PLACE_NAMES } from '../../src/games/casks/places';
 import { KNOCKS, PEALS } from '../../src/games/casks/knocks';
-import { bedsFor, bent, CEILING, createSound, LATE, letsOut, playCue, playLine, rings, STEPS, type Shot, type Sound } from '../../src/games/casks/sound';
+import { bedsFor, bent, CEILING, createSound, LATE, letsOut, MANNERS, PACES, playCue, playLine, rings, STEPS, type Shot, type Sound } from '../../src/games/casks/sound';
 import { crowded, hushAt, LEVEL } from '../../src/games/casks/soundtrack';
 import type { Cue, Weather } from '../../src/games/casks/story';
 import type { LineKey } from '../../src/games/casks/lines/en';
@@ -184,11 +184,44 @@ describe('no sound begins or ends with a click', () => {
     }
   });
 
+  it('is as loud where a bed meets its own beginning as anywhere else', async () => {
+    const { go, sources, speakers } = rig();
+    await go(12, s => s.update('pub', 'sun'));
+    const beds = sources.filter(s => s.buffer && s.until - s.from > 5).sort((a, b) => a.from - b.from);
+    const [one, two] = beds.map(s => own(s, speakers).gain);
+    expect(two).toBeDefined();
+    // Two stretches of a noise have nothing to do with one another, so it is their powers that add up.
+    for (let t = beds[1].from + 0.01; t < beds[0].until - 0.01; t += 0.05) expect(one.when(t) ** 2 + two.when(t) ** 2).toBeGreaterThan(0.94);
+  });
+
+  it('lets somebody begin before a gull, a foghorn or a drip has anything to add', async () => {
+    const { go, sources, sound } = rig();
+    sound.ready();
+    await go(12, s => s.update('still', 'sun'));
+    const due = sources.map(s => s.from);
+    expect(due.length).toBeGreaterThan(2);
+    const again = rig();
+    again.sound.ready();
+    const spoken = due[1] - 0.1;
+    let told = false;
+    await again.go(12, (s, t) => {
+      if (!told && t >= spoken) {
+        told = true;
+        s.line('hat.yes');
+      }
+      s.update('still', 'sun');
+    });
+    const then = again.sources.map(s => s.from);
+    expect(then[0]).toBeCloseTo(due[0], 1);
+    expect(then[1]).toBeGreaterThan(spoken + MANNERS - 0.05);
+  });
+
   it('is down before the page goes to sleep, and comes up again', async () => {
     const { ctx, speakers, sound, go, jump } = rig();
     const pub = (s: Sound) => s.update('pub', 'sun');
-    await go(5, pub);
-    const loud = speakers.out(4.99);
+    // Before its end is laid on its beginning, where two flat lines are more than one.
+    await go(3.5, pub);
+    const loud = speakers.out(3.49);
     expect(loud).toBeGreaterThan(0.2);
     sound.rest(true);
     ctx.currentTime += 0.09;
@@ -197,7 +230,7 @@ describe('no sound begins or ends with a click', () => {
     sound.rest(false);
     await go(2, pub);
     expect(speakers.out(ctx.currentTime - 0.01)).toBeGreaterThan(loud * 0.8);
-    expect(jump(4.9, ctx.currentTime)).toBeLessThan(0.03);
+    expect(jump(3.4, ctx.currentTime)).toBeLessThan(0.03);
   });
 });
 
@@ -264,6 +297,23 @@ describe('what is seen to make a noise makes one', () => {
     expect(line('angels.snore')[0]).toMatchObject({ name: 'sigh', rate: 0.5 });
     expect(line('slice.silence')).toMatchObject([{ name: 'plates', at: 0.4 }]);
     expect(Math.min(...line('glass.phone').filter(h => h.name === 'plates').map(h => h.level))).toBeGreaterThan(0.3);
+  });
+  it('has a crowd heard wherever one shouts, and the fish come out of the water when it is seen to', () => {
+    for (const key of ['pub.crowd', 'hat.crowd', 'sail.fernando'] as const) expect(line(key).map(h => h.name), key).toEqual(['cheer']);
+    const fish = askedFor(play => playCue(play, 'catch', 'fog'));
+    expect(fish[0]).toMatchObject({ name: 'plop', at: 0.55 });
+  });
+  it('never brays twice alike running, nor puts two things in a pocket with one noise', async () => {
+    for (const name of ['bray', 'take'] as const) {
+      const { sound, sources, go } = rig();
+      sound.ready();
+      const n = PACES[name]!.length;
+      await go(n * 2, (s, t) => Math.abs(t - Math.round(t)) < 1e-6 && s.cue(name, 'sun'));
+      const paces = sources.map(s => s.playbackRate.value);
+      expect(paces.length).toBe(n * 2);
+      expect(new Set(paces).size).toBe(n);
+      paces.slice(1).forEach((p, i) => expect(p).not.toBe(paces[i]));
+    }
   });
   it('has the angels begin when it is said that they do, and not while he is still being asked', () => {
     expect(askedFor(play => playCue(play, 'seats', 'sun'))).toEqual([]);

@@ -183,6 +183,7 @@ describe('Two Casks: the weekend', () => {
     home(s);
     moanUntil(s, 'sun');
     play(s, 'talk', 'captain');
+    expect(pick(s, 'all')).toContain('sail.many');
     const away = [...pick(s, 'all'), ...onward(s)];
     const at = (line: string) => away.indexOf(line as (typeof away)[number]);
     expect(at('sail.monday')).toBe(at('sail.1974') + 1);

@@ -15,6 +15,7 @@ import { H, W, WIDTH } from './places';
 import type { Outdoors } from './scene';
 import { HAT, squareShapes } from './square';
 import type { Story } from './story';
+import { drawFisher, SEAT } from './quayside';
 import { rough } from './tones';
 import { beam } from './weather';
 import { deckShapes, hillShapes } from './later';
@@ -50,17 +51,20 @@ interface Sheet {
   canvas: HTMLCanvasElement;
   /** Where the lights are, in units of the place. */
   lamps: [x: number, y: number, r: number][];
+  /** How many of its painters have been yet, and whether that is all of them. */
+  done: number;
+  ready: boolean;
 }
 
-/** A place's own painters, each run once and then filled in flat, but for the lights. */
-function flatten(wide: number, all: Shapes['back']): Sheet {
+/** A place's own painters, each run once and then filled in flat, but for the lights: the next of them, since one is a frame's work. */
+function flatten(wide: number, all: Shapes['back'], had?: Sheet): Sheet {
   const [w, h] = [Math.ceil(wide / PIXEL), H / PIXEL];
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = had?.canvas ?? Object.assign(document.createElement('canvas'), { width: w, height: h });
   const c = canvas.getContext('2d', { willReadFrequently: true })!;
   const lamps: Sheet['lamps'] = [];
-  all.forEach(([depth, paint], n) => {
+  const n = had?.done ?? 0;
+  if (n < all.length) {
+    const [depth, paint] = all[n];
     const sheet = document.createElement('canvas');
     sheet.width = w;
     sheet.height = h;
@@ -89,7 +93,8 @@ function flatten(wide: number, all: Shapes['back']): Sheet {
     }
     s.putImageData(image, 0, 0);
     c.drawImage(sheet, 0, 0);
-  });
+  }
+  if (n < all.length - 1) return { canvas, lamps, done: n + 1, ready: false };
   // Only the lights nothing else has got in front of.
   const d = c.getImageData(0, 0, w, h).data;
   const cells = new Map<number, [x: number, y: number, n: number]>();
@@ -101,7 +106,7 @@ function flatten(wide: number, all: Shapes['back']): Sheet {
     cells.set(key, [cell[0] + x, cell[1] + y, cell[2] + 1]);
   }
   for (const [x, y, much] of cells.values()) if (much > 7) lamps.push([(x / much) * PIXEL, (y / much) * PIXEL, much > 26 ? 34 : 22]);
-  return { canvas, lamps };
+  return { canvas, lamps, done: n + 1, ready: true };
 }
 
 export interface Murk {
@@ -109,9 +114,12 @@ export interface Murk {
   back: Sheet;
   lost: Sheet;
 }
-/** The two halves of it one at a time, since each is a frame's work. */
-export const murk = (stage: Outdoors, had: Partial<Murk> | null): Partial<Murk> => ({ stage, ...had, [had?.back ? 'lost' : 'back']: flatten(WIDTH[stage], shapesOf(stage)[had?.back ? 'lost' : 'back']) });
-export const whole = (m: Partial<Murk> | null): m is Murk => !!m?.lost;
+/** The two halves of it, a painter at a time. */
+export function murk(stage: Outdoors, had: Partial<Murk> | null): Partial<Murk> {
+  const half = had?.back?.ready ? 'lost' : 'back';
+  return { stage, ...had, [half]: flatten(WIDTH[stage], shapesOf(stage)[half], had?.[half]) };
+}
+export const whole = (m: Partial<Murk> | null): m is Murk => !!m?.lost?.ready;
 
 /** Light in fog: rings of it, one inside another, and one more a little way off. */
 function halo(ctx: Ctx, x: number, y: number, r: number, color = '255,232,170'): void {
@@ -165,6 +173,14 @@ function beasts(ctx: Ctx, stage: Outdoors, s: Story, t: number, seen: Seen): voi
         for (const q of [-1, 0, 1]) poly(c, '#000', x + q * 15 - 8, y - 30 + Math.abs(q) * 5, x + q * 15 + 5, y - 46 + Math.abs(q) * 7, x + q * 15 + 8, y - 28 + Math.abs(q) * 5);
       }
     });
+    // Nearer by than that there is only an old man, and what the fog has of him it keeps the shape of, or he would stop at the knees.
+    const far = Math.abs(seen.him - SEAT);
+    if (far >= 80 && far < 320) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, Math.ceil((320 - far) / 20) / 4);
+      flat(ctx, 'near', c => drawFisher(c, SEAT, 300, 'still', false, t, 1, null));
+      ctx.restore();
+    }
   }
   // And whatever is somebody of its own there, out of its own drawings, until he is near enough to be told who.
   for (const { x, depth, draw, eyes: [ex, ey, apart, color] } of shapesOf(stage).out?.(s, t) ?? []) {

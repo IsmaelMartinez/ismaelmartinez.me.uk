@@ -187,7 +187,9 @@ function together(s: Story, item: Item, spot: Spot): Beat[] {
       if (spot === 'empty' || spot === 'rules' || spot === 'cow') return fer(`nt.paint.${spot}`);
       break;
   }
-  return next(s, 'nt.with', 'nt.no.with1', 'nt.no.with2', 'nt.no.with3');
+  // Where it would sooner be, which is said once of each.
+  const own = `nt.not.${item === 'message' && s.flags.thrown ? 'message2' : item}` as LineKey;
+  return asked(s, own) ? next(s, 'nt.with', 'nt.no.with1', 'nt.no.with2', 'nt.no.with3') : [...fer(own), ask(own)];
 }
 
 type Told = readonly (readonly [Speaker, LineKey])[];
@@ -195,11 +197,11 @@ type Told = readonly (readonly [Speaker, LineKey])[];
 const OWN: Partial<Record<Verb, Partial<Record<Spot, Told>>>> = {
   take: { thistle: [['fernando', 'nt.take.thistle']], towel: [['fernando', 'nt.take.towel']], empty: [['fernando', 'nt.take.empty']], trumpet: [['fernando', 'nt.look.trumpet']] },
   use: {
-    path: [['fernando', 'nt.use.path']], trumpet: [['title', 'nt.use.trumpet'], ['fernando', 'nt.use.trumpet2']], rules: [['fernando', 'nt.use.rules']], wreck: [['title', 'nt.use.wreck']],
+    sky: [['fernando', 'nt.use.sky']], path: [['fernando', 'nt.use.path']], trumpet: [['title', 'nt.use.trumpet'], ['fernando', 'nt.use.trumpet2']], rules: [['fernando', 'nt.use.rules']], wreck: [['title', 'nt.use.wreck']],
     empty: [['fernando', 'nt.use.empty']], full: [['fernando', 'nt.use.full']], light: [['fernando', 'nt.look.light']], hill: [['fernando', 'nt.look.hill'], ['title', 'nt.use.hill']], hollow: [['fernando', 'nt.use.hollow']]
   },
   talk: {
-    crab: [['fernando', 'nt.talk.crab'], ['title', 'nt.talk.crab2'], ['fernando', 'nt.talk.crab3']], hollow: [['fernando', 'nt.talk.hollow']], wreck: [['title', 'nt.use.wreck']], gull: [['fernando', 'nt.praise.gull'], ['gull', 'gull.says']]
+    sky: [['fernando', 'nt.talk.sky']], crab: [['fernando', 'nt.talk.crab'], ['title', 'nt.talk.crab2'], ['fernando', 'nt.talk.crab3']], hollow: [['fernando', 'nt.talk.hollow']], wreck: [['title', 'nt.use.wreck']], gull: [['fernando', 'nt.praise.gull'], ['gull', 'gull.says']]
   },
   moan: {
     towel: [['fernando', 'nt.praise.towel'], ['title', 'nt.praise.towel2']], dry: [['fernando', 'nt.praise.dry']], thistle: [['fernando', 'nt.praise.thistle'], ['title', 'nt.praise.thistle2']],
@@ -228,7 +230,7 @@ export function night(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   // Once it is dark there is only the one thing to be done with a bed, whatever it is called.
   if (spot === 'hollow' && f.blanket) return toBed();
   if (spot === 'cow') return cow(s, verb) ?? shrug(s, verb);
-  if (spot === 'sky' && verb === 'moan') return moon(s);
+  if (spot === 'sky' && (verb === 'moan' || (f.blanket && (verb === 'talk' || verb === 'use')))) return moon(s);
   if (spot === 'crab' && verb === 'moan') return [...fer('nt.praise.crab'), ...(f.bottled ? [] : [...title('nt.praise.crab2'), ask('nt.grip')])];
   if ((spot === 'donkey' && (verb === 'talk' || verb === 'use')) || (spot === 'prints' && verb === 'use')) return f.waltzed ? [...fer('nt.talk.donkey'), ...title('nt.talk.donkey2'), ...fer('nt.talk.donkey3')] : mayI();
   if (verb === 'look') {

@@ -10,7 +10,7 @@ import {
 import { theWar } from './echoes';
 import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
-import { carved, flyting, goatTalk, mild, over } from './bridge';
+import { carved, flyting, goatTalk, mild, noted, over } from './bridge';
 import { amiss, chat, seeksHat, topics, type Amiss } from './talk';
 import { FAR_OFF, furniture, turned, war } from './rooms';
 import { lastNight } from './lastbeach';
@@ -138,6 +138,8 @@ export function eat(s: Story): Beat[] {
 export function held(s: Story, verb: Verb, item: Item): Beat[] | null {
   if (item === 'plate' && verb === 'use') return eat(s);
   if (s.place !== 'house') return null;
+  // Sitting down, and not without company.
+  if (item === 'pancetta' && verb === 'use' && has(s, 'plate')) return paco('use.pancettaSat');
   if (verb === 'moan') return offToWar(s, war(s, item));
   // The light, and the choir. It is still a cauliflower.
   if (item === 'plate' && verb === 'look' && times(s, 'look.plate') === 1) return [cue('cauliflower'), ...say('title', 'plate.light'), ...paco('plate.hopes'), again('look.plate')];
@@ -188,7 +190,18 @@ function offToWar(s: Story, told: Beat[] | null): Beat[] | null {
 /** Whether he has got up in the middle of his dinner. */
 const dining = (s: Story): boolean => !!s.flags.sawHouse && !s.flags.washed && !asked(s, 'avia.table');
 
+/** His place, and whatever is on the cloth in front of it: he sits down to it, and if there is a plate he eats it. */
+function atTable(s: Story, verb: Verb, item?: Item): Beat[] | null {
+  if (verb === 'moan') return offToWar(s, war(s, has(s, 'plate') ? 'plate' : 'cloth'));
+  if (verb === 'look') return paco(has(s, 'plate') ? 'look.dinnerPlate' : 'look.dinner');
+  if (verb === 'take') return say('avia', 'take.dinner');
+  if (verb !== 'use' && verb !== 'give') return null;
+  if (item && item !== 'plate') return item === 'pancetta' ? say('avia', 'avia.pancetta') : item === 'empty' || item === 'full' ? null : say('avia', 'show.dinner.any');
+  return has(s, 'plate') ? eat(s) : avia(s);
+}
+
 function inHouse(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
+  if (spot === 'dinner') return atTable(s, verb, item);
   if (verb === 'moan') return offToWar(s, war(s, spot));
   if (spot === 'front' && verb === 'use' && !item) {
     if (has(s, 'plate')) return say('avia', 'front.plate');
@@ -315,6 +328,8 @@ function onHill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (item === 'thistle') return say('troll', 'show.troll.thistle');
     if (item === 'tenner' || item === 'pound') return say('troll', 'show.troll.money');
     if (item === 'pancetta' || item === 'boot') return say('troll', `show.troll.${item}`);
+    // The best of them are on the back of it, and reading them out is how it is done.
+    if (item === 'receipt' && !s.flags.crossed && noted(s).length) return [...paco('troll.notes'), ...say('troll', 'troll.notes2'), ...flyting(s)];
     return say('troll', (['show.troll.any1', 'show.troll.any2', 'show.troll.any3', 'show.troll.any4'] as const)[times(s, 'shown.troll') % 4]).concat(again('shown.troll'));
   }
   if (item === 'towel' && spot === 'cow') return paco('cow.towel');

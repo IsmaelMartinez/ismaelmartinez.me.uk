@@ -28,3 +28,15 @@ export function toSay({ verb, held, pointed, other }: Chosen, order: Order | nul
 
 /** A press on a verb picks it, and a press on the one that is picked puts it back. */
 export const picked = (now: Verb | null, pressed: Verb | null): Verb | null => (now === pressed ? null : pressed);
+
+/** What a verb was pressed on with nothing in his hand: the somebody came first, and the thing may still be on its way. */
+export interface Waits {
+  verb: 'give' | 'use';
+  to: Spot | 'self';
+  /** How things stood when it was pressed. If anything came of it, it has been answered and waits for nothing. */
+  then: string;
+}
+/** Whoever says to whom before saying what has said all of it, in the other order. */
+export const waitsFor = (verb: Verb | null, held: Item | null, to: Spot | 'self', then: string): Waits | null => (!held && (verb === 'give' || verb === 'use') ? { verb, to, then } : null);
+/** What is being waited for still, if it is. */
+export const stillWaits = (waits: Waits | null, now: string): Waits | null => (waits && waits.then === now ? waits : null);

@@ -15,7 +15,7 @@ import { rollAt } from './pub';
 import { PLAYS } from './acting';
 import { album } from './album';
 import { portion } from './balloons';
-import { dodge, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
+import { bodyAt, dodge, FACE, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
 import { aloft, cameraFor, cameraIn, createRenderer, dealing, directed, HOMEWARDS, mouthOf, stageOf, strollOf, type Mouth, type Vision } from './render';
 import { LOFT, stageWidth } from './scene';
 import { DOWNPOUR } from './square';
@@ -27,13 +27,14 @@ import { BLUNT, NIGHTS, VERSES, act, begin, choices, choose, combine, createStor
 import { paintTitle } from './title';
 import { ASIDES, BRIDGE_LOSE, BRIDGE_WIN, hears } from './bridge';
 import { createStanding, verdictOf } from './verdict';
-import { backAshore, riddles, serene } from './ferry';
+import { backAshore, ends, riddles, serene } from './ferry';
 import { scorecard, type Foe } from './marks';
 import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { onThePhone } from './mum';
 import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
-import { picked, toSay, type Order } from './order';
+import { leftIn, self, served, sitDown } from './me';
+import { picked, stillWaits, toSay, waitsFor, type Order, type Waits } from './order';
 import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, questionOf, whereabouts, words } from './question';
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
 import { landed } from './ways';
@@ -245,8 +246,12 @@ export function initCasksGame(): void {
   let held: Item | null = null;
   let pointed: Spot | null = null;
   let other: Item | null = null;
-  /** Whether the pointer is on him, with something in his hand that could be used on himself. */
+  /** Whether the pointer is on him, or the keyboard, with a verb picked or something in his hand that could be used on himself. */
   let himself = false;
+  /** Whoever a verb was pressed on before there was anything to do it with. */
+  let waits: Waits | null = null;
+  /** What he has only looked at, and may think that he has picked up. */
+  let glanced: Item | null = null;
   /** Seconds left of everything here wearing its name, or of one thing being pointed out. */
   let shown = 0;
   let lit: { spot: Spot; left: number } | null = null;
@@ -284,7 +289,10 @@ export function initCasksGame(): void {
   const overhead = (spot: Spot): boolean => spot === 'sky' && (story.place === 'night' || !INDOORS.includes(story.place));
 
   function sayWhat(): void {
-    const { verb: v, spot: on, item: hand } = toSay({ verb, held, pointed, other: !!other }, going?.order ?? null, spot => plain(spot, story));
+    const due = !verb && !held && !himself ? still() : null;
+    const owed = due && (!pointed || pointed === due.to) ? due : null;
+    const mine = himself || owed?.to === 'self';
+    const { verb: v, spot: on, item: hand } = toSay({ verb: verb ?? owed?.verb ?? (himself ? 'look' : null), held, pointed: owed && owed.to !== 'self' ? owed.to : pointed, other: !!other }, going?.order ?? null, spot => plain(spot, story));
     const talking = story.talk !== null && !busy();
     // A bout has the score there from its first line to its last.
     root.classList.toggle('is-asked', talking || BOUTS.has(story.talk));
@@ -305,11 +313,13 @@ export function initCasksGame(): void {
       told.textContent = !busy() && uncomplaining(story) ? (fedUp(story) ? sentence('{verb} {thing}', { verb: verbName('moan'), thing: nameOf('sky') }) : lines[keyed ? 'ui.tapKey' : 'ui.tap']) : '\u00a0';
       return;
     }
-    const thing = himself && hand ? lines[story.place === 'night' ? 'ui.fernando' : 'ui.paco'] : on ? nameOf(on) : other && other !== hand ? lines[itemName(story, other)] : '';
+    const thing = mine ? me() : on ? nameOf(on) : other && other !== hand ? lines[itemName(story, other)] : '';
     const item = hand ? lines[itemName(story, hand)] : '';
     const form = v === 'give' ? 'to' : 'with';
-    const template = hand ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
-    const said = sentence(template, { verb: verbName(v), item, thing });
+    // To somebody, and with nothing yet: there is a gap in it for whatever is pressed next.
+    const gap = !hand && (mine || !!on) && (v === 'give' || !!owed);
+    const template = hand || gap ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
+    const said = sentence(template, { verb: verbName(v), item: gap ? (other ? lines[itemName(story, other)] : '…') : item, thing });
     told.textContent = story.place === 'night' ? `${lines['ui.fernando']}: ${said}` : said;
   }
 
@@ -369,19 +379,30 @@ export function initCasksGame(): void {
     score.setAttribute('aria-label', sentence(lines['ui.score'], { right: String(right), win: String(win), wrong: String(wrong), lose: String(lose) }));
   }
 
+  const me = (): string => lines[story.place === 'night' ? 'ui.fernando' : 'ui.paco'];
+
   function pickVerb(next: Verb | null): void {
+    waits = glanced = null;
     verb = picked(verb, next);
     held = null;
     refresh();
   }
 
+  /** He can be got at by Tab like anything else in the picture. */
+  const own = document.createElement('button');
+  own.type = 'button';
+  own.dataset.self = '';
+  /** Where he is in the picture, in the units of the place. */
+  const body = () => bodyOf({ x, y }, seated(story, { x, y }) ? y - SAT : story.place === 'hill' && !bathing(story, { x, y }) ? rise(x, y) : 0);
+
   /** Brings the buttons in line with the story. Only what changed is touched, so the keyboard keeps its place. */
   function refresh(): void {
     const there = visible(story);
     const { spot: onSpot, item: onItem } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
-    if (onSpot || onItem) last = onSpot ? `[data-spot="${onSpot}"]` : `[data-item="${onItem}"]`;
+    if (document.activeElement === own) last = '[data-self]';
+    else if (onSpot || onItem) last = onSpot ? `[data-spot="${onSpot}"]` : `[data-item="${onItem}"]`;
     spotBox.hidden = story.away || !!story.night;
-    const old = new Map([...spotBox.querySelectorAll<HTMLButtonElement>('button')].map(b => [b.dataset.spot as Spot, b]));
+    const old = new Map([...spotBox.querySelectorAll<HTMLButtonElement>('[data-spot]')].map(b => [b.dataset.spot as Spot, b]));
     let after: Element | null = null;
     for (const spot of SPOTS) {
       let button = old.get(spot);
@@ -403,6 +424,12 @@ export function initCasksGame(): void {
       button.setAttribute('aria-label', nameOf(spot));
       after = button;
     }
+    // He is pressed by the picture of him, wherever that has got to, and by the keyboard through this.
+    const [mx, my, mw, mh] = body();
+    const wide = WIDTH[story.place];
+    own.style.cssText = `pointer-events:none;left:${(mx / wide) * 100}%;top:${(my / H) * 100}%;width:${(mw / wide) * 100}%;height:${(mh / H) * 100}%`;
+    own.setAttribute('aria-label', me());
+    if (!own.parentElement) spotBox.append(own);
     for (const b of verbButtons) {
       b.setAttribute('aria-pressed', String(b.dataset.verb === verb));
       if (b.dataset.verb === 'moan') b.textContent = verbName('moan');
@@ -566,8 +593,9 @@ export function initCasksGame(): void {
   /** Shows what is marked in the picture, and whether help is being offered. */
   function mark(): void {
     spotBox.classList.toggle('is-shown', shown > 0);
+    own.hidden = shown > 0;
     hereButton.setAttribute('aria-pressed', String(shown > 0));
-    for (const b of spotBox.querySelectorAll<HTMLButtonElement>('button')) b.classList.toggle('is-lit', b.dataset.spot === lit?.spot);
+    for (const b of spotBox.querySelectorAll<HTMLButtonElement>('[data-spot]')) b.classList.toggle('is-lit', b.dataset.spot === lit?.spot);
     // The one verb that nobody would think of, until he has used it once.
     const slow = uncomplaining(story) && !busy() && (story.asked.includes('pushed') || idle > IDLE);
     verbButtons.find(b => b.dataset.verb === 'moan')!.classList.toggle('is-called', slow && verb !== 'moan');
@@ -600,6 +628,7 @@ export function initCasksGame(): void {
   }
 
   function ask(): void {
+    waits = glanced = null;
     const { move } = step(story);
     meant = nudged(story) && 'spot' in move ? move.spot : null;
     stuck.helped();
@@ -724,9 +753,14 @@ export function initCasksGame(): void {
     // The ham that is being spoken to.
     if (story.flags.hiding && who !== 'paco') off.push([mouthOf('paco', story, { x, y }, sitting, camera).x - 22, 146, 44, 50]);
     off.push(...faces(who));
+    // Nor, if it can be helped, over what whoever is speaking does with his hands, nor over the rest of Paco.
+    const besides: Box[] = [];
+    const spoken = !story.night && !story.dance && !at.below && !at.beside && !FACELESS.includes(who) && who !== 'paco' && FACE[who] === undefined;
+    if (spoken && stageOf(story) !== 'deck') besides.push(bodyAt(at.x, at.y));
+    if (standing && !sitting && !bathing(story, { x, y })) besides.push(bodyAt(x, y - 92));
     // In a picture from closer to, none of that is where it was.
     if (unpacking(story, line) || choral({ story, line: line && { key: line, age: 0 }, cued: null }) || ((who === 'paco' || who === 'fernando') && !at.beside && !at.below && aloft({ x, y }))) off.length = 0;
-    const [px, py] = dodge([middle - broad / 2, foot - deep, broad, deep], off, [left, over, across, ch * unit]);
+    const [px, py] = dodge([middle - broad / 2, foot - deep, broad, deep], off, [left, over, across, ch * unit], besides);
     middle = px + broad / 2;
     foot = py + deep;
     // From here on it is the page: the middle of the box and the foot of it, with the room that is kept for the tail.
@@ -956,7 +990,6 @@ export function initCasksGame(): void {
       place(beat.who);
       sound.voice(beat.who);
       sound.line(beat.line);
-      if (beat.line === 'pub.crowd') sound.cue('cheer', story.weather);
     } else {
       was = story.place;
       const { dance } = story;
@@ -997,22 +1030,46 @@ export function initCasksGame(): void {
     if (Math.abs(to[0] - x) > 2) face = to[0] > x ? 1 : -1;
   }
 
+  /** Whether a verb that was pressed on somebody is still waiting for a thing to do it with. */
+  const stood = (): string => JSON.stringify([story.place, story.items, story.flags, story.talk]);
+  const still = (): Waits | null => stillWaits(waits, stood());
+
+  /** Himself, pressed: with a thing, or with a verb and nothing else. */
+  function press(): void {
+    const [v, item] = [verb ?? 'look', held];
+    glanced = null;
+    waits = waitsFor(verb, held, 'self', stood());
+    // His dinner is eaten where it was put down for him.
+    if (served(story) && (item === 'plate' || (!item && (v === 'use' || v === 'give')))) {
+      [verb, held] = ['use', 'plate'];
+      return touch('dinner');
+    }
+    attempt(item ? handle(story, 'use', item) : self(story, v));
+  }
+
   function touch(spot: Spot): void {
     const v = verb ?? plain(spot, story);
     const item = held ?? undefined;
-    if (v === 'give' && !item) return attempt(act(story, v, spot));
+    const nudge = !verb && !held && glanced ? leftIn(story, glanced, spot) : [];
+    glanced = null;
+    waits = waitsFor(verb, held, spot, stood());
+    // But for his dinner, for which he goes back to his chair however it is asked for.
+    if (v === 'give' && !item && spot !== 'dinner') return attempt(act(story, v, spot));
     const { box, stand } = whereIs(spot);
     if (overhead(spot)) {
       about = null;
       return attempt(act(story, v, spot, item));
     }
+    // He is in his chair already, or he gets back into it from the end of the table.
+    if (spot === 'dinner' && seated(story, { x, y })) return attempt(act(story, v, spot, item));
+    const sits = spot === 'dinner' && (v === 'use' || v === 'give') && (!item || item === 'plate') ? sitDown : [];
     walkTo(stand, () => {
       about = spot;
       meant = null;
       const middle = box[0] + box[2] / 2;
       if (Math.abs(middle - x) > 6) face = middle > x ? 1 : -1;
       const next = { verb, held };
-      attempt(act(story, v, spot, item));
+      attempt([...nudge, ...sits, ...act(story, v, spot, item)]);
       // And whatever has been pressed since is still pressed when he has done it, with what he was to do it with.
       ({ verb, held } = next);
       refresh();
@@ -1024,13 +1081,22 @@ export function initCasksGame(): void {
 
   /** An item is taken in hand to be used on something: on another one, or, chosen twice, by itself. */
   function pocket(item: Item): void {
+    const due = !verb && !held && still();
+    waits = glanced = null;
+    if (due) {
+      verb = due.verb;
+      held = item;
+      return due.to === 'self' ? press() : touch(due.to);
+    }
     const v = verb ?? 'look';
+    if (v === 'use' && held === 'plate' && item === 'plate') return press();
     if (v === 'use' && held) return attempt(held === item ? handle(story, v, item) : combine(story, held, item));
     if (v === 'use' || v === 'give') {
       held = held === item ? null : item;
       refresh();
       return;
     }
+    if (!verb) glanced = item;
     attempt(handle(story, v, item));
   }
 
@@ -1038,20 +1104,21 @@ export function initCasksGame(): void {
   function tally(): void {
     const { flags, count, items } = story;
     const kept = [items.includes('boot'), flags.bill && flags.paid && flags.kissed, flags.fed, flags.agreed, flags.hat];
-    const sides = [flags.courted, flags.danced, flags.shod, flags.scarf, flags.halo, flags.weekend, flags.served, flags.band, ...['gap', 'week.fed'].map(id => story.asked.includes(id))];
+    const sides = ends(story);
+    // The silliest of them first, since the first row is what is seen without looking for more.
     const listed: readonly (readonly [LineKey, string | number])[] = [
       ['ui.kept', `${kept.filter(Boolean).length}/${kept.length}`],
       ['ui.sides', `${sides.filter(Boolean).length}/${sides.length}`],
+      ['ui.rude', `${story.verses.length}/${VERSES.length + BLUNT.length}`],
+      ['ui.plates', (count.dishes ?? 0) + Number(!!flags.washed)],
+      ['ui.war', count.war ?? 0],
       ['ui.sliced', count.sliced ?? 0],
       ['ui.flown', Math.max(count.flown ?? 0, (count.splash ?? 0) + Number(!!flags.hat))],
       ['ui.burnt', count.burn ?? 0],
-      ['ui.rude', `${story.verses.length}/${VERSES.length + BLUNT.length}`],
       ['ui.moaned', count.moans ?? 0],
-      ['ui.war', count.war ?? 0],
       ['ui.nights', `${NIGHTS.filter(n => story.asked.includes(`last.${n}`)).length}/${NIGHTS.length}`],
       ['ui.speech', `${SPEECH.filter(who => story.asked.includes(`${who}.speech`)).length}/${SPEECH.length}`],
       ['ui.wars', `${witnesses(story)}/${WITNESSES.length}`],
-      ['ui.plates', (count.dishes ?? 0) + Number(!!flags.washed)],
       ['ui.run', count.best ?? 0]
     ];
     // What there is most of to go back for is said first, over the riddles, and is not said again under them.
@@ -1065,7 +1132,7 @@ export function initCasksGame(): void {
     }));
     // Whatever is so many out of so many, and is not all of them.
     const rest = riddles(story).length > 0 || listed.some(([, n]) => typeof n === 'string' && n.split('/')[0] !== n.split('/')[1]);
-    el('end-rest').replaceChildren(...[lines[rest ? 'ui.rest' : 'ui.restAll'], ...(rest ? riddles(story) : []).map(key => lines[key])].map(text => {
+    el('end-rest').replaceChildren(...[lines[!rest ? 'ui.restAll' : sides.every(Boolean) ? 'ui.restEnds' : 'ui.rest'], ...(rest ? riddles(story) : []).map(key => lines[key])].map(text => {
       const line = document.createElement('span');
       line.textContent = text;
       return line;
@@ -1281,6 +1348,7 @@ export function initCasksGame(): void {
     going = sent = pan = vision = bill = splash = leaving = glance = look = null;
     verb = held = pointed = other = about = lit = meant = null;
     himself = false;
+    waits = glanced = null;
     shown = 0;
     // Whoever has been gone for a while is offered a hand before he has to look for one.
     stuck.begin(step(story).hint, from?.away ?? 0);
@@ -1499,7 +1567,7 @@ export function initCasksGame(): void {
   function nearly(e: MouseEvent, sky: boolean): Spot | null {
     let best: Spot | null = null;
     let least = NEAR_MISS;
-    for (const b of spotBox.querySelectorAll<HTMLButtonElement>('button')) {
+    for (const b of spotBox.querySelectorAll<HTMLButtonElement>('[data-spot]')) {
       const r = b.getBoundingClientRect();
       if (b.dataset.spot === 'sky' || (sky && Math.min(r.width, r.height) > SMALL)) continue;
       const miss = Math.hypot(Math.max(r.left - e.clientX, 0, e.clientX - r.right), Math.max(r.top - e.clientY, 0, e.clientY - r.bottom));
@@ -1511,14 +1579,15 @@ export function initCasksGame(): void {
     return best;
   }
   const spotOf = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.spot as Spot | undefined;
-  /** Whether what he has in his hand is being held out to himself. */
+  /** Whether a press is on himself, with something in his hand or only with a verb. */
   function atHim(e: MouseEvent): boolean {
-    if (!held || busy() || story.talk !== null) return false;
+    if ((!held && !verb) || busy() || story.talk !== null) return false;
     const spot = spotOf(e);
+    // With nothing in it, whoever he stands in front of and the way out of there come before he does, and so does what is on his plate.
+    if (!held && spot && !overhead(spot) && (plain(spot, story) !== 'look' || spot === 'dinner')) return false;
     const at = renderer.toLogical(e);
-    const up = seated(story, { x, y }) ? y - SAT : story.place === 'hill' && !bathing(story, { x, y }) ? rise(x, y) : 0;
     const beside = spot && !overhead(spot) ? null : nearly(e, spot !== undefined);
-    return onHimself({ x: at.x + camera, y: at.y }, bodyOf({ x, y }, up), spot ? { spot, box: whereIs(spot).box } : null, about, beside && whereIs(beside).box);
+    return onHimself({ x: at.x + camera, y: at.y }, body(), spot ? { spot, box: whereIs(spot).box } : null, about, beside && whereIs(beside).box);
   }
   spotBox.addEventListener('click', e => {
     const spot = spotOf(e);
@@ -1529,11 +1598,12 @@ export function initCasksGame(): void {
     }
     glance = null;
     // A press from the keyboard is for the button it was made on, wherever he happens to be standing.
-    if (held && e.detail && atHim(e)) return attempt(handle(story, 'use', held));
+    if ((e.target as Element).closest('button') === own || (e.detail && atHim(e))) return press();
     const near = spot && !overhead(spot) ? spot : (nearly(e, spot !== undefined) ?? spot);
     if (near) return touch(near);
     const at = renderer.toLogical(e);
     const [back, front] = FLOOR[story.place];
+    waits = glanced = null;
     walkTo([Math.min(WIDTH[story.place] - 30, Math.max(30, at.x + camera)), Math.min(front, Math.max(back, at.y))], null);
   });
   // Where only a part of it is on show, a thumb slides it along.
@@ -1557,6 +1627,7 @@ export function initCasksGame(): void {
   }, true);
   const point = (e: Event) => {
     pointed = spotOf(e) ?? null;
+    if (e.type === 'focusin') himself = (e.target as Element) === own && own.matches(':focus-visible');
     if (e.type === 'focusin' && pointed && !overhead(pointed) && (e.target as Element).matches(':focus-visible')) {
       const { box } = whereIs(pointed);
       glance = box[0] + box[2] / 2;

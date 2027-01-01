@@ -87,7 +87,7 @@ describe('Two Casks: the one against', () => {
     expect(at('crumb.goon')).toBeGreaterThan(at('crumb.quim'));
     expect(at('crumb.smelled')).toBeGreaterThan(at('crumb.goon'));
     expect(at('crumb.half')).toBeGreaterThan(at('crumb.sits'));
-    expect(fed.at(-1)).toBe('tue.queue');
+    expect(fed.slice(-2)).toEqual(['tue.queue', 'tue.boat']);
     expect(s.place).toBe('square');
     expect(detained(s)).toBe(false);
 

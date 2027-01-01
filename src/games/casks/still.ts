@@ -6,7 +6,7 @@ import { dot, glow, masonry, oval, poly, slab, stroke, tone, under, within, word
 import { board, BRASS, corners, light, near, type Tint } from './inside';
 import { POSTURES } from './paco';
 import { drawCask, person } from './people';
-import { inked, PIXEL, weave } from './pixels';
+import { inked, paned, paneOf, PIXEL, weave } from './pixels';
 import { H, WIDTH } from './places';
 import type { Frame } from './render';
 import { wideOf } from './letters';
@@ -564,15 +564,7 @@ function sky(x: number, y: number): number {
   return 2 + 3.8 * near(1.2 - Math.max(0, Math.abs(x - cx) - 24) / 110 - Math.max(0, 60 - y) / 200);
 }
 
-/** The room in its own colours, which it is only ever seen in by a painter. */
-let bare: HTMLCanvasElement | null = null;
-function room(): HTMLCanvasElement {
-  if (bare) return bare;
-  bare = document.createElement('canvas');
-  bare.width = WIDE / PIXEL;
-  bare.height = H / PIXEL;
-  const c = bare.getContext('2d')!;
-  c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
+function fittings(c: Ctx): void {
   walls(c);
   flags(c);
   roof(c);
@@ -584,32 +576,40 @@ function room(): HTMLCanvasElement {
   rack(c);
   loft(c);
   book(c);
-  return bare;
 }
-const lit = new Map<Weather | 'shut', HTMLCanvasElement>();
-/** The room by the light there is: its own, or that and what comes in at the roof. */
-function roomBy(by: Weather | 'shut'): HTMLCanvasElement {
+/** The light there is laid over it, and what hangs there to give it. */
+function lamplit(c: Ctx, by: Weather | 'shut'): void {
+  light(c, by === 'shut' ? DARK : DAY[by], (x, y) => (by === 'shut' ? own(x, y) : Math.max(own(x, y) * (by === 'sun' ? 0.92 : 1), sky(x, y))) - corners(x, y, WIDE / PIXEL) * 0.7);
+  for (const [x, y] of LANTERNS) lantern(c, x, y > 150 ? LOFT + 14 : 36, y);
+}
+/** The room with the roof open, for each weather that has been out there. */
+const lit = new Map<Weather, { picture: HTMLCanvasElement; done: number }>();
+/** That, as far as one column of it: with the room itself a strip at a time, or all of what is missing when it is wanted now. */
+function opened(by: Weather, to = WIDE / PIXEL): HTMLCanvasElement {
   let made = lit.get(by);
-  if (!made) {
-    made = document.createElement('canvas');
-    [made.width, made.height] = [WIDE / PIXEL, H / PIXEL];
-    const c = made.getContext('2d', { willReadFrequently: true })!;
-    c.drawImage(room(), 0, 0);
-    light(c, by === 'shut' ? DARK : DAY[by], (x, y) => (by === 'shut' ? own(x, y) : Math.max(own(x, y) * (by === 'sun' ? 0.92 : 1), sky(x, y))) - corners(x, y, WIDE / PIXEL) * 0.7);
+  if (!made) lit.set(by, (made = { picture: Object.assign(document.createElement('canvas'), { width: WIDE / PIXEL, height: H / PIXEL }), done: 0 }));
+  if (made.done < to) {
+    const c = made.picture.getContext('2d', { willReadFrequently: true })!;
     c.setTransform(1 / PIXEL, 0, 0, 1 / PIXEL, 0, 0);
-    for (const [x, y] of LANTERNS) lantern(c, x, y > 150 ? LOFT + 14 : 36, y);
-    lit.set(by, made);
+    paned(c, made.done, to, () => {
+      fittings(c);
+      lamplit(c, by);
+    });
+    made.done = to;
   }
-  return made;
+  return made.picture;
 }
 function lay(ctx: Ctx, picture: HTMLCanvasElement): void {
   ctx.drawImage(picture, 0, 0, WIDE, H);
 }
 
-/** The place itself, baked once for each weather. */
-export function still(ctx: Ctx): void {
+/** The place itself, and the same with a hole in the roof behind it, or the first clank would have all of that to paint. */
+export function still(ctx: Ctx, by: Weather): void {
   ctx.imageSmoothingEnabled = false;
-  lay(ctx, roomBy('shut'));
+  // Straight on to the paper, so that it can be had a strip at a time.
+  fittings(ctx);
+  lamplit(ctx, 'shut');
+  opened(by, paneOf(ctx)[1]);
 }
 
 /** What is nearer than he is. */
@@ -1019,7 +1019,7 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   if (wide > 0) {
     // All of the room, a clank at a time.
     ctx.globalAlpha = wide;
-    lay(ctx, roomBy(weather));
+    lay(ctx, opened(weather));
     ctx.globalAlpha = 1;
   }
   // Two of them are empty, once there is somebody up there to have had them.

@@ -4,22 +4,26 @@
  * few flat tones, and what comes out has edges as hard as everything else.
  */
 import { hash01 } from '../engine';
-import { paintOf, PIXEL, slab, type Ctx } from './pixels';
+import { paintOf, runs, type Ctx } from './pixels';
 import { rowsOf } from './puppet';
 
 /** Goes over a box of pixels and lays down what `shade` says of each, a run at a time. */
 export function fill(ctx: Ctx, x: number, y: number, w: number, h: number, shade: (x: number, y: number) => string | null): void {
-  for (let j = y; j < y + h; j++) {
-    let from = x;
-    let last: string | null = null;
-    for (let i = x; i <= x + w; i++) {
-      const c = i < x + w ? shade(i, j) : null;
-      if (c === last) continue;
-      if (last) slab(ctx, last, from * PIXEL, j * PIXEL, (i - from) * PIXEL, PIXEL);
-      from = i;
-      last = c;
+  runs(ctx, (run, low, high) => {
+    const first = x < low ? x + Math.floor(low - x) : x;
+    const end = Math.min(x + w, high + 1);
+    for (let j = y; j < y + h; j++) {
+      let from = first;
+      let last: string | null = null;
+      for (let i = first; i < end + 1; i++) {
+        const c = i < end ? shade(i, j) : null;
+        if (c === last) continue;
+        if (last) run(last, from, j, i);
+        from = i;
+        last = c;
+      }
     }
-  }
+  });
 }
 
 /**

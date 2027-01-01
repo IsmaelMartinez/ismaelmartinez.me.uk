@@ -5,7 +5,7 @@
  * are.
  */
 import type { Ctx } from './brush';
-import { PIXEL, weave } from './pixels';
+import { paneOf, PIXEL, weave } from './pixels';
 import { H, W } from './places';
 
 /** The fire, in units, and how far it reaches. */
@@ -26,11 +26,12 @@ export const warmth = (x: number, y: number): number => Math.max(0, Math.ceil((1
 
 /** Puts the day out on a picture whose left edge is the left edge of the beach. */
 export function putOut(c: Ctx, fire = true): void {
-  const { width: w, height: h } = c.canvas;
-  const image = c.getImageData(0, 0, w, h);
+  const [left, right] = paneOf(c);
+  const [w, h] = [right - left, c.canvas.height];
+  const image = c.getImageData(left, 0, w, h);
   const d = image.data;
   for (let y = 0, i = 0; y < h; y++) {
-    for (let x = 0; x < w; x++, i += 4) {
+    for (let x = left; x < right; x++, i += 4) {
       if (!d[i + 3] || KEPT.has((d[i] << 16) | (d[i + 1] << 8) | d[i + 2])) continue;
       const [u, v] = [x * PIXEL, y * PIXEL];
       const q = fire ? Math.min(1, Math.max(0, Math.round((1.08 - Math.hypot(u - FIRE[0], (v - FIRE[1]) * 2) / REACH) * 8 + weave(x, y)) / 8)) : 0;
@@ -43,7 +44,7 @@ export function putOut(c: Ctx, fire = true): void {
       }
     }
   }
-  c.putImageData(image, 0, 0);
+  c.putImageData(image, left, 0);
 }
 
 const BLUE = Array.from({ length: RINGS + 1 }, (_, i) => `rgba(24,40,116,${(0.3 * (1 - i / RINGS)).toFixed(2)})`);

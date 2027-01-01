@@ -9,7 +9,7 @@ import type { LineKey } from './lines/en';
 import { TAUGHT, flyte, friendly, learns, notes, readNote, retorts, wicked } from './bridge';
 import { WARS as TOLD } from './rooms';
 import { answered, byEye, comeDown, scrub, sure } from './uphill';
-import { answer as leaving, waved, waves } from './ferry';
+import { answer as leaving, saysAll, waved, waves } from './ferry';
 import { NIGHT_SAYS, nightTalk } from './lastbeach';
 import { begged, goTo, meanwhile, onOrder, out, stands } from './ways';
 import { wants } from './glass';
@@ -144,7 +144,7 @@ export function choices(s: Story): Choice[] {
   // What has flattened one of hers has been said, and she never says the same thing twice in a bout.
   if (who === 'washing') return [...EXCUSES.filter(id => id === s.duel.excuse || !s.duel.song?.includes(id)).map(id => ({ id, line: `an.${id}` as LineKey })), { id: 'pay', line: 'an.pay' }, ...(s.duel.excuse === 'final' ? [] : [{ id: 'how', line: 'ask.washing.how' as const }])];
   // Whoever has sailed before may go straight to the last of it.
-  if (who === 'leaving') return ['all', ...(askable(s) ? ['case'] : []), ...(topics(s, 'captain').some(id => id !== 'case') ? ['else'] : []), ...(times(s, 'ended') ? ['last'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id}` as LineKey }));
+  if (who === 'leaving') return ['all', ...(askable(s) ? ['case'] : []), ...(topics(s, 'captain').some(id => id !== 'case') ? ['else'] : []), ...(times(s, 'ended') ? ['last'] : []), 'not'].map(id => ({ id, line: `ask.leaving.${id === 'all' ? saysAll(s) : id}` as LineKey }));
   if (who === 'steeple') return (asked(s, 'steeple.bow') ? ['speak', 'none'] : ['speak', 'bow', 'none']).filter(id => id !== 'speak' || SPEECH.some(w => asked(s, `${w}.speech`))).map(id => ({ id, line: id === 'none' ? 'speech.none' : (`ask.steeple.${id}` as LineKey) }));
   if (who === 'wave') return waves(s).map(id => ({ id, line: `ask.wave.${id}` as LineKey }));
   if (NIGHT_SAYS[who]) return NIGHT_SAYS[who].filter(id => !asked(s, `${who}.${id}`)).map(id => ({ id, line: `ask.${who}.${id}` as LineKey }));
@@ -463,8 +463,10 @@ function outdone(s: Story, who: Talker, answer: (topic: string) => Beat[]): Beat
   const topic = `${rival}.insult`;
   // Those two are in earshot and have the whole evening: whoever it is bides their time, and the last word of the other's stays the last.
   if (OVERHEARS.includes(rival)) return [];
-  // It is one receipt, and it has said what it thinks of it.
-  return [...say(faceOf(rival), `outdo.${rival}`), ask(topic), ...answer(topic), ...learns({ ...s, asked: [...s.asked, 'noted'] }, TAUGHT[topic]!)];
+  // It is one receipt, it has said what it thinks of it, and the one before is on it by now.
+  const then = structuredClone(s);
+  for (const beat of learns(s, TAUGHT[`${who}.insult`]!)) if ('change' in beat) beat.change(then);
+  return [...say(faceOf(rival), `outdo.${rival}`), ask(topic), ...answer(topic), ...learns(then, TAUGHT[topic]!)];
 }
 const OVERHEARS: readonly Talker[] = ['regular', 'champion'];
 /** What either of them has been waiting to say since he asked the other, for the next time he comes over. */
@@ -656,9 +658,14 @@ export function throwMe(s: Story): Beat[] {
   if (!knowsHat(s)) return [...paco('throw.list'), ...say('hamish', 'throw.deal', 'throw.whither'), ...paco('throw.later'), flag('agreed')];
   if (!has(s, 'list')) return [...put, ...say('hamish', 'throw.writing', 'throw.incident')];
   const signed = s.flags.agreed ? [] : [...say('hamish', 'throw.written'), ...paco('throw.list'), ...say('hamish', 'throw.deal'), flag('agreed')];
-  if (!s.flags.fed) return [...put, ...signed, ...say('hamish', 'throw.catch'), ...say('tower', 'throw.nuria')];
-  if (s.weather === 'fog') return [...put, ...signed, ...say('hamish', 'throw.fog')];
-  if (s.weather === 'rain') return [...put, ...signed, ...say('hamish', 'throw.rain')];
+  if (!s.flags.fed) {
+    if (asked(s, 'throw.nuria')) return [...put, ...signed, ...say('hamish', 'throw.nuria2')];
+    return [...put, ...signed, ...say('hamish', 'throw.catch'), ...say('tower', 'throw.nuria'), ask('throw.nuria')];
+  }
+  if (s.weather === 'fog' || s.weather === 'rain') {
+    const why = `throw.${s.weather}` as const;
+    return [...put, ...signed, ...say('hamish', asked(s, why) ? 'throw.wait' : why), ask(why)];
+  }
   if (s.weather === 'sun') {
     const n = times(s, 'splash');
     const wet: Beat[] =
@@ -666,7 +673,7 @@ export function throwMe(s: Story): Beat[] {
         ? [...(s.flags.pound ? paco('throw.wet2') : [...paco('throw.wet'), gain('pound'), flag('pound')]), ...say('nuria', 'throw.two'), ...say('hamish', 'throw.wind')]
         : n === 1
           ? [...paco('throw.wet2'), ...say('nuria', 'throw.three'), ...say('hamish', 'throw.wind')]
-          : [...paco('throw.wet3'), ...say('hamish', 'throw.habit')];
+          : [...paco('throw.wet3'), ...say('hamish', n % 2 ? 'throw.wait' : 'throw.habit')];
     return [...put, ...signed, hang, ...say('hamish', 'throw.hup'), cue('short'), again('splash'), again('flown'), ...wet];
   }
   if (!s.flags.gullGone) {

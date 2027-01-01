@@ -277,6 +277,8 @@ export function uphill(s: Story): void {
   moanUntil(s, 'sun', 'wind');
   play(s, 'talk', 'captain');
   if (s.talk === 'leaving') pick(s, 'all');
+  // She makes sure of whoever has hardly done anything for anybody.
+  if (s.talk === 'leaving') pick(s, 'all');
   onward(s);
 }
 

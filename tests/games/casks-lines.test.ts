@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { leftIn, self } from '../../src/games/casks/me';
 import { hint } from '../../src/games/casks/hints';
 import { seededRng } from '../../src/games/engine/math';
 import { en } from '../../src/games/casks/lines/en';
@@ -371,6 +372,9 @@ describe('Two Casks: everything there is to say', () => {
     once(staged('harbour', 'sun', ['gerald']), s => act(s, 'use', 'shop'));
     once(Object.assign(staged('shop', 'sun', []), { talk: 'tomato' }), s => choose(s, 'slice'));
     once(Object.assign(staged('butcher', 'sun', [...eaten, 'packed', 'aired']), { talk: 'tomato' }), s => choose(s, 'slice'));
+    once(Object.assign(staged('butcher', 'sun', [...eaten, 'packed', 'aired']), { talk: 'others', asked: ['told.veg'] }), s => choose(s, 'all'));
+    once(staged('beach', 'sun', ['cowGone'], ['empty', 'full', 'towel']), s => act(s, 'use', 'path'));
+    once(Object.assign(staged('harbour', 'sun', ['quest', 'hat', 'crossed', 'gerald', 'washed', 'against', 'halo', 'courted', 'danced', 'weekend', 'served', 'shod'], ['table', 'tenner']), { talk: 'leaving' }), s => choose(s, 'all'));
     once(Object.assign(staged('shop', 'sun', []), { talk: 'gerald', asked: NIGHTS.filter(n => n !== 'gerald').map(n => `last.${n}`) }), s => choose(s, 'night'));
     once(Object.assign(staged('square', 'wind', ['bill', 'fed', 'gullGone', 'agreed']), { talk: 'hamish', asked: ['captain.speech'] }), s => choose(s, 'throw'));
     once(Object.assign(staged('square', 'wind', ['bill', 'fed', 'gullGone', 'agreed']), { talk: 'hamish', asked: ['named'] }), s => choose(s, 'throw'));
@@ -612,6 +616,11 @@ describe('Two Casks: everything there is to say', () => {
     once(Object.assign(staged('harbour', 'sun', ['quest'], []), { asked: ['rule'] }), s => act(s, 'use', 'door'));
     once(staged('night', 'sun', ['cowGone'], []), s => thread(s, 0));
     once(staged('harbour', 'sun', ['quest'], []), s => thread(s, 1e9));
+    // Himself, this morning and last night, and whoever has what his bread lacks.
+    for (const verb of VERBS) for (const s of [staged('harbour', 'sun', ['quest'], ['full']), staged('harbour', 'sun', ['quest'], ['empty', 'full', 'boot']), staged('night', 'sun', [], [])]) once(s, x => self(x, verb));
+    once(staged('pub', 'sun', ['quest', 'bill'], ['button']), s => leftIn(s, 'button', 'granny'));
+    for (const [who, item] of [['granny', 'rubbed'], ['fisher', 'bread'], ['dolors', 'tomato']] as const) once(staged('butcher', 'sun', [...eaten, 'packed', 'aired'], [item]), s => act(s, 'give', who, item));
+    once(Object.assign(staged('hill', 'sun', ['hat', 'down', 'sawHill', 'troll'], ['receipt']), { verses: ['coat'] }), s => act(s, 'give', 'troll', 'receipt'));
     const spoken = Object.keys(en).filter(k => !/^(ui|verb|spot|hint|fernando)\./.test(k) && !/^item\.\w+$/.test(k));
     expect(spoken.filter(k => !heard.has(k))).toEqual([]);
     expect([...heard].filter(k => !(k in en))).toEqual([]);

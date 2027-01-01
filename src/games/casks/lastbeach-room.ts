@@ -7,7 +7,7 @@ import { hash01 } from '../engine';
 import { beach, beachNear, prints } from './beach';
 import { oval, poly, slab, type Ctx } from './brush';
 import { FIRE, kept, putOut } from './lastbeach-light';
-import { glow, inked, weave } from './pixels';
+import { glow, inked, paned, paneOf, weave } from './pixels';
 import { H, WIDTH } from './places';
 import { rowsOf } from './puppet';
 import { fill, picture, rough, shades } from './tones';
@@ -146,10 +146,10 @@ function hollow(c: Ctx): void {
 
 /** What stands still, a wash of night over it, and the sky behind it all. */
 export function moonlit(ctx: Ctx): void {
-  const behind = kept(c => {
+  const behind = kept(c => paned(c, ...paneOf(ctx), () => {
     sky(c);
     sea(c);
-  }, WIDE)();
+  }), WIDE)();
   beach(ctx, true, tide);
   hollow(ctx);
   putOut(ctx);

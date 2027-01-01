@@ -2483,7 +2483,7 @@ function rejoices(o: Stop, p: Ask, i: number, all: number, since: number, on = I
   } else {
     const h = freeHand(i / 3) > 0 ? 'left' : 'right';
     // One after another, and not for as long.
-    const up = Math.min(all, 1 - smooth(on, on + 0.5, since));
+    const up = on < Infinity ? Math.min(all, 1 - smooth(on, on + 0.5, since)) : all;
     if (up > 0) [p[h], p.both] = [mix(p[h]!, to(h === 'left' ? 1 : -1)!, up), up < 0.02];
   }
 }

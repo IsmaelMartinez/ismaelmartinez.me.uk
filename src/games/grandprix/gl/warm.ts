@@ -4,6 +4,7 @@
  * the wrong moment. So each thing is drawn once here, three corners of it, on a picture four pixels wide.
  */
 import * as THREE from 'three';
+import { LIGHT } from './post';
 
 /** Drawn together at most: this many things, and about this many bytes that have not been sent yet. */
 const LOT = 48;
@@ -31,8 +32,8 @@ export function holding(roots: THREE.Object3D[]): () => void {
   };
 }
 
-/** `roots` is what to make ready, in the scene already or not; `last` is run at the end, for whatever is drawn outside the scene. Stops as soon as `wanted` says no, and between two lots waits for as long as `yields` does. */
-export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, roots: THREE.Object3D[], wanted: () => boolean, last?: () => void, yields?: () => Promise<void>): Promise<void> {
+/** `roots` is what to make ready, in the scene already or not; `last` is run at the end, for whatever is drawn outside the scene, and `mirrored` how many samples the mirrors have. Stops as soon as `wanted` says no, and between two lots waits for as long as `yields` does. */
+export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, samples: number, roots: THREE.Object3D[], wanted: () => boolean, last?: () => void, yields?: () => Promise<void>, mirrored = 0): Promise<void> {
   const things: THREE.Mesh[] = [];
   const lights: THREE.Object3D[] = [];
   scene.traverse(o => {
@@ -46,8 +47,9 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
   /** One of each material, and of each way it is drawn. */
   const kinds = [...new Map(things.map(o => [`${[o.material].flat().map(m => m.uuid).join()}${o instanceof THREE.SkinnedMesh}${o instanceof THREE.InstancedMesh}${o.castShadow}`, o])).values()];
   const camera = new THREE.PerspectiveCamera();
-  // The two sorts of picture the scene is drawn into: smoothed, as the screen and the mirrors are, and plain, as the reflections are.
-  const films = [...new Set([samples, 0])].map(n => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: n }));
+  // The sorts of picture the scene is drawn into: the screen's, and the lighter kind of the reflections and the mirrors. A card builds
+  // everything anew for a picture of another format or with other samples, so each has to be what it is later (`grandprix-warm.test.ts`).
+  const films = [new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples }), ...[...new Set([0, mirrored])].map(n => new THREE.WebGLRenderTarget(4, 4, { ...LIGHT, samples: n }))];
 
   /** Only these, alone in the scene and all in view, for as long as `work` takes. */
   const among = (some: THREE.Mesh[], film: THREE.WebGLRenderTarget, work: () => void): void => {
@@ -149,7 +151,7 @@ export async function warm(renderer: THREE.WebGLRenderer, scene: THREE.Scene, sa
     if (!wanted()) return;
     began = performance.now();
 
-    for (const [list, film] of [[things, films[0]], [films.length > 1 ? kinds : [], films[films.length - 1]]] as const) {
+    for (const [list, film] of films.map((f, n) => [n ? kinds : things, f] as const)) {
       for (let k = 0; k < list.length;) {
         const some: THREE.Mesh[] = [];
         for (let heavy = 0; k < list.length && some.length < LOT && heavy < HEAVY; k++) {

@@ -557,7 +557,7 @@ export function showroom(T: Strings, mine: TeamId, o: { pick(t: TeamId): void; l
     beside: by => o.look(parts[(parts.indexOf(part as Exclude<Part, 'whole'>) + by + parts.length) % parts.length]),
     focus(by) {
       const row = part === 'whole' ? [engine, swatches.find(b => b.classList.contains('on'))] : [close[parts.indexOf(part as Exclude<Part, 'whole'>)]];
-      const all = [...row, ...el.querySelectorAll<HTMLElement>('.gp-row button')].filter(b => b) as HTMLElement[];
+      const all = [...row, ...el.querySelectorAll<HTMLElement>('.gp-row button')].filter(b => b && !(b === look && el.classList.contains('gp-drawn'))) as HTMLElement[];
       const at = all.indexOf(document.activeElement as HTMLElement);
       const to = all[at < 0 ? all.length - 1 : at + by];
       to?.focus({ preventScroll: true });

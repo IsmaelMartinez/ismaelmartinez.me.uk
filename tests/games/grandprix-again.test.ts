@@ -79,7 +79,7 @@ describe('the step from one level to the next', () => {
     const f = { ...newForm(), rookie: 0.62 };
     expect(paceAt(f, 'pro')).toBe(0.7);
     expect(paceAt({ ...f, rookie: 0.72 }, 'pro')).toBeCloseTo(0.77);
-    expect(paceAt({ ...f, rookie: 0.82 }, 'pro')).toBe(RIVAL_PACE.pro);
+    expect(paceAt({ ...f, rookie: 0.78 }, 'pro')).toBe(RIVAL_PACE.pro);
     expect(paceAt(newForm(), 'pro')).toBe(RIVAL_PACE.pro);
     // What is learnt there starts from where it was raced.
     const g = learn({ ...f, rookie: 0.72 }, 'pro', -8, 230, false);
@@ -87,10 +87,38 @@ describe('the step from one level to the next', () => {
     expect(paceAt(g, 'pro')).toBe(g.pro);
   });
 
+  it('goes up at every level, whatever was learnt at which', () => {
+    const some = (d: Difficulty): number[] => ({ rookie: [0.48, 0.65, 0.74, 0.82], pro: [0.7, 0.76, 0.81, 0.95], ace: [0.8, 0.86, 0.92, 1.05] })[d];
+    for (const rookie of some('rookie')) for (const pro of some('pro')) for (const ace of some('ace')) {
+      const f = { ...newForm(), rookie, pro, ace };
+      const [low, mid, top] = (['rookie', 'pro', 'ace'] as Difficulty[]).map(d => paceAt(f, d));
+      // By enough that it holds in qualifying as well, where medium finds more for one lap than hard.
+      expect(mid, JSON.stringify(f)).toBeGreaterThanOrEqual(low + 0.02 - 1e-9);
+      expect(top * 1.06, JSON.stringify(f)).toBeGreaterThan(mid * 1.08);
+    }
+    // Twice last on hard, and medium is what it says: easier.
+    let f = newForm();
+    for (let k = 0; k < 2; k++) f = learn(f, 'ace', -25, 240, false);
+    expect(paceAt(f, 'pro')).toBeCloseTo(f.ace - 0.05);
+  });
+
   it('meets somebody who was nowhere at once, but not once they have won there', () => {
     expect(nextPace('rookie', 0.65, -32, 280, false, false)).toBeLessThan(0.57);
     expect(nextPace('rookie', 0.65, -32, 280, false, true)).toBeCloseTo(0.6);
     expect(nextPace('rookie', 0.65, -19, 280, false, false)).toBeGreaterThan(0.59);
+  });
+
+  it('lets hard come within reach of whoever is at the back of it every time, and not of whoever has won there', () => {
+    let f = newForm();
+    for (let k = 0; k < 20; k++) f = learn(f, 'ace', -25, 240, false);
+    expect(f.ace).toBe(0.8);
+    // Somebody who won there, and has a bad year after it, still has what they beat.
+    f = learn(newForm(), 'ace', 3, 240, false);
+    for (let k = 0; k < 20; k++) f = learn(f, 'ace', -25, 240, false);
+    expect(f.ace).toBe(0.9);
+    f = newForm();
+    for (let k = 0; k < 20; k++) f = learn(f, 'pro', -25, 240, false);
+    expect(f.pro).toBeLessThan(0.75);
   });
 
   it('has the rivals answer a win in the best car by a nose, however many laps it had', () => {

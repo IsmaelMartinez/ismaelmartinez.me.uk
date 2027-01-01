@@ -1,7 +1,7 @@
 /**
- * What a frame of Super Paddock costs: draws, triangles, what lies on the graphics card, and the page's own time. Three
- * moments on one circuit: the whole field on the grid, six places at speed with the field round the car, and a whole pit
- * stop with both wings gone. With a second checkout that one is measured as well, by turns in the same run, and the two
+ * What a frame of Super Paddock costs: draws, triangles, what lies on the graphics card, and the page's own time. Four
+ * moments on one circuit: the whole field on the grid, six places at speed with the field round the car, a whole pit
+ * stop with both wings gone, and a minute of the podium. With a second checkout that one is measured as well, by turns in the same run, and the two
  * stand side by side.
  *
  * Not in CI: it needs a browser. Some two minutes a level with two checkouts.
@@ -9,6 +9,7 @@
  *   npm i --no-save playwright-core
  *   node scripts/grandprix/framecost.js monza [another checkout]
  *   LEVELS=low node scripts/grandprix/framecost.js monza     (only that one; `low,high` otherwise)
+ *   MOMENTS=podium ...                                       (only that one; `grid,speed,stop,podium` otherwise)
  *   PICTURES=folder ...                                      (one of each moment: look at them, an empty frame is a cheap one)
  *
  * Draws, triangles and bytes come out the same every time, within half a per cent. Times do not: they double on a busy
@@ -26,7 +27,7 @@ import { open, openBrowser, serve } from './film/serve.js';
 const [circuit = 'monza', other] = process.argv.slice(2);
 const levels = (process.env.LEVELS ?? 'low,high').split(',');
 const SIZES = { low: [844, 390, 3], medium: [1280, 720, 1], high: [1920, 1080, 1] };
-const MOMENTS = ['grid', 'speed', 'stop'];
+const MOMENTS = process.env.MOMENTS?.split(',') ?? ['grid', 'speed', 'stop', 'podium'];
 /** Times round for the clock. The one before them is for the counts, and to get the page warm. */
 const ROUNDS = 4;
 

@@ -1,5 +1,5 @@
 /**
- * Pictures of the real game on one labelled sheet, drawn in software: a pit stop at the moments asked for, or a stretch of
+ * Pictures of the real game on one labelled sheet: a pit stop at the moments asked for, or a stretch of
  * road at a fixed speed, frame after frame, with a figure for how much of it flickers. With a second checkout both are
  * filmed alike and stand side by side, that one on the left as `before`.
  *
@@ -21,6 +21,11 @@
  *         checkouts show the same thing. At least three frames are needed for the flicker: the share of dots that change and
  *         change straight back. Its last picture has them in pink. Compare it with the other checkout's: what passes at
  *         speed is a part of it, so it is never nought.
+ *
+ *         `finer` (1) brings the picture down by that much before it is looked at: with `"dpr":2,"finer":2` the flicker that is left is real detail.
+ *
+ * Drawn in software, unless `CARD=metal` (a Mac) or `CARD=vulkan` (Linux) is set, which takes the machine's own graphics card. `BAD DOTS` beside a picture
+ * are ones a shader gave no number for, which only a real card is sure to leave.
  *
  * `low` is drawn at the sharpness a phone begins with, and sharpens after ten good seconds, as in the game. On a software renderer
  * the colours are right and the speed is not.

@@ -7,7 +7,11 @@ import { clamp } from '../engine/math';
 import { POINTS, RIVAL_PACE, type Difficulty } from './race';
 import { TEAMS, type TeamId } from './teams';
 
-const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.7, 0.95], ace: [0.85, 1.05] };
+/**
+ * How far each may go. Hard used to stop at 0.85, where the tidiest hands there are were never on the podium in 64 races and quick ones came home in the last two in
+ * four races of ten; at 0.8 they win one in sixteen and one in sixty. Whoever has won there meets them no slower for it (`KEPT`).
+ */
+const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.7, 0.95], ace: [0.8, 1.05] };
 
 /** The level of each setting, and the one somebody first won at. */
 export interface Form extends Record<Difficulty, number> {
@@ -17,12 +21,20 @@ export const newForm = (): Form => ({ ...RIVAL_PACE });
 
 /** Whoever comes up from the level below finds the next one this much quicker than they had that, and not where it begins for somebody who starts there. */
 const STEP = 0.05;
-const BELOW: Partial<Record<Difficulty, Difficulty>> = { pro: 'rookie', ace: 'pro' };
-/** The pace the rivals have at a level: what they found for this player, or, where they have yet to meet, what the level below says of them. */
+/** And by this much at the least, or there is no order in them: in qualifying medium finds a little more for its one lap than hard does (`ONE_LAP`). */
+const LEAST = 0.02;
+const LEVELS: Difficulty[] = ['rookie', 'pro', 'ace'];
+/**
+ * The pace the rivals have at a level: what they found for this player, or, where they have yet to meet, what the levels beside it say of them.
+ * None is ever slower than the one below it: hard comes down for whoever is left behind there, and medium, never raced, was then the quicker of the two.
+ */
 export function paceAt(form: Form, d: Difficulty): number {
-  const below = BELOW[d];
-  const met = (q: Difficulty): boolean => form[q] !== RIVAL_PACE[q];
-  return !met(d) && below && met(below) ? clamp(form[below] + STEP, REACH[d][0], form[d]) : form[d];
+  const met = (q?: Difficulty): q is Difficulty => q !== undefined && form[q] !== RIVAL_PACE[q];
+  const [below, above] = [LEVELS[LEVELS.indexOf(d) - 1], LEVELS[LEVELS.indexOf(d) + 1]] as (Difficulty | undefined)[];
+  let pace = form[d];
+  if (!met(d) && met(below)) pace = clamp(form[below] + STEP, REACH[d][0], pace);
+  if (!met(d) && met(above)) pace = clamp(form[above] - STEP, REACH[d][0], pace);
+  return below ? Math.max(pace, paceAt(form, below) + LEAST) : pace;
 }
 
 type Stored = Partial<Record<Difficulty | 'won', unknown>>;

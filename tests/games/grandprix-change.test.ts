@@ -532,6 +532,17 @@ describe('a new driver at the box', () => {
   });
 });
 
+describe('a car that comes home among the first three', () => {
+  it('has the four with a gun raise the hand that is free, for as long as the others are glad', () => {
+    const quiet = resting(8, [false, false, false, false]).asks;
+    const glad = resting(8, [false, false, false, false], 0, 8).asks;
+    for (const i of [0, 3, 6, 9]) {
+      const top = (a: typeof glad): number => Math.max(a[i].left![1], a[i].right![1]);
+      expect(top(glad), `${i}`).toBeGreaterThan(top(quiet) + 0.4);
+    }
+  });
+});
+
 describe('whoever is at the engine', () => {
   it('has his fingers round what he holds, and his other hand on the car', () => {
     const plan: Stop['plan'] = { front: 'fine', rear: 'fine', engine: true, wheels: ['fine', 'fine', 'fine', 'fine'] };

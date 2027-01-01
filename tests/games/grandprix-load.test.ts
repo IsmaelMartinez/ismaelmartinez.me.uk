@@ -6,7 +6,7 @@ import type { Track } from '../../src/games/grandprix/track';
 import { leads, RANK, myTurn } from '../../src/games/grandprix/turns';
 
 const log = vi.hoisted((): string[] => []);
-const up = vi.hoisted(() => ({ now: 0, most: 0, finish: [] as (() => void)[], slow: false, asks: false, hang: null as Promise<void> | null }));
+const up = vi.hoisted(() => ({ now: 0, most: 0, finish: [] as (() => void)[], slow: false, asks: false, hang: null as Promise<void> | null, rear: [] as unknown[] }));
 /** Whatever is asked of it, it does nothing. */
 const dull = vi.hoisted(() => (own: object = {}): never => new Proxy(own, {
   get: (o, k) => (k in o ? (o as Record<string | symbol, unknown>)[k] : k === 'then' ? undefined : () => undefined)
@@ -64,12 +64,12 @@ vi.mock('../../src/games/grandprix/gl/fx', async () => {
   return { createFx: () => ({ group: new Group(), update: () => {}, dispose: () => {}, clear: () => {} }) };
 });
 vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }));
-vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async (_: unknown, __: unknown, ___: unknown, roots: { name?: string }[]) => (log.push(`ready ${roots.map(r => r.name).filter(Boolean)}`), up.hang && roots[0].name ? up.hang : undefined), holding: () => (log.push('hold'), () => void log.push('let go')) }));
+vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async (_: unknown, __: unknown, ___: unknown, roots: { name?: string }[], _____: unknown, ______: unknown, _______: unknown, rear?: number) => (up.rear.push(rear), log.push(`ready ${roots.map(r => r.name).filter(Boolean)}`), up.hang && roots[0].name ? up.hang : undefined), holding: () => (log.push('hold'), () => void log.push('let go')) }));
 vi.mock('../../src/games/grandprix/gl/shades', async () => {
   const { Group } = await import('three');
   return { createShades: () => ({ group: new Group(), cast: () => {}, rest: () => {}, dispose: () => {} }) };
 });
-vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null }) }));
+vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null, samples: 7 }) }));
 vi.mock('../../src/games/grandprix/gl/shine', () => ({ createShine: () => dull() }));
 vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull({ smooth: (n: number) => void log.push(`smooth ${n}`) }) }));
 vi.mock('../../src/games/grandprix/gl/camera', async () => {
@@ -83,9 +83,10 @@ const scenes = vi.hoisted(() => (name: string) => function* (_: unknown, __: unk
   const own = { dispose: () => void log.push(`no ${name}`) };
   yield [own];
   log.push(`${name} for ${(as.find(Array.isArray) as unknown[]).length}`);
-  return { ...own, group: { name } };
+  let time = 0;
+  return { ...own, group: Object.assign(new THREE.Group(), { name }), cars: [], update: (dt: number) => void log.push(`${name} at ${(time += dt).toFixed(1)}`), view: () => false };
 });
-vi.mock('../../src/games/grandprix/gl/podium', () => ({ podiumInParts: scenes('podium'), helmetIn: () => null, atBox: () => null }));
+vi.mock('../../src/games/grandprix/gl/podium', () => ({ podiumInParts: scenes('podium'), atOnce: (work: Generator<unknown, unknown>) => { for (;;) { const step = work.next(); if (step.done) return step.value; } }, helmetIn: () => null, atBox: () => null }));
 vi.mock('../../src/games/grandprix/gl/home', () => ({ homeInParts: scenes('home') }));
 
 const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
@@ -94,7 +95,7 @@ const make = (): ReturnType<typeof createStage> => createStage(dull({ width: 1, 
 
 describe('the next circuit', () => {
   beforeEach(() => {
-    log.length = up.now = up.most = up.finish.length = 0;
+    log.length = up.now = up.most = up.finish.length = up.rear.length = 0;
     up.slow = up.asks = false;
   });
   // What is made after a circuit is up goes on for a moment, and would write into the next one's log.
@@ -107,6 +108,8 @@ describe('the next circuit', () => {
     log.length = 0;
     await stage.load(at('two'), [{ team: 'argent' }] as never, 0);
     const first = Math.min(log.indexOf('fetch two'), log.indexOf('picture two'));
+    // And both were made ready for the very mirrors there are.
+    expect(up.rear.filter(n => n === 7)).toHaveLength(2);
     for (const gone of ['down one', 'sky', 'fleet', 'lists']) {
       expect(log, gone).toContain(gone);
       expect(log.indexOf(gone), gone).toBeLessThan(first);
@@ -172,6 +175,27 @@ describe('the next circuit', () => {
     up.finish.forEach(f => f());
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
+  });
+  it('takes the podium up where it was after a card that was lost, and does not begin it again', async () => {
+    const heard: Record<string, () => void> = {};
+    const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await quiet();
+    stage.podium([{}] as never, 0, [0], '');
+    for (let k = 0; k < 42; k++) stage.film([], 0, 0.1, null as never);
+    // As often as it is lost, and with what has been seen since; and in short steps, by which the spray and the wet go.
+    for (const sofar of [4.2, 5.2]) {
+      log.length = 0;
+      heard.webglcontextlost();
+      heard.webglcontextrestored();
+      await vi.waitFor(() => expect(log.some(l => l.startsWith('podium at'))).toBe(true));
+      const went = log.filter(l => l.startsWith('podium at')).map(l => Number(l.slice(10)));
+      expect(went.at(-1)).toBe(sofar);
+      expect(Math.max(...went.map((t, k) => t - (went[k - 1] ?? 0)))).toBeLessThan(0.25);
+      await quiet();
+      for (let k = 0; k < 10; k++) stage.film([], 0, 0.1, null as never);
+    }
+    stage.dispose();
   });
   it('waits with its next stretch while somebody is having a car made, and goes on without being asked', async () => {
     const stage = make();

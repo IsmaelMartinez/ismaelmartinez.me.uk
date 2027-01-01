@@ -287,7 +287,7 @@ export interface CrowdSound {
   /** Every frame: how they are, how loud the effects are, what is left of them beside something else, and whether somebody is to be understood just now. */
   update(u: Uproar, level: number, left?: number, busy?: boolean, country?: string): void;
   /** Everybody at once, for something that nobody in the stands could have seen by themselves. */
-  cheer(much: number, level: number): void;
+  cheer(much: number, level: number, wait?: number): void;
   stop(): void;
 }
 
@@ -432,12 +432,12 @@ export function createCrowdSound(ctx: BaseAudioContext, out: AudioNode, luck: ()
         next = clock + (feast ? 3 + 6 * luck() : 8 + 32 * luck() ** 1.5);
       }
     },
-    cheer(much, level) {
+    cheer(much, level, wait = 0) {
       if (clock - roared < 1.2 && roared > 0) return;
       // The stands may be far off, or there may be none: whoever says so has seen them.
       const long = 2.6 + 0.9 * much;
-      once('shouts', level * much * 0.55, 0.95 + 0.14 * luck(), out, { rises: 0.3, lasts: long });
-      once('claps', level * much * 0.25, 0.96 + 0.1 * luck(), out, { rises: 0.22, lasts: long + 0.6 });
+      once('shouts', level * much * 0.55, 0.95 + 0.14 * luck(), out, { rises: 0.3, lasts: long, late: wait });
+      once('claps', level * much * 0.25, 0.96 + 0.1 * luck(), out, { rises: 0.22, lasts: long + 0.6, late: wait });
       roared = clock;
     },
     stop() {

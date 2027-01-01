@@ -68,6 +68,9 @@ export function fieldOf(cover: ArrayLike<number>, w: number, h: number): Float32
   return out.map((o, i) => Math.sqrt(into[i]) - Math.sqrt(o));
 }
 
+/** A word's letters one by one where they are to be set apart. A script that joins them, or runs the other way, has to be left whole, or a name comes out backwards. */
+export const bitsOf = (text: string, gap: number): string[] => (gap && !/(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{L}/u.test(text) ? [...text] : [text]);
+
 const words = new Map<string, Word>();
 /** The same word is on two cars and in several places: it is worked out once. */
 export function wordOf(text: string, face: Face): Word {
@@ -89,7 +92,7 @@ export function wordOf(text: string, face: Face): Word {
   const square = face.mark ? tall * 1.35 : 0;
   const gap = (face.gap ?? 0) * tall;
   // Letters set apart are set one by one; the rest keep the font's own way of sitting together.
-  const bits = gap ? [...text] : [text];
+  const bits = bitsOf(text, gap);
   const widths = bits.map(b => measure.measureText(b).width + gap);
   const wide = Math.ceil(square + widths.reduce((a, b) => a + b, 0) - gap);
   const [w, h] = [wide + MARGIN * 2, tall + MARGIN * 2];

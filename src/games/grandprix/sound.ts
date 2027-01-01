@@ -142,7 +142,7 @@ export interface RaceSound {
   hit(force: number, wall: boolean): void;
   /** `wait` is seconds from now, for what would otherwise be rung over the crew's "Go!". */
   chime(good: boolean, wait?: number): void;
-  cheer(level: number): void;
+  cheer(level: number, wait?: number): void;
   tick(): void;
   /** Through standing water. */
   splash(force: number): void;
@@ -442,6 +442,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     s.start(at, Math.random() * 2, 0.5);
   };
   const passing = createPassing(whoosh);
+  /** Notes that are still to come: whoever leaves before then does not take them along. */
+  let due: OscillatorNode[] = [];
   const tone = (hz: number, last: number, level: number, type: OscillatorType = 'square', delay = 0, slide = 1): void => {
     if (!ready() || hushed) return;
     const { ctx } = bus!;
@@ -458,6 +460,10 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     o.connect(g).connect(master!);
     o.start(at);
     o.stop(at + last + 0.02);
+    if (delay) {
+      due.push(o);
+      o.onended = () => void (due = due.filter(d => d !== o));
+    }
   };
 
   /** The nearest rivals. One already heard stays a little longer than it would come in, or two at the edge take turns. */
@@ -696,8 +702,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const L = (bus?.level ?? 0.2) * 0.3;
       (good ? [1047, 1568, 2093] : [1047, 1319]).forEach((hz, k) => tone(hz, 0.13, L, 'triangle', wait + k * 0.055));
     },
-    cheer(level) {
-      if (ready() && !hushed) people().cheer(level, bus!.level);
+    cheer(level, wait) {
+      if (ready() && !hushed) people().cheer(level, bus!.level, wait);
     },
     heard(what, pan = 0) {
       const L = bus?.level ?? 0.2;
@@ -756,6 +762,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // Cut short in the middle of the "Go!", nobody would be back to fill the hollow, and every scene after would be heard through it.
       for (const f of hollow) to(f.gain, 0, 0.02);
       crowd?.stop();
+      for (const o of due) o.stop();
+      due = [];
       others.forEach(drop);
       field?.forEach(drop);
       mine = field = null;

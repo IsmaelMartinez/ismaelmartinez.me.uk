@@ -5,7 +5,7 @@ import { gapTo } from './track';
 import { createTeller, type Kind, type Line, type More, type Tone } from './tell';
 import { ROWS } from './layout';
 import { BOARD, brakeFor, calls, counts, crewTime, flagged, helped, LAUNCH, MARKS, limited, revsOf, takenOn, timeGap, type Mark, type PitStop, type Session, type Visit } from './race';
-import { TEAMS } from './teams';
+import { TEAMS, PLAYER } from './teams';
 import { WHEELS, type Part } from './damage';
 import { workClock } from './change';
 import { createContest, createOutlook, forecast, type Contest } from './forecast';
@@ -349,7 +349,7 @@ export function createHud(T: Record<string, string>): Hud {
     put(q.n, String(o.position));
     q.n.style.setProperty('--c', colour);
     q.n.style.setProperty('--k', isDark(colour) ? '#fff' : '#111');
-    put(q.name, k === s.player ? T.you : o.entry.driver.short);
+    put(q.name, k === s.player && o.entry.driver.name === PLAYER.name ? T.you : o.entry.driver.short);
     const duel = s.phase === 'live' && s.duel?.car === k ? s.duel : null;
     const net = c && c.kind !== 'stays' && c.kind !== 'box';
     // A tyre by the name of whoever has made a stop. The one being raced to the exit has an edge in the colour of how that stands.

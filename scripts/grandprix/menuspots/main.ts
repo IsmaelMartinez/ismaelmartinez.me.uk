@@ -106,13 +106,17 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   pause: T => screens.pause(T, '', true, go, go, go, go, go),
   photo: T => screens.photo(T, 40, [12, 70], { lens: go, save: go, back: go }).el,
   held: T => screens.options(T, { ...DEFAULTS }, go, go, go),
-  options: T => screens.options(T, { ...DEFAULTS }, go, go),
+  options: T => screens.options(T, { ...DEFAULTS }, go, go, undefined, go),
+  // Who is driving, by the longest name there is room for.
+  who: T => screens.who({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, { ...DEFAULTS, name: 'Mmmmmmmmmmmmmmmm' }, 'en', go, go),
+  named: T => hub({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, career(true, 2).c),
+  rows: T => screens.grid({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
   ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
 };
-const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, back: go });
+const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, who: go, back: go });
 const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
   best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, places: { magnycours: { rookie: 1, pro: 2 }, monza: { rookie: 3, pro: 9 }, spa: { pro: 8 } }, won: {}, wet: () => true, times: null,
-  ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go }, car: { team: 'rossa', go } } : {})
+  ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go, who: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 
 const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean, on: 'faenza' | 'rossa' | 'azur' | 'emerald' = team, near = false, duel = 0): HTMLElement => {

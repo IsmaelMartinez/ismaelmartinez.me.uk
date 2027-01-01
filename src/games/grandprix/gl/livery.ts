@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { TEAM_IDS, TEAMS, type Driver, type Team, type TeamId } from '../teams';
 import type { Entry } from '../race';
+import { paintFlag } from '../nations';
 import { lay, stick, wordOf, type Face, type Laid, type Strip } from './lettering';
 import { painted } from './slim';
 import { squash } from './squash';
@@ -267,11 +268,6 @@ export function coat(t: Team, second = false): (x: number, y: number, z: number)
 
 /* ---- the sheet ------------------------------------------------------------------ */
 
-export const FLAGS: Record<string, readonly [down: boolean, ...string[]]> = {
-  BRA: [false, '#1c8a43', '#f0c81e', '#1c8a43'], AUT: [false, '#cf2030', '#f2f0ea', '#cf2030'], GBR: [true, '#23367c', '#f2f0ea', '#c8202c', '#f2f0ea', '#23367c'], ITA: [true, '#1c8a4b', '#f2f0ea', '#cf2030'],
-  FRA: [true, '#23409a', '#f2f0ea', '#d5222e'], GER: [false, '#15161a', '#cf2030', '#f0c21e'], JPN: [true, '#f2f0ea', '#cf2030', '#f2f0ea'], BEL: [true, '#15161a', '#f0c21e', '#d5222e'],
-  ESP: [false, '#c8202c', '#f0c21e', '#f0c21e', '#c8202c'], CAT: [false, '#f2c21a', '#d0202a', '#f2c21a', '#d0202a', '#f2c21a', '#d0202a', '#f2c21a', '#d0202a', '#f2c21a']
-};
 /** What the sheet has where nothing is on it: a little less than white, so that the lip of a joint can be lighter than the paint. */
 export const NEUTRAL = 221;
 
@@ -317,22 +313,12 @@ export function paintLivery({ team, driver, size }: Worn): THREE.Texture {
     put(plate, two, { x: 2.11, y: 0.128, h: 0.052, most: 0.36 });
     put(flank, digits, { ...ON_COVER, ...scheme.number });
     // Whose car it is, below the rim of the cockpit, after the flag.
-    put(flank, driver.short, { x: side === right ? 0.66 : 0.54, y: 0.487, h: 0.05 }, { font: UPRIGHT, gap: 0.12 });
+    put(flank, driver.short, { x: side === right ? 0.66 : 0.54, y: 0.487, h: 0.05, most: 0.14 }, { font: UPRIGHT, gap: 0.12 });
     const at = { x: side === right ? 0.54 : 0.66, y: 0.487 };
-    const flag = FLAGS[driver.nation];
-    if (flag) {
-      const [down, ...bars] = flag;
-      const [w, h] = [0.072, 0.05];
-      bars.forEach((ink, k) => {
-        c.fillStyle = ink;
-        const [fw, fh] = [w * flank.ku, h * flank.kv];
-        const [x, y] = [flank.u(at.x) - fw / 2, flank.v(at.y) - fh / 2];
-        const one_ = 1 / bars.length;
-        if (down) c.fillRect(x + fw * one_ * k, y, fw * one_ + 0.5, fh);
-        else c.fillRect(x, y + fh * one_ * k, fw, fh * one_ + 0.5);
-      });
-      stick(alpha, size, flank, at, w, h);
-    }
+    const [w, h] = [0.072, 0.05];
+    const [fw, fh] = [w * flank.ku, h * flank.kv];
+    paintFlag(c, driver.nation, flank.u(at.x) - fw / 2, flank.v(at.y) - fh / 2, fw, fh);
+    stick(alpha, size, flank, at, w, h);
   }
   for (const s of scheme.says) if (s.on === 'top') for (const m of [1, -1]) put(top, s.say, { ...s, y: s.y * m, turn: m > 0 ? Math.PI : 0 });
   for (const m of [1, -1]) put(top, one, { x: 2.21, y: 0.44 * m, h: 0.07, most: 0.46, turn: Math.PI / 2 });

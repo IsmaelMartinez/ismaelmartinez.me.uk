@@ -6,7 +6,8 @@ import { seatOf } from '../../src/games/grandprix/gl/cockpit';
 import { coloursOf, lacquered, LAMPS, noTube, tubeOf, SHADED } from '../../src/games/grandprix/gl/finish';
 import { DESIGNED, lidAt, wrapHelmet } from '../../src/games/grandprix/gl/helmets';
 import { fieldOf, lay, LETTER, REACH, type Strip, type Word } from '../../src/games/grandprix/gl/lettering';
-import { BODY, coat, CUTS, cutsOf, FACES, FLAGS, FRONT, isSecond, joints, MIRRORS, ON_COVER, ON_NOSE, pieceAt, REAR, schemeOf, SPONSOR } from '../../src/games/grandprix/gl/livery';
+import { NATION_IDS } from '../../src/games/grandprix/nations';
+import { BODY, coat, CUTS, cutsOf, FACES, FRONT, isSecond, joints, MIRRORS, ON_COVER, ON_NOSE, pieceAt, REAR, schemeOf, SPONSOR } from '../../src/games/grandprix/gl/livery';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { sheetsOf, type Sheet } from '../../src/games/grandprix/gl/wear';
 import { DRIVERS, PLAYER, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
@@ -235,7 +236,7 @@ describe('the eight liveries', () => {
       expect(said.size, id).toBeGreaterThanOrEqual(6);
       for (const name of said) expect(FACES, name).toHaveProperty(name);
     }
-    for (const d of [...DRIVERS, PLAYER]) expect(FLAGS, d.name).toHaveProperty(d.nation);
+    for (const d of [...DRIVERS, PLAYER]) expect(NATION_IDS, d.name).toContain(d.nation);
   });
 });
 

@@ -4,15 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 import { driverById, newCareer, type Career } from '../../src/games/grandprix/season';
 import { STRINGS } from '../../src/games/grandprix/strings';
-import { PLAYER, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
+import { PLAYER, TEAM_IDS, TEAMS, type Driver } from '../../src/games/grandprix/teams';
 import { wetRound } from '../../src/games/grandprix/weather';
-import type { Session } from '../../src/games/grandprix/race';
+import type { Entry, Session } from '../../src/games/grandprix/race';
 import type { Track } from '../../src/games/grandprix/track';
 import { DEFAULTS } from '../../src/games/grandprix/records';
 
 /** Every circuit that was built, and how often only the cars on one were changed. */
 const built: string[] = [];
 let recasts = 0;
+/** The player's driver in the field that was last put on. */
+let out: Driver | null = null;
+/** And how many cars that field had. */
+let cars = 0;
+const mine = (entries: Entry[]): void => (cars = entries.length, void (out = entries.find(e => e.player)?.driver ?? out));
 /** The team of the car that was to be seen in the studio in the last frame, how many were fetched for it, and what of it is still open. */
 let onShow: string | null = null;
 let dressed = 0;
@@ -56,8 +61,8 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       studio: () => (studios = 1, studio), leave: () => void (studios = 0),
       busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: (t: Track) => (built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
-      recast: () => (recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
+      load: (t: Track, entries: Entry[]) => (mine(entries), built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
+      recast: (entries: Entry[]) => (mine(entries), recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
       dispose: nothing
     };
   }
@@ -111,6 +116,88 @@ describe('what is built while the menu is up', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  /** Says who one is, on whichever screen has the way to it. */
+  const call = (name: string, nation: string): void => {
+    root().querySelector<HTMLElement>('.gp-who')!.click();
+    const field = root().querySelector('input')!;
+    field.value = name;
+    field.dispatchEvent(new Event('input'));
+    [...root().querySelectorAll<HTMLElement>('.gp-nation')].find(b => b.textContent === nation)!.click();
+    root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+  };
+
+  it('is repainted with the name and the flag the player gives on the way to it, which go out with them', async () => {
+    await open(null);
+    press(T.newSeason);
+    call('Marta Puig', 'Scotland');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(root().querySelector('.gp-who')!.textContent).toContain('Marta Puig');
+    expect([out!.name, out!.short, out!.nation]).toEqual(['Marta Puig', 'PUI', 'SCO']);
+    press(T.qualify);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(seen!.cars[seen!.player].entry.driver.short).toBe('PUI');
+    expect(built).toHaveLength(1);
+  });
+
+  it('is repainted when they are given after the circuit chosen has been laid with the old ones on it', async () => {
+    weather = 'dry';
+    await open(null);
+    pickers();
+    card('suzuka').click();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(built).toEqual([SEASON[0], 'suzuka']);
+    call('Marta Puig', 'Scotland');
+    go();
+    await vi.advanceTimersByTimeAsync(500);
+    expect([out!.short, out!.nation]).toEqual(['PUI', 'SCO']);
+  });
+
+  it('is repainted behind the menu when they are changed in the options', async () => {
+    await open(null);
+    press(T.options);
+    call('Marta Puig', 'Japan');
+    await vi.advanceTimersByTimeAsync(500);
+    expect([out!.short, out!.nation]).toEqual(['PUI', 'JPN']);
+    expect(built).toHaveLength(1);
+  });
+
+  it('keeps the whole film going behind the season\u2019s page while the car is painted, however long that takes', async () => {
+    await open(null);
+    press(T.newSeason);
+    await vi.advanceTimersByTimeAsync(500);
+    slow = true;
+    call('Marta Puig', 'Scotland');
+    await vi.advanceTimersByTimeAsync(1000);
+    slow = false;
+    await arrive();
+    await vi.advanceTimersByTimeAsync(500);
+    expect([cars, out!.short]).toEqual([16, 'PUI']);
+  });
+
+  it('has its name typed without the P of it, or Escape\u2019s neighbours, working the screen', async () => {
+    await open(null);
+    press(T.options);
+    root().querySelector<HTMLElement>('.gp-who')!.click();
+    const field = root().querySelector('input')!;
+    field.focus();
+    for (const code of ['KeyP', 'Space', 'ArrowLeft']) {
+      const e = new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true });
+      field.dispatchEvent(e);
+      expect(e.defaultPrevented, code).toBe(false);
+      expect(root().querySelector('input'), code).not.toBeNull();
+    }
+    // Enter is done with it, and goes on to what is under it. Nothing here has a size, so each is given a line of its own.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, [...root().querySelectorAll('button, input')].indexOf(this) * 50, 40, 40);
+    });
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true }));
+    expect(document.activeElement!.className).toBe('gp-nation');
+    field.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true, cancelable: true }));
+    expect(root().querySelector('input')).toBeNull();
+    expect(root().querySelector('.gp-groups')).not.toBeNull();
   });
 
   it('is the first race of a season nobody has begun', async () => {

@@ -13,7 +13,7 @@ import type { LineKey } from './lines/en';
 import { CLOCK, crockery, DRESSER, PEG, SINK } from './manor';
 import { AVIA as MORAGS, PACO } from './marks';
 import { drawMeantime } from './meantime';
-import { drawBliss, drawDog, drawLying, drawPaco, person, strideOf } from './people';
+import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
 import { inked, PIXEL } from './pixels';
 import { CHAIR, RISES, SAT, seated, SETTLED } from './places';
 import { farOff } from './uphill';
@@ -859,11 +859,11 @@ export function createManor(): Manor {
     }
 
     if (scrub !== null) return washes(ctx, f, line, scrub, t);
-    // She has never been known to walk so fast.
+    // She has never been known to walk so fast. Her skirt allows no such stride, so her boots are left to three a second.
     const k = gone * 330;
     const x = AVIA.x + k;
     if (x < AVIA.sink) {
-      person(ctx, x, 296, MORAG.waits, { face: 1, clock: f.clock, stride: strideOf(MORAG.waits, k) });
+      person(ctx, x, 296, MORAG.waits, { face: 1, clock: f.clock, stride: gone * 3 * Math.PI * 2 });
       return;
     }
     if (how === 'washes') {

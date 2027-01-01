@@ -3,7 +3,7 @@
  * `age` is how long ago it changed, and everything here is over by `SHOW`.
  */
 import { hash01 } from '../engine';
-import { CAST, person, type Look } from './people';
+import { CAST, person, strideOf, type Look } from './people';
 import { BOOTH } from './harbour';
 import { oval, poly, slab, stroke, within, type Ctx } from './pixels';
 import { H } from './places';
@@ -108,7 +108,7 @@ export function shut(ctx: Ctx, age: number, talking: boolean, her: Look = CAST.c
   slab(ctx, '#c9b48c', x + 8, top, w - 16, high);
   for (let y = top + 4; y < top + high; y += 6) slab(ctx, '#8f7a62', x + 8, y, w - 16, 2);
   slab(ctx, '#5c4238', x + 8, top + high - 2, w - 16, 2);
-  if (age < 0.6) within(ctx, 0, 0, x + 2, H, () => person(ctx, 1250 + age * 95, 299, her, { face: 1, clock: age, talking, stride: age * 26, arms: 'up' }));
+  if (age < 0.6) within(ctx, 0, 0, x + 2, H, () => person(ctx, 1250 + age * 95, 299, her, { face: 1, clock: age, talking, stride: strideOf(her, age * 95), arms: 'up' }));
 }
 
 /** Somebody's shirt, on its way to the mainland. */

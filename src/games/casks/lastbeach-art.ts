@@ -57,7 +57,7 @@ export function moonOf(line: LineKey | null, age: number, hidden: boolean, near 
 
 const him = (s: Stance): Stance => ({ hat: 'off', bare: true, ...s });
 const walks = [0, 1, 2, 3].map((i): Stance => him({
-  near: ([[7, 0], [1, 0], [-6, 1], [0, 4]] as const)[i], far: ([[-6, 1], [0, 4], [7, 0], [1, 0]] as const)[i], hip: i % 2 ? -16 : -15, lean: 1,
+  near: ([[8, 0], [0, 0], [-8, 1], [0, 4]] as const)[i], far: ([[-8, 1], [0, 4], [8, 0], [0, 0]] as const)[i], hip: i % 2 ? -16 : -15, lean: 1,
   // On tiptoe, since somebody is asleep.
   nearArm: ([[[-6, 2], [-10, 6]], [[-5, 3], [-8, 8]], [[-3, 5], [-3, 11]], [[-5, 3], [-8, 8]]] as const)[i], farArm: ([[[3, 5], [5, 10]], [[5, 3], [9, 6]], [[6, 2], [12, 3]], [[5, 3], [9, 6]]] as const)[i]
 }));
@@ -281,7 +281,7 @@ function fernando(c: Ctx, f: Frame, says: Says, still: boolean): void {
   // Sorry on this side, and it's fine on the other.
   if (line === 'nt.use.wreck') {
     const far = age > WALKING_THERE + 1.4;
-    if (age > WALKING_THERE && !far) return put([walks[Math.floor(age * 7) % 4]], 206 - ((age - WALKING_THERE) / 1.4) * 184, 318, -1);
+    if (age > WALKING_THERE && !far) return put([walks[Math.floor((age - WALKING_THERE) * 5.5) % 4]], 206 - ((age - WALKING_THERE) / 1.4) * 184, 318, -1);
     return put([WRITES[still ? 0 : Math.floor(age * 5) % 2]], far ? 22 : x, far ? 312 : y, far ? 1 : -1);
   }
   if (line === 'nt.use.trumpet') return put([age < 0.3 ? him({ ...BLOWS, bend: 0 }) : BLOWS], x, y, 1);

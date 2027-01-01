@@ -9,7 +9,7 @@ import { WITNESSES, witnesses } from './echoes';
 import { bodyOf, onHimself } from './himself';
 import type { Locale } from '../../i18n/translations';
 import type { LineKey, Lines } from './lines/en';
-import { CYCLE } from './paco';
+import { CYCLE, cycleFor, TROT } from './paco';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, SAT, seated, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
@@ -44,6 +44,8 @@ import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 170;
+/** How much of a trot he goes at, at so many times that. Fernando has none: he is on tiptoe. */
+const trotAt = (pace: number, place: Place): number => (place === 'night' ? 0 : Math.round(Math.min(1, Math.max(0, pace - 1)) * TROT));
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
   weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, moon: 1.2, door: 0.8, moo: 0.5, leaves: 0.05, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
@@ -220,6 +222,8 @@ export function initCasksGame(): void {
   let face: 1 | -1 = 1;
   let turn = 0;
   let stride = 0;
+  /** How much of a trot his steps are; null while he stands. */
+  let trots: number | null = null;
   let going: { to: Point; then: (() => void) | null; order?: Order } | null = null;
   /** A walk or a flight that belongs to the story: he goes whether he likes it or not. */
   let sent: { from: Point; to: Point; age: number; over: number; high: number; land: Point } | null = null;
@@ -1425,6 +1429,7 @@ export function initCasksGame(): void {
         unlight();
         mark();
       }
+      if (!going && !sent) trots = null;
       if (sent) {
         const { from, to, over, high } = sent;
         sent.age += dt;
@@ -1432,7 +1437,9 @@ export function initCasksGame(): void {
         put([from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k - Math.sin(k * Math.PI) * high]);
         if (high) turn = k * Math.PI * 4 * face;
         else {
-          const turned = (Math.hypot(to[0] - from[0], to[1] - from[1]) / over) * dt * ((Math.PI * 2) / CYCLE);
+          const speed = Math.hypot(to[0] - from[0], to[1] - from[1]) / over;
+          trots = trotAt(speed / WALK, story.place);
+          const turned = speed * dt * ((Math.PI * 2) / cycleFor(trots));
           if (Math.floor(stride / Math.PI) !== Math.floor((stride + turned) / Math.PI)) sound.step(story.place, 0.7);
           stride += turned;
         }
@@ -1455,9 +1462,15 @@ export function initCasksGame(): void {
         } else {
           put([x + (dx / gap) * step, y + (dy / gap) * step]);
           const before = Math.floor(stride / Math.PI);
-          // His feet all but stay where he puts them: they slide a little, and more at a trot, rather than scurry.
-          stride += step * ((Math.PI * 2) / CYCLE) / (1.1 * Math.sqrt(pace));
-          if (Math.floor(stride / Math.PI) !== before) sound.step(story.place);
+          // His feet stay where he puts them, and a long way is a longer stride rather than quicker legs.
+          trots ??= trotAt(pace, story.place);
+          // All but on tiptoe, where they slide a little rather than scurry.
+          stride += (step * Math.PI * 2) / (story.place === 'night' ? CYCLE * Math.sqrt(pace) : cycleFor(trots));
+          if (Math.floor(stride / Math.PI) !== before) {
+            sound.step(story.place);
+            // A grade more or less only as a foot comes down, when the two are most alike.
+            trots += Math.sign(trotAt(pace, story.place) - trots);
+          }
         }
       }
       follow(dt);
@@ -1466,7 +1479,7 @@ export function initCasksGame(): void {
       renderer.draw({
         story,
         paco: {
-          x, y, turn, face, stride, walking: going !== null || (sent !== null && !sent.high), talking: speaking === 'paco', sitting,
+          x, y, turn, face, stride, walking: going !== null || (sent !== null && !sent.high), run: trots ?? 0, talking: speaking === 'paco', sitting,
           boot: story.items.includes('boot'), shod: !!story.flags.shod, casks: Number(story.items.includes('empty')) + Number(story.items.includes('full')) + Number(story.items.includes('table')), clock
         },
         speaking,

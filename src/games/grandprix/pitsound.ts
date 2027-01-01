@@ -10,7 +10,7 @@
  * `tests/games/grandprix-pitsound.test.ts`.
  */
 import { clamp, seededRng } from '../engine/math';
-import { BEAT, BOX, countOf, DONE, LAG, luckOf, MANNERS, LID, moodOf, shoved, snagOf, wingTimes, workClock, type Mood, type Plan } from './change';
+import { BOX, DONE, LAG, luckOf, MANNERS, LID, moodOf, shoved, snagOf, wingTimes, workClock, type Mood, type Plan } from './change';
 import { planOf, stopTime, WHEELS, type Condition, type Job, type Part } from './damage';
 import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
@@ -32,8 +32,8 @@ const isWord = (n: Noise): n is keyof typeof WORDS => n in WORDS;
 export type Noise =
   | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'clap' | 'shout' | 'horn'
   | 'scrape' | 'heave' | 'hose' | 'scuff' | 'creak' | 'call' | 'gust' | 'splat'
-  | 'here' | 'clear' | 'knock' | 'gogo' | 'radio' | 'thump'
-  | 'bite' | 'again' | 'oi' | 'slam';
+  | 'here' | 'knock' | 'gogo' | 'radio' | 'thump'
+  | 'bite' | 'again' | 'slam';
 
 export interface Cue {
   noise: Noise;
@@ -106,11 +106,9 @@ const TYRES = 4.4;
 /** One gun is heard before the others, and which one is another matter each time: how loud each of the four is, by how far it is from that one. */
 const LEAD = [1, 0.64, 0.46, 0.36];
 /** As many recordings of these as there are, so that no two stops are the same one. */
-const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, drop: 2, clear: 4, call: 2 };
+const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, drop: 2, call: 2 };
 /** What has a slap of water under it in the rain, and how much. */
 const SPLASHES: Partial<Record<Noise, number>> = { thud: 1, drop: 1.25, step: 0.45, slap: 0.5, loosen: 0.55, tighten: 0.6, again: 0.6, scuff: 0.6 };
-/** What the throat of each call of the count is against the first: a chord, going up, that the board is waited for on. */
-export const STEPS = [1, 1.125, 1.26, 1.5] as const;
 /** The board is heard a moment before the engine is let go, or it is not heard at all: it is flat steel, high and dry. */
 export const LETS = 0.045;
 /** Claps wait until the car is out of its own noise. */
@@ -118,10 +116,10 @@ const CLAPS = 0.9;
 /** Seconds after a perfect stop has gone that they are heard over the radio, and for how long the engine makes room for it. */
 const RADIO = [1.5, 0.45] as const;
 /**
- * A nut that takes the gun twice (`snagOf`): the first bite stops short, the gun runs away free and somebody shouts; and then the second,
+ * A nut that takes the gun twice (`snagOf`): the first bite stops short, and the gun runs away free; and then the second,
  * which is another sound altogether. Seconds after the first, and what is left of the other guns meanwhile: theirs is the one to be heard.
  */
-export const TWICE = { oi: 0.13, again: 0.29, others: 0.5 } as const;
+export const TWICE = { again: 0.29, others: 0.5 } as const;
 
 function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, push, wet }: Stop): Cue[] {
   const list: Cue[] = [];
@@ -197,7 +195,6 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
     add('hub', on + BEATS.hub, pan, pitch, near);
     if (snag === w) {
       add('bite', on + BEATS.tighten, pan, pitch, 1);
-      add('oi', on + BEATS.tighten + TWICE.oi, pan * 0.6, 1, 1);
       add('again', on + BEATS.tighten + TWICE.again, pan, 0.94, 1);
     } else add('tighten', on + BEATS.tighten, pan, pitch, gun);
   });
@@ -258,13 +255,7 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
     if (bare) for (const at of BEATS.pat) for (const s of [1, -1]) add('slap', on + at + 0.02 * s, 0.2 * s, 1.12, 0.8);
   }
 
-  // The count: each corner calls as its arm goes up, a step higher every time, and the board is the last of it.
-  WHEELS.forEach((_, k) => {
-    const n = countOf(luck)[side > 0 ? k : k ^ 1];
-    add('clear', T - BEAT * n, (k % 2 ? 1 : -1) * (k > 1 ? 0.75 : 0.5), 1, 0.88 + 0.04 * (4 - n));
-    // A higher throat each time, and never a quicker one: a voice speeded up is a cartoon of one.
-    list[list.length - 1].take = 4 - n;
-  });
+  // The count is four arms and not a sound: made-up voices calling it out were heard as a strange high "go go go go" before the real one.
   add('board', T - LETS, -0.2 * side);
   // "Go!", the moment the car may, whatever they make of the stop: how many say it, and how often, is what they make of it.
   add(mood === 'perfect' ? 'shout' : mood === 'good' ? 'gogo' : 'call', T, 0.15 * side);
@@ -323,18 +314,17 @@ export function knocks(p: PitStop, health: Condition, side: 1 | -1): readonly Cu
   return list;
 }
 
-/** How long the engine makes room for a call of the count or for the car coming down, and how much of it is left meanwhile. */
-const ROOM = { clear: [0.16, 0.68], drop: [0.12, 0.6] } as const;
+/** How long the engine makes room for the car coming down, and how much of it is left meanwhile. */
+const ROOM = [0.12, 0.6] as const;
 const rooms = new WeakMap<PitStop, readonly Cue[]>();
-/** What there is left of the player's engine at the crew's clock, from 0 to 1: the revs are up by then, and would cover the last things that have to be heard. */
+/** What there is left of the player's engine at the crew's clock, from 0 to 1: the revs are up by then, and would cover it. */
 export function roomAt(p: PitStop, health: Condition, side: 1 | -1): number {
-  // The clock of a car that is held stands still, and may stand in the middle of a call.
+  // The clock of a car that is held stands still, and may stand in the middle of it.
   if (p.held) return 1;
   let list = rooms.get(p);
-  if (!list) rooms.set(p, list = cues(stopAs(p, health, side, false)).filter(c => c.noise === 'clear' || c.noise === 'drop'));
+  if (!list) rooms.set(p, list = cues(stopAs(p, health, side, false)).filter(c => c.noise === 'drop'));
   const e = workClock(p);
-  const c = list.find(q => e >= q.at && e < q.at + ROOM[q.noise as 'clear' | 'drop'][0]);
-  return c ? ROOM[c.noise as 'clear' | 'drop'][1] : 1;
+  return list.some(q => e >= q.at && e < q.at + ROOM[0]) ? ROOM[1] : 1;
 }
 
 /** A stop as far as it has been heard. */
@@ -585,12 +575,6 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk, take: n
   horn: { last: 0.56, level: 0.65, make: d => {
     for (const [from, last] of [[0, 0.15], [0.24, 0.27]]) for (const [hz, l] of [[1245, 1], [1661, 0.8]]) d.reed(from, last, hz, l);
   } },
-  // "Clear!", as a voice without the word: short, open, and up at the end.
-  clear: { last: 0.24, level: 1.2, make: (d, take) => {
-    d.puff(0, 2400, 0.9, 0.008, 0.5, 0.002);
-    d.throat(0.004, 0.2, 140 * STEPS[take] * d.some(0.99, 1.01), 0.85);
-    d.throat(0.012, 0.17, 172 * STEPS[take] * d.some(0.99, 1.01), 0.5);
-  } },
   // A nut that is not on its thread: a few blows, a clack as it jumps, and the gun runs away with nothing to turn.
   bite: { last: 0.36, level: 0.8, make: d => {
     for (let t = 0; t < 0.1; t += 0.032) d.hammer(t, 1);
@@ -607,11 +591,6 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk, take: n
     }
     turbine(d, 0, 0.33, t => 1150 - 900 * t, 0.2);
     d.puff(0.34, 4600, 0.6, 0.03, 0.5, 0.008);
-  } },
-  // Whoever stands beside him: one short word.
-  oi: { last: 0.26, level: 0.75, make: d => {
-    d.throat(0, 0.2, 330, 1.2);
-    d.throat(0.012, 0.16, 402, 1);
   } },
   // A lid of sheet metal, shut with the flat of a hand: thinner than a wing going home, and it buzzes.
   slam: { last: 0.24, level: 0.85, make: d => {
@@ -768,14 +747,14 @@ export const THUMPS: Partial<Record<Noise, number>> = { jack: 0.9, drop: 1, hub:
 /** How loud either is with the helmet on. */
 const IN = { felt: 0.9, heard: 0.55 };
 /** What is only for the driver it belongs to. */
-const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'clap', 'shout', 'call', 'clear', 'gogo', 'radio', 'oi']);
+const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'clap', 'shout', 'call', 'gogo', 'radio']);
 /** No two stops of a race are the same recordings played back: each a little higher or lower, louder or softer, and never sooner. */
 export function played(q: Cue, seed: number): { rate: number; level: number; late: number } {
   const luck = seededRng((seed + 1) * 7919 + Math.round(q.at * 1000) * 31 + Math.round((q.pan + 1) * 50) * 977);
   luck();
   const guns = q.noise === 'loosen' || q.noise === 'tighten' || q.noise === 'bite' || q.noise === 'again';
-  // The count and the word keep their pitch and their time, and so does the board, which has only a moment to itself.
-  if (q.noise === 'clear' || q.noise === 'board' || isWord(q.noise)) return { rate: q.rate, level: q.level, late: 0 };
+  // The word keeps its pitch and its time, and so does the board, which has only a moment to itself.
+  if (q.noise === 'board' || isWord(q.noise)) return { rate: q.rate, level: q.level, late: 0 };
   return { rate: q.rate * (0.94 + 0.12 * luck()), level: q.level * 10 ** ((guns ? 0.05 : 0.1) * (2 * luck() - 1)), late: 0.02 * luck() };
 }
 /** How far off another team's stop is still heard, m. */

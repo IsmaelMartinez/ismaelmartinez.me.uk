@@ -41,11 +41,14 @@ export interface Limits {
   /** When another car last touched this one, and when the excursion that is open began. */
   knock: number;
   left: number;
+  /** They are off the road, and were put there by somebody: then they are let be until they are back on it, however long that takes. */
+  away: boolean;
+  spared: boolean;
   /** The speed the car would have by now with nothing held back. */
   free: number;
 }
 
-export const newLimits = (): Limits => ({ time: new Float64Array(RING), due: new Float64Array(RING), first: 0, head: NaN, dist: 0, clock: 0, from: NaN, till: 0, knock: -9, left: 0, free: 0 });
+export const newLimits = (): Limits => ({ time: new Float64Array(RING), due: new Float64Array(RING), first: 0, head: NaN, dist: 0, clock: 0, from: NaN, till: 0, knock: -9, left: 0, away: false, spared: false, free: 0 });
 
 /** Nothing that went before counts: the car has been through the pits. */
 export function forget(l: Limits): void {
@@ -56,7 +59,10 @@ export function forget(l: Limits): void {
 /** Another car touched this one: leaving the road just after is not held against them. What was already cut still is, or a tap on the way back would wipe it away. */
 export function knocked(l: Limits, now: number): void {
   l.knock = now;
-  if (now - l.left < AT_ONCE) l.from = NaN;
+  if (now - l.left < AT_ONCE) {
+    l.from = NaN;
+    l.spared = true;
+  }
 }
 
 /** The seconds that an excursion still open has saved; it is closed by asking. */
@@ -92,7 +98,10 @@ export function watch(l: Limits, dist: number, at: number, off: boolean, now: nu
     l.time[wrap(l.head, RING)] = now;
     l.due[wrap(l.head, RING)] = l.clock;
   }
-  if (off && now - l.knock > KNOCKED) {
+  // Asked only as they leave: pushed a long way out, nobody is back within the time that a knock is remembered for.
+  if (off && !l.away) l.spared = now - l.knock <= KNOCKED;
+  l.away = off;
+  if (off && !l.spared) {
     if (Number.isNaN(l.from)) {
       l.from = i - BEFORE / DS;
       l.left = now;

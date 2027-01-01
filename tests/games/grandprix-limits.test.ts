@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { best, CHORDS, cornerAt, drive, ROAD, type Way } from './grandprix-cuts';
 import { buildTrack, type Track } from '../../src/games/grandprix/track';
 import { classification, behindWinner, createSession, flagTime, homeAt, putOnTrack, resetPlayer, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
-import { HOLD, knocked } from '../../src/games/grandprix/limits';
+import { HOLD, knocked, newLimits, watch } from '../../src/games/grandprix/limits';
 import { goresOf, lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { gapsOf } from '../../src/games/grandprix/gaps';
@@ -73,6 +73,21 @@ describe('a corner cut', () => {
     })!;
     expect(knocked).toBe(true);
     expect(r.charged).toBe(0);
+  });
+  it('is nobody\u2019s fault for as long as it takes them to get back from where they were pushed, and theirs the next time', () => {
+    for (const [pushed, again] of [[true, false], [false, false], [true, true]]) {
+      const l = newLimits();
+      let [dist, charged] = [0, 0];
+      for (let k = 0; k < 1500; k++) {
+        const now = k / 60;
+        // Three seconds off the road from the fifth on, at twice the pace the road would allow; and perhaps three more later.
+        const off = (now >= 5 && now < 8) || (again && now >= 15 && now < 18);
+        if (pushed && k === 299) knocked(l, now);
+        dist += (off ? 80 : 40) / 60;
+        charged += watch(l, dist, 40, off, now);
+      }
+      expect(charged > 2, `${pushed} ${again}`).toBe(!pushed || again);
+    }
   });
   it('is not wiped away by a knock on the way back', () => {
     const r = drive(monza, Q, CUT, {

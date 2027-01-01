@@ -8,6 +8,7 @@ import { composeInput, padSteer, shape, type Touch } from '../../src/games/grand
 import { engineLoop } from '../../src/games/grandprix/sound';
 import { medalFor, medalTimes, TRIAL_TEAM } from '../../src/games/grandprix/medals';
 import { STRINGS } from '../../src/games/grandprix/strings';
+import { clocked } from '../../src/games/grandprix/pace';
 import { lineDriver } from './grandprix-policies';
 
 const DT = 1 / 120;
@@ -164,9 +165,10 @@ describe('a race', () => {
     put(4, 5, 1, 900);
     expect(behindWinner(s, 0)).toEqual({ laps: 0, seconds: 0 });
     expect(behindWinner(s, 1)).toEqual({ laps: 0, seconds: 4 });
-    // Five hundred metres to go at fifty a second, ten seconds after the flag.
+    // Ten seconds after the flag and five hundred metres still to go, for which it is given what the field takes, whatever its own speed is just then.
     expect(behindWinner(s, 2).laps).toBe(0);
-    expect(behindWinner(s, 2).seconds).toBeCloseTo(20, 6);
+    expect(behindWinner(s, 2).seconds).toBeCloseTo(10 + clocked(s.clock, t.length, 3 * t.length) - clocked(s.clock, t.length, 3 * t.length - 500), 6);
+    expect(behindWinner(s, 2).seconds).toBeGreaterThan(14);
     expect(behindWinner(s, 3)).toEqual({ laps: 1, seconds: 0 });
     expect(behindWinner(s, 4)).toEqual({ laps: 1, seconds: 0 });
   });

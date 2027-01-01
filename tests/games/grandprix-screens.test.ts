@@ -87,10 +87,10 @@ describe('the screens of the Grand Prix', () => {
   });
 
   it('keeps the figures one comes for where a short screen has room for a single row of them', () => {
-    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, rain: () => 0.2 };
+    const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, wet: () => true };
     const el = circuits(T, 'Race', shelf as never, 'monza', go, go, go);
     const [all, least] = ['.gp-facts > div', '.gp-facts > .least'].map(q => [...el.querySelectorAll(`${q} dt`)].map(d => d.textContent));
     expect(all).toHaveLength(5);
-    expect(all.filter(t => !least.includes(t))).toEqual([T.bestFinish, T.yourBest]);
+    expect(all.filter(t => !least.includes(t))).toEqual([T.weather, T.bestFinish, T.yourBest]);
   });
 });

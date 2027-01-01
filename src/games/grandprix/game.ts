@@ -1076,10 +1076,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         // The race to the exit is told in one place, which lights up; words over it would be the same thing twice.
         rumble(0.25, 120);
         break;
-      case 'splash':
+      case 'splash': {
         sound.splash(e.force);
-        rumble(e.force * 0.7, 200);
+        const felt = motors.splash(e.force);
+        rumble(felt.force, felt.ms, true);
+        buzz(felt.buzz);
+        // The water snatches at the car: one small swing of the picture, and no words.
+        if (!calm.matches) stage!.rig.kick(e.force * 0.4);
         break;
+      }
       case 'missedPit':
         if (run!.kind === 'drill') break;
         hud.tell('answer', e.again ? T.missedPit : T.tooLate, { tone: 'bad' });
@@ -1871,7 +1876,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const pickSingle = (): void => chooseSingle(new Map());
   /** `luck` is the weather drawn so far, which a change of car leaves as it is. */
   function chooseSingle(luck: Map<CircuitId, number>): void {
-    const rain = (id: CircuitId): number => ({ auto: settings.starts ? CIRCUITS[id].rain : 0, wet: 1, dry: 0 })[settings.weather];
     const again = (): void => chooseSingle(luck);
     const drillHere = (): void => {
       drillBack = again;
@@ -1882,7 +1886,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const next = (): void => scout(SCOUT, looked, rains(looked, luckOf(looked), settings.weather), singleGrid(settings.car, luckOf(looked)));
     const change = (): void => (saveSettings(settings), next());
     show(screens.circuits(T, T.single, {
-      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), places: bestPlaces(), won: {}, rain, times: null, race: { set: settings, change, drill: drillHere }, car: { team: settings.car, go: () => pickCar(again) }
+      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), places: bestPlaces(), won: {}, wet: id => rains(id, luckOf(id), settings.weather), times: null, race: { set: settings, change, drill: drillHere }, car: { team: settings.car, go: () => pickCar(again) }
     }, looked, id => (looked = id, next()), id => single(id, luckOf(id)), home));
     next();
   }
@@ -1951,7 +1955,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const alone = (team: TeamId = TRIAL_TEAM): Entry[] => [{ driver: driverById(PLAYER.id), team, player: true }];
   function pickTrial(): void {
     const next = (): void => scout(SCOUT, looked, false, alone());
-    show(screens.circuits(T, T.trial, { best: bestLaps(), finish: {}, won: medals(), rain: () => 0, times: medalsAt }, looked, id => (looked = id, next()), trial, home));
+    show(screens.circuits(T, T.trial, { best: bestLaps(), finish: {}, won: medals(), times: medalsAt }, looked, id => (looked = id, next()), trial, home));
     next();
   }
   const worth = new Map<CircuitId, Record<Medal, number>>();
@@ -1981,7 +1985,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const v = bestVisit(id as CircuitId, wet, helping(wet));
       return v ? [[id, v]] : [];
     }));
-    show(screens.circuits(T, T.drill, { best, finish: {}, won: drilled(wet), rain: () => 0, times: id => Promise.resolve(drillTimes(id, wet, helping(wet))), drill: T.drillNote }, looked, id => (looked = id, next()), id => drill(id, wet), () => drillBack()));
+    show(screens.circuits(T, T.drill, { best, finish: {}, won: drilled(wet), times: id => Promise.resolve(drillTimes(id, wet, helping(wet))), drill: T.drillNote }, looked, id => (looked = id, next()), id => drill(id, wet), () => drillBack()));
     next();
   }
   function drill(id: CircuitId, wet: boolean): void {

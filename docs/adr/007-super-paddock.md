@@ -55,6 +55,8 @@ What each part does and must go on doing is in `AGENTS.md`, under the Grand Prix
 
 ## How to judge a change
 
+In full in [Testing Super Paddock](../testing-super-paddock.md).
+
 | Change | Run |
 | --- | --- |
 | Anything | `tests/games/grandprix*.test.ts` |
@@ -62,7 +64,8 @@ What each part does and must go on doing is in `AGENTS.md`, under the Grand Prix
 | A menu | `scripts/grandprix/menuspots.js` |
 | Scenery, a stand or a building | `STALE=1 node scripts/grandprix/sights.js`, then `MOVED=1` or a full bake |
 | What a circuit costs to load | `scripts/grandprix/loadcost.js` |
-| Difficulty or handling | whole careers with `grandprix-policies.ts` |
+| Difficulty or handling | `scripts/grandprix/careers.js`, whole careers before and after |
+| The picture, or what a frame costs | `scripts/grandprix/film.js` and `framecost.js`, beside the version before |
 
 ## Known weak spots
 

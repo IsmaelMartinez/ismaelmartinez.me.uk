@@ -88,7 +88,8 @@ describe('the ratings of a side', () => {
     };
     expect(difference(1, 'speed', 1) - difference(1, 'speed', 5), 'their speed').toBeGreaterThan(0.2);
     expect(difference(0, 'defence', 5) - difference(0, 'defence', 1), 'our defence').toBeGreaterThan(0.2);
-  });
+    // 960 whole matches: from half a minute to over one, as the machine goes.
+  }, 180_000);
 });
 
 describe('a CPU side on the ball', () => {

@@ -57,23 +57,30 @@ export interface Podium {
   dispose(): void;
 }
 
-/** A driver's own helmet as it is in the car, on the card already, with its paint. */
-export interface Helmet { shape: THREE.BufferGeometry; paint: THREE.Material }
-/** The one a car's driver is wearing, known by its lacquer, since the player's goes by another name. It stays the car's: whoever borrows it throws none of it away. */
+/** A driver's own helmet as it is in the car, on the card already: the painted shell, and the rim, seal, fittings and balaclava that make it a helmet and not a ball. */
+export interface Helmet { shape: THREE.BufferGeometry; paint: THREE.Material; trim?: THREE.Mesh }
+/** The one a car's driver is wearing, known by its lacquer, since the player's goes by another name, and the rest of what is on his head. It stays the car's: whoever borrows it throws none of it away. */
 export function helmetIn(car: THREE.Object3D): Helmet | null {
   let it: Helmet | null = null;
-  car.traverse(o => void (!it && o instanceof THREE.Mesh && ((o.material as THREE.Material).userData.coat as Lacquer | undefined)?.of === 'lid' && (it = { shape: o.geometry, paint: o.material as THREE.Material })));
+  car.traverse(o => void (!it && o instanceof THREE.Mesh && ((o.material as THREE.Material).userData.coat as Lacquer | undefined)?.of === 'lid'
+    && (it = { shape: o.geometry, paint: o.material as THREE.Material, trim: o.parent?.name === 'head' ? o.parent.children.find((q): q is THREE.Mesh => q !== o && q instanceof THREE.Mesh) : undefined })));
   return it;
 }
 /** The middle of it on the car, where it is on the figure as modelled, and how much larger: a driver sits there with the chin drawn in. */
-const [IN_CAR, ON_FOOT, LARGER] = [[-0.0985, 0.7435, 0], [0, 1.695, 0.045], 1.09] as const;
+const [IN_CAR, ON_FOOT, LARGER] = [[-0.0985, 0.7435, 0], [0, 1.66, 0.045], 1.09] as const;
 /** That helmet on somebody's shoulders, closed as it is in the car. `follow` is for every picture, with where the skull has got to; `mirrored` for a scene that is, or its lettering runs backwards. */
 export function wornOn(it: Helmet, mirrored = false): { mesh: THREE.Mesh; follow(skull: THREE.Matrix4): void } {
-  const mesh = new THREE.Mesh(it.shape, it.paint);
-  mesh.name = 'worn';
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  mesh.frustumCulled = false;
+  const put = (shape: THREE.BufferGeometry, paint: THREE.Material | THREE.Material[], name: string): THREE.Mesh => {
+    const o = new THREE.Mesh(shape, paint);
+    o.name = name;
+    o.castShadow = o.receiveShadow = true;
+    o.matrixAutoUpdate = false;
+    o.frustumCulled = false;
+    return o;
+  };
+  const mesh = put(it.shape, it.paint, 'worn');
+  // Modelled about the same head, so it goes wherever the shell goes.
+  if (it.trim) mesh.add(put(it.trim.geometry, it.trim.material, 'worn-trim'));
   // Its face is along x there and along z here.
   const sits = new THREE.Matrix4().makeTranslation(...ON_FOOT).multiply(new THREE.Matrix4().makeScale(mirrored ? -LARGER : LARGER, LARGER, LARGER))
     .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-IN_CAR[0], -IN_CAR[1], -IN_CAR[2]));

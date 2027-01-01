@@ -98,6 +98,45 @@ export const GRID = /* glsl */ `
           float dx = abs(d - (mod(k, 2.0) < 0.5 ? -0.42 : 0.42) * half_);
           slot = max(bar(dx, -1.25, 1.25, gd) * bar(at, 0.0, 0.16, gs), bar(dx, 1.09, 1.25, gd) * bar(at, 0.0, 1.6, gs)) * step(k, 16.0);
         }`;
+
+/** How near a mirror the sheen of a wet road ever comes, and no nearer: only the water that a car can feel is a whole one. */
+export const SHEEN = 0.5;
+/** How much of what comes off still water is lost in it, and how much of the horizon's colour its edge and its rings give back. */
+/** A phone has no reflections, and there the dark of it has to say the more. */
+export const DEEP = { full: 0.5, lite: 0.6 };
+export const GLEAM = 0.4;
+/** How far to the side of a puddle's middle its rim lies, metres. */
+export const RIM = (POOL * 0.86).toFixed(2);
+/**
+ * The water on a wet road: the sheen, and the puddles the car can feel, in the same places (`waterAt`). A puddle is to be
+ * steered round, so it is marked for itself and not by its reflections, which a phone has none of: a darker body, the
+ * pale rim that the sky leaves round still water, and the rings of the rain on it. `gleam` is how much of the sky's colour that comes to.
+ */
+export const PUDDLES = /* glsl */ `
+        float pool = ${SHEEN} * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10) * wet_;
+        float athwart = abs(d - vPool.y) + (mid - 0.5) * 2.6;
+        float puddle = wet_ * vPool.x * (1.0 - smoothstep(${(POOL * 0.6).toFixed(2)}, ${(POOL * 1.02).toFixed(2)}, athwart));
+        float deep = smoothstep(0.12, 0.4, puddle);
+        pool = max(pool, deep);
+        tar *= 1.0 - wet_ * (0.45 + 0.25 * deep) * (1.0 - 0.75 * isPaint);
+        // The rim is measured across the road, in metres, or a shallow end would be rim all over. Never finer than a dot, only fainter for being
+        // widened, or a puddle far off would crawl; and uneven, or a pale line on a road is taken for paint.
+        float rimWide = max(0.55, fwidth(athwart));
+        float gleam = (1.0 - smoothstep(0.0, rimWide, abs(athwart - ${RIM}))) * sqrt(0.55 / rimWide) * smoothstep(0.2, 0.45, vPool.x) * (0.45 + 1.1 * mid) * wet_;
+        // At speed it is for seeing from far off: under the nose, where it goes a yard and more between pictures, it would only flash.
+        gleam *= 1.0 - smoothstep(0.25, 0.7, pace) * (1.0 - smoothstep(9.0, 24.0, vViewPosition.z));
+        // A drop to every other square or so, each in its own time; gone before a ring is finer than a dot, and at a speed (pace, metres a picture) at which
+        // one is somewhere else in the next picture, where they would do nothing but flash.
+        vec2 drop = vec2(vW.x * 0.8 + vW.z * 0.6, vW.z * 0.8 - vW.x * 0.6) / 0.6;
+        float ringWide = fwidth(drop.x) + fwidth(drop.y);
+        if (deep > 0.0) {
+          vec2 id = mod(floor(drop), 61.0);
+          float lot = hash(id), age = fract(time * 1.4 + lot * 13.0);
+          float round_ = length(fract(drop) - 0.5 - (vec2(fract(lot * 7.3), fract(lot * 3.1)) - 0.5) * 0.5);
+          float ring = (1.0 - smoothstep(0.015, 0.03 + ringWide, abs(round_ - 0.03 - age * 0.22))) * (1.0 - age) * step(lot, 0.45);
+          gleam += 0.8 * ring * deep * (1.0 - smoothstep(0.05, 0.16, ringWide)) * (1.0 - smoothstep(0.25, 0.7, pace)) * (1.0 - isPaint);
+        }
+        gleam *= ${GLEAM};`;
 /** `u` is metres from the line, `o` beyond the wall, `x` and `z` the nearest box's own, ahead of its middle and beyond it; pu and po half a pixel of each. */
 const PLACED = /* glsl */ `
     float o = vPool.y, u = vRoad.x - ${FAR_OFF}.0;
@@ -504,7 +543,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
     worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;
+      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; uniform float pace;
       ${BAR}`)
       .replace(
         '#include <map_fragment>',
@@ -534,22 +573,21 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
         tar = mix(tar, vec3(0.6) * check + 0.02, start);
         tar = mix(tar, paint, slot * 0.9);
         float isPaint = max(line, max(start, slot));
-        // Standing water, deepest where the road dips to its edges.
-        float pool = ${wet}.0 * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10);
-        // And the puddles the car can feel, in the same places (waterAt).
-        float puddle = ${wet}.0 * vPool.x * (1.0 - smoothstep(${(POOL * 0.6).toFixed(2)}, ${(POOL * 1.02).toFixed(2)}, abs(d - vPool.y) + (mid - 0.5) * 2.6));
-        pool = max(pool, smoothstep(0.12, 0.4, puddle));
-        tar *= 1.0 - ${wet}.0 * (0.45 + 0.25 * smoothstep(0.12, 0.4, puddle)) * (1.0 - 0.75 * isPaint);
+        #define wet_ ${wet}.0
+        ${PUDDLES}
         diffuseColor.rgb = tar;`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.55, 1.24, 0.82) * indoors * (0.66 + 0.34 * cos((vRoad.x - 4.0) * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.15 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * smoothstep(0.12, 0.4, puddle), ${wet}.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.15 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * deep, ${wet}.0);`)
       .replace(
         '#include <normal_fragment_maps>',
         NORMAL
       );
     shaded(s);
     mirrored(s);
+    Object.assign(s.uniforms, { pace });
+    // After the reflection, or on `high` the sky in the water would wash out the mark: still water is darker to look into than the film round it.
+    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= 1.0 - ${lite ? DEEP.lite : DEEP.full} * deep * (1.0 - isPaint);\n      outgoingLight += ${vec3(sky.horizon)} * gleam;\n      #include <opaque_fragment>`);
   });
 
   // ---- the pits' ground ------------------------------------------------------------

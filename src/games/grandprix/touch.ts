@@ -26,6 +26,15 @@ export function createTouch() {
       rested = clock + REST;
       return Math.round(15 + 25 * clamp((force - 0.45) / 0.55, 0, 1));
     },
+    /** Through standing water: a slap at the wheel, and on a phone one however slight, or nobody who steers with thumbs would feel any but the worst. */
+    splash(force: number): Feel {
+      busy = Math.max(busy, clock + 0.2);
+      rested = clock + REST;
+      out.force = 0.25 + 0.45 * clamp(force, 0, 1);
+      out.ms = 200;
+      out.buzz = Math.round(20 + 20 * clamp(force, 0, 1));
+      return out;
+    },
     /** Once a frame while the player drives. The answer is good until the next. */
     step(c: Pick<Racer, 'vx' | 'surface' | 'under' | 'place' | 'gear' | 'shift' | 'boosting' | 'slide' | 'rpm' | 'pit'>, dt: number): Feel {
       clock += dt;

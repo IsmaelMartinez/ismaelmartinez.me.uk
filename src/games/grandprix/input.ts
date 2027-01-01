@@ -30,6 +30,71 @@ export const KEYS = {
 } as const;
 export type Action = keyof typeof KEYS;
 
+/** The same for a gamepad, by the numbers of the standard mapping. What is read and what the how-to says both come from here. */
+export const PAD: Record<Action, readonly number[]> = {
+  left: [14], right: [15], gas: [7, 0], brake: [6, 2],
+  boost: [1, 5], up: [5], down: [4], behind: [11],
+  view: [3], restart: [8], pit: [12], pause: [9]
+};
+/** What is printed on them. The cross has a sign of its own, or its up would be taken for the keyboard's arrow. */
+export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '\u271A\u2191', '\u271A\u2193', '\u271A\u2190', '\u271A\u2192'];
+export const padName = (a: Action): string => PAD_NAMES[PAD[a][0]];
+/** How far a stick has to go to count as somebody's hand on it, and how far back the right one to look behind. */
+const PUSHED = 0.4;
+const GLANCE = 0.6;
+
+/** A gamepad as the browser gives it. */
+export interface Plugged {
+  index: number;
+  connected: boolean;
+  mapping: string;
+  axes: readonly number[];
+  buttons: readonly { value: number }[];
+}
+
+/**
+ * Which of the pads is in somebody's hands: the one on which a button last went down or a stick was last pushed. A stick that
+ * only drifts never goes anywhere, so it takes nothing from anybody. One that is laid out some other way is never read, since
+ * its numbers would mean the wrong things; it is only noticed, so that it can be said.
+ */
+export function createPads() {
+  const seen = new Map<number, { buttons: number[]; sticks: boolean[] }>();
+  let held = -1;
+  return {
+    read(list: readonly (Plugged | null)[]) {
+      const all = list.filter((g): g is Plugged => Boolean(g?.connected));
+      const known = all.filter(g => g.mapping === 'standard');
+      const lost = held >= 0 && !known.some(g => g.index === held);
+      if (lost) held = -1;
+      let odd = false;
+      let pad: Pad & { index: number } | null = null;
+      let was: readonly number[] = [];
+      const kept = new Map(seen);
+      seen.clear();
+      for (const g of all) {
+        const before = kept.get(g.index);
+        const buttons = g.buttons.map(b => b.value);
+        const sticks = g.axes.map(v => Math.abs(v) > PUSHED);
+        seen.set(g.index, { buttons, sticks });
+        const pressed = buttons.some((v, k) => v > 0.5 && !((before?.buttons[k] ?? 0) > 0.5));
+        if (g.mapping !== 'standard') odd ||= pressed;
+        else if (pressed || sticks.some((on, k) => on && !before?.sticks[k])) held = g.index;
+      }
+      // One alone needs no choosing.
+      const g = known.find(q => q.index === held) ?? (known.length === 1 ? known[0] : undefined);
+      if (g) {
+        held = g.index;
+        pad = { index: g.index, axes: g.axes, buttons: seen.get(g.index)!.buttons };
+        was = kept.get(g.index)?.buttons ?? [];
+      }
+      return { pad, was, lost, odd };
+    }
+  };
+}
+
+/** Looking back, from a gamepad. */
+export const glances = (pad: Pad | null): boolean => Boolean(pad && (PAD.behind.some(k => (pad.buttons[k] ?? 0) > 0.5) || (pad.axes[3] ?? 0) > GLANCE));
+
 export const DEADZONE = 0.1;
 
 /** A stick with its slack taken out and its middle softened. */
@@ -56,11 +121,11 @@ export function composeInput(keys: ReadonlySet<string>, pad: Pad | null, touch: 
   let brake = held('brake') ? 1 : 0;
   let boost = held('boost');
   if (pad) {
-    const b = (k: number): number => pad.buttons[k] ?? 0;
-    if (!steer) steer = clamp(shape(pad.axes[0] ?? 0) + (b(15) > 0.5 ? 1 : 0) - (b(14) > 0.5 ? 1 : 0), -1, 1);
-    throttle = Math.max(throttle, b(7), b(0));
-    brake = Math.max(brake, b(6), b(2));
-    boost ||= b(1) > 0.5 || b(5) > 0.5;
+    const b = (a: Action): number => Math.max(0, ...PAD[a].map(k => pad.buttons[k] ?? 0));
+    if (!steer) steer = clamp(shape(pad.axes[0] ?? 0) + (b('right') > 0.5 ? 1 : 0) - (b('left') > 0.5 ? 1 : 0), -1, 1);
+    throttle = Math.max(throttle, b('gas'));
+    brake = Math.max(brake, b('brake'));
+    boost ||= b('boost') > 0.5;
   }
   if (touch.active) {
     if (!steer) steer = clamp(touch.steer, -1, 1);

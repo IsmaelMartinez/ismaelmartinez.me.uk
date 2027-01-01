@@ -65,7 +65,7 @@ describe('a tab out of sight', () => {
       last = s;
       if (won) {
         s.phase = 'done';
-        Object.assign(s.cars[s.player], { finished: 1, lap: 3 });
+        Object.assign(s.cars[s.player], { finished: 1, lap: 3, position: 1 });
       }
       return { steer: 0, throttle: 1, brake: 0, boost: false };
     });

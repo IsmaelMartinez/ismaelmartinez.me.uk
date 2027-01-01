@@ -14,7 +14,7 @@ projection into three strips of one texture (right side, left side, top), which
 `livery.ts` draws at run time for each team. Everything that is not paint carries
 a pattern coordinate in its UVs instead, in metres unless its part says otherwise:
 `cars.ts` weaves the carbon, scuffs the rubber and stitches the leather from it.
-The driver's arms come from arms.py.
+The driver's arms come from arms.py and his helmet from helmet.py, which car_head.py can put in by itself.
 """
 import math, os, sys
 import bpy, bmesh
@@ -22,6 +22,8 @@ import numpy as np
 from mathutils import Vector
 from scipy.interpolate import PchipInterpolator
 import arms
+import helmet
+from squeeze import squeeze
 from shapes import ENDS, PLATES, SHAPES
 
 LIMBS = arms.kept()
@@ -473,28 +475,8 @@ scoop('duct', FRONT_X + 0.24, FRONT_Y - 0.205, 0.345, 0.20, 0.034, 0.072, 0.03)
 scoop('rduct', REAR_X + 0.27, REAR_Y - 0.265, 0.365, 0.22, 0.032, 0.066, 0.03)
 
 # --- driver ------------------------------------------------------------------
-HX, HZ = -0.10, 0.738
-def head(name, mat, grow, pick, group='driver'):
-    verts, faces, nu, nv = [], [], 40, 26
-    for j in range(nv + 1):
-        b = math.pi * j / nv - math.pi / 2
-        for k in range(nu):
-            a = 2 * math.pi * k / nu
-            front = max(0, math.cos(a))
-            r = 0.133 * (1 + grow)
-            jaw = 1 + 0.13 * front ** 2 * max(0, -math.sin(b)) ** 0.6 * math.cos(b)
-            flat = 0.92 if b < -0.9 else 1
-            verts.append((HX + r * 1.09 * jaw * math.cos(b) * math.cos(a), r * 0.97 * math.cos(b) * math.sin(a), HZ + r * 1.02 * flat * math.sin(b)))
-    for j in range(nv):
-        for k in range(nu):
-            a = math.degrees(2 * math.pi * (k + 0.5) / nu); a = a - 360 if a > 180 else a
-            b = 180 * (j + 0.5) / nv - 90
-            if pick(a, b):
-                faces.append((j * nu + k, j * nu + (k + 1) % nu, (j + 1) * nu + (k + 1) % nu, (j + 1) * nu + k))
-    return add(name, verts, faces, mat, group=group, sharp=60)
-visor = lambda a, b: abs(a) < 82 and -13 < b < 27
-head('shell', 'helmet', 0, lambda a, b: not visor(a, b))
-head('visor', 'visor', 0.012, lambda a, b: abs(a) < 87 and -15 < b < 29)
+for name, group, mat, sharp, (verts, faces) in helmet.parts():
+    if group == 'driver': add(name, verts, faces, mat, group=group, sharp=sharp)
 loft('torso', [(0.10, 0, 0.44, 0.13, 0.10, 0.16, 2.4), (0.00, 0, 0.47, 0.185, 0.13, 0.2, 2.6), (-0.14, 0, 0.49, 0.205, 0.155, 0.22, 2.6), (-0.28, 0, 0.50, 0.19, 0.14, 0.2, 2.6)], 'suit', n=24, steps=4, group='driver')
 # Harness: two wide straps over the shoulders to one buckle, with their adjusters.
 for k in range(1):
@@ -507,32 +489,9 @@ for k in range(1):
     add('belt', verts, faces, 'web', group='driver', mirror=True, pat=[(i * 0.075, dy) for i in range(len(path)) for dy in (-0.024, 0.024, 0.024, -0.024)])
     strut('adjuster', (-0.055, 0.100, 0.638), (-0.055, 0.056, 0.638), 0.014, 0.004, 'metal', group='driver')
 strut('buckle', (0.105, -0.022, 0.525), (0.105, 0.022, 0.525), 0.026, 0.010, 'metal', group='driver', mirror=False, n=12)
-# The balaclava's collar, the helmet's rolled edge, the seal round its window, the vents and the visor's pivots.
-def hoop(name, rx, ry, z, thick, mat, x0=HX, tilt=0.0, group='driver'):
-    verts, faces, n, seg = [], [], 36, 8
-    for k in range(n):
-        a = 2 * math.pi * k / n
-        for j in range(seg):
-            b = 2 * math.pi * j / seg
-            q = 1 + thick * math.cos(b) / rx
-            verts.append((x0 + rx * q * math.cos(a), ry * q * math.sin(a), z + thick * math.sin(b) + tilt * math.cos(a)))
-    for k in range(n):
-        for j in range(seg): faces.append((k * seg + j, k * seg + (j + 1) % seg, ((k + 1) % n) * seg + (j + 1) % seg, ((k + 1) % n) * seg + j))
-    add(name, verts, faces, mat, group=group)
-hoop('edge', 0.098, 0.084, HZ - 0.108, 0.008, 'dark', group='lid')
-hoop('collar', 0.082, 0.074, HZ - 0.124, 0.022, 'white', group='lid')
-def onhead(a, b, grow=0.0):
-    a, b = math.radians(a), math.radians(b)
-    r = 0.133 * (1 + grow)
-    jaw = 1 + 0.13 * max(0, math.cos(a)) ** 2 * max(0, -math.sin(b)) ** 0.6 * math.cos(b)
-    return (HX + r * 1.09 * jaw * math.cos(b) * math.cos(a), r * 0.97 * math.cos(b) * math.sin(a), HZ + r * 1.02 * math.sin(b))
-seal = [onhead(a, 29, 0.006) for a in range(-86, 87, 8)] + [onhead(87, b, 0.006) for b in (22, 7, -8)] + [onhead(a, -15, 0.006) for a in range(86, -87, -8)] + [onhead(-87, b, 0.006) for b in (-8, 7, 22)]
-for i in range(len(seal)):
-    strut(f'seal{i}', seal[i], seal[(i + 1) % len(seal)], 0.0042, 0.0042, 'dark', group='lid', mirror=False, n=6)
-for i, (a, b) in enumerate([(74, 8), (0, -40), (22, -38)]):
-    p, q = onhead(a, b, 0.010), onhead(a, b, 0.045 if i == 0 else 0.028)
-    strut(f'fitting{i}', p, q, 0.016 if i == 0 else 0.011, 0.016 if i == 0 else 0.006, 'dark', group='lid', mirror=i != 1, n=10)
-strut('tearoff', onhead(60, 4, 0.02), onhead(70, 3, 0.05), 0.007, 0.002, 'nut', group='lid', mirror=False)
+# The helmet's rolled edge, its lining and the balaclava, the seal round its window, the vents and the visor's pivots.
+for name, group, mat, sharp, (verts, faces) in helmet.parts():
+    if group == 'lid': add(name, verts, faces, mat, group=group, sharp=sharp)
 # The player's arms are moved by the game to follow the wheel, so they come with their weights; everyone else's hold still.
 def reach(name, group, ratio=1.0):
     for sy in (1, -1):
@@ -1191,54 +1150,5 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'car.glb'), export_format='GLB', use_selection=True, export_apply=True,
                           export_materials='EXPORT', export_vertex_color='ACTIVE', export_attributes=True, export_tangents=False, export_yup=True, export_animations=False)
 
-def squeeze(path):
-    """Normals, shade and weights in bytes: the file halves, and nothing can be seen of it. Four to a vertex, because the
-    loader hands back a strided buffer for three, and those cannot be merged."""
-    import gzip, json, struct
-    raw = open(path, 'rb').read(); n = struct.unpack('<I', raw[12:16])[0]; j = json.loads(raw[20:20 + n]); blob = raw[28 + n:]
-    size = {5120: 1, 5121: 1, 5123: 2, 5125: 4, 5126: 4}; kind = {5120: np.int8, 5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; wide = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-    out, views, folded, rows = b'', [], [], []
-    def planes(d, deep):
-        """Each number as its difference from the one before, the low bytes of all of them first: that is what packs well. It goes round, as the numbers themselves do."""
-        d = np.diff(d.astype(np.int64), axis=0, prepend=0); half = 1 << (8 * deep - 1); d = (d + half) % (2 * half) - half; d = np.where(d >= 0, d * 2, -d * 2 - 1).astype(np.uint32)
-        return b''.join(((d[:, k] >> s) & 255).astype(np.uint8).tobytes() for k in range(d.shape[1]) for s in range(0, 8 * deep, 8))
-    def list_of(a):
-        v = j['bufferViews'][a['bufferView']]; o = v.get('byteOffset', 0) + a.get('byteOffset', 0); w = wide[a['type']]
-        return np.frombuffer(blob, kind[a['componentType']], a['count'] * w, o).reshape(-1, w)
-    def write(a, d, code, type_, norm):
-        nonlocal out
-        a.update(bufferView=len(views), componentType=code, type=type_, byteOffset=0); a.pop('normalized', None)
-        if norm: a['normalized'] = True
-        whole = np.round(d * 4096).astype(np.int64) if d.dtype == np.float32 else d
-        deep = 3 if d.dtype in (np.float32, np.uint32) else d.dtype.itemsize
-        rows.append([code, len(d), d.shape[1], deep]); folded.append(planes(whole, deep))
-        b = d.tobytes(); views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': len(b)}); out += b + bytes(-len(b) % 4)
-    # Read before anything is written: two shapes may have a list in common.
-    was = {id(a): list_of(a) for a in j['accessors']}; read = lambda a: was[id(a)]
-    done = set()
-    for m in j['meshes']:
-        for p in m['primitives']:
-            # The corners in the order in which the triangles come by them.
-            ix = read(j['accessors'][p['indices']]).ravel(); _, first = np.unique(ix, return_index=True); order = ix[np.sort(first)]; place = np.zeros(ix.max() + 1, ix.dtype); place[order] = np.arange(len(order))
-            piece = p['attributes'].pop('_PIECE', None); painted = j['materials'][p['material']]['name'] == 'paint'; which = read(j['accessors'][piece])[:, 0][order] if piece is not None and painted else 0
-            for k, i in [*p['attributes'].items(), ('INDEX', p['indices'])]:
-                if i in done: continue
-                done.add(i); a = j['accessors'][i]; d = place[read(a)] if k == 'INDEX' else read(a)[order]; a['count'] = len(d)
-                if k == 'NORMAL': write(a, np.round(np.pad(d, ((0, 0), (0, 1))) * 127).astype(np.int8), 5120, 'VEC4', True); a.pop('min', None); a.pop('max', None)
-                elif k.startswith('COLOR') or k == '_ARM':
-                    d = d / (65535 if d.dtype == np.uint16 else 255 if d.dtype == np.uint8 else 1)
-                    d = np.round(np.clip(np.pad(d, ((0, 0), (0, 4 - d.shape[1])), constant_values=1), 0, 1) * 255)
-                    if k.startswith('COLOR'): d[:, 3] = 255 - 40 * np.round(which)
-                    write(a, d.astype(np.uint8), 5121, 'VEC4', True)
-                # The sheet's corners in two bytes each, to an eighth thousandth of it.
-                elif k == 'TEXCOORD_0' and painted: write(a, (np.round(np.clip(d, 0, 1) * 8191) * 8).astype(np.uint16), 5123, 'VEC2', True); a.pop('min', None); a.pop('max', None)
-                # Places and pictures to a quarter of a millimetre: what is finer cannot be seen, and packs badly.
-                else: write(a, np.round(d * 4096).astype(np.float32) / np.float32(4096) if d.dtype == np.float32 else d, a['componentType'], a['type'], False)
-    j['bufferViews'] = views; j['buffers'] = [{'byteLength': len(out)}]
-    t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    if os.environ.get('GP_PLAIN'): open(os.environ['GP_PLAIN'], 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(t) + len(out)) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + out)
-    # Folded and packed, and put right by the page (`unfold` in gl/pack.ts), because hardly any server does it for a file of this kind.
-    head = json.dumps(rows, separators=(',', ':')).encode()
-    open(path, 'wb').write(gzip.compress(struct.pack('<4sII', b'FOLD', len(head), len(t)) + head + t + b''.join(folded), 9, mtime=0))
 squeeze(os.path.join(OUT, 'car.glb'))
 print('SIZE', os.path.getsize(os.path.join(OUT, 'car.glb')))

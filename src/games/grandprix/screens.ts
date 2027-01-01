@@ -11,7 +11,9 @@ import { pitWindow } from './stops';
 import { PARTS, type Part } from './showcase';
 import { against, figure, TRAITS, traitOf, type Trait } from './traits';
 import { ENGINE_CREDIT } from './engines';
+import { GO_CREDIT } from './pitsound';
 import { MUSIC_CREDITS } from './soundtrack';
+import { PAD, PAD_NAMES, padName, type Action } from './input';
 import noticesUrl from './NOTICES.txt?url';
 import carsUrl from './assets/cars.webp?url';
 import { LEVELS, type Difficulty, type Visit } from './race';
@@ -117,7 +119,12 @@ export function title(T: Strings, career: Career | null, level: Difficulty, tall
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), record.length ? h('div', { class: 'gp-record' }, facts(record)) : h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' }, button(T.trial, a.trial, '', tally.medals ? fill(T.medalsN, { n: tally.medals, of }) : ''), button(T.single, a.single, '', tally.won ? fill(T.winsN, { n: tally.won, of }) : '')),
     foot(null, [button(T.how, a.how), button(T.options, a.options), button(T.drillGo, a.drill), career ? button(T.newSeason, a.fresh) : null],
-      career ? button(T.carryOn, a.season, 'main', `${Math.min(career.round + 1, of)}/${of} \u00b7 ${T[level]}`) : button(T.newSeason, a.fresh, 'main')));
+      !career ? button(T.newSeason, a.fresh, 'main') : seasonOver(career) ? button(T.seasonEnded, a.season, 'main') : button(T.carryOn, a.season, 'main', `${career.round + 1}/${of} \u00b7 ${T[level]}`)));
+}
+
+/** For a race that another window has left behind: there is nothing to do but go and see where the season has got to. */
+export function moved(T: Strings, go: Go): HTMLElement {
+  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back'))));
 }
 
 /** The safe answer is the way back, and the one the keyboard stands on. */
@@ -133,7 +140,7 @@ export const trackLength = (id: CircuitId): number => {
 };
 
 /** A figure and what it is; one with `least` is the first to go where there is no room for them all. */
-type Fact = [string, Child | Child[], ('least' | 'place')?];
+type Fact = [string, Child | Child[], ('least' | 'place' | 'sky')?];
 const facts = (list: Fact[]): HTMLElement => h('dl', { class: 'gp-facts' }, list.map(([k, v, least]) => h('div', least ? { class: least } : {}, h('dt', {}, k), h('dd', {}, v))));
 
 /** Whether there is news of stops to give: there are some, and nobody has gone out to a race that has them yet. */
@@ -579,8 +586,8 @@ export interface Shelf {
   /** And at which level, so that a circuit won on one still has something left on the next. */
   places?: Partial<Record<CircuitId, Places>>;
   won: Partial<Record<CircuitId, Medal>>;
-  /** The chance of rain with the weather that has been asked for. */
-  rain(id: CircuitId): number;
+  /** Where a race is on offer, whether it will be a wet one there: the dice are thrown as a circuit is looked at. */
+  wet?(id: CircuitId): boolean;
   /** Medal times, for time attack: worked out when a circuit is first looked at. */
   times: ((id: CircuitId) => Promise<Record<Medal, number>>) | null;
   /** It is the pit stop that is driven for them and not the lap: what there is to say of it. */
@@ -612,7 +619,8 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     const at = finish[id];
     info.replaceChildren(facts([
       [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`, 'least'],
-      ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`, 'least'], ...(at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] : [])] as Fact[]),
+      ...(shelf.wet ? [[T.weather, shelf.wet(id) ? T.wet : T.dry, 'sky']] as Fact[] : []),
+      ...(!times && at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] as Fact[] : []),
       // A record there is none of yet is only worth a line where it is what one has come for.
       ...(best[id] || times ? [[T.yourBest, best[id] ? put_(best[id]) : '\u2013']] as Fact[] : []),
       ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));
@@ -749,11 +757,17 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
   const keys: [string, string][] = [
     [`\u2190 \u2192 ${T.orWord} A D`, T.kSteer], [`\u2191 ${T.orWord} W`, T.kGas], [`\u2193 ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
   ];
-  const board = h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-  const pad = h('p', { class: 'gp-padnote' }, T.padNote);
+  const names = (a: Action): string => PAD[a].map(k => PAD_NAMES[k]).join(' ');
+  const buttons: [string, string][] = [
+    [`${T.leftStick}, ${names('left')} ${names('right')}`, T.kSteer], [names('gas'), T.kGas], [names('brake'), T.kBrake], [names('boost'), T.kBoost], [`${T.dpad} ${names('pit')}`, T.kPit],
+    [`${names('down')} ${names('up')}`, T.kGears], [names('view'), T.kView], [`${names('behind')}, ${T.rightStick} \u2193`, T.kBehind], [names('restart'), T.kReset], [names('pause'), T.kPause]
+  ];
+  const listed = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-keys' }, list.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  const board = listed(keys);
+  const pad = listed(buttons);
   const more = (name: string, ...kids: Child[]): HTMLElement => h('details', { class: 'gp-more' }, h('summary', {}, name), kids);
   const card = (kind: 'boost' | 'slide' | 'pits', name: string, text: string): HTMLElement => h('div', { class: 'gp-lesson' }, lesson(kind), h('h3', {}, name), h('p', {}, text));
-  const pit = hands === 'keys' ? 'T' : hands === 'pad' ? '\u2191' : T.btnPit;
+  const pit = hands === 'keys' ? 'T' : hands === 'pad' ? padName('pit') : T.btnPit;
   return screen('gp-solid', h('div', { class: 'gp-panel gp-how' }, head(T.how),
     h('div', { class: 'gp-lead' }, h('div', { class: 'gp-col' }, hands === 'touch' ? thumbs(T) : hands === 'pad' ? pad : board),
       h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideShort), card('pits', T.howPits, fill(T.pitsShort, { key: pit })))),
@@ -765,6 +779,7 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
       h('details', {}, h('summary', {}, `${T.musicCredit}: ${fill(T.musicList, { n: MUSIC_CREDITS.flatMap(q => q.titles).length, m: MUSIC_CREDITS.length })}`),
         MUSIC_CREDITS.map(({ name, link, licence: [terms, text], titles }) => h('p', {}, `“${titles.join('”, “')}” `, h('a', { href: link, target: '_blank', rel: 'noopener' }, `${name} (${new URL(link).host.replace('www.', '')})`), ', ', h('a', { href: text, target: '_blank', rel: 'noopener' }, terms))), h('p', {}, T.musicCut)),
       h('p', {}, `${T.engineCredit}: `, h('a', { href: ENGINE_CREDIT.source, target: '_blank', rel: 'noopener' }, `${ENGINE_CREDIT.text} (freesound.org)`), ', ', h('a', { href: ENGINE_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `; ${ENGINE_CREDIT.free}, ${T.engineFree}. ${T.engineCut}`),
+      h('p', {}, `${T.voiceCredit}: `, h('a', { href: GO_CREDIT.source, target: '_blank', rel: 'noopener' }, `${GO_CREDIT.text} (freesound.org)`), ', ', h('a', { href: GO_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.voiceCut}`),
       h('p', {}, h('a', { href: noticesUrl, target: '_blank', rel: 'noopener' }, T.allCredits))),
     foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
 }
@@ -774,14 +789,16 @@ export function pause(T: Strings, note: string, live: boolean, resume: Go, resta
     foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
-export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void } {
+export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void; set(fov: number): void } {
   const view = h('div', { class: 'gp-view' });
   const save = button(T.savePhoto, o.save, 'main');
   // To the right is closer, so the numbers run the other way.
   const slide = h('input', { type: 'range', min: String(least), max: String(most), step: '0.5', oninput: (e: Event) => o.lens(least + most - Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
-  slide.value = String(least + most - fov);
+  const set = (v: number): void => void (slide.value = String(least + most - v));
+  set(fov);
   return {
     el: screen('gp-photo', view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
+    set,
     saved() {
       save.textContent = T.photoSaved;
       setTimeout(() => (save.textContent = T.savePhoto), 1600);

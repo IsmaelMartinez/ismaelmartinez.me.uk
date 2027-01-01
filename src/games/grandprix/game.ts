@@ -797,6 +797,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     at.fresh = at.bare = false;
     if (!track) return false;
+    // Wiped in another window while this was being laid.
+    if (kind === 'season' && !career) return overtaken(), true;
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), steady: helps(settings.steady, wet) }) : createSession(track, {
       mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: paceAt(loadForm(), difficulty), seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
@@ -931,7 +933,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     show(null);
   }
   function leave(): void {
-    const back = run?.kind === 'drill' ? drillBack : run?.kind === 'season' ? season : menu;
+    const back = run?.kind === 'drill' ? drillBack : run?.kind === 'season' && career ? season : menu;
     lull();
     void film();
     back();
@@ -1357,7 +1359,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const stampOf = (c: Career | null): string => (c ? [c.luck, c.year, c.titles, c.round, c.rival].join() : '');
   /** Counts the run, the first time it is asked. False where another window has raced the season on, and there is nothing to count it into. */
   function count(r: Run): boolean {
-    if (!r.end && r.kind === 'season' && r.stamp !== stampOf(career)) return false;
+    // Asked of the device itself: the news of another window's save may still be on its way.
+    if (!r.end && r.kind === 'season' && r.stamp !== stampOf(career = loadCareer() ?? career)) return false;
     r.end ??= settle(r);
     return true;
   }
@@ -1491,6 +1494,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       };
     }
     r.joy = joyOf({ place, champion, gained: s.player + 1 - place, first, home: s.track.def.country === homeOf(document.documentElement.lang) });
+    const counted = career;
     return () => {
       // Said once, and only once it has been seen.
       if (offers) settings.rainAsked = true;
@@ -1498,7 +1502,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (offers || (worn && settings.stops)) saveSettings(settings);
       // The podium comes before the title's own and the new seat. Whoever has seen enough of the way home has seen enough of the end of it.
       // Whoever has won the season with this race has one podium, told in full: this one from its top step, or else the season's own.
-      if (place <= 3 && !(champion && place > 1)) films.unshift(next => podium(r, order.slice(0, 3), champion, next));
+      if (place <= 3 && !(champion && place > 1)) films.unshift(next => podium(r, order.slice(0, 3), champion && counted, next));
       if (place <= 3 && r.after < SKIPPED) films.unshift(next => arrive(r, order.slice(0, 3), next));
       const roll = (): void => {
         const film = films.shift();
@@ -1600,10 +1604,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       first: mine === 0 && tally().won === 0, gained: player - mine
     };
   }
-  function podium(r: Run, top: number[], crowned: boolean, next: () => void): void {
+  /** `crowned` is the season that was won with it, as it was counted: another window may have begun the next one since. */
+  function podium(r: Run, top: number[], crowned: Career | null | false, next: () => void): void {
     const { cars, player } = r.s;
     const first = top.map(k => ({ id: cars[k].entry.driver.id, team: cars[k].entry.team }));
-    roll(stage!.podium(cars, player, top, ...feastOf(r, crowned)), player, crowned ? screens.titleCard(T, career!, hands) : screens.podiumCard(T, r.id, first, hands), next);
+    roll(stage!.podium(cars, player, top, ...feastOf(r, Boolean(crowned))), player, crowned ? screens.titleCard(T, crowned, hands) : screens.podiumCard(T, r.id, first, hands), next);
     if (crowned) audio.playSfx('score');
     sound.cheer(1.6);
   }
@@ -1800,7 +1805,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const titles = c ? c.titles + (seasonOver(c) && standings(c)[0].id === PLAYER.id ? 1 : 0) : 0;
     const whole = c && (c.past || titles || seasonOver(c));
     if (c && (whole || c.round || c.poles || c.qualified)) show(screens.ask(whole ? fill(T.replaceCareer, { t: titles, w: lifetime(c).wins }) : fill(T.replaceSave, { n: c.round + 1 }), T.yesNew, T.keep, go, menu));
-    else go();
+    else return go();
+    // What would be lost is another thing once another window has saved, so it is asked afresh from the title.
+    page = menu;
   }
   /** Out to the next round, or to the same one from the start: against whom, and at the level that is chosen now. Seat, points and duel are what they were. */
   function enlist(rival: string | null): void {

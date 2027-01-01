@@ -376,6 +376,42 @@ describe('a career on the device', () => {
     expect(seen.stages).toBe(had + 1);
   }, 30000);
 
+  it('counts nothing into a save that another window has just made, though no news of it has come yet', async () => {
+    await season(newCareer('pro'));
+    await out(raceFrom);
+    const on = further();
+    keep(on);
+    await cross(1);
+    expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('takes the question back when what would be lost has changed', async () => {
+    keep({ ...newCareer('pro'), round: 4 });
+    await open();
+    press(T.newSeason);
+    await wait(100);
+    const on: Career = { ...newCareer('pro'), titles: 1, year: 1, round: 2 };
+    await elsewhere(CAREER, on);
+    expect(button(T.yesNew)).toBeUndefined();
+    press(T.newSeason);
+    await wait(100);
+    expect(root().textContent).toContain(fill(T.replaceCareer, { t: 1, w: 0 }));
+    expect(stored()).toEqual(on);
+  }, 30000);
+
+  it('does not hang on a circuit when the career is wiped while it is being laid', async () => {
+    await season(newCareer('pro'));
+    press(raceFrom);
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    await wait(8000);
+    expect(root().textContent).toContain(T.movedOn);
+    press(T.next);
+    await wait(300);
+    expect(button(T.single)).toBeDefined();
+    expect(localStorage.getItem(CAREER)).toBeNull();
+  }, 30000);
+
   it('gives the title that is won on countback its own ride and podium', async () => {
     const career = newCareer('pro');
     const rival = Object.keys(career.seats).find(id => id !== PLAYER.id)!;
@@ -389,6 +425,19 @@ describe('a career on the device', () => {
     key('Enter');
     await wait(500);
     expect(seen.podia[0]).toContain('"title":true');
+  }, 30000);
+
+  it('tells the champion of the season that was won, whatever another window has begun since', async () => {
+    const career: Career = { ...newCareer('pro'), round: SEASON.length - 1, points: { [PLAYER.id]: 120 }, wins: { [PLAYER.id]: 7 } };
+    await season(career);
+    await out(raceFrom);
+    await cross(1);
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    await wait(1500);
+    key('Enter');
+    await wait(500);
+    expect(root().querySelector('.gp-crown')?.textContent).toContain(`${T.titles} 1`);
   }, 30000);
 });
 

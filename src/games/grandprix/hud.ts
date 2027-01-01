@@ -74,7 +74,7 @@ export interface Hud {
   sector(time: number, d: number | null): void;
   /** A figure in the place of the sector's time, and the time of a lap in the clock's. */
   note(text: string, tone: Tone, last?: number): void;
-  lap(time: number, kind: '' | 'good' | 'gold'): void;
+  lap(time: number, kind: '' | 'good' | 'gold' | 'lost'): void;
   /** Everything but the large words out of the picture, for the films. */
   film(on: boolean): void;
 }
@@ -235,6 +235,8 @@ export function createHud(T: Record<string, string>): Hud {
   let beats = 0;
   let lit = -1;
   let [splitUntil, clockUntil] = [0, 0];
+  /** The lap that has been said to be void. */
+  let told = -1;
   let towed = 0;
   let coaxing = false;
   let clockNow = 0;
@@ -423,6 +425,7 @@ export function createHud(T: Record<string, string>): Hud {
       put(big, '');
       lights.clear();
       splitUntil = clockUntil = 0;
+      told = -1;
       put(split, '');
       split.className = '';
       slow = fast = 0;
@@ -509,14 +512,19 @@ export function createHud(T: Record<string, string>): Hud {
 
       // At practice the only clock is the one of the visit.
       const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
+      // A lap that will not count says so where it is being timed, from the moment it is lost, and in a word the once.
+      const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
+      if (lost && told !== me.lap) {
+        told = me.lap;
+        this.note(T.lapVoid, 'bad');
+      }
       if (quick && now >= clockUntil) {
         put(clock, running > 0 ? clockOf(running) : '');
-        // A lap that will not count says so where it is being timed, and from the moment it is lost.
-        const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
         if (clock.className !== lost) clock.className = lost;
       }
       if (quick && now >= splitUntil) {
-        if (live !== null) {
+        // How far up or down a void lap is says nothing.
+        if (live !== null && !lost) {
           put(split, `${live < 0 ? '\u2212' : '+'}${Math.abs(live).toFixed(2)}`);
           split.className = live < 0 ? 'good' : 'bad';
         } else if (split.textContent) split.textContent = '';

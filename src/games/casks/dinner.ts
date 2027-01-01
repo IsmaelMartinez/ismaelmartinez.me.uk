@@ -15,7 +15,7 @@ import { AVIA as MORAGS, PACO } from './marks';
 import { drawMeantime } from './meantime';
 import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
 import { inked, PIXEL } from './pixels';
-import { CHAIR, RISES, seated, SETTLED } from './places';
+import { CHAIR, RISES, SAT, seated, SETTLED } from './places';
 import { farOff } from './uphill';
 import type { Frame } from './render';
 import { glassAt } from './still';
@@ -599,7 +599,7 @@ export function createManor(): Manor {
     ctx.beginPath();
     ctx.rect(HIS - 80, 100, 160, 152);
     ctx.clip();
-    drawPaco(ctx, HIS, 276 + Math.round((1 - rise) * 20) * PIXEL - (chews ? Math.round(Math.abs(Math.sin(eats * 14))) * PIXEL : 0), {
+    drawPaco(ctx, HIS, SAT + Math.round((1 - rise) * 20) * PIXEL - (chews ? Math.round(Math.abs(Math.sin(eats * 14))) * PIXEL : 0), {
       ...f.paco, face: 1, casks: 0, walking: false, talking: f.paco.talking || chews, sitting: false
     });
     ctx.restore();

@@ -9,7 +9,7 @@ import { WITNESSES, witnesses } from './echoes';
 import { bodyOf, onHimself } from './himself';
 import type { Locale } from '../../i18n/translations';
 import type { LineKey, Lines } from './lines/en';
-import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
+import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, SAT, seated, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { PLAYS } from './acting';
@@ -1500,8 +1500,9 @@ export function initCasksGame(): void {
     if (!held || busy() || story.talk !== null) return false;
     const spot = spotOf(e);
     const at = renderer.toLogical(e);
-    const up = story.place === 'hill' && !bathing(story, { x, y }) ? rise(x, y) : 0;
-    return onHimself({ x: at.x + camera, y: at.y }, bodyOf({ x, y }, up), spot ? { spot, box: whereIs(spot).box } : null, about);
+    const up = seated(story, { x, y }) ? y - SAT : story.place === 'hill' && !bathing(story, { x, y }) ? rise(x, y) : 0;
+    const beside = spot && !overhead(spot) ? null : nearly(e, spot !== undefined);
+    return onHimself({ x: at.x + camera, y: at.y }, bodyOf({ x, y }, up), spot ? { spot, box: whereIs(spot).box } : null, about, beside && whereIs(beside).box);
   }
   spotBox.addEventListener('click', e => {
     const spot = spotOf(e);

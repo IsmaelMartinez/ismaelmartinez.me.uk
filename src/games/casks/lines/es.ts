@@ -2001,7 +2001,7 @@ export const es: Lines = {
   'hint.dinner': 'Tú vacías un plato y ella te debe una pregunta. Siempre paga. Así te lleva hasta el plato siguiente.',
   'hint.dinner2': 'Habla con la Àvia Morag. Con el plato vacío te deja preguntar. Y luego te trae otro.',
   'hint.eat': 'Mirarlo tanto es de mala educación. Y sabe mejor de lo que parece.',
-  'hint.eat2': 'Cómete tú el plato: «Usar», y luego el plato, dos veces.',
+  'hint.eat2': 'Cómetelo tú: «Usar», el plato, y luego tú. Eres al que está mirando.',
   'hint.ferran': 'Tú ya no puedes más. Pero en esta mesa hay un hombre al que no le pasan nada desde 1951.',
   'hint.ferran2': 'Dale el plato al tío abuelo Ferran.',
   'hint.ferran3': 'Otra vez lo mismo: el plato, al tío abuelo Ferran. Reventar, no revienta. No puede.',
@@ -3189,7 +3189,7 @@ export const es: Lines = {
   'sink.how': 'En el pub lo decían así. Lo oí todo. Yo estaba debajo de una mesa.',
 
   // Anoche, a las cuatro y media: aquí manda Fernando, que quiere a todo el mundo.
-  'ui.fernando': 'Fernando',
+  'ui.paco': 'Paco', 'ui.fernando': 'Fernando',
   'verb.praise': 'Piropear a',
   'spot.moon': 'la luna', 'spot.dry': 'la arena seca', 'spot.hollow': 'el hueco en la arena', 'spot.smooth': 'la arena sin pisar',
   'spot.murk': 'una cosa gris',

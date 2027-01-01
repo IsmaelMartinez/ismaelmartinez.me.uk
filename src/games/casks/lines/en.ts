@@ -2885,7 +2885,7 @@ export const en = {
   'hint.dinner': "Clear a plate, and she owes you a question. She always pays. It's how she gets you to the next plate.",
   'hint.dinner2': "Talk to Àvia Morag. An empty plate gets you a question, and she'll bring you the next one.",
   'hint.eat': "It's rude to look at it. And it's better than it looks.",
-  'hint.eat2': 'Use the plate of dinner on yourself: Use, then the plate twice.',
+  'hint.eat2': "Eat it yourself: Use, then the plate, then you. You're the one it's looking at.",
   'hint.ferran': "You're full. But there's a man at this table nobody's passed anything to since 1951.",
   'hint.ferran2': 'Give the plate to Great-uncle Ferran.',
   'hint.ferran3': "Same again: the plate to Great-uncle Ferran. He won't burst. He can't.",
@@ -3204,7 +3204,7 @@ export const en = {
   'hint.steak': "Everybody's waiting, and they're all looking at you. You know what you do with a tomato. Well, this isn't a tomato.",
   'hint.steak2': "Use the steak, and choose “Slice it.” Just this once. I'll look the other way.",
   // Fernando's turn: the beach, last night. Everything here is said out loud, by him, and what is in brackets by nobody.
-  'ui.fernando': 'Fernando', 'verb.praise': 'Praise', 'spot.moon': 'the moon', 'spot.murk': 'something grey', 'spot.dry': 'the dry sand', 'spot.hollow': 'the hollow in the sand', 'spot.smooth': 'the untouched sand',
+  'ui.paco': 'Paco', 'ui.fernando': 'Fernando', 'verb.praise': 'Praise', 'spot.moon': 'the moon', 'spot.murk': 'something grey', 'spot.dry': 'the dry sand', 'spot.hollow': 'the hollow in the sand', 'spot.smooth': 'the untouched sand',
   'item.bottle': 'the bottle of promises', 'item.letter': 'the letter', 'item.message': 'the bottle, with a warning', 'item.paint': 'the white paint',
   'nt.card': '(Last night. The beach. Half past four in the morning.)',
   'nt.hush': "Shh! He's asleep.",

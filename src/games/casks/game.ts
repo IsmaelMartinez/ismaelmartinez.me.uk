@@ -6,6 +6,7 @@ import { hint, nudged, step } from './hints';
 import { DANCE, HOLDING } from './dance';
 import { drawIcon, drawTail, iconOf, type Icon } from './icons';
 import { WITNESSES, witnesses } from './echoes';
+import { bodyOf, onHimself } from './himself';
 import type { Locale } from '../../i18n/translations';
 import type { LineKey, Lines } from './lines/en';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
@@ -36,7 +37,7 @@ import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, 
 import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
 import { landed } from './ways';
 import { sentence } from './words';
-import { choral, gapAt, nightLook, unpacking, fetchPast } from './later';
+import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 190;
@@ -243,6 +244,8 @@ export function initCasksGame(): void {
   let held: Item | null = null;
   let pointed: Spot | null = null;
   let other: Item | null = null;
+  /** Whether the pointer is on him, with something in his hand that could be used on himself. */
+  let himself = false;
   /** Seconds left of everything here wearing its name, or of one thing being pointed out. */
   let shown = 0;
   let lit: { spot: Spot; left: number } | null = null;
@@ -300,7 +303,7 @@ export function initCasksGame(): void {
       told.textContent = !busy() && uncomplaining(story) ? (fedUp(story) ? sentence('{verb} {thing}', { verb: verbName('moan'), thing: nameOf('sky') }) : lines['ui.tap']) : '\u00a0';
       return;
     }
-    const thing = pointed ? nameOf(pointed) : other && other !== held ? lines[itemName(story, other)] : '';
+    const thing = himself && held ? lines[story.place === 'night' ? 'ui.fernando' : 'ui.paco'] : pointed ? nameOf(pointed) : other && other !== held ? lines[itemName(story, other)] : '';
     const item = held ? lines[itemName(story, held)] : '';
     const form = v === 'give' ? 'to' : 'with';
     const template = held ? lines[`ui.${form}${thing ? 'Both' : 'Item'}` as LineKey] : '{verb} {thing}';
@@ -977,6 +980,7 @@ export function initCasksGame(): void {
     unlight();
     verb = null;
     held = null;
+    himself = false;
     next();
   }
 
@@ -1264,6 +1268,7 @@ export function initCasksGame(): void {
     sitting = !from;
     going = sent = pan = vision = bill = splash = leaving = glance = look = null;
     verb = held = pointed = other = about = lit = meant = null;
+    himself = false;
     shown = 0;
     // Whoever has been gone for a while is offered a hand before he has to look for one.
     stuck.begin(step(story).hint, from?.away ?? 0);
@@ -1490,6 +1495,14 @@ export function initCasksGame(): void {
     return best;
   }
   const spotOf = (e: Event) => (e.target as Element).closest<HTMLButtonElement>('button')?.dataset.spot as Spot | undefined;
+  /** Whether what he has in his hand is being held out to himself. */
+  function atHim(e: MouseEvent): boolean {
+    if (!held || busy() || story.talk !== null) return false;
+    const spot = spotOf(e);
+    const at = renderer.toLogical(e);
+    const up = story.place === 'hill' && !bathing(story, { x, y }) ? rise(x, y) : 0;
+    return onHimself({ x: at.x + camera, y: at.y }, bodyOf({ x, y }, up), spot ? { spot, box: whereIs(spot).box } : null, about);
+  }
   spotBox.addEventListener('click', e => {
     const spot = spotOf(e);
     if (story.talk) {
@@ -1498,6 +1511,7 @@ export function initCasksGame(): void {
       return;
     }
     glance = null;
+    if (held && atHim(e)) return attempt(handle(story, 'use', held));
     const near = spot && !overhead(spot) ? spot : (nearly(e, spot !== undefined) ?? spot);
     if (near) return touch(near);
     const at = renderer.toLogical(e);
@@ -1532,9 +1546,16 @@ export function initCasksGame(): void {
     sayWhat();
   };
   for (const type of ['pointerover', 'focusin']) spotBox.addEventListener(type, point);
+  spotBox.addEventListener('pointermove', e => {
+    const on = e.pointerType !== 'touch' && atHim(e);
+    if (on === himself) return;
+    himself = on;
+    sayWhat();
+  });
   for (const type of ['pointerleave', 'focusout']) {
     spotBox.addEventListener(type, () => {
       pointed = glance = null;
+      himself = false;
       sayWhat();
     });
   }

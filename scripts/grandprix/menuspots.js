@@ -6,7 +6,7 @@
  * Not in CI: it needs a browser. Nothing is drawn, so it takes seconds and no graphics card.
  *
  *   npm i --no-save playwright-core
- *   npx vite --config scripts/grandprix/menuspots/vite.config.mjs --port 5199 &
+ *   node node_modules/vite/bin/vite.js --config scripts/grandprix/menuspots/vite.config.mjs --port 5199 --strictPort &   (npx would leave its server behind)
  *   node scripts/grandprix/menuspots.js http://localhost:5199/ [a folder for pictures]
  *
  * Ends with 1 if something is wrong.

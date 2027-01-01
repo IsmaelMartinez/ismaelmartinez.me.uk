@@ -10,48 +10,48 @@ import { draw, drawings, rowsOf, type Drawing } from './puppet';
  * X x z    a bow tie, the colour of the curtains
  */
 const BODY = rowsOf(`
-  ....LLLLLLRRRRRr....
+  ......LLLRRRRr......
   ....LLRRRRRRRRRr....
-  .LLLRRrrRRRRrrRRrr..
-  .LLRRRRRRRRRRRRRrr..
-  LLRRRRRRRRRRRRRRRrre
-  LRRppRRRRRRRRppRRrre
+  ...LRRrrRRRRrrRRr...
+  ..LRRRRRRRRRRRRRRr..
+  .LRRRRRRRRRRRRRRRrr.
+  .RRppRRRRRRRRppRRre.
   LRRRRRRmmmmRRRRRRrre
   RRRRRRRRRRRRRRRRRrre
   RRRRRRRRRRRRRRRRRrre
-  ..RRRRRRRRRRRRRRre..
-  ..rRRXXzRRRzXXRRre..
+  .RRRRRRRRRRRRRRRrre.
+  .rRRXXzRRRzXXRRRrre.
   ..rRXxXzXzXxXRRrre..
-  .....XxxzzzxxXre....
-  .....xxzrrrzxxre....
-  .....eeeeeeeeee.....`);
+  ...rXxxzzzxxXRrre...
+  ....xxzrrrzxxree....
+  .......eeeeee.......`);
 /* He has seen a good many of us, and has not raised either of these more than half way since 1974. */
 const LIDDED = rowsOf(`
-  RRRR.RRRR
+  .RR...RR.
   RRRr.RRRr
   eeee.eeee
   WKKW.WKKW
   .WW...WW.`);
 const LOOKS_UP = rowsOf(`
-  WKKW.WKKW
+  .KK...KK.
   WKKW.WKKW
   WWWW.WWWW
   WWWW.WWWW
   .dd...dd.`);
 const LOOKS_DOWN = rowsOf(`
-  RRRR.RRRR
+  .RR...RR.
   RRRr.RRRr
   RRRr.RRRr
   eeee.eeee
   .rr...rr.`);
 const WIDE_OPEN = rowsOf(`
-  WWWW.WWWW
+  .WW...WW.
   WWWW.WWWW
   WKKW.WKKW
   WKKW.WKKW
-  .dd...dd.`);
+  .Wd...Wd.`);
 const SIDEWAYS = rowsOf(`
-  RRRR.RRRR
+  .RR...RR.
   RRRr.RRRr
   eeee.eeee
   WWKK.WWKK

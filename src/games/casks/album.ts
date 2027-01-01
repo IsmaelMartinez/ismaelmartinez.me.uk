@@ -1,5 +1,4 @@
 /** Seven small photographs for the end of the chapter, one for each time somebody remembered him and what is left of it for whoever was not asked. */
-import { stepped } from './figure';
 import { oval, slab, type Ctx } from './pixels';
 import { NIGHTS, type Night } from './story';
 
@@ -21,9 +20,7 @@ function cut(c: Ctx, draw: (c: Ctx) => void): void {
     if (there(x, y)) {
       const i = (y * WIDE + x) * 4;
       const dark = there(x + 1, y) ? 1 : 0.72;
-      // Off the same ladder as he is painted from when he is full size.
-      const own = stepped([data[i], data[i + 1], data[i + 2]]);
-      slab(c, `rgb(${[0, 1, 2].map(n => Math.round(own[n] * dark + (1 - dark) * 40)).join()})`, x, y, 1, 1);
+      slab(c, `rgb(${[0, 1, 2].map(n => Math.round(data[i + n] * dark + (1 - dark) * 40)).join()})`, x, y, 1, 1);
     } else if (there(x - 1, y) || there(x + 1, y) || there(x, y + 1) || there(x, y - 1)) slab(c, '#2a1626', x, y, 1, 1);
   }
 }

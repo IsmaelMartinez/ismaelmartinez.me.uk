@@ -19,7 +19,7 @@ export const GOAT = {
     .HhKk
     HhhKk`),
   hind: piece(14, -20, `
-    WWWWwwwvv
+    .WWWwwwv.
     WWWWwwwvv
     WWWwwwwvv
     WWWwwwwvv
@@ -39,26 +39,26 @@ export const GOAT = {
     ..HhKk...
     .HhhKk...`),
   trunk: piece(-10, -28, `
-    ......................WWWWWWWW....
-    ...WWWWWWWWWWW...BBBBBWWWWWWWW....
-    ...WWWWWWWWWWWBBBBBBBBBWWWWWWW....
-    ...WWWWWWWWWWBBBBBBBBBBBWWWWWWWWWW
-    ...WWWWWWWWWWBBBBBBBBBBBBWWWWWWWWW
-    WWWWWWWWWWWWBBBBBBBBBBBbBWWWWWWWWW
-    WWWWWWWWWWWWBBBBBBBBBBbbwwwwwwwwww
-    WWWWWWWWWWWWWBBBBBBBBbbbwwwwwwwwww
-    WWWWWWwwwwwwwBbbbBBBbbbbwwwwwwwwww
-    WWWWWWwwwwwwwwbbbbbbbbbwwwwwwwwwww
-    WWWWWWwwwwwwwwwbbbbbbbwwwwwwwwwwww
-    WWWWWWwwwwwwwwwwwbbbbwwwwwwwwwwwww
-    wwwwwwwwwwwwwwwwwwvvvvvvvwwwwwwwww
-    vvvvvvvvvwwwwwwwwwvvvvvvvwwwwww...
-    vvvvvvvvvvvvvvvvvvvvvvvvvwwwwww...
-    vvvvvvvvvvvvvvvvvvvvvvvvvwwwwww...
-    ...wvvvvvvvwvvvvvvvvvvvvvwwwwww...
-    ....vvvvvvvvvvvvvvvvvv............
-    ....vvvvvvvvvvvvvvvvvv............
-    .........v...v....................`),
+    ........................WWW......
+    ......WWW........BBBBBWWWWWW.....
+    ....WWWWWWWW..BBBBBBBBBWWWWWWW...
+    ...WWWWWWWWWWBBBBBBBBBBBWWWWWWW..
+    ..WWWWWWWWWWWBBBBBBBBBBBBWWWWWWw.
+    ..WWWWWWWWWWBBBBBBBBBBBbBWWWWWww.
+    .WWWWWWWWWWWBBBBBBBBBBbbWwwwwwww.
+    .WWWWWwwwwWWWBBBBBBBBbbbwwwwwwww.
+    .WWWWwwwwwwwwBbbbBBBbbbbwwwwwwwww
+    WWWWwwvwwwwwwwbbbbbbbbbwwwwwwwwww
+    wWWWwwvvwwwwwwwbbbbbbbwwwwwwwwwww
+    wwWwwwwvvwwwwwwwwbbbbwwwwwwwwwwww
+    .wwwwwwwwwvwwwwwwwvvvvwwwwwwwwwww
+    .vvvvwwwwwwvvvvvvvvvvvvvwwwwwwww.
+    .vvvvvvvvvvvvvvvvvvvvvvvwwwwwww..
+    ..vvvvvvvvvvvvvvvvvvvvvwwwwwwww..
+    ...wvvvvvvvwvvvvvvvvvv....wwww...
+    ....vvvvvvvvvvvvvvvvv............
+    ....v...vvvvvvvvvvv..............
+    .........v...v...................`),
   tail: piece(21, -32, `
     ..WWw
     .WWWw
@@ -67,31 +67,31 @@ export const GOAT = {
     WWwv.
     WWwv.
     .Wwv.`),
-  neck: piece(-14, -35, `
-    .......wwwwvvv.....
-    .......wwwwvvv.....
-    ....WWWWwwwvvv.....
-    ....WWWWwwwvvv.....
-    ....WWWWwwwvvv.....
-    ....WWWWwwwwwvvvv..
-    WWWWWWWWwwwwwvvvv..
-    WWWWWWWWwwwwwvvvv..
-    WWWWWWWWwwwwwvvvv..
-    WWWWWWWwwvwwwvvvv..
-    WWWWWWWwwvwwwvvvvvv
-    WWWWWWWwwvvwwvvvvvv
-    ...WWWWwwwwvwvvvvvv
-    ...WWWWwwwwwwvvvvvv
-    ...WWWWwwwwwwvvvvvv
-    .WWWWWWwwwwwwvvvvvv
-    .WWWWWWwwwwwwvvv...
-    .WWWWWwwwwwwwvvv...
-    .WWWWwwvwwwwwvvv...
-    ....WWwwvwwwwvvv...
-    ....Wwwvvwwwwvvv...
-    ....WWwvwwwwwwww...
-    ....WWvwwwwwwwww...
-    ......v............`),
+  neck: piece(-13, -35, `
+    .........wwv......
+    ......wwwwvvv.....
+    ...wWWWwwwvvvv....
+    .WWWWWWwwwwvvv....
+    .WWWWWWwwwwvvvv...
+    .WWWWWwwwwwvvvvv..
+    WWWWWWwwwwwvvvvv..
+    WWWWWWwwwwwwvvvvv.
+    WWWWWWwwwwwwvvvvv.
+    WWWWWWwwwwwwvvvvv.
+    WWWWWWwwvwwwvvvvvv
+    WWWWWWwwvvwwwvvvvv
+    WWWWWWwwwvvwwvvvv.
+    .WWWWWWwwwvwwvvvv.
+    .WWWWWWwwwwwwvvvv.
+    .WWWWWWwwwwwwvvv..
+    .WWWWWWvwwwwwvvv..
+    ..WWWwWvvwwwvvvv..
+    ..WWwwvwvwwwvvv...
+    ...WWwwvwwwwvv....
+    ...Wwwvvwwwwv.....
+    ....Wwvwwwww......
+    ....Wv.wwww.......
+    .....v............`),
   head: piece(-23, -43, `
     ..........WWWWWw..
     .........WWWWWWBw.
@@ -159,19 +159,18 @@ export const GOAT = {
     .wWpppwww
     ..wppppvv
     ...vvvvv.`),
-  horn: piece(-14, -52, `
-    ........RRRqRRRRR.....
-    ........RRRqRRRRR.....
-    .....RRRRRRqRRRRRqRR..
-    .....RRRRRRqRRRRqRRR..
-    ..RRRqRRRRrqrrrrqRRRRR
-    ..RRRRqqrrrqrrrqrRRRRR
-    ..RRRRRRqr.....rrrrrRR
-    RRRRRRrrrr.....rrrrrRR
-    RqqRRRrr..........rrRR
-    RRRqrrrr..........rrRR
-    RRRRqq............rr..
-    RRRRrr............rr..`),
+  horn: piece(-13, -52, `
+    ........RRRRRqRR.....
+    .....RRRqRRRRqRRR....
+    ...RqRRRrqrrrqRRqR...
+    ..RRRqrrrqrrqrrrqRR..
+    ..RRrqrrrr..qrrqrRRR.
+    .RRRrrq........rrrRR.
+    .qqqrr..........rrrq.
+    .RRrqq...........rqRR
+    .RRrr.............rRR
+    qqRrr..............R.
+    RRqqq................`),
   zip: piece(-32, -78, `
     SyS
     sYs

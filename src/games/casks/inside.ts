@@ -149,8 +149,8 @@ export function frame(ctx: Ctx, x: number, y: number, w: number, h: number, insi
 
 /** The first landlord, adding it up. */
 const LANDLORD = `
-  ....wWWWWWWWWWWWWv.....
-  ....wWWWWWWWWWWWWv.....
+  .......wWWWWWWw........
+  .....wWWWWWWWWWWw......
   ....wWWWwwwwwWWWWv.....
   ....WWwsssssssswWv.....
   ...wWwsSSSSSSSSsdwv....
@@ -166,7 +166,7 @@ const LANDLORD = `
   ..WwwvsSSSSSSSSssdwvv..
   ..wwvvsSmmmmmmmSsdvwv..
   ..WwwvsmSSSSSSSmdvwwv..
-  ..wwvv.dSSSddSSdv.wvv..
+  ..wwvv.dsSSddSsdv.wvv..
   ...vv..ddssssssd..vv...
   .....ccJjjddddjjCc.....
   ...ccCCJjjJJjjjJCCcc...
@@ -1215,19 +1215,19 @@ export function pubNear(ctx: Ctx): void {
 
 /** The family, who all have the one face and the one thought. */
 export const FACE = `
+  ...sSSSSSd...
   ..sSSSSSSSd..
-  .sSSSSSSSSSd.
   .sSSbbSbbSSd.
   .sbbSSSSSbbd.
   .sSeeeSeeeSd.
   .sueeuSueeud.
   sdSuuSnSuuSdd
   .ddSSnnnSSdd.
-  .ddSSdddSSdd.
-  .ddmmmmmmmdd.
-  .ddwwrRwwmdd.
-  .ddddrRddddd.
-  ...dsssssd...`;
+  ..dSSdddSSd..
+  ..dmmmmmmmd..
+  ..dwwrRwwmd..
+  ...ddrRddd...
+  ....dssd.....`;
 export const FACE_PAINT: Paint = { S: '#f0c6a4', s: '#cf9a84', d: '#96606a', b: '#4a303c', e: '#fbf2dc', u: '#a5727a', n: '#d98a7c', m: '#4a2030', w: '#f0e6cc', r: '#e87a78', R: '#b04a5a' };
 /** What makes one of them different from the next, laid over that face from its own corner. */
 export const KIN: readonly { hangs: readonly [number, number, number, number]; over: string; at: readonly [number, number]; paint: Paint; look: 1 | -1 }[] = [

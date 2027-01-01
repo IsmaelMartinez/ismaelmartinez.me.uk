@@ -2,7 +2,9 @@
  * Arms, legs, hands and shoes, for whoever is put together out of drawings and
  * joints: tapered pieces with straight edges, a corner at the elbow and the
  * knee, and a plane each for the light, the cloth and the dark, whose edges are
- * hard. How a figure is finished, its steps of colour and its line, is `Sheet.finish`.
+ * hard. Whoever has any of these on is finished in the same manner (`Sheet.modelled`):
+ * what is in front throws a shadow down and away from the light, and the line
+ * round them is their own colour where they are lit and ink where they are not.
  *
  * The light is where it is in the drawings: from the left and above, for somebody who faces right.
  */
@@ -134,6 +136,7 @@ export type Size = 0 | 1 | 2;
 
 /** `way` turns it round, for a hand that points behind whoever it belongs to. */
 export function hand(sheet: Sheet, skin: Ramp, x: number, y: number, grip: Grip, size: Size = 1, way: 1 | -1 = 1): void {
+  sheet.modelled = true;
   sheet.next();
   const c = tonesOf(skin);
   const [cx, cy, rows] = GRIPS[grip][size];
@@ -162,6 +165,7 @@ export interface Arm {
 
 /** An arm in its sleeve: a shoulder, a corner at the elbow, a cuff, a wrist and a hand. */
 export function arm(sheet: Sheet, { from, elbow, hand: to, sleeve, skin, w = 5, ends = 'cuff', bare = w - 1, trim, grip, size = 1, way = 1 }: Arm): void {
+  sheet.modelled = true;
   const [cloth, flesh] = [tonesOf(sleeve), tonesOf(skin)];
   const [[u, upper], [v, lower]] = [along(from, elbow), along(elbow, to)];
   const hem = trim ? ([trim, trim, towards(trim, DUSK, 0.3)] as const) : ([cloth[0], cloth[0], cloth[2]] as const);
@@ -219,6 +223,7 @@ export interface Leg {
 
 /** A leg in its trousers, with a corner at the knee, cloth caught behind it, and a break over the shoe. */
 export function leg(sheet: Sheet, { hip, knee, foot, cloth, w = 6, hem = w - 1, turned = false }: Leg): void {
+  sheet.modelled = true;
   sheet.next();
   const c = tonesOf(cloth);
   bent(sheet, c, hip, knee, foot, [w, w - 0.6, w - 0.6, hem], 2);
@@ -241,6 +246,7 @@ const SMALL = rowsOf('.112.. 112233 hhSSSS');
 const TIPPED = rowsOf('.112.... 11222... h1222233 ..222334 ....SSSS');
 /** A shoe on the ground at `x`, `y`, with a heel to it; `shaft` rows of boot over that. */
 export function shoe(sheet: Sheet, leather: Ramp, sole: Paint, x: number, y: number, { shaft = 0, tip = false, small = false, heel }: { shaft?: number; tip?: boolean; small?: boolean; heel?: Paint } = {}): void {
+  sheet.modelled = true;
   sheet.next();
   const c = tonesOf(leather);
   const [fx, fy] = [Math.round(x) - (small ? 2 : 3), Math.round(y)];
@@ -252,6 +258,7 @@ export function shoe(sheet: Sheet, leather: Ramp, sole: Paint, x: number, y: num
 
 /** A leg with nothing on it: a thigh, a knee, a calf at the back of the shin and an ankle; `sock` comes up to the calf. */
 export function shank(sheet: Sheet, { hip, knee, foot, skin, sock, w = 4, from = 0.42 }: { hip: Spot; knee: Spot; foot: Spot; skin: Ramp; sock?: Ramp; w?: number; /** How far down the shin a sock begins. */ from?: number }): void {
+  sheet.modelled = true;
   sheet.next();
   const c = tonesOf(skin);
   const [down, far] = along(knee, foot);

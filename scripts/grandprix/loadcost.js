@@ -7,14 +7,14 @@
  * straight after, and counts until the title screen has its film behind it.
  *
  *   npm i --no-save playwright-core
- *   npx vite --config scripts/grandprix/standalone/vite.config.mjs --port 5199 &
- *   node scripts/grandprix/loadcost.js http://localhost:5199/ [most, in MB]
+ *   node node_modules/vite/bin/vite.js --config scripts/grandprix/standalone/vite.config.mjs --port 5195 --strictPort &   (npx would leave its server behind)
+ *   node scripts/grandprix/loadcost.js http://localhost:5195/ [most, in MB]
  *
  * Says who made the most of it, and ends with 1 if there was more than `most`.
  */
 import { chromium } from 'playwright-core';
 
-const [url = 'http://localhost:5199/', most = '1000'] = process.argv.slice(2);
+const [url = 'http://localhost:5195/', most = '1000'] = process.argv.slice(2);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']

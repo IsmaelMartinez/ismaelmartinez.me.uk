@@ -15,58 +15,63 @@ export type Job = 'shop' | 'write' | 'sharpen' | 'show' | 'fold' | 'shoe' | 'whi
  * g      the frames    w k  his eyes    L  the light on the glass    m  his mouth
  */
 export const GERALD_HEAD = `
-  ..hhhhhhhhhh..
-  .hhHHHHHHHhhh.
-  hhhHHHhhhhhhD.
-  hhhhDDDDDDDDD.
-  hhDSSbbSSSbbS.
-  hDdSggggSgggg.
-  sSdggLwkggLwk.
-  sddSgwwkggwwk.
-  .dSSggggnnggg.
-  .dSSSSSSSSnnn.
-  ..dpSSSSSSSS..
-  ..ddSSSmmmSS..
-  ..dddSSSSSSS..
-  ....ddSSS.....
-  ....ddSSS.....`;
+  .....hhhhhh....
+  ...hhhHHHHHhh..
+  ..hhHHHhhhhhHh.
+  .hhhhDHhhhhhhhh
+  .hhhhhDDhhhhhhD
+  .hhDhDSSSSSSSh.
+  .hDDdSSSSSSSSS.
+  .hDdSSbbSSSbbS.
+  .hDdSgggSSSggg.
+  sSDggLwwgggLwwg
+  dSsSgwwkgSgwwkg
+  .dsSgwwkgSgwwkg
+  ..dsSgggSSSggg.
+  ..dsSSSSSSSSSS.
+  ..dssSSSSSSnnn.
+  ..ddspSSSSSnnnn
+  ...dspSSSSSSnn.
+  ...ddsSSSSmmmS.
+  ....ddsSSSSSS..
+  .....ddssSSS...`;
 const OPEN: Record<1 | 2, string> = {
   1: `
-  ..ddpSSSSSSS..
-  ..ddSSmMMMmS..
-  ..dddSSTTSSS..`,
+  ...ddsSSmMMMm..
+  ....ddsSSTTS...
+  .....ddssSSS...`,
   2: `
-  ..ddSSmEEEEm..
-  ..ddSSmMMMMm..
-  ..dddSmTTTmS..`
+  ...ddsSmEEEEm..
+  ....dsSmMMMMm..
+  .....ddsSTTS...`
 };
 /** What a customer does to him. */
 const SMILE = `
-  ..dpSSmSSSSm..
-  ..ddSSSmmmmS..
-  ..dddSSSSSSS..`;
+  ...ddsSmSSSSm..
+  ....ddsSmmmmS..
+  .....ddssSSS...`;
 /*
  * W w v  shirt and collar    V u U  waistcoat    B b  its buttons, eight of them    Y y  a tape measure, in case
  */
 const TRUNK = `
-  ...WWwvWWw...
-  wWWWWWBbWWWWv
-  wWWYVWWWuYWWv
-  WWwYVVBbuYUUv
-  .WvYVVuuuYUU.
-  .WvVYuBbuYUv.
-  ..vVYuuuuYU..
-  ..vVyuBbuyU..
-  ..VVyuuuuyU..
-  ..VVyuBbuyU..
-  ..VVYuuuuYU..
-  ..uVYuBbuYU..
-  ..UUUUBUUUU..
-  ..VVYuBbuYU..
-  ..VVuuu.uUU..
-  ...Vu....UU..`;
+  ....WWwvWWw...
+  ...wWWWBbWWv..
+  ..WWYVWWwuYwv.
+  .WWwYVVBbuYUw.
+  .WwVYVVuuuYUv.
+  .WvVYVuBbuYUv.
+  ..vVYVuuuuYUU.
+  ..vVyVuBbuyUU.
+  ..VVyVuuuuyUU.
+  ..VVyuuBbuyUU.
+  ..VVYuuuuuYUU.
+  ..uVYuuBbuYUU.
+  ..VUUUUuuUUUU.
+  ..VVYuuBbuYUU.
+  ..VVuuuu.uUUU.
+  ...Vuu....UU..`;
 const PAINT: Record<string, Paint> = Object.fromEntries(Object.entries({
-  H: '#b69249', h: '#926d49', D: '#494949', S: '#ffdbb6', s: '#ffb692', d: '#b66d49', n: '#ffdbb6', p: '#ee9f8c', b: '#6f5650', g: '#7a4238', w: '#fffdf6', k: '#241a30', L: '#bfe2ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
+  H: '#b9a184', h: '#8d7360', D: '#5f4a4a', S: '#f6d0b0', s: '#e4b092', d: '#bd8472', n: '#ffe2c4', p: '#ee9f8c', b: '#6f5650', g: '#7a4238', w: '#fffdf6', k: '#241a30', L: '#bfe2ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
   W: '#fffaf0', v: '#c9c2cf', V: '#5fa39a', u: '#3b7c7a', U: '#27585f', B: '#ffe28a', Y: '#ffd95c', y: '#c98a2e'
 }).map(([k, v]) => [k, rgb(v)]));
 /** The same without a drop of blood in him: somebody has sat on it. */
@@ -74,7 +79,7 @@ const WHITE: Record<string, Paint> = { ...PAINT, S: rgb('#f3ece6'), s: rgb('#dcd
 
 const SHIRT: Ramp = [rgb('#fffaf0'), rgb('#e2dbdc'), rgb('#a79db6')];
 const FAR_SHIRT: Ramp = [rgb('#cfc7d2'), rgb('#b5abc0'), rgb('#857b9c')];
-const SKIN: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#b66d49')];
+const SKIN: Ramp = [rgb('#fbd3b6'), rgb('#ecb698'), rgb('#b27464')];
 const TROUSERS: Ramp = [rgb('#7d7a9a'), rgb('#57536f'), rgb('#383350')];
 const FAR_TROUSERS = farOf(TROUSERS);
 const LEATHER = ramp('#5a3a44', '#38242e');
@@ -100,7 +105,7 @@ const SHOE_PAINT = Object.fromEntries(Object.entries(SHOE_COLOURS).map(([k, v]) 
 type Point = Spot;
 
 function sleeve(sheet: Sheet, c: Ramp, from: Point, elbow: Point, hand: Point, grip: Grip): void {
-  arm(sheet, { from, elbow, hand, sleeve: c, skin: SKIN, w: 4, grip });
+  arm(sheet, { from, elbow, hand, sleeve: c, skin: SKIN, w: 5, grip });
   // A garter, to keep the cuff out of the work.
   const [dx, dy] = [elbow[0] - from[0], elbow[1] - from[1]];
   const k = 2.4 / Math.max(1, Math.hypot(dx, dy));
@@ -108,32 +113,28 @@ function sleeve(sheet: Sheet, c: Ramp, from: Point, elbow: Point, hand: Point, g
   crease(sheet, GARTER, x + dy * k, y - dx * k, x - dy * k, y + dx * k);
 }
 
-/** Where his legs begin, and where his hands and whatever is in them are measured from, which is not as high. */
-const HIP = -21;
-const BENCH = -18;
-
 function legs(sheet: Sheet, phase: number | null): void {
   const turn = phase === null ? 0 : (phase / 16) * Math.PI * 2;
   for (const side of [1, -1] as const) {
-    const x = phase === null ? side * 3.5 - 1 : Math.sin(turn) * side * 6.5;
+    const x = phase === null ? side * 3 - 1 : Math.sin(turn) * side * 6.5;
     const up = phase === null ? 0 : Math.max(0, Math.cos(turn) * side) * 3;
     const back = phase !== null && Math.sin(turn) * side < -0.5 && up > 0;
-    const [kx, ky] = joint(side * 1.6, HIP, x, -3 - up, 9.7, 9.5, 1);
-    leg(sheet, { hip: [side * 1.6, HIP], knee: phase === null ? [x + 1, -12] : [kx, ky], foot: [x, -3 - up], cloth: side > 0 ? FAR_TROUSERS : TROUSERS, w: 4, hem: 4 });
+    const [kx, ky] = joint(side * 1.6, -18, x, -3 - up, 8.2, 8, 1);
+    leg(sheet, { hip: [side * 1.6, -18], knee: phase === null ? [x + 1, -11] : [kx, ky], foot: [x, -3 - up], cloth: side > 0 ? FAR_TROUSERS : TROUSERS, w: 5, hem: 4 });
     shoe(sheet, side > 0 ? farOf(LEATHER) : LEATHER, rgb('#1f1522'), x, -up, { small: true, tip: back });
   }
 }
 
 export function gerald(m: Moment, job: Job): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? 0 : BENCH;
+  const hip = m.sitting ? 0 : -18;
   if (!m.sitting) legs(sheet, m.phase);
-  const up = m.sitting ? -19 : HIP - 16;
-  const [far, near]: [Point, Point] = [[4, up + 4], [-3, up + 4]];
+  const up = hip - 15;
+  const [far, near]: [Point, Point] = [[5, up + 4], [-3, up + 5]];
   const happy = job === 'shoe' || job === 'sharpen';
   const reach = (side: 'far' | 'near', elbow: Point, to: Point, how: Grip = 'fist') => {
     const from = side === 'far' ? far : near;
-    sleeve(sheet, side === 'far' ? FAR_SHIRT : SHIRT, from, [from[0] + elbow[0], from[1] + elbow[1] + 2], [to[0], hip + to[1]], how);
+    sleeve(sheet, side === 'far' ? FAR_SHIRT : SHIRT, from, [from[0] + elbow[0], from[1] + elbow[1]], [to[0], hip + to[1]], how);
   };
   const paper = (x: number, y: number, w: number, h: number, lines: number) => {
     sheet.next();
@@ -158,17 +159,14 @@ export function gerald(m: Moment, job: Job): Picture {
 
   // On its way back his far hand goes by behind his legs, or it would meet the near one in front of them.
   if (m.phase !== null) legs(sheet, m.phase);
-  // Sat down, there is a button or two more of him than shows when he stands.
-  const trunk = rowsOf(TRUNK);
-  if (m.sitting) trunk.splice(9, 0, ...trunk.slice(8, 11));
-  draw(sheet, PAINT, trunk, -6, up);
+  draw(sheet, PAINT, rowsOf(TRUNK), -6, up - 1);
   const rows = rowsOf(GERALD_HEAD);
   const open = job === 'white' ? 2 : m.mouth;
-  if (open) rows.splice(10, 3, ...rowsOf(OPEN[open]));
-  else if (happy) rows.splice(10, 3, ...rowsOf(SMILE));
-  if (m.blink || job === 'sharpen') for (const j of [6, 7]) rows[j] = rows[j].replace(/[wkL]/g, j === 7 ? 'd' : 'S');
+  if (open) rows.splice(-3, 3, ...rowsOf(OPEN[open]));
+  else if (happy) rows.splice(-3, 3, ...rowsOf(SMILE));
+  if (m.blink || job === 'sharpen') for (const j of [9, 10, 11]) rows[j] = rows[j].replace(/[wkL]/g, j === 10 ? 'd' : 'S');
   const nod = job === 'write' || job === 'watch' ? 1 : 0;
-  draw(sheet, job === 'white' ? WHITE : PAINT, rows, -6 + nod, up - rows.length + 1 + nod - m.breath);
+  draw(sheet, job === 'white' ? WHITE : PAINT, rows, -7 + nod, up - rows.length + 1 + nod - m.breath);
   if (job === 'soup' || job === 'wave') {
     // The napkin she tucked in for him in March.
     sheet.next();

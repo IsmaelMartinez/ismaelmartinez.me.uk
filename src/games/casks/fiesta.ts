@@ -69,26 +69,29 @@ function kilt(sheet: Sheet, top: number, long: number, l: number, r: number, fla
  * S s d n p  skin, light, middling, dark, his nose, and red
  */
 const HAMISH_HEAD = `
-  ......RRr.......
-  ......Rrr.......
-  ...1111222222...
-  .11112222222223.
-  1112222222222333
-  1222222222223333
-  ..333333333333..
-  ..4g4g4g4g4g4...
-  ..HDSSSSSSSSs...
-  ..HDSbbbSSbbb...
-  ..HDSwkSSSwkS...
-  ..HDSSSSnnSSS...
-  ..BcpSSnnnnnd...
-  ..BBBBBqnnqBCC..
-  ..BBccccccccCC..
-  ..BBcCmmmmCcCC..
-  ..BBccccccccCC..
-  ..BBccccccccCC..
-  ...BccccccCCC...
-  ...BccccccCCC...`;
+  .......RRr........
+  .......Rrr........
+  ....1111222222....
+  ..11112222222223..
+  .11122222222222233
+  .1222222222222333.
+  ..333333333333333.
+  ...4g4g4g4g4g4g...
+  ..HDSSSbbSbbSSs...
+  ..HDSbbbSSSbbbs...
+  ..HDSSwkSsSwkSs...
+  ..HDsswkSnnwksd...
+  ..BcppSSnnnnqpd...
+  ..BcBBBBqnnqBBBC..
+  .BBBccccBBccccBC..
+  .BcccCmmmmmmCccC..
+  .BcBccccccccccBC..
+  .BccBcccBcccBccC..
+  ..BccBcccBccccCC..
+  ..BcccCcccCcccC...
+  ...BccCccCccCC....
+  ....BcC.cCcC......
+  .....C...C........`;
 const SPORRAN = `
   .GGGGGG.
   GgGGGGgg
@@ -98,26 +101,26 @@ const SPORRAN = `
   FKFFKFff
   .K.fK.f.`;
 const HAMISH: Paints = {
-  R: rgb('#ff6d49'), r: rgb('#b62424'), 1: rgb('#4992b6'), 2: rgb('#246d92'), 3: rgb('#24496d'), 4: rgb('#db4949'), g: rgb('#ffffdb'),
-  H: rgb('#db6d24'), D: rgb('#924924'), B: rgb('#ff9249'), c: rgb('#db6d24'), C: rgb('#924924'), b: rgb('#922400'),
-  S: rgb('#ffb692'), s: rgb('#db9249'), d: rgb('#b66d49'), n: rgb('#ff9292'), p: rgb('#ff9292'), q: rgb('#b66d49'), w: WHITE, k: INK, t: TEAR,
+  R: rgb('#f0705a'), r: rgb('#c03c3c'), 1: rgb('#5c86a6'), 2: rgb('#35607f'), 3: rgb('#24405f'), 4: rgb('#d9443f'), g: rgb('#f1eadb'),
+  H: rgb('#d9743a'), D: rgb('#9c4427'), B: rgb('#ef9450'), c: rgb('#c9642c'), C: rgb('#93402a'), b: rgb('#8a3a22'),
+  S: rgb('#f0bf98'), s: rgb('#dca27a'), d: rgb('#bd7c5c'), n: rgb('#f2977c'), p: rgb('#e8907a'), q: rgb('#b86450'), w: WHITE, k: INK, t: TEAR,
   m: [98, 34, 34], M: [84, 20, 34], T: [218, 98, 96], E: [250, 244, 232],
-  W: rgb('#fdf8ea'), x: rgb('#eadfcc'), v: rgb('#bfaea8'), L: rgb('#b66d49'), K: rgb('#492424'), Q: rgb('#242424'), G: rgb('#ffb624'), F: rgb('#ffffdb'), f: rgb('#b6b692')
+  W: rgb('#fdf8ea'), x: rgb('#eadfcc'), v: rgb('#bfaea8'), L: rgb('#a08a80'), K: rgb('#3a2c34'), Q: rgb('#241a28'), G: rgb('#f0c04c'), F: rgb('#efe6d6'), f: rgb('#bcaaa4')
 };
 
 const HAMISH_OPEN = {
   1: `
-  ..BBcCMMMMCcCC..
-  ..BBccTTTTccCC..`,
+  .BcccCMMMMMMCccC..
+  .BcBccCTTTTCccBC..`,
   2: `
-  ..BBcCEEEECcCC..
-  ..BBcCMMMMCcCC..
-  ..BBccTTTTccCC..`
+  .BcccCEEEEEECccC..
+  .BcBcCMMMMMMCcBC..
+  .BccBcCTTTTCBccC..`
 };
-const LINEN: Ramp = [rgb('#ffffff'), rgb('#dbdbdb'), rgb('#9292b6')];
-const FAR_LINEN: Ramp = [rgb('#dbdbdb'), rgb('#b6b6b6'), rgb('#6d6d92')];
-const HAMISH_ARM: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#b66d49')];
-const HAMISH_FAR: Ramp = [rgb('#ffb692'), rgb('#db9249'), rgb('#924924')];
+const LINEN: Ramp = [rgb('#fffaf0'), rgb('#ece0d0'), rgb('#b8a6aa')];
+const FAR_LINEN: Ramp = [rgb('#d9ccc2'), rgb('#c2b3b0'), rgb('#8c7c90')];
+const HAMISH_ARM: Ramp = [rgb('#fac8a0'), rgb('#e0a27a'), rgb('#a25c48')];
+const HAMISH_FAR: Ramp = [rgb('#dba680'), rgb('#c08463'), rgb('#824a42')];
 const RED = ramp('#c9453d');
 const BROGUE: Ramp = [rgb('#7c5a48'), rgb('#4c3630'), rgb('#2c2028')];
 const SOCK: Ramp = [rgb('#fffaf0'), rgb('#e0d4c4'), rgb('#a2929c')];
@@ -127,18 +130,20 @@ function barrelled(sheet: Sheet, top: number): void {
   const c = tonesOf(LINEN);
   const f = cutter(sheet, 0, top);
   sheet.next();
-  f(c[1], -11, 0, 12, 0, 12, 10, 10, 10, 10, 15, -9, 15, -9, 10, -11, 10);
-  f(c[0], -11, 0, -5, 0, -5, 10, -5, 15, -9, 15, -9, 10, -11, 10);
-  f(c[3], 7, 0, 12, 0, 12, 10, 10, 10, 10, 15, 7, 15);
-  // Under the chest, where it is tucked into the belt.
-  f(c[2], -5, 10, 7, 10, 7, 12, -5, 12);
+  f(c[1], -7, 0, 7, 0, 12, 2, 14, 7, 13, 11, 10, 15, -9, 15, -12, 11, -12, 4, -10, 1);
+  f(c[0], -7, 0, 1, 0, -3, 5, -9, 9, -8, 15, -9, 15, -12, 11, -12, 4, -10, 1);
+  f(c[3], 9, 1, 12, 2, 14, 7, 13, 11, 10, 15, 5, 15, 9, 9);
+  // Under the chest, where it is tucked into the belt and hangs over it.
+  f(c[2], -6, 9, 0, 10, 8, 9, 9, 10, 0, 12, -7, 10);
+  f(c[2], 1, 12, 9, 11, 7, 15, 1, 15);
+  for (const x of [-7, -2, 4]) crease(sheet, c[3], x, top + 14, x + 1, top + 12);
   // What there is under it, and it is warm there.
   f(HAMISH.d, -1, 3, 5, 3, 3, 9, 2, 10, 1, 9);
   f(HAMISH.c, 0, 5, 4, 5, 2, 9);
   crease(sheet, HAMISH.L, 0, top + 7, 4, top + 7);
   sheet.next();
   f(HAMISH.K, -9, 14, 11, 14, 11, 17, -9, 17);
-  f(HAMISH.Q, 7, 14, 11, 14, 11, 17, 7, 17);
+  f(HAMISH.Q, 6, 14, 11, 14, 11, 17, -9, 17, -9, 16, 6, 16);
   f(HAMISH.G, 0, 14, 4, 14, 4, 17, 0, 17);
   f(HAMISH.K, 1, 15, 3, 15, 3, 16, 1, 16);
 }
@@ -166,7 +171,7 @@ export function hamish(m: Moment, caber?: Caber): Picture {
       const x = m.phase === null ? (near ? -6 : 7) * (up || bent || caber === 'heaves' ? 1.3 : 1) : (near ? -2 : 2) + swing * 7;
       const hip = near ? -5 : 6;
       const knee: At = [(hip + x) / 2 + (bent ? 4 : m.phase === null && near ? 0 : 1), bent ? -9 : -10 - lift * 0.6];
-      shank(sheet, { hip: [hip, waist + 10], knee, foot: [x, -2 - lift], skin: near ? HAMISH_ARM : HAMISH_FAR, sock: near ? SOCK : farOf(SOCK), w: 5, from: 0.3 });
+      shank(sheet, { hip: [hip, waist + 10], knee, foot: [x, -2 - lift], skin: near ? HAMISH_ARM : HAMISH_FAR, sock: near ? SOCK : farOf(SOCK), w: 6, from: 0.3 });
       const bare = near ? HAMISH_ARM : HAMISH_FAR;
       if (!bent) sheet.box(Math.round(knee[0]) - 3, Math.round(knee[1]) - 1, 2, 3, bare[near ? 0 : 1]);
       // A flash of red at the garter.
@@ -177,15 +182,15 @@ export function hamish(m: Moment, caber?: Caber): Picture {
       sheet.box(x + (near ? -4 : 2), -5 - lift, 2, 2, near ? RED[1] : RED[2]);
       shoe(sheet, near ? BROGUE : farOf(BROGUE), INK, x, -lift, { tip: swing < -0.3 && lift > 0 });
     }
-    kilt(sheet, waist, 13, -9, 11, 1, { base: rgb('#3a7a5a'), band: rgb('#24425a'), line: rgb('#e0a83e') }, up ? -2 : Math.round(Math.sin(turn) * 1.5));
+    kilt(sheet, waist, 13, -10, 12, 3, { base: rgb('#3a7a5a'), band: rgb('#24425a'), line: rgb('#e0a83e') }, up ? -2 : Math.round(Math.sin(turn) * 1.5));
     draw(sheet, HAMISH, rowsOf(SPORRAN), -2 - (up ? 1 : 0), waist + 3);
     for (const [x, y] of [[-6, 0], [-5, 1], [-4, 2], [9, 0], [8, 1], [7, 2]]) sheet.dot(x, waist + y, HAMISH.G);
   }
   const reach = (side: 1 | -1, elbow: At, to: At, grip: Grip = 'fist', way: 1 | -1 = 1) => {
-    const from: At = [side < 0 ? -11 : 12, top + 5];
+    const from: At = [side < 0 ? -10 : 11, top + 5];
     const e: At = [from[0] + elbow[0], from[1] + elbow[1]];
     const h: At = [from[0] + to[0], from[1] + to[1]];
-    sleeved(sheet, { from, elbow: e, hand: h, sleeve: side < 0 ? LINEN : FAR_LINEN, skin: side < 0 ? HAMISH_ARM : HAMISH_FAR, w: 7, bare: 5, ends: 'rolled', grip, size: 2, way });
+    sleeved(sheet, { from, elbow: e, hand: h, sleeve: side < 0 ? LINEN : FAR_LINEN, skin: side < 0 ? HAMISH_ARM : HAMISH_FAR, w: 9, bare: 7, ends: 'rolled', grip, size: 2, way });
   };
   const s = m.phase === null ? 0 : Math.sin(turn) * 4;
   // Both hands are wanted in front of him, so neither is drawn yet.
@@ -196,20 +201,23 @@ export function hamish(m: Moment, caber?: Caber): Picture {
   else if (caber === 'looks' || m.arms === 'hips' || m.arms === 'fold') reach(1, [8, 8], [0, 14]);
   else if (m.arms === 'hold') reach(1, [7, 7], [11, -9 - m.lift]);
   else if (m.talking) reach(1, [6, 8], [15, 3 - m.lift], 'palm');
-  else reach(1, [4, 9], [4 + s, 21], 'loose');
+  else reach(1, [3, 8], [3 + s, 20], 'loose');
 
   barrelled(sheet, top);
 
   const rows = rowsOf(HAMISH_HEAD);
   say(rows, 15, up && !m.mouth ? HAMISH_OPEN[2] : HAMISH_OPEN[m.mouth as 1 | 2]);
-  if (m.blink) rows[10] = rows[10].replace(/wk/g, 'dd');
+  if (m.blink) {
+    rows[10] = rows[10].replace(/wk/g, 'ss');
+    rows[11] = rows[11].replace(/wk/g, 'dd');
+  }
   // It is a sad story, whichever one he is telling.
   if (m.talking || m.blink) {
-    const fall = m.talking ? 11 + Math.max(0, m.lift) : 11;
+    const fall = m.talking ? 12 + Math.max(0, m.lift) : 12;
     rows[fall] = rows[fall].slice(0, 5) + 't' + rows[fall].slice(6);
   }
   // His chin goes up after whoever it is.
-  draw(sheet, HAMISH, rows, -7 + (caber === 'lets' ? 1 : 0), top - 16);
+  draw(sheet, HAMISH, rows, -8 + (caber === 'lets' ? 1 : 0), top - 16);
 
   if (caber === 'covers') {
     // One on top of the other, and as much of the beard as they will hold.
@@ -224,7 +232,7 @@ export function hamish(m: Moment, caber?: Caber): Picture {
   else if (m.arms === 'hold') reach(-1, [-7, 7], [-11, -9 - m.lift]);
   else if (m.arms === 'hips' && !m.talking) reach(-1, [-8, 9], [5, 12]);
   else if (m.talking) reach(-1, [-4, 9], [9, 6], 'flat');
-  else reach(-1, [-4, 9], [-4 - s, 21], 'loose');
+  else reach(-1, [-4, 9], [-2 - s, 20], 'loose');
   return sheet.finish();
 }
 
@@ -235,38 +243,41 @@ export function hamish(m: Moment, caber?: Caber): Picture {
  * b  brows, down in the middle                 f  freckles     m  a mouth like a closed factory
  */
 const NURIA_HEAD = `
-  ....11112....
-  ..1111g2222..
-  .111g22g22g2.
-  1122222222233
-  .33333333333.
-  .hDbbSSSSbbb.
-  .hDSSbSSbSS..
-  .hDSwkSSwkS..
-  .hDfSSSSSSnn.
-  .hDSSmmmmSS..
-  ..dSSSSSSSd..
-  ....dSSSs....`;
+  ....111122.....
+  ..111122g222...
+  .1111g22g22g2..
+  .111g222222g23.
+  112222222222233
+  .3333333333333.
+  .HhDSSSSSSSSs..
+  .HhbbSSSSSbbb..
+  .hhSSbbSbbSSs..
+  .hDSwwkSwwkSs..
+  .hDqSwkSSwkSnn.
+  ..dqfSfSSSfSn..
+  ..dSqSmmmmmSs..
+  ...dqmSSSSSm...
+  ....dqqqsss....`;
 const NURIA: Paints = {
-  1: rgb('#ffdb6d'), 2: rgb('#ffb624'), 3: rgb('#b66d24'), g: rgb('#6d4924'), q: rgb('#924949'), H: rgb('#924924'), h: rgb('#6d4924'), D: rgb('#492424'), b: rgb('#492424'),
-  S: rgb('#ffb692'), s: rgb('#db9249'), d: rgb('#b66d49'), n: rgb('#ff9292'), f: rgb('#db926d'), w: WHITE, k: INK, l: rgb('#b66d49'), m: rgb('#922424'), M: rgb('#6d0024'), T: rgb('#db6d6d'), E: rgb('#ffffff'),
-  O: rgb('#b6496d'), o: rgb('#922449'), x: rgb('#6d2449'), W: rgb('#ffffdb'), K: rgb('#242449'), J: rgb('#49496d'), Q: rgb('#242424'), t: rgb('#dbb692')
+  1: rgb('#ffe48a'), 2: rgb('#f0c04c'), 3: rgb('#c08a34'), g: rgb('#7c5a34'), q: rgb('#8c5a52'), H: rgb('#8a5a3c'), h: rgb('#5e3b2c'), D: rgb('#3a2424'), b: rgb('#3a2024'),
+  S: rgb('#f3c4a0'), s: rgb('#dfa680'), d: rgb('#bd7e60'), n: rgb('#f0a888'), f: rgb('#d9946e'), w: WHITE, k: INK, l: rgb('#c98d6c'), m: rgb('#7c2f34'), M: rgb('#5c1826'), T: rgb('#da6260'), E: rgb('#faf4e8'),
+  O: rgb('#b8485a'), o: rgb('#932f44'), x: rgb('#6c2140'), W: rgb('#f1eadb'), K: rgb('#352c3c'), J: rgb('#574a60'), Q: rgb('#1c1622'), t: rgb('#cfc5b0')
 };
 const NURIA_OPEN = {
   1: `
-  .hDSSMMMMSS..
-  ..dSSTTTSSd..`,
+  ..dSqSMMMMMSs..
+  ...dqMTTTTTM...`,
   2: `
-  .hDSEEEEESS..
-  ..dSMMMMMSd..
-  ....dTTTs....`
+  ..dSqMEEEEEMs..
+  ...dqMMMMMMM...
+  ....dqTTTTs....`
 };
-const SHIRT: Ramp = [rgb('#db496d'), rgb('#b62449'), rgb('#6d2449')];
-const FAR_SHIRT: Ramp = [rgb('#922449'), rgb('#6d2449'), rgb('#492449')];
-const GIRL: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#b66d49')];
-const FAR_GIRL: Ramp = [rgb('#ffb692'), rgb('#db9249'), rgb('#924924')];
-const TROUSERS: Ramp = [rgb('#ffffff'), rgb('#dbdbdb'), rgb('#9292b6')];
-const FAR_TROUSERS: Ramp = [rgb('#dbdbdb'), rgb('#b6b6b6'), rgb('#6d6d92')];
+const SHIRT: Ramp = [rgb('#c8566a'), rgb('#9c3148'), rgb('#5e1f40')];
+const FAR_SHIRT: Ramp = [rgb('#86304a'), rgb('#6e2642'), rgb('#481a38')];
+const GIRL: Ramp = [rgb('#fbd0aa'), rgb('#e6a67e'), rgb('#a4604c')];
+const FAR_GIRL: Ramp = [rgb('#deaa88'), rgb('#c68a68'), rgb('#8a5048')];
+const TROUSERS: Ramp = [rgb('#fffaec'), rgb('#eee4d4'), rgb('#b8aab0')];
+const FAR_TROUSERS: Ramp = [rgb('#ddd2c8'), rgb('#cabec0'), rgb('#968a9e')];
 
 /** A shirt a size too large, a sash a size too long, and the end of it. */
 function striker(sheet: Sheet, top: number, stands: boolean): void {
@@ -279,23 +290,23 @@ function striker(sheet: Sheet, top: number, stands: boolean): void {
     f(NURIA.J, -7, 8, -6, 8, -7, 15, -8, 15);
     for (const x of [-8, -6]) sheet.box(x, top + 15, 1, 1, NURIA.K);
   }
-  // Square across the shoulders, and in at the waist.
   sheet.next();
-  f(c[1], -6, 0, 7, 0, 8, 1, 8, 4, 6, 4, 5, 8, -4, 8, -5, 4, -7, 4, -7, 1);
-  f(c[0], -6, 0, -1, 0, -3, 4, -3, 8, -4, 8, -5, 4, -7, 4, -7, 1);
-  f(c[3], 5, 0, 7, 0, 8, 1, 8, 4, 6, 4, 5, 8, 3, 8);
+  f(c[1], -4, 0, 4, 0, 7, 2, 6, 8, -6, 8, -7, 2);
+  f(c[0], -4, 0, -1, 0, -4, 5, -5, 8, -6, 8, -7, 2);
+  f(c[3], 5, 1, 7, 2, 6, 8, 3, 8, 4, 4);
+  crease(sheet, c[3], -2, top + 7, 0, top + 5);
   f(NURIA.W, -1, 0, 4, 0, 2, 3);
   f(NURIA.t, 2, 0, 4, 0, 2, 3);
   sheet.next();
-  f(NURIA.K, -5, 7, 6, 7, 6, 11, -5, 11);
-  f(NURIA.J, -5, 7, -2, 7, 1, 11, -2, 11, -4, 9, -5, 9);
+  f(NURIA.K, -6, 7, 6, 7, 6, 11, -6, 11);
+  f(NURIA.J, -6, 7, -2, 7, 1, 11, -2, 11, -4, 9, -6, 9);
   f(NURIA.Q, 3, 7, 6, 7, 6, 11, 4, 11);
 }
 
 export function nuria(m: Moment): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? 0 : -14;
-  const top = hip - (m.sitting ? 10 : 11) - m.breath;
+  const hip = m.sitting ? 0 : -13;
+  const top = hip - 10 - m.breath;
   if (!m.sitting) for (const near of [false, true]) {
     // One foot out, for tapping.
     const turn = m.phase === null ? null : (m.phase / 16) * Math.PI * 2;
@@ -303,13 +314,13 @@ export function nuria(m: Moment): Picture {
     const x = turn === null ? (near ? -3 : 5) : (near ? -1 : 1) + Math.sin(turn) * on * 5;
     const lift = turn === null ? 0 : Math.round(Math.max(0, Math.cos(turn) * on) * 2);
     const cloth = near ? TROUSERS : FAR_TROUSERS;
-    leg(sheet, { hip: [near ? -3 : 3, hip + 1], knee: [((near ? -3 : 3) + x) / 2 + (turn === null ? 0 : 1), -7 - lift / 2], foot: [x, -3 - lift], cloth, w: 4, hem: 4 });
+    leg(sheet, { hip: [near ? -3 : 3, hip + 1], knee: [((near ? -3 : 3) + x) / 2 + (turn === null ? 0 : 1), -7 - lift / 2], foot: [x, -3 - lift], cloth, w: 5, hem: 4 });
     shoe(sheet, ramp('#d9c6a4', '#a88a6c'), NURIA.g, x, -lift, { small: true, tip: lift > 0 && turn !== null && Math.sin(turn) * on < -0.3 });
     // The ribbon it is tied with.
     sheet.box(x - 1, -2 - lift, 3, 1, near ? SHIRT[1] : FAR_SHIRT[1]);
   }
   // Two plaits, tight enough to hang a ham from.
-  for (const [x, out] of [[5, 1], [-7, -1]]) {
+  for (const [x, out] of [[5, 1], [-6, -1]]) {
     sheet.next();
     for (let j = 0; j < 8; j++) {
       const at = x + out * Math.round(j * 0.45);
@@ -322,16 +333,19 @@ export function nuria(m: Moment): Picture {
   }
   // The arms are the strike.
   const folded = m.arms === 'fold' || m.arms === 'hold' || m.arms === 'down';
-  const y = top + 2;
-  const arm = (near: boolean, elbow: At, to: At, grip?: Grip, size: Size = 1) => sleeved(sheet, { from: [near ? -6 : 7, y], elbow, hand: to, sleeve: near ? SHIRT : FAR_SHIRT, skin: near ? GIRL : FAR_GIRL, w: 4, bare: 3, ends: 'rolled', grip, size });
-  if (m.arms === 'up') arm(false, [10, y - 4], [8, y - 12], 'fist');
+  const y = top + 3;
+  const arm = (near: boolean, elbow: At, to: At, grip?: Grip, size: Size = 1) => sleeved(sheet, { from: [near ? -5 : 5, y], elbow, hand: to, sleeve: near ? SHIRT : FAR_SHIRT, skin: near ? GIRL : FAR_GIRL, w: 5, bare: 4, ends: 'rolled', grip, size });
+  if (m.arms === 'up') arm(false, [10, y - 5], [8, y - 15], 'fist');
   else if (!folded || (m.talking && m.arms !== 'hold')) arm(false, [10, y + 4], [5, y + 9], 'fist', 0);
   striker(sheet, top, !m.sitting);
   const rows = rowsOf(NURIA_HEAD);
-  say(rows, 9, NURIA_OPEN[m.mouth as 1 | 2]);
-  if (m.blink) rows[7] = rows[7].replace(/wk/g, 'll');
-  draw(sheet, NURIA, rows, -6, top - (m.sitting ? 12 : 11));
-  if (m.arms === 'up') arm(true, [-10, y - 4], [-8, y - 12], 'fist');
+  say(rows, 12, NURIA_OPEN[m.mouth as 1 | 2]);
+  if (m.blink) {
+    rows[9] = rows[9].replace(/wwk/g, 'SSS');
+    rows[10] = rows[10].replace(/wk/g, 'll');
+  }
+  draw(sheet, NURIA, rows, -7, top - 13);
+  if (m.arms === 'up') arm(true, [-10, y - 5], [-8, y - 15], 'fist');
   else if (folded && (!m.talking || m.arms === 'hold')) {
     // One over the other, and a corner at either end.
     arm(false, [9, y + 4], [-3, y + 6]);
@@ -348,45 +362,48 @@ export function nuria(m: Moment): Picture {
  * B c C    a beard, light to dark
  */
 const PIPER_HEAD = `
-  .....RR......
-  ...2222222...
-  .11222222223.
-  1122222222333
-  .33333333333.
-  ..aAaAaAaA...
-  ..cDSbbSSbb..
-  ..cDSSSSSSS..
-  ..cDSwkSSwk..
-  ..cDSSSSSSnn.
-  ..cBSSSSSnnn.
-  ..cBBBmmmmC..
-  ..cBccccccC..
-  ..cBcccccCC..
-  ..cBccccCCC..
-  ..cccccCCCC..`;
+  ......RR......
+  ....2222222...
+  ..11222222223.
+  .1122222222233
+  1222222222333.
+  .3333333333...
+  ..aAaAaAaAa...
+  ..cDSbbSSbb...
+  ..cDbSSbSSSb..
+  ..cDSwkSSwks..
+  ..cdSwkSnwks..
+  ..cBsSSSnnns..
+  ..cBcSSnnnnd..
+  ..ccBBBmmmC...
+  ...cBcccccC...
+  ...cccBccCC...
+  ....cBcccC....
+  .....cccC.....
+  ......cC......`;
 /** With a lungful in it. */
-const PIPER_BLOWN: Record<number, string> = { 8: '..cDSkkSSkk..', 9: '.cPPPPSSnPPP.', 10: '.cPPPPSnnPPP.', 11: '.cpPPPmmmPPp.', 12: '..cpppBccCC..' };
+const PIPER_BLOWN: Record<number, string> = { 9: '..cDSkkSSkks..', 10: '..cPPPSSnPPs..', 11: '.cPPPPPSnnPPd.', 12: '.cPPPPPnnnnPd.', 13: '.ccpPPPpmmBC..' };
 const PIPER_OPEN = {
   1: `
-  ..cBBMMMMMC..
-  ..cBcTTTTcC..`,
+  ..ccBBMMMMC...
+  ...cBcTTTcC...`,
   2: `
-  ..cBEEEEEEC..
-  ..cBMMMMMMC..
-  ..cBcTTTTcC..`
+  ..ccBEEEEEC...
+  ...cBMMMMMC...
+  ...cccTTTCC...`
 };
 const PIPER: Paints = {
-  1: rgb('#49496d'), 2: rgb('#242449'), 3: rgb('#242424'), R: rgb('#db4949'), a: rgb('#ffffdb'), A: rgb('#b64949'), D: rgb('#242424'), B: rgb('#b66d49'), c: rgb('#924924'), C: rgb('#492424'), b: rgb('#242424'),
-  S: rgb('#ffb692'), s: rgb('#db9249'), d: rgb('#b66d49'), n: rgb('#ff926d'), P: rgb('#ff9292'), p: rgb('#db6d49'), w: WHITE, k: INK, m: rgb('#6d2424'), M: rgb('#490024'), T: rgb('#db6d6d'), E: rgb('#ffffff'),
-  O: rgb('#6d92b6'), o: rgb('#496d92'), q: rgb('#24496d'), W: rgb('#ffffdb'), G: rgb('#ffdb6d'), K: rgb('#242424')
+  1: rgb('#5a5068'), 2: rgb('#332a3a'), 3: rgb('#1f1826'), R: rgb('#d9443f'), a: rgb('#f1eadb'), A: rgb('#b8433f'), D: rgb('#241a24'), B: rgb('#5e4a48'), c: rgb('#3c2a2c'), C: rgb('#231820'), b: rgb('#241a24'),
+  S: rgb('#efbc98'), s: rgb('#d9a07c'), d: rgb('#b87a5e'), n: rgb('#e8806c'), P: rgb('#ee8f7a'), p: rgb('#c9645a'), w: WHITE, k: INK, m: rgb('#5a2028'), M: rgb('#54142a'), T: rgb('#da6260'), E: rgb('#f7f0e0'),
+  O: rgb('#6c8cb0'), o: rgb('#446488'), q: rgb('#2c4264'), W: rgb('#f1eadb'), G: rgb('#f0c86a'), K: rgb('#2a2230')
 };
-const JACKET: Ramp = [rgb('#6d92b6'), rgb('#496d92'), rgb('#24246d')];
-const FAR_JACKET: Ramp = [rgb('#496d92'), rgb('#24496d'), rgb('#242449')];
-const PIPER_SKIN: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#924924')];
-const HOSE: Ramp = [rgb('#ffffff'), rgb('#dbdbdb'), rgb('#9292b6')];
-const BAG: Ramp = [rgb('#6db692'), rgb('#49926d'), rgb('#244949')];
-const PIPE = ramp('#492449', '#242424');
-const DRONE = ramp('#924949', '#492424');
+const JACKET: Ramp = [rgb('#86a4c4'), rgb('#4a6c94'), rgb('#28395f')];
+const FAR_JACKET: Ramp = [rgb('#4c6a8c'), rgb('#385272'), rgb('#22304e')];
+const PIPER_SKIN: Ramp = [rgb('#fac8a2'), rgb('#e0a27c'), rgb('#a05c4a')];
+const HOSE: Ramp = [rgb('#fffaf0'), rgb('#e0d4c4'), rgb('#a2929c')];
+const BAG: Ramp = [rgb('#7cba90'), rgb('#4a8a70'), rgb('#25504e')];
+const PIPE = ramp('#4a3a46', '#2a1e2c');
+const DRONE = ramp('#7a5248', '#4a3036');
 const IVORY = rgb('#f1e6cc');
 
 /** A tube with a collar or two of ivory on it. */
@@ -412,7 +429,7 @@ export function piper(m: Moment): Picture {
     for (const near of [false, true]) {
       const x = near ? -4 : 5;
       const [skin, sock, leather] = near ? [PIPER_SKIN, HOSE, PIPE] : [farOf(PIPER_SKIN), farOf(HOSE), farOf(PIPE)];
-      shank(sheet, { hip: [near ? -4 : 4, -13], knee: [x + (near ? 0 : 1), -10], foot: [x, -2], skin, sock, w: 4, from: 0.24 });
+      shank(sheet, { hip: [near ? -4 : 4, -13], knee: [x + (near ? 0 : 1), -10], foot: [x, -2], skin, sock, w: 5, from: 0.24 });
       sheet.next();
       sheet.box(x - 3, -9, 6, 2, sock[0]);
       sheet.box(x + 1, -9, 2, 2, sock[1]);
@@ -421,7 +438,7 @@ export function piper(m: Moment): Picture {
       else draw(sheet, { 1: leather[0], 2: leather[1], 3: leather[2], S: INK }, ['.....112.', '.112222SS', '11222SS..', 'SSSSS....'], x - 3, -3);
       sheet.dot(x + 1, -2, IVORY);
     }
-    kilt(sheet, waist, 10, -6, 7, 1, { base: rgb('#a03448'), band: rgb('#54244a'), line: rgb('#f0c04c') });
+    kilt(sheet, waist, 10, -7, 8, 2, { base: rgb('#a03448'), band: rgb('#54244a'), line: rgb('#f0c04c') });
   }
   // Three drones over the shoulder, each with an opinion.
   const shake = m.talking ? 0 : [0, 1, 0, -1][beat & 3];
@@ -434,30 +451,32 @@ export function piper(m: Moment): Picture {
   const jacket = tonesOf(JACKET);
   const f = cutter(sheet, 0, top);
   sheet.next();
-  // Square shoulders, and in to the belt.
-  f(jacket[1], -6, 0, 7, 0, 8, 1, 8, 5, 6, 7, 6, 12, -5, 12, -5, 7, -7, 5, -7, 1);
-  f(jacket[0], -6, 0, -1, 0, -3, 5, -3, 12, -5, 12, -5, 7, -7, 5, -7, 1);
-  f(jacket[3], 5, 0, 7, 0, 8, 1, 8, 5, 6, 7, 6, 12, 4, 12, 4, 6);
+  f(jacket[1], -4, 0, 5, 0, 7, 2, 8, 6, 7, 12, -6, 12, -7, 6, -7, 2);
+  f(jacket[0], -4, 0, -1, 0, -4, 6, -4, 12, -6, 12, -7, 6, -7, 2);
+  f(jacket[3], 5, 1, 7, 2, 8, 6, 7, 12, 4, 12, 5, 6);
   crease(sheet, jacket[3], 2, top + 2, 2, top + 11);
   for (const j of [3, 5, 7]) sheet.box(1, top + j, 1, 1, PIPER.G);
   f(PIPER.W, 0, 0, 5, 0, 3, 3);
   sheet.next();
-  f(PIPER.K, -5, 9, 6, 9, 6, 11, -5, 11);
+  f(PIPER.K, -6, 9, 8, 9, 8, 11, -6, 11);
   f(PIPER.G, 1, 9, 3, 9, 3, 11, 1, 11);
   // The chanter, and the far hand at the bottom of it.
   if (!m.talking) {
     pipe(sheet, 2, 6, y + 7, 11, y + 17, PIPE, 0.05);
     sheet.box(10, y + 17, 4, 2, IVORY);
-    sleeved(sheet, { from: [6, y], elbow: [13, y + 5], hand: [10, y + 13], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 4, trim: IVORY, grip: 'fist' });
+    sleeved(sheet, { from: [6, y], elbow: [13, y + 5], hand: [10, y + 13], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 5, trim: IVORY, grip: 'fist' });
   } else {
     pipe(sheet, 2, 4, y + 8, 6, y + 19, PIPE, 0.05);
     sheet.box(5, y + 19, 4, 2, IVORY);
-    sleeved(sheet, { from: [6, y], elbow: [11, y + 6], hand: [17, y - m.lift], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 4, trim: IVORY, grip: 'open' });
+    sleeved(sheet, { from: [6, y], elbow: [11, y + 6], hand: [17, y - m.lift], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 5, trim: IVORY, grip: 'open' });
   }
   const rows = rowsOf(PIPER_HEAD);
   if (blowing && full) for (const [j, r] of Object.entries(PIPER_BLOWN)) rows[+j] = r;
-  else if (m.blink) rows[8] = rows[8].replace(/wk/g, 'kk');
-  say(rows, 11, PIPER_OPEN[m.mouth as 1 | 2]);
+  else if (m.blink) {
+    rows[9] = rows[9].replace(/wk/g, 'SS');
+    rows[10] = rows[10].replace(/wk/g, 'kk');
+  }
+  say(rows, 13, PIPER_OPEN[m.mouth as 1 | 2]);
   draw(sheet, PIPER, rows, -6, top - 16);
   // The bag, which is fatter than it was a moment ago, or thinner: the elbow does the work.
   const [bx, by, ry] = [1, y + 6 + (m.talking ? 2 : 0), 4 + full];
@@ -473,7 +492,7 @@ export function piper(m: Moment): Picture {
   else crease(sheet, bag[3], bx - 2, by - 1, bx + 2, by);
   for (const i of [-4, -1, 2, 5]) sheet.box(bx + i, by + h - (Math.abs(i) > 3 ? 1 : 0), 1, 2, PIPER.G);
   // The elbow does the work: over it, and as far in as it goes.
-  sleeved(sheet, { from: [-5, y], elbow: [-9 - full * 0.5, y + 5], hand: m.talking ? [0, y + 10] : [9, y + 9], sleeve: JACKET, skin: PIPER_SKIN, w: 4, trim: IVORY, grip: m.talking ? 'flat' : undefined });
+  sleeved(sheet, { from: [-5, y], elbow: [-9 - full * 0.5, y + 5], hand: m.talking ? [0, y + 10] : [9, y + 9], sleeve: JACKET, skin: PIPER_SKIN, w: 5, trim: IVORY, grip: m.talking ? 'flat' : undefined });
   if (m.talking) pipe(sheet, 2, 5, by - 3, 11, by - 9, PIPE, 1);
   else {
     pipe(sheet, 2, 4, by - ry + 1, 4, top - 2, PIPE, 0.2);
@@ -497,88 +516,88 @@ const HEADS = [
   .SSnnSSd
   .ccccccd
   .SEEEEsd
-  ...ssd..`,
+  ..sssd..`,
   // Has decided not to look.
   `
   ..hHHh..
-  hHhhhhhh
-  hSSSSShd
+  .hHhhhh.
+  .hSSSShd
   .bbSSbbd
   .SkSSkSd
   .pSnnSpd
   .sSmmSsd
-  ...ssd..`,
+  ..sssd..`,
   // Bald, red, and holding his breath.
   `
+  ..nSSS..
   .nSSSSs.
-  nSSSSSSd
   .SSSSSSd
   .bbSSbbt
   .SkSSkSd
   .ppnnppd
   .pSmmSpd
-  ...ppd..`,
+  ..pppd..`,
   // Thinks about supper.
   `
   .rRRRRr.
-  RRRRRRRr
+  .RRRRRRr
   .hSSSShd
   .hgkgkgd
   .hggSggd
   .SSnnSSd
   .hSmmmhd
-  ...hhd..`,
+  ..hhhh..`,
   // Shouting instructions.
   `
-  .HHHhhh.
-  HHhhhhhh
+  ..HHhh..
+  .HHhhhhh
   .hbSSbhd
   .SkSSkSd
   .SSnnSSd
   .cEEEEcd
   .cMMMMcd
-  ...ccc..`,
+  ..cccc..`,
   // Has an itch.
   `
-  .HHHHhh.
-  HHhhhhhh
-  HhSSSShh
-  HSSSSSSh
-  .SkSSkSh
-  .SSnnSSh
-  .SSmmSsh
-  .h.ssd.h`
+  ..HHHh..
+  .HHhhhh.
+  .HhSSShh
+  .HSSSSSh
+  .hkSSkSh
+  .hSnnpSh
+  .hSmmSsh
+  .h.sss.h`
 ].map(rowsOf);
-const SCALPS = [['#492449', '#6d4949'], ['#924924', '#b66d49'], ['#9292b6', '#dbdbdb'], ['#db6d24', '#ff9249'], ['#6d4924', '#926d49'], ['#dbdbb6', '#ffffdb']] as const;
-const SKINS = ['#ffb692', '#db926d', '#ffdbb6', '#ffb692', '#926d49', '#db926d'].map(rgb);
+const SCALPS = [['#4a3340', '#6a4a50'], ['#8a5630', '#b8794a'], ['#a59ca8', '#cfc8cc'], ['#c9642c', '#e88a48'], ['#5e3b2c', '#8a5a3c'], ['#e4d8c0', '#fff6e0']] as const;
+const SKINS = ['#ecb890', '#cf9468', '#f4c8a8', '#e09a7c', '#9c6648', '#d0745e'].map(rgb);
 const CLOTH: Paints = {
   // The light lies along their shoulders, so that a floor of them can be told from the next.
-  P: rgb('#ff6d6d'), O: rgb('#db4949'), o: rgb('#b62449'), q: rgb('#6d2449'), J: rgb('#49496d'), K: rgb('#242449'), k: rgb('#000000'), Q: rgb('#492424'), T: rgb('#ffffff'), t: rgb('#dbdbdb'), v: rgb('#9292b6'), S: rgb('#ffb692'), g: rgb('#6d4924')
+  P: rgb('#ee8a86'), O: rgb('#c8505c'), o: rgb('#99344a'), q: rgb('#6c2140'), J: rgb('#4a3e58'), K: rgb('#2a2232'), k: rgb('#17121e'), Q: rgb('#4a1a36'), T: rgb('#fbf5e6'), t: rgb('#e0d4c6'), v: rgb('#b0a0a8'), S: rgb('#e6ac86'), g: rgb('#7c5a44')
 };
 const paintFor = (skin: number, hair: number): Paints => {
   const s = SKINS[skin % SKINS.length];
   const [h, H] = SCALPS[hair % SCALPS.length].map(rgb);
   return {
-    S: s, s: towards(s, DUSK, 0.12), d: towards(s, DUSK, 0.3), n: towards(s, [255, 146, 146], 0.4), p: towards(s, [255, 109, 109], 0.35),
+    S: towards(s, SUN, 0.14), s: towards(s, DUSK, 0.12), d: towards(s, DUSK, 0.3), n: towards(s, [240, 110, 96], 0.4), p: towards(s, [226, 80, 84], 0.45),
     h, H, b: towards(h, INK, 0.45), c: towards(h, INK, 0.1), r: rgb('#a82e3a'), R: rgb('#e0524a'), k: INK, g: rgb('#4a3a52'), m: [104, 40, 48], M: [84, 20, 38], E: WHITE, t: TEAR
   };
 };
 /** Shoulders at the top, feet at the bottom, and room between the feet for somebody's head. His knees are not quite straight, and neither is he. */
 const STOREY = `
-  ..PPSSPP..
+  ..PPSSPO..
   PPPOoSoOOq
-  PPOOooooqq
-  PPOoooooqq
-  .OooooooQ.
+  OPOoooooqq
+  OOoooooqqq
+  .OoooooqQ.
   .OooqqqqQ.
   .JKKKKKKk.
   .JJKKKKkk.
-  .kJKKKKkk.
-  .TTTtttvv.
-  .TTtv.ttv.
-  TTtv..ttvv
-  TTt....ttv
-  TTv....tvv
+  .kJKKKkkk.
+  .TTTttttv.
+  .TTTtvttv.
+  TTTt.vtttv
+  TTt...tttv
+  TTv...tvvv
   TTt....ttv
   .Tt....tv.
   .Tt....tv.
@@ -597,8 +616,8 @@ const CHILD = `
   TT....tv
   tv....vv
   gg....gk`;
-const SLEEVE: Ramp = [rgb('#db4949'), rgb('#b62449'), rgb('#6d2449')];
-const SHADED: Ramp = [rgb('#922449'), rgb('#6d2449'), rgb('#492424')];
+const SLEEVE: Ramp = [rgb('#d0606e'), rgb('#a4384c'), rgb('#661f40')];
+const SHADED: Ramp = [rgb('#8c3048'), rgb('#74263f'), rgb('#4a1a36')];
 
 const stock = new Map<string, Picture>();
 /** A picture made the first time it is asked for. */
@@ -611,6 +630,7 @@ function once(name: string, make: () => Picture): Picture {
 }
 const sheetFor = (draws: (sheet: Sheet) => void, face: 1 | -1 = 1): Picture => {
   const sheet = new Sheet(face, 44, 44);
+  sheet.modelled = true;
   draws(sheet);
   return sheet.finish();
 };
@@ -657,7 +677,7 @@ const child = () => once('child', () => sheetFor(s => {
 
 /** An uncle seen from the side, with his whole weight in it. */
 const pusher = (i: number, face: 1 | -1) => once(`push${i}${face}`, () => sheetFor(s => {
-  const cloth: Ramp = i % 2 ? SLEEVE : [rgb('#b6496d'), rgb('#922449'), rgb('#6d2449')];
+  const cloth: Ramp = i % 2 ? SLEEVE : [rgb('#b85668'), rgb('#8c2e44'), rgb('#561c3c')];
   const c = tonesOf(cloth);
   const skin = ramp(`rgb(${SKINS[(i * 5) % 5].map(Math.round).join()})`);
   // The front one bent, the back one as straight as a prop.
@@ -680,21 +700,21 @@ const pusher = (i: number, face: 1 | -1) => once(`push${i}${face}`, () => sheetF
 
 /** Uncle Pere, at the very bottom, in the middle, after seven courses. */
 const PERE = `
-  ..ShhhhhhS...
-  .nSSSSSSSSs..
+  ...ShhhhhS...
+  ..nSSSSSSSs..
   .nSSSSSSSSSd.
   .bbbbSSbbbbd.
   .SSwkSSwkSSdt
   .SSSSSnSSSSd.
   .pppSnnnSppd.
-  hhHHHHHHHHhhd
+  hpHHHHHHHHphd
   hHHHHHHHHHHhd
   .hcEkEkEkchd.
   .hhcccccchhd.
-  .hhhhhhhhhhd.`;
+  ..hhhhhhhhd..`;
 const PERE_OPEN: Record<1 | 2, string> = { 1: '.hcMMMMMMchd.', 2: '.hcEMMMMEchd.' };
 const pere = (mouth: 0 | 1 | 2) => once(`pere${mouth}`, () => sheetFor(s => {
-  const skin: Ramp = [rgb('#ffb692'), rgb('#db926d'), rgb('#924949')];
+  const skin: Ramp = [rgb('#f2a484'), rgb('#d0745e'), rgb('#86403e')];
   for (const side of [1, -1] as const) {
     // He has got down to it, and will need a hand up.
     leg(s, { hip: [side * 4, -9], knee: [side * 9, -7], foot: [side * 7, -3], cloth: side < 0 ? TROUSERS : FAR_TROUSERS, w: 6 });
@@ -721,14 +741,14 @@ const pere = (mouth: 0 | 1 | 2) => once(`pere${mouth}`, () => sheetFor(s => {
  * Núria once she is up there, where there is no room for detail.
  */
 const NURIA_SMALL = `
-  ..11112...
-  .11g22g2..
-  11222222g3
+  ..11122...
+  .1122g22..
+  1122222g3.
   .3333333..
   .hSSSSSd..
-  .hkSSkSd..
-  hhSSnSSd..
-  h.SmmmSd..
+  hhkSSkSd..
+  h.SSnSSd..
+  .hSmmmSd..
   h..sss....`;
 const TOP: Look = {
   tall: 0.36,

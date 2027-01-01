@@ -197,7 +197,7 @@ function shift(c: Ctx, from: number): Ctx {
 const LONELY: Look = { own: widower, tall: 0.8, wide: 1 };
 /** And on his feet, later on, in the same suit. */
 const DANCES = {
-  tall: 0.68, wide: 1.05, trunk: 'coat', top: ['#4e5a7c', '#2e3450'], under: '#f6efe2', legs: ['#454c68', '#292c44'], shoes: '#2a1c28', hair: '#f4eee8', beard: '#f4eee8', face: 'oldbeard', skin: ['#ffdbb6', '#db926d']
+  tall: 0.68, wide: 1.05, trunk: 'coat', top: ['#4e5a7c', '#2e3450'], under: '#f6efe2', legs: ['#454c68', '#292c44'], shoes: '#2a1c28', hair: '#f4eee8', beard: '#f4eee8', face: 'oldbeard', skin: ['#f3c3a2', '#d99a7c']
 } as const satisfies Look;
 
 /** A small table, two glasses and what is left of a candle. */

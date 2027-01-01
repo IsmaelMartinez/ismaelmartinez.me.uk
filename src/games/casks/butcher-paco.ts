@@ -16,65 +16,72 @@ const swap = (rows: readonly string[], at: number, by: string): string[] => {
 };
 const PLAIN = rowsOf(HEAD);
 /** As much air as there is room for in there, held. His eyes are the only thing about him that moves, and they should not. */
-const PUFFED = swap(PLAIN, 5, `
-  .hDsSwwSSSww.
-  .dSsSwkSSSwk.
-  drrpSSSSSpprn
-  dppprrSSrpppr
-  dpppprmmrpppr
-  drppppppppprr
-  .ddddddddd...`);
-const ASIDE = swap(PUFFED, 6, '.dSsSkwSSSkw.');
+const PUFFED = swap(PLAIN, 8, `
+  ..dsSwwSSSwwS..
+  .dSSSwkSSSwkSn.
+  .drrpSSSSSpprnn
+  .drppprSSprpprn
+  .ddrppprmrpppr.
+  ..ddrppprppprr.
+  ....dddrrrrr...`);
+const ASIDE = swap(PUFFED, 9, '.dSSSkwSSSkwSn.');
 /** Doing nothing as hard as he can. */
-const STIFF = swap(PUFFED, 4, `
-  .hhDbbSSSSbbD
-  .hDsSSbSSSbS.
-  .dSsSkkSSSkk.`);
-const MOO = swap(PUFFED, 9, `
-  dppprMMMMrppr
-  drpppMMMMpprr
-  .ddddddddd...`);
+const STIFF = swap(PUFFED, 6, `
+  .DhhDbbSSSSbb..
+  ..sSdSSbSSbSSs.
+  ..dsSkkSSSkkS..
+  .dSSSSSSSSSSSn.`);
+const MOO = swap(PUFFED, 11, `
+  .drppprSSprpprn
+  .ddrpprMMMpppr.
+  ..ddrppMMMpprr.
+  ....dddrrrrr...`);
 /** Thick, and salt on the outside. */
-const EDGE = swap(PLAIN, 4, `
-  .hhDSSbSbSSS.
-  .hDsSbSSSbS..
-  .dSsSllSSll..
-  .dSsSSSSSSnn.
-  ..dsSSSSSmnn.
-  ..dtmEEEEmt..
-  ..dttmmmmtt..`);
+const EDGE = swap(PLAIN, 6, `
+  .DhhDSSbSSbSS..
+  ..sSdSbSSSSbSs.
+  ..dsSSSSSSSSS..
+  ..dSSSbbSSbbSn.
+  ...dsSSSSSSSnnn
+  ...dstSSSSSmnn.
+  ....dtmEEEEmt..
+  ....dttmmmmtt..`);
 /** Half of a smile, and the wrong half. */
-const HALF = swap(PLAIN, 4, `
-  .hhDSSSSSbbS.
-  .hDsbllSSll..
-  .dSsSwkSSwk..
-  .dSsSuuSSSnn.
-  ..dsSSSSSmnn.
-  ..dtttmmmt...
-  ..dttttttt...`);
+const HALF = swap(PLAIN, 6, `
+  .DhhDSSbSSbSS..
+  ..sSdSbSSSSbSs.
+  ..dsSllSSllSS..
+  ..dSSSwkSSwkSn.
+  ...dsSuuSSSSnnn
+  ...dstSSSSSmnn.
+  ....dtttmmmtt..
+  ....dtttttttt..`);
 /** With his mouth full. */
-const FULL = [swap(PLAIN, 8, `
-  ..dsSSSSnSnn.
-  ..dtttmmSnS..
-  ..dttttmtSt..`), swap(PLAIN, 8, `
-  ..dsSSSSSSnn.
-  ..dtttmmmSS..
-  ..dttttttt...`)] as const;
+const FULL = [swap(PLAIN, 11, `
+  ...dstSSSSnSnn.
+  ....dtttmmSnS..
+  ....dttttmtSt..`), swap(PLAIN, 11, `
+  ...dstSSSSSSnn.
+  ....dtttmmmSS..
+  ....dtttttttt..`)] as const;
 /** He has stopped. It is good, and he is trying to think who could have done it. */
-const STOPPED = swap(PLAIN, 4, `
-  .hhDbbSSSbbS.
-  .hDsSwwSSww..
-  .dSsSkwSSkw..
-  .dSsSuuSSuunn
-  ..dsSSSSnSnn.
-  ..dtttmmSnt..`);
-const GLAD = swap(PLAIN, 8, `
-  ..dsSSSSSmnn.
-  ..dtmEEEEmt..
-  ..dttmmmmtt..`);
-const SURE = swap(PLAIN, 4, `
-  .hhDbbSSSSbS.
-  .hDsSSbSSbS..`);
+const STOPPED = swap(PLAIN, 5, `
+  .hhDDhDbbSSbbh.
+  .DhhDSSSSSSSS..
+  ..sSdSSSSSSSSs.
+  ..dsSSwwSSwwS..
+  ..dSSSkwSSkwSn.
+  ...dsSuuSSuunnn
+  ...dstSSSSnSnn.
+  ....dtttmmSnt..`);
+const GLAD = swap(PLAIN, 11, `
+  ...dstSSSSSmnn.
+  ....dtmEEEEmt..
+  ....dttmmmmtt..`);
+const SURE = swap(PLAIN, 6, `
+  .DhhDbbSSSSbb..
+  ..sSdSSbSSbSSs.
+  ..dsSSSSSSSSS..`);
 
 const PINK: Paint = [242, 120, 112];
 /** Him, with the blood gone to his head: a third of the way to being served. */
@@ -118,12 +125,12 @@ function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Pic
   const sheet = new Sheet(face, 84, 96);
   const paint = pose.paint ?? PAINT;
   const hanging = pose.legs === 'hangs';
-  const hip = { hangs: -16, stands: -17, kneels: -11, chair: -11, rises: -14 }[pose.legs];
+  const hip = { hangs: -16, stands: -16, kneels: -11, chair: -11, rises: -14 }[pose.legs];
   const skin = hanging ? ramp('#f0a08a', '#c86a62') : SKIN;
   const far = hanging ? ramp('#e08c78', '#b45c58') : FAR_SKIN;
   const leg = (c: Ramp, hx: number, kx: number, ky: number, fx: number, fy: number) => {
-    sheet.limb(5, c, hx, hip + 1, kx, ky);
-    sheet.limb(4, c, kx, ky, fx, fy);
+    sheet.limb(6, c, hx, hip + 1, kx, ky);
+    sheet.limb(5, c, kx, ky, fx, fy);
     sheet.join();
   };
   if (hanging) {
@@ -157,13 +164,13 @@ function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Pic
     bulge(sheet, 6, hip + 7, JEANS);
   }
   sheet.next();
-  sheet.box(-4, hip - 1, 10, 4, JEANS);
+  sheet.box(-5, hip - 1, 12, 4, JEANS);
   sheet.box(-6, hip + 1, 14, 2, JEANS);
 
-  const up = hip - 13 - (hanging ? 0 : breath);
+  const up = hip - 12 - (hanging ? 0 : breath);
   const over = pose.lean ?? 0;
   const arm = (near: boolean, [[ax, ay], [bx, by], hand = 'fist']: Pose['near']) => {
-    const [x, y] = [(near ? -1.5 : 5) + over, up + 5];
+    const [x, y] = [(near ? -1.5 : 5) + over, up + 4];
     const [ex, ey, hx, hy] = [x + ax, y + ay, x + bx, y + by];
     const c = near ? skin : far;
     sheet.limb(3, c, ex, ey, hx, hy);
@@ -176,7 +183,7 @@ function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Pic
       sheet.box(px - 2, py - 1, 5, 2, c);
       sheet.box(px + (bx > 0 ? 3 : -4), py - 2, 2, 2, c[0]);
     } else sheet.box(px - 1, py - 1, 4, 3, c);
-    sheet.limb(4, near ? SHIRT : FAR_SLEEVE, x, y, ex, ey);
+    sheet.limb(5, near ? SHIRT : FAR_SLEEVE, x, y, ex, ey);
     // Rolled up, as they have been all along.
     sheet.next();
     const level = Math.abs(hx - ex) > Math.abs(hy - ey);
@@ -194,7 +201,7 @@ function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Pic
       sheet.box(x + 4, y - 20, 2, 12, BLADE);
     }
   }
-  const slope = rowsOf(TRUNK).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 12)) + 6) + row);
+  const slope = rowsOf(TRUNK).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 11)) + 6) + row);
   // The collar goes up on the hook, and he goes after it.
   if (hanging) {
     sheet.next();
@@ -202,15 +209,15 @@ function build({ task, face, aside, mouth, breath, chew, boot, shod }: Him): Pic
   }
   draw(sheet, paint, slope, -13, up);
   let rows = task === 'ham' && aside ? ASIDE : task === 'eats' ? FULL[chew] : pose.rows;
-  if (mouth && !hanging) rows = swap(rows, 9, OPEN[mouth]);
-  else if (mouth) rows = swap(rows, 9, MOO.slice(9).join(' '));
+  if (mouth && !hanging) rows = swap(rows, 12, OPEN[mouth]);
+  else if (mouth) rows = swap(rows, 11, MOO.slice(11).join(' '));
   const [dx, dy, tilt] = pose.head ?? [0, 0, 0];
-  draw(sheet, paint, rows, -5 + over + dx, up - rows.length + 1 + dy, tilt ? i => Math.round((i - 6) * tilt) : undefined);
+  draw(sheet, paint, rows, -6 + over + dx, up - rows.length + 2 + dy, tilt ? i => Math.round((i - 7) * tilt) : undefined);
   if (pose.over) arm(false, pose.far);
   if (task === 'cuts') {
     sheet.next();
-    sheet.box(12, up + 10, 12, 5, BLADE);
-    sheet.box(8, up + 9, 5, 3, WOOD);
+    sheet.box(12, up + 9, 12, 5, BLADE);
+    sheet.box(8, up + 8, 5, 3, WOOD);
   }
   const [x, y] = arm(true, pose.near);
   if (task === 'kneels') {

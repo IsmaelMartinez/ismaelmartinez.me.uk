@@ -13,51 +13,51 @@ import { draw, drawings, rowsOf, type Drawing } from './puppet';
  * g w k L l her glasses, P a pearl, m M T t her mouth, K q Q j her dress, W w v lace, G R the brooch.
  */
 const AVIA_HEAD = `
-  .......HHHh.....
-  ......HHhDDD....
-  ......HhDDhD....
-  ..cCc..EDhE.....
-  ...CCHHhhDhDD...
-  ..cCHHhDDhhDD...
-  ......EDhhDE....
-  .HHHHHhDSDhhDDD.
-  HHhhDDDSDhhhDD..
-  HhDdsbbSSSSbbS..
-  hDdsSSbbSbbSSS..
-  hDdgggggSgggggg.
-  .hdgwwkgggwwkgn.
-  .PdgggggSggggnnn
-  ..dsSffSSSSfnn..
-  ..fdsSmmmmmSS...
-  ...fddssSSSs....
-  ....PPPsPPP.....`;
+  ....HHHh.........
+  .c.HHhhhD........
+  cCcHhDDhhD.......
+  CCCHDhhDhD.......
+  cCcHhhhDhD.......
+  .cCDhhhhDhh......
+  ..HHHhhDDhhhh....
+  .HHhhhhhhhhhhhD..
+  .HhhDDDDDDDhhhhD.
+  HhhDdSSSSSSSDDhD.
+  hhDdsSSSSSSSSSDD.
+  hDDdsbbbSSSbbbS..
+  hDhdsSSbbSbbSSS..
+  .DhdggggggSggggg.
+  .hfdSgwwkgggwwkg.
+  ..PdSgLwkgSgLwkgn
+  ..PdsSgggSSSgggnn
+  ...ddsSffSSSSSnnn
+  ...fdssSSSdSSSdd.
+  ....fdssSSmmmmm..
+  ....ffddssSSSSs..
+  .....ffddsssss...`;
 const AVIA_OPEN: Record<1 | 2, string> = {
   1: `
-  ..fdsSMMMMMSS...
-  ...fddsTTTss....
-  ....PPPsPPP.....`,
+  ....fdssSmmmmmm..
+  ....ffddssMMMSs..
+  .....ffddsTTss...`,
   2: `
-  ..fdsSttttmSS...
-  ...fddMMMMms....
-  ....PPPTTPP.....`
+  ....fdssSmttttm..
+  ....ffddsmMMMMm..
+  .....ffddsTTTs...`
 };
 const AVIA_TRUNK = `
-  .......sssS.......
-  ....QvWvWvWvQ.....
-  ..KKKqWWGGWvQqQQ..
-  .KKqqqWGRRGWvQqqQ.
-  .KKqqqWGRRGvvQqqQj
-  .KKqqqqWGGWvQqqqQj
-  .KKqKKqqWWWvQKKqQj
-  .KKqKKqqqWWvQKqqQj
-  ..KqKqqqqqvQqqqQj.
-  ..KQQqqqqQQqqqQQj.
-  ..KqqqqqqQqqqqQj..
-  ..KQQQQQGQQQQQj...
-  ..KKqqqQqqqQqQj...
-  ..KKqqqQqGqQqQj...
-  ..KKqqqQqqqQqQj...
-  ..KKqqqQqGqQqQj...`;
+  .....QvWvWvQ......
+  ...KKqWWGGWvQqQ...
+  ..KKqqWGRRGWvQqQ..
+  .KKqqqWGRRGvvQqQj.
+  KKqqqqqWGGWvQqqQQj
+  KKqqKKqWWWvQKKqQQj
+  KKqKKqqqWWvQKqqQQj
+  .KqqqqqqqvQqqqqQj.
+  .KQQqqqqQQqqqQQQj.
+  ..KqQQQQQGqQQQQj..
+  ..KKqqQqqqqQqQQj..
+  ..KKqqqQqGqQqQQj..`;
 const BOOTS = ramp('#4a3a48', '#241c2a');
 const SILVER = ramp('#c4cdd3', '#7f8a96');
 const APRON: Ramp = [rgb('#ffffff'), rgb('#e4dce6'), rgb('#aa9cbc')];
@@ -99,14 +99,12 @@ function host(m: Moment, how: Host): Picture {
     facet(sheet, dull, 5, hip, 7, hip, 9, -3, 6, -3);
     crease(sheet, dull, 2, hip + 3, 2, -4);
   }
-  const up = hip - 15 - m.breath + (how === 'leans' ? 3 : how === 'reels' ? 1 : 0);
-  // Her hands, the apron and what she is holding go by a line across her chest.
-  const o = up + 4;
-  const y = o + 4;
+  const up = hip - 11 - m.breath + (how === 'leans' ? 3 : how === 'reels' ? 1 : 0);
+  const y = up + 4;
   const far = (elbow: Spot, at: Spot, grip?: Grip) =>
-    arm(sheet, { from: [6 + over, o + 2], elbow, hand: at, sleeve: GOWN_FAR, skin: MORAG_FAR, w: 4, trim: LACE, grip });
+    arm(sheet, { from: [6 + over, y], elbow, hand: at, sleeve: GOWN_FAR, skin: MORAG_FAR, w: 5, trim: LACE, grip });
   const near = (elbow: Spot, at: Spot, grip?: Grip) =>
-    arm(sheet, { from: [-6 + over, o + 2], elbow, hand: at, sleeve: GOWN, skin: MORAG_SKIN, w: 5, trim: LACE, grip });
+    arm(sheet, { from: [-6 + over, y], elbow, hand: at, sleeve: GOWN, skin: MORAG_SKIN, w: 6, trim: LACE, grip });
 
   // The far arm, behind the rest of her.
   if (how === 'ladles') {
@@ -137,35 +135,38 @@ function host(m: Moment, how: Host): Picture {
   else far([10 + over, y + 5], [12 + over, y + 10], 'flat');
 
   // Her trunk goes over by degrees.
-  const trunk = rowsOf(AVIA_TRUNK).map((row, j) => '.'.repeat(Math.max(0, Math.round(over * (1 - j / 15)) + 3)) + row);
+  const trunk = rowsOf(AVIA_TRUNK).map((row, j) => '.'.repeat(Math.max(0, Math.round(over * (1 - j / 11)) + 3)) + row);
   draw(sheet, AVIA_PAINT, trunk, -12, up);
   if (!sits) {
     const [white, own, , dull] = tonesOf(APRON);
     sheet.next();
-    sheet.box(-3, o + 7, 9, 5, own);
-    sheet.box(-3, o + 7, 3, 5, white);
-    sheet.box(4, o + 8, 2, 4, dull);
-    sheet.box(-8, o + 11, 15, 1, own);
-    sheet.box(4, o + 11, 3, 1, dull);
+    sheet.box(-3, up + 7, 9, 5, own);
+    sheet.box(-3, up + 7, 3, 5, white);
+    sheet.box(4, up + 8, 2, 4, dull);
+    sheet.box(-9, up + 11, 17, 1, own);
+    sheet.box(4, up + 11, 4, 1, dull);
   }
 
   const rows = rowsOf(AVIA_HEAD);
   if (m.mouth) rows.splice(-3, 3, ...rowsOf(AVIA_OPEN[m.mouth]));
-  if (how === 'reels' && !m.mouth) rows.splice(-3, 2, '..fdsSmmmmmss...', '...fddmMMmms....');
+  if (how === 'reels' && !m.mouth) rows.splice(-3, 3, '....fdssSSmmmS...', '....ffddsmMMMm...', '.....ffddsmmms...');
   const soft = how === 'offers' || how === 'gives' || how === 'pours' || how === 'washes';
   // Without the frown there is somebody else altogether.
   if (soft) {
-    rows[9] = 'HhDdsSbbSSSbbS..';
-    rows[10] = 'hDdsbSSSSSSSbS..';
-    if (!m.mouth) rows.splice(-4, 2, '..dsSmSSSSSmn...', '..fdsSmmmmmSS...');
+    rows[10] = 'hhDdsSbbbSSSbbbD.';
+    rows[11] = 'hDDdsbSSSbSbSSS..';
+    rows[12] = 'hDhdsSSSSSSSSSS..';
+    if (!m.mouth) rows.splice(-3, 1, '....fdssmSSSSmS..');
+    if (!m.mouth) rows.splice(-2, 1, '....ffddsmmmms...');
   }
   if (how === 'reels') {
-    rows[9] = 'HhDdsSSbbSbbSS..';
-    rows[10] = 'hDdsbbSSSSSbbS..';
+    rows[10] = 'hhDdbbbSSSSbbbDD.';
+    rows[11] = 'hDDdsSSSSSSSSSS..';
+    rows[12] = 'hDhdsSSSSSSSSSS..';
   }
-  if (m.blink) rows[12] = rows[12].replace(/[wkL]/g, 'l');
+  if (m.blink) for (const j of [14, 15]) rows[j] = rows[j].replace(/[wkL]/g, j === 14 ? 'l' : 'S');
   const nod = how === 'leans' ? 0.16 : how === 'washes' ? 0.1 : how === 'reels' ? -0.12 : 0;
-  draw(sheet, AVIA_PAINT, rows, -7 + Math.round(over * 1.2), up - rows.length + 2 + (how === 'leans' ? 1 : 0), nod ? i => Math.round((i - 7) * nod) : undefined);
+  draw(sheet, AVIA_PAINT, rows, -8 + Math.round(over * 1.2), up - rows.length + 2 + (how === 'leans' ? 1 : 0), nod ? i => Math.round((i - 8) * nod) : undefined);
 
   // The near one.
   if (how === 'leans') near([-3 + over, y + 7], [11 + over, y + 3 - m.lift], 'finger');
@@ -248,43 +249,40 @@ export function heap(sheet: Sheet, x: number, y: number, size: number): void {
 }
 
 const FERRAN_HEAD = `
-  ....HHHHHHHH.....
-  ..HHhhhhhhhhDD...
-  .HhhhHHHhhhhhD...
-  .HhhDDSSSSSSDhD..
-  .HhDDSSSSSSSSDD..
-  HhhDSxxxSSSxxxs..
-  HhhDsSwMSSSSwMs..
-  hhhDsSddSSSSddSd.
-  .hDDdsSSSSsdSSSd.
-  .hDyWWWWWWdWWWdd.
-  .hDWWwyyyyyyywwW.
-  ..xWwywxxxxwywx..
-  ..xWwywwwwwwywx..
-  ..xWwywwwwwwywx..
-  ..xWwywwywwywwx..
-  ...xWwywywywwx...
-  ...xWwywyxwywx...
-  ....xWyx..xWyx...
-  .....xx....xx....`;
-const FERRAN_SAYS: Record<1 | 2, string[]> = { 1: ['..xWwywMMMMwywx..'], 2: ['..xWwywMMMMwywx..', '..xWwywMMMMwywx..'] };
+  .....HHHhh......
+  ...HHhhhhhhD....
+  ..HhhDDhhhDhD...
+  .HhhDDSSSSDhhD..
+  .hDDsSSSSSSSDh..
+  .hDdsSbbSSbbSD..
+  .DhdsbSSSSSSbs..
+  .hDdSfffSSfffS..
+  .hhdsfwkSSfwkSs.
+  .hhDdsffSSSffSnn
+  ..hDddssSdSSSnnN
+  ..hhDdHHHsdHHHn.
+  ..DhhHhhhHHhhhH.
+  ..DhhhhDmmmmhhhH
+  ...hhDhhhHHhhhhD
+  ...DhhDhhhhhhDD.
+  ....DhhDhhHhhD..
+  .....DhhhDhhD...
+  ......DDhhDD....
+  ........DD......`;
+const FERRAN_SAYS: Record<1 | 2, string[]> = { 1: ['..DhhhhDMMMMhhhH'], 2: ['..DhhhhDMMMMhhhH', '...hhDhhMMMMhhhD'] };
 const FERRAN_TRUNK = `
-  .....qqvvvvqq...
-  ..KKKcqWWvqcCCC.
-  .KKKccKqWqvKcCCC
-  .KKcccKKVVvqKcCC
-  .KKccKVVGvvqKcCC
-  .KKccKVVvvvqKcCC
-  .KKccKVVGvvqcKCC
-  ..KccKVVvvqccKC.
-  ..KcccKVVvqccKj.
-  ..KccccKvqcccCj.
-  ..KcccCccKqcCcj.
-  ..KccCcccKqcCcj.
-  ..KccCcccKqcCcj.
-  ...KcCcccKqcCc..
-  ...KcCcccKqcCc..
-  ...KcCcccKqcCc..`;
+  .....qqvvvvqCC..
+  ...KKcqWWvqcCCC.
+  ..KKccKqWqvKcCCC
+  .KKccKKVVvvqKcCC
+  .KcccKVVGvvqKcCC
+  .KcccKVVvvvqKcCC
+  .KcccKVVGvvqcKCC
+  .KccccKVvvqccKCC
+  .KcccccKVvqcccCj
+  ..KcccccKvqccCCj
+  ..KccCcccKqcCcC.
+  ..KccCcccKqcCcC.`;
 
 export type Guest =
   /** A spoon at the ready, and what it has been waiting for. */
@@ -303,11 +301,10 @@ export type Guest =
 function guest(m: Moment, how: Guest): Picture {
   const sheet = new Sheet(m.face, 76, 92);
   const hip = how === 'stands' ? -20 : -8;
-  const up = hip - 16 - m.breath;
-  // His hands go by a line across his chest, under the end of his beard.
-  const y = up + 8;
+  const up = hip - 12 - m.breath;
+  const y = up + 4;
   const bent = (side: 'far' | 'near', elbow: Spot, at: Spot, grip?: Grip) =>
-    arm(sheet, { from: [side === 'far' ? 6 : -5, y - 2], elbow, hand: at, sleeve: side === 'far' ? COAT_FAR : COAT, skin: side === 'far' ? PEWTER_FAR : PEWTER, w: 4, trim: PEWTER[0], grip });
+    arm(sheet, { from: [side === 'far' ? 6 : -5, y], elbow, hand: at, sleeve: side === 'far' ? COAT_FAR : COAT, skin: side === 'far' ? PEWTER_FAR : PEWTER, w: 5, trim: PEWTER[0], grip });
   if (how === 'waits' || how === 'eats') {
     const [sx, sy] = how === 'eats' ? [13, m.lift > 0 ? y - 3 : y + 3] : [15, y + 1 - m.lift];
     bent('far', [11, y + 7], [sx, sy]);
@@ -339,16 +336,16 @@ function guest(m: Moment, how: Guest): Picture {
   crease(sheet, c[2], 0, hip, 1 + wave, hip + 6);
   draw(sheet, FERRAN_PAINT, rowsOf(FERRAN_TRUNK), -8, up);
   const rows = rowsOf(FERRAN_HEAD);
-  if (m.mouth) rows.splice(11, m.mouth, ...FERRAN_SAYS[m.mouth]);
-  else if (how === 'eats' && m.lift < 0) rows.splice(11, 1, '..xWwywwxxwwywx..');
+  if (m.mouth) rows.splice(13, m.mouth, ...FERRAN_SAYS[m.mouth]);
+  else if (how === 'eats' && m.lift < 0) rows.splice(13, 1, '..DhhhhDDmmhhhhH');
   // Shut, and turned up at the corners.
   if (how === 'full' || (how === 'eats' && m.lift < 1)) {
-    rows[5] = 'HhhDSSxxSSSSxxs..';
-    rows[6] = 'HhhDsfSSfSfSSs...';
-    if (!m.mouth) rows[11] = '..xWwxywwwwyxwx..';
-    if (!m.mouth) rows[12] = '..xWwywxxxxwywx..';
-  } else if (m.blink || how === 'hands') rows[6] = 'HhhDsSxxSSSSxxs..';
-  draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 8);
+    rows[7] = '.hDdSSffSSSffS..';
+    rows[8] = '.hhdsfSSfSfSSfs.';
+    if (!m.mouth) rows[13] = '..DhhhmDhhhDmhhH';
+    if (!m.mouth) rows[14] = '...hhDhmmmmhhhhD';
+  } else if (m.blink || how === 'hands') rows[8] = '.hhdsfffSSfffSs.';
+  draw(sheet, FERRAN_PAINT, rows, -7, up - rows.length + 5);
   if (how === 'claps') bent('near', [-3, y + 7], [9 - m.lift, y], 'flat');
   else if (how === 'hands') bent('near', [-12, y + 8], [-13, y - 1 - m.breath], 'open');
   else if (how === 'stands') bent('near', [-9, y + 6], [1, y + 6], 'flat');

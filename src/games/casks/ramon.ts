@@ -36,15 +36,15 @@ export interface Ramon { mood: Mood; hurt: Hurt; combed: boolean; scarf: boolean
 /** Each material from its light to its dark. A shadow is so many steps along it, and nothing is ever mixed. */
 const TONES = ['12345', 'Nnj45', 'abcd', 'Wwxy', 'PSsuU', 'Rrq', 'Tt3', 'Gge', 'Lg', 'le', 'hiK', 'HA', 'Ffq', 'Yg', 'pOo', 'k', 'zZ'];
 const PAINT: Readonly<Record<string, Paint>> = Object.fromEntries(Object.entries({
-  1: '#db92b6', 2: '#926d92', 3: '#6d496d', 4: '#492449', 5: '#242449',
-  N: '#ffb692', n: '#db6d6d', j: '#92496d',
-  a: '#dbdb6d', b: '#92b649', c: '#499249', d: '#244949',
-  W: '#ffffb6', w: '#dbb692', x: '#b69292', y: '#6d496d',
-  P: '#9292b6', S: '#6d6d92', s: '#49496d', u: '#24246d', U: '#242449',
-  R: '#ff6d49', r: '#db4949', q: '#922449',
-  H: '#ffffdb', A: '#dbb6b6', k: '#240024', O: '#6d2449', o: '#490024', p: '#db6d6d', T: '#ffdb92', t: '#dbb66d',
-  G: '#ffdb6d', g: '#db9224', L: '#dbffff', l: '#b66d49', e: '#492424',
-  h: '#ffffff', i: '#dbb6db', K: '#242449', F: '#ffb6b6', f: '#ff6db6', Y: '#ffdb49', z: '#ffffff', Z: '#92dbdb'
+  1: '#c795a6', 2: '#94658a', 3: '#6a4676', 4: '#4a315f', 5: '#2f2044',
+  N: '#f2a88c', n: '#cd6f66', j: '#94485e',
+  a: '#d8e06c', b: '#93b545', c: '#54803f', d: '#2f5342',
+  W: '#fbecc6', w: '#dcc29c', x: '#a98a8c', y: '#6f5876',
+  P: '#8490b4', S: '#626c98', s: '#444c78', u: '#2f335a', U: '#1f1d3a',
+  R: '#f4805a', r: '#cc3c40', q: '#84263e',
+  H: '#fff9ea', A: '#cbb6bc', k: '#1d132c', O: '#5c1c38', o: '#351428', p: '#dc6a70', T: '#fbe9b0', t: '#cda676',
+  G: '#ffd76a', g: '#c4812f', L: '#d8efee', l: '#a5683e', e: '#59343a',
+  h: '#fffaf0', i: '#c8bcd0', K: '#33283f', F: '#ffb0cc', f: '#e87aa4', Y: '#ffd95a', z: '#ffffff', Z: '#8ed2ec'
 }).map(([c, v]) => [c, rgb(v)]));
 const SIZE = [132, 112] as const;
 

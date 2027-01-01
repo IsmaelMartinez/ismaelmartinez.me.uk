@@ -1,12 +1,12 @@
 /**
  * Anybody with two legs, a pixel at a time. The head (`faces.ts`) and the trunk
- * (`folk.ts`) are drawings; arms, skirts and bare legs (`limbs.ts`) and trousers are posed from
+ * (`folk.ts`) are drawings; arms, legs and skirts (`limbs.ts`) are posed from
  * joints on a small grid, where every part keeps to itself, so that what is in
  * front can throw a shadow on what is behind and a line be drawn round the lot. A pose is made once and kept, and there are enough of
  * them for a walk to be smooth.
  */
 import * as limbs from './limbs';
-import { CROWN, FACES, HANG, HATS, type Face } from './faces';
+import { FACES, HANG, HATS, type Face } from './faces';
 import { BREAD, BROLLY, DRUM, GLASS, HORN, PENNANT, TRUNKS, type Trunk } from './folk';
 import { inkOf, paintOf } from './pixels';
 import { draw, joint, type Drawing } from './puppet';
@@ -114,23 +114,11 @@ export const ramp = (light: string, dark = light): Ramp => {
   return [towards(a, SUN, 0.34), a, dark === light ? towards(a, DUSK, 0.36) : towards(b, DUSK, 0.12)];
 };
 
-/** A colour as a console of 1990 had it: eight steps to red, to green and to blue, and nothing between them. */
-const STEP = 255 / 7;
-/** How much stronger a colour gets on the way there: one that is stepped as it was mixed comes out muddy. */
-const VIVID = 1.3;
-/** Anything with less colour to it than this is a grey or a white, and is not to come out pink. */
-const PLAIN = 26;
-export function stepped(c: readonly number[]): Paint {
-  const on = (v: number) => Math.round(Math.round(Math.max(0, Math.min(255, v)) / STEP) * STEP);
-  const all = (by: (v: number) => number) => [by(c[0]), by(c[1]), by(c[2])] as const;
-  if (c.every(v => Math.abs(on(v) - v) < 1)) return all(on);
-  const grey = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
-  return Math.max(...c) - Math.min(...c) < PLAIN ? all(() => on(grey)) : all(v => on(grey + (v - grey) * VIVID));
-}
-
 export class Sheet {
   readonly part: Uint8Array;
   readonly color: (Ramp | Paint | null)[];
+  /** Whether whoever is on it has planes to them (`limbs.ts`), and is finished with a hard shadow and a line that knows where the light is. */
+  modelled = false;
   private n = 0;
   /** `gw` by `gh` pixels, with the ground six from the bottom and the middle in the middle: a cow wants more than a man. */
   constructor(private readonly face: 1 | -1, private readonly gw = 72, private readonly gh = 84) {
@@ -179,7 +167,7 @@ export class Sheet {
       for (let k = 0; k <= n; k++) {
         const x = Math.round(x0 + ((x1 - x0) * k) / n - half);
         const y = Math.round(y0 + ((y1 - y0) * k) / n - half);
-        for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) this.dot(x + a, y + b, c);
+        for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) if (w < 4 || !((a === 0 || a === w - 1) && (b === 0 || b === w - 1))) this.dot(x + a, y + b, c);
       }
     }
   }
@@ -203,7 +191,7 @@ export class Sheet {
     const c = canvas.getContext('2d')!;
     const image = c.createImageData(GW, GH);
     const put = (i: number, p: readonly number[]) => {
-      image.data.set([...stepped(p), 255], i * 4);
+      image.data.set([p[0], p[1], p[2], 255], i * 4);
     };
     const same = (i: number, j: number) => this.color[j] !== null && this.part[j] === this.part[i];
     const shade = (i: number): Paint => {
@@ -220,10 +208,11 @@ export class Sheet {
     const behind = (i: number) => [i + 1, i - 1, i + GW, i - GW].some(j => this.color[j] !== null && this.part[j] > this.part[i]);
     // Away from the light is to the right of whoever faces right.
     const away = this.face;
+    const cast = (i: number) => [i - away - GW, i - away * 2 - GW * 2].some(j => this.color[j] && this.part[j] > this.part[i]);
     for (let i = GW * 2; i < GW * (GH - 1); i++) {
       if (this.color[i]) {
         const tone = shade(i);
-        put(i, behind(i) ? shaded(tone, 0.5) : tone);
+        put(i, behind(i) ? (this.modelled ? shaded(tone, 0.5) : towards(tone, DUSK, 0.42)) : this.modelled && cast(i) ? shaded(tone, 0.26) : tone);
         continue;
       }
       const by = [i + GW, i + 1, i - 1, i - GW].find(j => this.color[j]);
@@ -231,16 +220,16 @@ export class Sheet {
       const line = inkOf(...shade(by));
       // Heavy under them and behind them, and their own colour where they are lit.
       const dark = this.color[i - GW] || this.color[i - away];
-      put(i, dark ? INK : line);
+      put(i, !this.modelled ? line : dark ? INK : towards(line as unknown as Paint, shade(by), 0.12));
     }
     c.putImageData(image, 0, 0);
     return { canvas, ox: GW >> 1, oy: GH - 6 };
   }
 }
 
-const SKIN: [string, string] = ['#ffb692', '#db9249'];
+const SKIN: [string, string] = ['#e9b48c', '#c98d68'];
 const EYE: Paint = [255, 253, 246];
-const INK: Paint = [36, 0, 36];
+const INK: Paint = [38, 26, 46];
 
 /** The colours of a head, by the letters it is drawn in. */
 export function headPaint(look: Dressed): Record<string, Paint> {
@@ -249,8 +238,8 @@ export function headPaint(look: Dressed): Record<string, Paint> {
   const beard = ramp(look.beard ?? look.hair);
   const hat = ramp(look.hatColour ?? '#33405a');
   return {
-    S: skinLight, s: skinDark, d: towards(skinDark, DUSK, 0.24), n: skinLight, p: towards(skinLight, [226, 92, 84], 0.42), r: towards(skinLight, [202, 40, 58], 0.8),
-    t: towards(skinLight, [74, 70, 92], 0.42), H: hair[0], h: hair[1], D: hair[2], b: towards(hair[2], INK, 0.3), B: towards(beard[1], SUN, 0.3), c: beard[1], w: EYE, k: INK, g: [73, 73, 109],
+    S: towards(skinLight, SUN, 0.18), s: towards(skinLight, skinDark, 0.4), d: towards(skinDark, DUSK, 0.1), n: towards(skinLight, SUN, 0.5), p: towards(skinLight, [226, 92, 84], 0.42), r: towards(skinLight, [202, 40, 58], 0.8),
+    t: towards(skinLight, [74, 70, 92], 0.42), H: hair[0], h: hair[1], D: hair[2], b: towards(hair[2], INK, 0.3), B: towards(beard[1], SUN, 0.3), c: beard[1], w: EYE, k: INK, g: [104, 60, 62],
     m: towards(skinDark, INK, 0.62), M: [88, 24, 40], T: [214, 92, 92], E: [250, 244, 232], 1: hat[0], 2: hat[1], 3: hat[2], 4: rgb(look.band ?? '#d9443f')
   };
 }
@@ -262,8 +251,8 @@ function head(sheet: Sheet, look: Dressed, x: number, y: number, open: number, s
   if (look.hat) HATS[look.hat].forEach((r, j) => (rows[j] = [...r]));
   if (puff) {
     // A cheek full of air.
-    for (const i of [4, 5, 6]) rows[7][i] = rows[9][i] = 'p';
-    rows[8][5] = rows[8][6] = 'n';
+    for (const i of [4, 5, 6]) rows[8][i] = rows[11][i] = 'p';
+    rows[9][5] = rows[9][6] = 'n';
   }
   // A mouth is opened downwards, and the jaw goes with it.
   if (open) {
@@ -290,8 +279,6 @@ function head(sheet: Sheet, look: Dressed, x: number, y: number, open: number, s
     }
   }
   const drop = (HANG[look.face] ?? 0) + (open > 1 ? 1 : 0);
-  // By itself, so that the jaw has a line under it and throws a shade on the neck.
-  sheet.next();
   draw(sheet, headPaint(look), rows.map(r => r.join('')), Math.round(x - rows[0].length / 2), y - rows.length + 1 + drop);
 }
 
@@ -299,12 +286,10 @@ const PHASES = 16;
 /** Whatever he has to his lips. */
 const blown = (look: Dressed): boolean => look.holds === 'horn' || look.holds === 'brolly';
 const cutOf = (look: Dressed): keyof typeof TRUNKS => look.trunk ?? ((look.wide ?? 1) > 1.2 ? 'braces' : 'jumper');
-/** How much longer the legs are, for a head that is smaller than the room there is for it. */
-const raised = (look: Dressed): number => CROWN[look.face] - (FACES[look.face].length - (HANG[look.face] ?? 0)) - 1;
 /** Where somebody who walks along with an umbrella has hold of it: pixels in front of them, and up from the ground. */
 export function gripOf(look: Dressed): readonly [number, number] {
   const cut: Trunk = TRUNKS[cutOf(look)];
-  return [9, Math.round(23 * look.tall) + raised(look) + cut.rows.length - (cut.tails ?? 0) - 5];
+  return [9, Math.round(23 * look.tall) + cut.rows.length - (cut.tails ?? 0) - 5];
 }
 
 type At = readonly [number, number];
@@ -358,9 +343,8 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   const farSleeve = limbs.farOf(sleeve);
   const leather = ramp(look.shoes ?? '#4a3630');
   const farLeather: Ramp = [leather[1], towards(leather[1], DUSK, 0.24), leather[2]];
-  const thick = wide > 1.2 ? 5 : 4;
-  const extra = raised(look);
-  const long = Math.round(23 * look.tall) + extra;
+  const thick = wide > 1.2 ? 6 : wide < 0.95 ? 4 : 5;
+  const long = Math.round(23 * look.tall);
 
   // One foot's place in its step: along the ground and back through the air.
   const step = (u: number): Foot => {
@@ -369,16 +353,13 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     const q = (k - 0.5) * 2;
     return { x: -5 + q * q * (3 - 2 * q) * 10, up: Math.sin(q * Math.PI) * 3.4, tip: q < 0.42 };
   };
-  const apart = Math.max(3, across * 0.26);
+  const apart = across * 0.19;
   const near: Foot = phase === null ? { x: apart, up: 0, tip: false } : step(phase / PHASES);
   const far: Foot = phase === null ? { x: -apart - 1, up: 1, tip: false } : step(phase / PHASES + 0.5);
   const spread = phase === null ? 0 : Math.abs(near.x - far.x) / 10;
   const hip = p.sitting ? 0 : -long + Math.round(spread * 1.2);
   const lean = phase === null ? 0 : 1;
-  // Whoever is sitting has no legs to make up the height with, so it is made up at the waist.
-  const waist = cut.rows.slice(0, cut.rows.length - (cut.tails ?? 0));
-  if (p.sitting) for (let i = 0; i < extra; i++) waist.push(waist[waist.length - 1]);
-  const body = waist.length;
+  const body = cut.rows.length - (cut.tails ?? 0);
   const up = hip - body - breath;
   const left = -(across >> 1) + lean;
 
@@ -387,18 +368,13 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     const bone = (phase === null ? Math.hypot(fx - hx, fy - hip - 1) + 0.12 : long - 2.4) / 2;
     const [kx, ky] = joint(hx, hip + 1, fx, fy, bone, bone, 1);
     if (look.bare) limbs.shank(sheet, { hip: [hx, hip + 1], knee: [kx, ky], foot: [fx, fy], skin: c, w: Math.min(3, thick), sock: look.socks ? ramp(look.socks) : undefined });
-    else {
-      // Flat cloth with no folds in it: a thigh, and a shin a pixel narrower.
-      sheet.limb(thick, c, hx, hip + 1, kx, ky);
-      sheet.limb(thick - 1, c, kx, ky, fx, fy);
-      sheet.join();
-    }
+    else limbs.leg(sheet, { hip: [hx, hip + 1], knee: [kx, ky], foot: [fx, fy], cloth: c, w: thick, hem: Math.max(4, thick - 1) });
     shoe(sheet, look, back ? farLeather : leather, fx, foot.up, foot.tip);
   };
   if (!p.sitting) {
     const c = look.bare ? skin : legs;
-    leg(limbs.farOf(c), true, -apart + lean, far);
-    leg(c, false, apart + lean, near);
+    leg(limbs.farOf(c), true, -apart * 0.8 + lean, far);
+    leg(c, false, apart * 0.8 + lean, near);
     if (!look.skirt) {
       sheet.next();
       sheet.box(left + 1, hip - 1, across - 2, 4, legs);
@@ -406,10 +382,10 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   }
 
   const sway = phase === null ? 0 : near.x / 5;
-  const [nx, fx, sy] = [left + 2, left + across - 3, up + 4];
+  const [nx, fx, sy] = [left + 3, left + across - 3, up + 4];
   type Reach = readonly [elbow: At, hand: At];
   /** Where an elbow and a hand are, from the shoulder. */
-  const down = (s: number): Reach => [[-1.6 + s * 2.6, 5], [s * 6 - 0.8, 10 - Math.abs(s) * 1.4]];
+  const down = (s: number): Reach => [[-0.5 + s * 2.6, 5], [s * 6, 10 - Math.abs(s) * 1.4]];
   const [nearArm, farArm]: [Reach, Reach] =
     look.holds === 'drum' ? [p.arms === 'up' ? [[0, 5], [6, -1]] : [[0, 5], [6, 4]], p.arms === 'hold' ? [[3, 3], [6, -3]] : [[3, 4], [5, 2]]]
     : blown(look) ? [[[2, 5], [9, p.arms === 'up' ? -3 : -1]], [[3, 4], [7, p.arms === 'up' ? -4 : -1]]]
@@ -426,10 +402,10 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
     const [x, y] = [back ? fx : nx, sy];
     const [cloth, flesh] = back ? [farSleeve, farSkin] : [sleeve, skin];
     const [ex, ey, hx, hy] = [x + elbow[0] * short, y + elbow[1] * short, x + hand[0] * short, y + hand[1] * short];
-    const w = look.tall < 0.5 ? 3 : wide > 1.2 ? 5 : 4;
+    const w = wide > 1.2 ? 6 : look.tall < 0.5 ? 4 : 5;
     limbs.arm(sheet, {
-      from: [x, y], elbow: [ex, ey], hand: [hx, hy], sleeve: cloth, skin: flesh, w, bare: w - 1, ends: look.rolled ? 'rolled' : 'cuff',
-      trim: look.trim && !look.rolled && look.trunk !== 'jersey' ? rgb(look.trim) : undefined,
+      from: [x, y], elbow: [ex, ey], hand: [hx, hy], sleeve: cloth, skin: flesh, w, bare: Math.min(4, w - 1), ends: look.rolled ? 'rolled' : 'cuff',
+      trim: look.trim && look.trunk !== 'jersey' ? rgb(look.trim) : undefined,
       size: 0, grip: open ? 'open' : Math.abs(hy - ey) > Math.abs(hx - ex) && hy > ey ? 'loose' : 'fist'
     });
   };
@@ -437,7 +413,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   const wood = ramp('#8a5a34');
   if (look.holds !== 'drum' && !blown(look)) arm(true, farArm);
 
-  const line = Math.round(across * 0.36);
+  const line = Math.round(across * 0.42);
   if (look.skirt) {
     sheet.next();
     const pleat = ramp(...look.skirt);
@@ -468,14 +444,14 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   if (cut.tails && !p.sitting) {
     const flare = phase === null ? 0 : Math.min(near.x, far.x) * 0.3;
     for (let j = 0; j < cut.tails; j++) {
-      const row = cut.rows[cut.rows.length - cut.tails + j];
+      const row = cut.rows[body + j];
       const out = Math.round((flare * (j + 1)) / cut.tails);
       const [first, last] = [row.search(/[^.]/), row.length - 1];
       draw(sheet, trunkPaint(look), [`${row[first].repeat(-out)}${row.slice(first, last + 1)}`], left + first + out, hip + j);
       sheet.join();
     }
   }
-  draw(sheet, trunkPaint(look), waist, left, up);
+  draw(sheet, trunkPaint(look), cut.rows.slice(0, body), left, up);
   if (cut.tails && !p.sitting) sheet.join();
   if (look.apron) {
     sheet.next();
@@ -491,7 +467,7 @@ function build(look: Dressed, p: Pose, phase: number | null, lift: number, open:
   }
 
   const playing = blown(look);
-  head(sheet, look, 1 + lean + (look.stoop ?? 0), up - 1, playing ? 0 : open, shut, playing);
+  head(sheet, look, 1 + lean + (look.stoop ?? 0), up, playing ? 0 : open, shut, playing);
 
   if (look.holds === 'drum') {
     const [dx, dy] = [2, hip - 3];

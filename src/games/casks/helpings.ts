@@ -214,9 +214,8 @@ export function diagram(ctx: Ctx, x: number, y: number, line: LineKey, age: numb
     oval(ctx, '#c4cdd3', px, py - 1, 10, 6);
     oval(ctx, SOUP, px, py - 2, 7, 3);
     for (const [c, q] of [['#1c1426', 22], ['#3d3048', 17]] as const) stroke(ctx, c, q, px + 36, py - 66, px + 62, py - 96);
-    poly(ctx, '#4a2636', px + 24, py - 72, px + 38, py - 72, px + 44, py - 66, px + 44, py - 56, px + 38, py - 52, px + 24, py - 52, px + 20, py - 56, px + 20, py - 68);
-    poly(ctx, '#f3ceb2', px + 24, py - 70, px + 38, py - 70, px + 42, py - 66, px + 42, py - 58, px + 38, py - 54, px + 24, py - 54, px + 22, py - 58, px + 22, py - 68);
-    poly(ctx, '#d9a48c', px + 36, py - 70, px + 38, py - 70, px + 42, py - 66, px + 42, py - 58, px + 38, py - 54, px + 36, py - 54);
+    oval(ctx, '#4a2636', px + 32, py - 62, 11, 10);
+    oval(ctx, '#f3ceb2', px + 32, py - 63, 9, 8);
     for (const d of [0, 5]) slab(ctx, '#c08a7c', px + 26, py - 62 + d, 9, 2);
   }
   ctx.restore();

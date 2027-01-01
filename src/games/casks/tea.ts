@@ -5,7 +5,7 @@
 import { hash01 } from '../engine';
 import { mouthAt, rgb, Sheet, type Paint, type Picture } from './figure';
 import type { LineKey } from './lines/en';
-import { glow, poly, slab, stamp, stroke, within, type Ctx } from './pixels';
+import { glow, oval, poly, slab, stamp, stroke, within, type Ctx } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import type { Story } from './story';
 import { picture } from './tones';
@@ -22,16 +22,16 @@ export const atTea = (s: Story, line: LineKey | null): boolean => s.place === 'h
 
 /* B W w x his hair, combed with water; S s d l skin; r a cheek; N n his nose; e k an eye; m M T a mouth; P a plaster. */
 const JAUME = rowsOf(`
-  .....WWWWWWWWWWWWWw.......
-  .....WBBBBBWWWWWWWw.......
-  ..WWWWBBBBBWWWWWWWWwwww...
-  ..WWBBWWWWWWWWWWWWWwwww...
-  ..WBBWWWWWWWWWWWWWwwwwww..
-  .WWWWWWWWWWWWWWxddddxwww..
-  .WWWWWWWWWWWxdsSSSSSSdww..
-  .WWWWWWWWWxdSSSSSSSSSSdw..
-  .WWWWWWWxdsSSSSSSSSSSSSd..
-  .WWWWWWxdsSSSSSSSSSSSSSs..
+  ........WWWWWWWw..........
+  .....WWBBBWWWWWWWWw.......
+  ...WWBBWWwWWBBBWWWWww.....
+  ..WBBWWWwWWBBWWWWWWwWw....
+  .WBWWWWwWWBWWWWwwwwwwww...
+  .WBWWWwWWBWWWwwxddddxwww..
+  .WWWWwWWBWWwxdsSSSSSSdww..
+  .WWWwwWWWwxdSSSSSSSSSSdw..
+  .WWwwWWwxdsSSSSSSSSSSSSd..
+  .wWwwwwxdsSSSSSSSSSSSSSs..
   ..wwssdxdsSBBBBBSSSSBBBBs.
   .sSSsddxdSBBWWWWSSSSSWWWB.
   .sddSsdxdSSSSSSSSSSSSSSSs.
@@ -39,31 +39,31 @@ const JAUME = rowsOf(`
   .ssSssdxdSSeekkSSSNSekkSs.
   ..ssddWWdSSSSkkSSSNNSkkSs.
   ...ddWWWsrrrSSSSSNNNNSSrs.
-  ...WWWWWrrrrrSSSSNNNNNnrd.
-  ..WWWWWWWrrrWWWWSnNNNNnsd.
-  ..WWWWWWWWWWWWWWWSnnnnsSd.
-  ..WWWWWWWWWWWWWWWWSSSSSSd.
-  ..WWWWWWWWWWWWWmmmmSSSSd..
-  ..WWWWWWWWWWBBBWSSSSSSSd..
-  ..wwWWWWWWWWBBBWxsPPSSSd..
-  ..wwWWWWWWWWBBBWxssPPsd...
-  ..wwWWWWWWWWBBWxdddd......
-  ..wwWWWWWWWWBBx...........
-  ..wwWWWWWWWWBBx...........
-  ..wwWWWWWWWWBBx...........
-  ....wwWWWWWWx.............
-  ..wwWWWWWWWWWWx...........
-  ..wwWWWWWWWWWWx...........
-  ..xwwwwwwwwwwxx...........`);
+  ...WWWBWrrrrrSSSSNNNNNnrd.
+  ..WWBWWWWrrrWWWWSnNNNNnsd.
+  ..WBWWWWWWWWBBBWWSnnnnsSd.
+  ..WWWBWWWWWWWWWWWSSSSSSSd.
+  ..WWBWWWWBWWWWWmmmmSSSSd..
+  ..WWWWwWWWBWWWWWSSSSSSSd..
+  ..wWWWWwWWWBWWWxsPPSSSd...
+  ..xWWWWWwWWWWWWxssPPsd....
+  ...WWBWWWWwWWWwxdddd......
+  ...wWWBWWWWwWWwx..........
+  ...xWWWWBWWWWWwx..........
+  ....wWWwWWBWWwx...........
+  ....xWWWWwWWWwx...........
+  .....wWWWWWWwx............
+  ......xWWwWwx.............
+  .......xwwx...............`);
 const JAUME_MOUTH = [[], rowsOf(`
-  ..WWWWWWWWWWWWWMMMMSSSSd..
-  ..WWWWWWWWWWBBBmTTmSSSSd..`), rowsOf(`
-  ..WWWWWWWWWWWWMMMMMMSSSd..
-  ..WWWWWWWWWWBBmMMMMmSSSd..`)];
+  ..WWBWWWWBWWWWWMMMMSSSSd..
+  ..WWWWwWWWBWWWWmTTmSSSSd..`), rowsOf(`
+  ..WWBWWWWBWWWWMMMMMMSSSd..
+  ..WWWWwWWWBWWWmMMMMmSSSd..`)];
 const JAUME_SMILES = rowsOf(`
-  ..WWWWWWWWWWWWWWWSSSmSSSd.
-  ..WWWWWWWWWWWWmMMMMmSSSd..
-  ..WWWWWWWWWWBBBmTTmSSSSd..`);
+  ..WWWBWWWWWWWWWWWSSSmSSSd.
+  ..WWBWWWWBWWWWmMMMMmSSSd..
+  ..WWWWwWWWBWWWWmTTmSSSSd..`);
 /** Down at his cup, which has never let him down. */
 const JAUME_DOWN = rowsOf(`
   .sdSssdxdSSSSSSSSSSSSSSSs.
@@ -76,11 +76,11 @@ const JAUME_GLAD = rowsOf(`
 
 /* 1 2 3 her cap; G g K the gold on it; P p its peak; b a brow; and an earring. */
 const CAPTAIN = rowsOf(`
-  ...11111111111222222222...
-  .11111111222222222222222..
-  .11122222222222222222222..
-  .11122222222222GGG2222223.
-  .1112222222222GKKKG222233.
+  .......111111222222.......
+  ....1111112222222222222...
+  ..111112222222222222222222
+  .11112222222222GGG2222222.
+  .1112222222222GKKKG222223.
   .11222222222222GKG2222233.
   .11222222222G22GKG22G2233.
   ..3222222222GGGGKGGGG333..
@@ -88,39 +88,39 @@ const CAPTAIN = rowsOf(`
   ..gGGGGGGGGGGGGGGGGGGGPP..
   .WWgggggggggggggggPPPPPPP.
   WWWWxddddddddddPPPPPPPPPPP
-  WWWWwxdsSSSSSSSSSpppppppp.
-  WWWWwxdsSSbbbbSSSSSbbbSs..
-  WWWWWxdsSbSSSSbSSSbSSSbs..
-  WWWWWxdsSSllllSSSSSlllSS..
-  WWWWWxdsSSeekkSSSSSekkSS..
-  WWWWwxdsSSSSkkSSSNSSkkSSN.
-  WWWWwxxdSSSSSSSSSNNSSSSNN.
-  WWWWwssxSrrrSSSSSNNNSSSNn.
-  WWWWwsGxrrrrrSSSSSnnnSrrs.
-  WWWWwGxsrrrSSSSSSSSSSSrs..
-  WWWWwwxdsSSSSSSmmmmmSSSd..
-  .wwwwwxddsSSSSSSSSSSSSSd..
-  .wwwwx.ddddddddddddddd....
-  ............dsSSSSSd......
+  WWBWwxdsSSSSSSSSSpppppppp.
+  WBWWwxdsSSbbbbSSSSSbbbSs..
+  WWWwWxdsSbSSSSbSSSbSSSbs..
+  WWWwWxdsSSllllSSSSSlllSS..
+  WWwWWxdsSSeekkSSSSSekkSS..
+  wWWWwxdsSSSSkkSSSNSSkkSSN.
+  wWWwWxxdSSSSSSSSSNNSSSSNN.
+  .WWWwssxSrrrSSSSSNNNSSSNn.
+  .wWWwsGxrrrrrSSSSSnnnSrrs.
+  ..wWWwGxsrrrSSSSSSSSSSrs..
+  ..xwWWwxdsSSSSSmmmmmSSSd..
+  ...xwWwxddsSSSSSSSSSSSd...
+  ....xwWwxdddsSSSSSSSSd....
+  ......xwwx.ddddsSSSSd.....
   ............ddddddd.......`);
 const CAPTAIN_MOUTH = [[], rowsOf(`
-  WWWWwwxdsSSSSSSMMMMMSSSd..
-  .wwwwwxddsSSSSSSTTTSSSSd..`), rowsOf(`
-  WWWWwwxdsSSSSSMMMMMMMSSd..
-  .wwwwwxddsSSSSMMMMMMSSSd..
-  .wwwwx.ddddddsSTTTTsdd....`)];
+  ..xwWWwxdsSSSSSMMMMMSSSd..
+  ...xwWwxddsSSSSSTTTSSSd...`), rowsOf(`
+  ..xwWWwxdsSSSSMMMMMMMSSd..
+  ...xwWwxddsSSSMMMMMMSSd...
+  ....xwWwxdddsSSTTTTSSd....`)];
 const CAPTAIN_SMILES = rowsOf(`
-  WWWWwGxsrrrSSmSSSSSmSSrs..
-  WWWWwwxdsSSSSSSmmmmmSSSd..`);
+  ..wWWwGxsrrrSSmSSSSSmSrs..
+  ..xwWWwxdsSSSSSmmmmmSSSd..`);
 /** Out of the window, where there is only the harbour, which she knows. */
 const CAPTAIN_AWAY = rowsOf(`
-  WWWWWxdsSSllllSSSSSlllSS..
-  WWWWWxdsSSkkeeSSSSSkkeSS..
-  WWWWwxdsSSkkSSSSSNSkkSSSN.`);
+  WWWwWxdsSSllllSSSSSlllSS..
+  WWwWWxdsSSkkeeSSSSSkkeSS..
+  wWWWwxdsSSkkSSSSSNSkkSSSN.`);
 const CAPTAIN_GLAD = rowsOf(`
-  WWWWWxdsSSSllSSSSSSSllSS..
-  WWWWWxdsSSlSSlSSSSSlSSlS..
-  WWWWwxdsSSSSSSSSSNSSSSSSN.`);
+  WWWwWxdsSSSllSSSSSSSllSS..
+  WWwWWxdsSSlSSlSSSSSlSSlS..
+  wWWWwxdsSSSSSSSSSNSSSSSSN.`);
 
 const FACE = { l: rgb('#6e3b3c'), e: [255, 253, 246], k: [34, 24, 40], M: [88, 24, 38], T: [226, 112, 104], W: rgb('#efeae2'), w: rgb('#cfc7ca'), x: rgb('#9c8fa4'), B: rgb('#fffdf6') } satisfies Record<string, Paint>;
 const HIS: Readonly<Record<string, Paint>> = { ...FACE, S: rgb('#e8b490'), s: rgb('#cf8f6c'), d: rgb('#a56a4c'), r: rgb('#e0846a'), N: rgb('#f09a7c'), n: rgb('#cc6a56'), m: rgb('#8a3c3c'), P: rgb('#f6e2c0') };
@@ -236,9 +236,9 @@ function window(ctx: Ctx, state: State, says: 'fisher' | 'captain' | null, clock
   // Him, in the best of his jerseys, which is the jersey.
   {
     const [x, y] = [62 + near, breath(0)];
-    poly(ctx, '#1e2c3c', x - 38, h, x - 38, 82 + y, x - 30, 76 + y, x + 30, 76 + y, x + 36, 82 + y, x + 36, h);
-    poly(ctx, '#3f7a94', x - 36, h, x - 36, 83 + y, x - 29, 78 + y, x + 29, 78 + y, x + 34, 83 + y, x + 34, h);
-    poly(ctx, '#5f9db4', x - 36, h, x - 36, 83 + y, x - 29, 78 + y, x - 8, 78 + y, x - 24, 86 + y, x - 24, h);
+    poly(ctx, '#1e2c3c', x - 40, h, x - 34, 88 + y, x - 18, 76 + y, x + 20, 76 + y, x + 34, 88 + y, x + 38, h);
+    poly(ctx, '#3f7a94', x - 38, h, x - 32, 89 + y, x - 17, 78 + y, x + 19, 78 + y, x + 32, 89 + y, x + 36, h);
+    poly(ctx, '#5f9db4', x - 38, h, x - 32, 89 + y, x - 17, 78 + y, x - 8, 78 + y, x - 22, 92 + y, x - 26, h);
     for (const q of [90, 102]) slab(ctx, '#e6eeea', x - 32, q + y, 64, 4);
     for (const q of [90, 102]) slab(ctx, '#a9bcc6', x + 18, q + y, 16, 4);
     const him = head('fisher', state, talks('fisher'), blinks(0));
@@ -252,10 +252,10 @@ function window(ctx: Ctx, state: State, says: 'fisher' | 'captain' | null, clock
   // Her, in what she has worn to be looked at in all weathers.
   {
     const [x, y] = [184 - near, breath(2)];
-    poly(ctx, '#5a3418', x - 38, h, x - 38, 84 + y, x - 30, 78 + y, x + 30, 78 + y, x + 38, 84 + y, x + 40, h);
-    poly(ctx, '#f2c23c', x - 36, h, x - 36, 85 + y, x - 29, 80 + y, x + 29, 80 + y, x + 36, 85 + y, x + 38, h);
-    poly(ctx, '#ffde72', x - 36, h, x - 36, 85 + y, x - 29, 80 + y, x - 8, 80 + y, x - 24, 88 + y, x - 24, h);
-    poly(ctx, '#cc8f22', x + 26, 86 + y, x + 36, 85 + y, x + 38, h, x + 26, h);
+    poly(ctx, '#5a3418', x - 40, h, x - 36, 90 + y, x - 20, 78 + y, x + 20, 78 + y, x + 36, 88 + y, x + 42, h);
+    poly(ctx, '#f2c23c', x - 38, h, x - 34, 91 + y, x - 19, 80 + y, x + 19, 80 + y, x + 34, 89 + y, x + 40, h);
+    poly(ctx, '#ffde72', x - 38, h, x - 34, 91 + y, x - 19, 80 + y, x - 8, 80 + y, x - 24, 94 + y, x - 28, h);
+    poly(ctx, '#cc8f22', x + 24, 90 + y, x + 34, 89 + y, x + 40, h, x + 28, h);
     poly(ctx, '#48618c', x - 12, 78 + y, x + 12, 78 + y, x + 2, 94 + y, x - 4, 94 + y);
     slab(ctx, '#a5661f', x - 2, 94 + y, 2, 30);
     slab(ctx, '#ffd766', x - 6, 100 + y, 8, 4);
@@ -283,8 +283,8 @@ function hand(ctx: Ctx, dir: 1 | -1, x: number, y: number, sleeve: string, skin:
   const [ex, wx] = [x - dir * 38, x - dir * 10];
   stroke(ctx, '#2c1c2a', 14, ex, y + 1, wx, y - 4);
   stroke(ctx, sleeve, 10, ex - dir * 6, y - 12, ex, y + 1, wx, y - 4);
-  slab(ctx, '#2c1c2a', x - 8, y - 12, 16, 14);
-  slab(ctx, skin, x - 6, y - 10, 12, 10);
+  oval(ctx, '#2c1c2a', x, y - 5, 9, 7);
+  oval(ctx, skin, x, y - 5, 7, 5);
   for (const q of [0, 4]) slab(ctx, dark, dir > 0 ? x + 2 : x - 6, y - 7 + q, 4, 1);
 }
 

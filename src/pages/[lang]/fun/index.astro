@@ -5,6 +5,7 @@ import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
 import type { Locale } from '../../../i18n/translations';
 import { CABINETS } from '../../../data/arcadeCabinets';
 import { releasedChain, arcadePaths } from '../../../data/release';
+import { LINES } from '../../../games/casks/lines';
 
 // No floor is built until the first wave is released (src/data/release.ts).
 export function getStaticPaths() {
@@ -36,6 +37,7 @@ const t = useTranslations(lang);
 // names, and the routes are public and sitemapped anyway. The base64 is
 // spoiler-guarding, not security: anyone determined can decode it, and that
 // is accepted; it only keeps casual view-source and asset-grep clean.
+const casks = LINES[lang];
 const chain = releasedChain();
 const firstId = chain[0];
 const first = CABINETS[firstId];
@@ -121,6 +123,19 @@ const floorIsland = Buffer.from(
             {t('fun.arcade.locked.hint').replace('{game}', first.title)}
           </p>
         </div>
+        {/* Still being made, so it is in no chain: it stands last, for
+            everybody, under a ribbon that says so. It keeps no score. */}
+        <ArcadeCabinet
+          id="casks"
+          title={casks['ui.title']}
+          tagline={casks['ui.intro']}
+          genre={t('fun.arcade.genre.casks')}
+          players={t('fun.arcade.onePlayer')}
+          icon="🥃"
+          color="#c2702a"
+          href={getLocalizedPath('/fun/casks', lang)}
+          newBadge={t('fun.arcade.wip.ribbon')}
+        />
       </div>
     </div>
 

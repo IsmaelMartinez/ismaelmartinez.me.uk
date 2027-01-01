@@ -261,7 +261,7 @@ function edged(ctx: Ctx, name: string, look: Look, pose: Pose, x: number, y: num
 export const HANGING = [
   { who: 'hamish', look: CAST.hamish, face: -1, x: 522, y: 234, sways: 1, eyes: [-10, -106] },
   { who: 'dolors', look: CAST.dolors, face: -1, x: 366, y: 238, sways: -1, eyes: [-8, -78] },
-  { who: 'quim', look: DRY, face: 1, x: 420, y: 232, sways: 1, eyes: [-4, -68] },
+  { who: 'quim', look: DRY, face: 1, x: 420, y: 232, sways: 1, eyes: [-4, -66] },
   { who: 'granny', look: CAST.granny, face: 1, x: 594, y: 222, sways: -1, eyes: [0, -70] }
 ] as const;
 
@@ -422,13 +422,13 @@ function enthroned(ctx: Ctx, x: number, y: number, p: Pose): void {
   const f = p.face ?? 1;
   const at = (dx: number) => x + dx * f;
   poly(ctx, '#1c1426', at(-14), y - 26, at(22), y - 26, at(28), y - 20, at(28), y - 2, at(4), y - 2, at(2), y - 12, at(-14), y - 14);
-  poly(ctx, '#49496d', at(-12), y - 24, at(20), y - 24, at(26), y - 18, at(26), y - 4, at(6), y - 4, at(4), y - 14, at(-12), y - 16);
-  poly(ctx, '#6d6d92', at(-12), y - 24, at(20), y - 24, at(24), y - 20, at(4), y - 18, at(-12), y - 20);
-  poly(ctx, '#6d6d92', at(4), y - 16, at(8), y - 16, at(10), y - 4, at(6), y - 4);
-  poly(ctx, '#242449', at(18), y - 18, at(26), y - 18, at(26), y - 4, at(20), y - 4);
+  poly(ctx, '#463960', at(-12), y - 24, at(20), y - 24, at(26), y - 18, at(26), y - 4, at(6), y - 4, at(4), y - 14, at(-12), y - 16);
+  poly(ctx, '#6e5f8c', at(-12), y - 24, at(20), y - 24, at(24), y - 20, at(4), y - 18, at(-12), y - 20);
+  poly(ctx, '#6e5f8c', at(4), y - 16, at(8), y - 16, at(10), y - 4, at(6), y - 4);
+  poly(ctx, '#2c2240', at(18), y - 18, at(26), y - 18, at(26), y - 4, at(20), y - 4);
   for (const dx of [8, 18]) {
     slab(ctx, '#17101c', Math.min(at(dx), at(dx + 12)), y - 4, 12, 4);
-    slab(ctx, '#494949', Math.min(at(dx), at(dx + 8)), y - 4, 8, 2);
+    slab(ctx, '#4c3c54', Math.min(at(dx), at(dx + 8)), y - 4, 8, 2);
   }
 }
 
@@ -475,6 +475,7 @@ function floored(ctx: Ctx, x: number, y: number, look: Look, who: keyof typeof L
       sheet.box(x, -5, wide, 1, towards(sole, SUN, 0.3));
       sheet.box(x, 0, wide, 1, DUSK);
     };
+    sheet.modelled = true;
     shin(far, 7 * big, -8 * big, 0);
     shod(-12 * big, 5);
     shin(near, -8 * big, 10 * big, 1);

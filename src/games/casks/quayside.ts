@@ -299,8 +299,8 @@ function note(ctx: Ctx, x: number, y: number, age: number): void {
       for (const fold of [-22, -10]) slab(c, '#b8703f', fold, -6, 2, 12);
     }
     // Her thumb.
-    slab(c, '#ffb692', -4, -2, 8, 4);
-    slab(c, '#b66d49', -4, 2, 8, 2);
+    slab(c, '#eeb08a', -4, -2, 8, 4);
+    slab(c, '#c07a5c', -4, 2, 8, 2);
   });
 }
 

@@ -6,7 +6,7 @@
  * of a circuit is new to them the lists are left alone altogether. Not in CI: it needs a browser, and some minutes a circuit.
  *
  *   npm i --no-save playwright-core
- *   npx vite --config scripts/grandprix/sights/vite.config.mjs --port 5197 &
+ *   node node_modules/vite/bin/vite.js --config scripts/grandprix/sights/vite.config.mjs --port 5197 --strictPort &   (npx would leave its server behind)
  *   node scripts/grandprix/sights.js http://localhost:5197/ suzuka monza    (or none, for all of them)
  *   MEND=1 node scripts/grandprix/sights.js http://localhost:5197/ suzuka   (adds to those there are what they miss, after a small change)
  *   CHECK=1 node scripts/grandprix/sights.js http://localhost:5197/ suzuka  (looks at those there are, and makes none)

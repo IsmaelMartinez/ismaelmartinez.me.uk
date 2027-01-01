@@ -42,22 +42,25 @@ export interface Aloft {
 
 /** His cheek against the pole, and both eyes shut. */
 const SQUASHED = `
-  ...HHHhhhh...
-  ..HHhhhhhhhD.
-  .HHhhhhhhhhD.
-  .HhhhDhhDDDD.
-  .hhDSSSSSSSDc
-  .hDsSbbSSSbbc
-  .dSsSllSSSlls
-  .dSsSuuSSnnSc
-  ..dsSSSScnncc
-  ..dttSmmmcccc
-  ..dtttttmtcc.
-  ..ddttttt.cc.`;
+  .....HHhhh....
+  ...HHhhhHHhD..
+  ..HHhhDhHhhDh.
+  .hHhhDDhhDhHhD
+  .hhhhhHHhhhhhD
+  .hhDDhDSSSSDDh
+  .DhhDSbbSSSbbS
+  ..sSdSSSbSSbSS
+  ..dsSSSSSSSSSS
+  ..dSSSlllSSlls
+  ...dsSuuSSnnSc
+  ...dstSSScnncc
+  ....dttSmmmccc
+  ....dtttttmtcc
+  .....ddttttt..`;
 const SQUEAL = `
-  ..dttMMMMcccc
-  ..dttMTTMtcc.
-  ..ddtMMtt.cc.`;
+  ....dttMMMMccc
+  ....dttMTTMtcc
+  .....ddtMMtt..`;
 const MEAT = `
   ...RRRRRRRRRR...
   ..RRRRRRRRRRRr..
@@ -109,8 +112,8 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; beat: 0 | 1 }): Pic
   for (const side of [-1, 1] as const) {
     const c = side < 0 ? FAR_JEANS : JEANS;
     const near = side > 0;
-    sheet.limb(5, c, near ? 10 : 5, -20, side * 14, -17);
-    sheet.limb(4, c, side * 15, -12, side * 15, -4);
+    sheet.limb(6, c, near ? 10 : 5, -20, side * 14, -17);
+    sheet.limb(5, c, side * 15, -12, side * 15, -4);
     sheet.join();
     if (near ? p.casks > 1 : p.casks > 0) bulge(sheet, side * 15, -14, c);
     const kind = near || p.shod ? 'shoe' : p.boot ? 'boot' : 'bare';
@@ -134,12 +137,12 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; beat: 0 | 1 }): Pic
     }
   }
 
-  const top = -37;
+  const top = -36;
   const free = (ex: number, ey: number, hx: number, hy: number, open = false) => {
     sheet.limb(3, FAR_SKIN, ex, ey, hx, hy);
     sheet.box(hx - 1, hy - 1, 4, 3, FAR_SKIN);
     if (open) for (const [x, y] of [[3, -2], [1, -3], [-1, -2]]) sheet.dot(hx + x, hy + y, FAR_SKIN[0]);
-    sheet.limb(4, SHIRT, 15, top + 5, ex, ey);
+    sheet.limb(5, SHIRT, 16, top + 5, ex, ey);
   };
   const b = p.beat;
   // The arm on the side of the sky, where it goes behind him.
@@ -151,12 +154,12 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; beat: 0 | 1 }): Pic
   } else if (p.act === 'sit') free(20, top + 12, 18, top + 18);
 
   sheet.next();
-  sheet.box(5, -25, 10, 6, JEANS);
-  draw(sheet, PAINT, rowsOf(TRUNK).slice(0, 13), 3, top);
+  sheet.box(3, -24, 14, 5, JEANS);
+  draw(sheet, PAINT, rowsOf(TRUNK).slice(0, 12), 3, top);
 
   // The head, which goes where his mind is.
   const dip = p.act === 'inside' || p.act === 'read' || p.act === 'kiss' ? 1 : 0;
-  const [left, high] = [cling ? 1 : 5 + dip + (p.act === 'reach' || p.act === 'listen' ? 2 : 0), top - 11 + dip];
+  const [left, high] = [cling ? 0 : 4 + dip + (p.act === 'reach' || p.act === 'listen' ? 2 : 0), top - 13 + dip];
   if (cling) {
     const rows = rowsOf(SQUASHED);
     if (p.mouth) rows.splice(-3, 3, ...rowsOf(SQUEAL));
@@ -164,13 +167,14 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; beat: 0 | 1 }): Pic
   } else {
     let rows = rowsOf(HEAD);
     if (p.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[p.mouth]));
-    if (p.act === 'listen' || p.act === 'kiss') rows[6] = rows[6].replace(/[wk]/g, 'l');
-    // Brows up, and the whites showing over.
-    else if (p.act === 'what' || p.act === 'meat' || p.act === 'wave') rows.splice(4, 2, '.hhDbbSSSbbS.', '.hDsSwwSSww..');
+    if (p.act === 'listen' || p.act === 'kiss') {
+      rows[8] = rows[8].replace(/l/g, 'S');
+      rows[9] = rows[9].replace(/[wk]/g, 'l');
+    } else if (p.act === 'what' || p.act === 'meat' || p.act === 'wave') rows[8] = rows[8].replace(/l/g, 'w');
     if (p.act === 'listen' || p.act === 'reach') rows = back(rows);
     draw(sheet, PAINT, rows, left, high);
   }
-  if (p.hat && p.act !== 'wave' && p.act !== 'inside') hatOn(sheet, left + 6, high + 2, true);
+  if (p.hat && p.act !== 'wave' && p.act !== 'inside') hatOn(sheet, left + 7, high + 4, true);
 
   // And where it goes in front.
   if (p.act === 'listen') {
@@ -214,12 +218,12 @@ function build(p: Omit<Aloft, 'clock'> & { mouth: 0 | 1 | 2; beat: 0 | 1 }): Pic
     sheet.box(-13, top - 3 - b, 4, 3, SKIN);
     sheet.box(-13, top - 5 - b, 1, 2, SKIN[0]);
     sheet.box(-11, top - 5 - b, 1, 2, SKIN[0]);
-    sheet.limb(4, SHIRT, 5, top + 5, -4, top + 4);
+    sheet.limb(5, SHIRT, 4, top + 5, -4, top + 4);
   } else {
     sheet.limb(3, SKIN, 0, -26, -6, -24);
     sheet.box(-9, -26, 4, 4, SKIN);
     for (const y of [-25, -23]) sheet.box(-9, y, 2, 1, SKIN[2]);
-    sheet.limb(4, SHIRT, 5, top + 5, 1, -26);
+    sheet.limb(5, SHIRT, 5, top + 5, 1, -26);
     sheet.next();
     sheet.box(-1, -28, 2, 5, SHIRT[0]);
     if (cling) {

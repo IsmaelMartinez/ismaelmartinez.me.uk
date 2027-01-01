@@ -29,116 +29,115 @@ export const HOLDING: Record<Partner, number> = { donkey: 1.7, dolors: 2.9 };
 
 /* His back, in the letters of his front. */
 const PACO_HEAD_BACK = rowsOf(`
-  ..HHHHHHHHD..
-  .HHHHHhhhhhDD
-  .HHHhhhhhhhDD
-  .HHhhhhhhhhDD
-  .HHhhhhhhhhDD
-  .HhhhhhhhhDDD
-  SShhhhhhhhDDs
-  sdhhhhhhhhDds
-  .hhhhhhhDDDD.
-  .dhhhhhhDDDd.
-  ...sSSSSsdd..
-  ....sSSssd...`);
+  .....HHHhhD....
+  ...HHHHhhhhhD..
+  ..HHHhhhhHHhhD.
+  .HHHhhhhHHHhhDD
+  .HHhhhDhHHhhhDD
+  .HHhhDDhHHhhhDD
+  .HhhhDDhHhhhDD.
+  .hhhhDDhhhhhDDD
+  .hhhDDHHhhhDDD.
+  .shhDHHhhhDDDD.
+  .sShhHhhhDDDDs.
+  .dSDhhhhDDhDSd.
+  ..dSDhhDDhhDd..
+  ....DSsDsSD....
+  ....dsSSssd....`);
 const PACO_TRUNK_BACK = rowsOf(`
-  ......sSSs.....
-  ...oooqqqqOOq..
-  .oOOOOOOOOOOOq.
-  .oOOOOOOOOOOqq.
-  .oOOOOOqOOOOqq.
-  .oOOOOOqOOOOqq.
-  .oOOOOOqOOOOqq.
+  .....qSssSqo...
+  ...oooqqqqOOOq.
+  ..oooOOOOOOOOqq
+  .oooOOOOOOOOOqq
+  .ooOOOOOqOOOOqq
+  .ooOOOOOqOOOOqq
+  .ooOOOOOqOOOOqq
+  .oOOOOOOqOOOOqq
+  .oOOOOOqqOOOOqq
   .oOOOOOqOOOOqqq
-  ..OOOOOqOOOOq..
-  ..OOOOOqOOOOq..
-  ..OOOOOqOOOqq..
-  ..oOOOOqOOOqq..
-  ..oOOOOOOOOqq..
-  ..oOOOOOOOOqq..
-  ..qKKKKKKKKKK..
-  ..oOOq.........
-  ..oOqq.........
-  ...qq..........`);
+  .oOOOOOOOOOOqq.
+  .oOOOOOOOOOOqq.
+  .oOOOqKKKKKKqq.
+  .oOOqq.........
+  ..qqq..........`);
 /* Hers: the bun with its pin, and the strings of the second apron. */
 const DOLORS_HEAD_BACK = rowsOf(`
   .....HHHhx.j......
   ....HHhhhhxjj.....
-  ....HHhhhhxj......
-  ....HxxxxxxHH.....
-  ...HHHHHhhhhhx....
-  ..HHHHhhhhhhhhx...
-  ..HHhhHhhhhxhhx...
-  ..HhhHHhhhhxxhx...
-  ..HhhHhhhhhhxhx...
-  ..HhhHhhhhhhxhx...
-  ..hhhhhhhhhhxxx...
-  ..oxhhhhhhhxxxo...
-  ...xxhhhhhxxxx....
-  ...dxxxxxxxxxd....
-  ....dDDDDDDDd.....
-  .....dssSSsd......
-  .....dssSSsd......`);
+  ....Hhhhhhxj......
+  ...HxxxxxxHHhx....
+  ..HHHHHHhhhhhhx...
+  .HHHHhhhhhhhhhhx..
+  .HHhhhHhhhhxhhhx..
+  .HhhhHHhhhhxxhhxx.
+  .hhhHHhhhhhhxhhhx.
+  .hhhHhhhhhhhxxhhx.
+  ..hhhhhhhhhhhxxx..
+  ..oxhhhhhhhhxxxo..
+  ...xxxhhhhhxxxx...
+  ....DDxxxxxxxD....
+  ....ddDDDDDDdd....
+  .....dssSSssd.....`);
 const BLOUSE_BACK = rowsOf(`
-  .......ddssdd...........
-  ..QQQQQQqddddqqqqqqu....
-  ..QQqqAAqqqqqqAAqquu....
-  ..QQqqqAAqqqqAAqqquu....
-  ..QQqqqqAAqqAAqqqquu....
-  ..QQqqqqqAAAAqqqqquu....
-  ...QqqqqqqAAqqqqqqu.....
-  ....qqqqqAAAAqqqqu......
-  ....qqqqAAqqAAqqqq......
-  ....qqqAAqqqqAAqqq......
-  ....uqAAqqqqqqAAqu......
-  ....uAAqqqqqqqqAAu......
-  ....CCCCCCCCCCCCCccu....
-  ...uAAAAauAAuAAAAaauu...
-  ...uAaaAAcAAcAAaaAauu...
-  ..uAAAAaqAAqaAAAAacuu...
-  ..uuqqqqAAAqAAAqqquu....
-  ..uqqqAAAuquAAAqquuu....`);
+  .........ddssdd.........
+  ....QQQQqDddDDqqqu......
+  ..QQQAAqqqqqqqqAAquu....
+  .QQqqAAAqqqqqqAAAqquu...
+  .QqqqqAAAqqqqAAAqqqqu...
+  QQqqqquAAAqqAAAqqqqquu..
+  QqqqqqquAAAAAAqqqqqquu..
+  QqqqqqqquAAAAqqqqqqquu..
+  QqqqqqqqqAAAAuqqqqqquu..
+  QqqqqqqqAAAAAAuqqqqquu..
+  uqqqqqqAAAuuAAAuqqqquu..
+  .uuqqqAAAuuuuAAAuqquu...
+  ..uCCCCCCCCCCCCCCCCcu...
+  ..uAAAAAauAAuAAAAaauu...
+  ..uAAaaAAcAAcAAaaAauu...
+  ..uAAAAAaqAAqaAAAAcuu...
+  ..uuqqqqAAAqAAAqqquuu...
+  ...uqqqAAAuquAAAqquu....`);
 /** Her face with nobody to serve. */
 const DOLORS_SOFT = over(over(DOLORS, 8, rowsOf(`
-  ..HhxxdSbbbSSbb...
-  ..xhxdSbSSSSSbS...`)), 14, rowsOf(`
-  ...oddrSRSSSSRSS..`));
+  .hhxdSSbbbSSSbbx..
+  .xhxdSbSSSSSbSS...`)), 13, rowsOf(`
+  ..oDsrrSRSSSSrnn..`));
 /* The donkey from behind, stood on end. X is the cross on its back, which goes all the way down. */
 const DONKEY_TRUNK_BACK = rowsOf(`
-  ....NNNMXXMMMD....
-  ..NNNNMMXXMMMDDD..
+  .....NNMXXMMM.....
+  ...NNNMMXXMMMDD...
+  ..NXXXXXXXXXXXXD..
   .NNXXXXXXXXXXXXDD.
-  .NNXXXXXXXXXXXXDD.
-  .NNMMMMMXXMMMMDDD.
-  .NNMMMMMXXMMMMDDD.
-  .NNMMMMMXXMMMMDDD.
-  .NNMMMMMXXMMMMDDD.
-  .NNMMMMMXXMMMMDDD.
+  .NNMMMMMXXMMMMMDD.
+  .NNMMMMMXXMMMMMDD.
+  .NNNMMMMXXMMMMDDD.
+  .NNMMMMDXXMMMMDDD.
+  .NNMMMMMXXMMMDDDD.
   ..NMMMMMXXMMMMDD..
   ..NMMMMMXXMMMMDD..
-  NNNNMMMMXXMMMMDDDD
-  NNNNMMMMXXMMMMDDDD
-  NNNNMMMMXXMMMMDDDD
-  NNNNMMMMXXMMMMDDDD
-  NNNMMMMDXXDMMMDDDD
-  .NNMMMDDXXDDMMDDD.
-  .DMMDDD....DMMDDD.
-  ..DDDD......DDDD..`);
+  .NNNNMMMXXNNMMMDD.
+  .NNNNNMMXXNNNMMDD.
+  NNNNNMMMXXNNMMMDDD
+  NNNNMMMMXXMMMMMDDD
+  NNNMMMMDXXMMMMDDDD
+  .NMMMMDDXXDMMMDDD.
+  .DMMMDDDDDDDMDDD..
+  ..DDDDD..DDDDDD...`);
 const DONKEY_HEAD_BACK = rowsOf(`
-  ....NNXXXXMM....
-  ..NNNNXXXXMMMM..
-  .NNNNNXXXXMMMDD.
-  .NNNNMXXXXMMMDD.
-  .NNMMMXXXXMMMDD.
-  .NNMMMXXXXMMMDD.
-  .NNMMMXXXXMMMDD.
-  .NNMMMXXXXMMMDD.
-  ..NMMMXXXXMMDD..
-  ..NMMMXXXXMMDD..
-  ...NMMXXXXMDD...
-  ...NMMXXXXMDD...
-  ..NNMMXXXXMMMD..
-  ..NNMMXXXXMMMD..`);
+  .....NNXXXMM.....
+  ...NNNNXXXMMMM...
+  ..NNNNXXXXXMMMD..
+  .NNNNMXXXXMMMMMD.
+  .NNNMMMXXXXMMMMD.
+  .NNMMMXXXXMMMMDD.
+  .NNMMMMXXXXMMMDD.
+  .NMMMMXXXXMMMMDD.
+  ..NMMMMXXXXMMDD..
+  ..NMMMXXXXMMMDD..
+  ...NMMMXXXXMDD...
+  ...NMMXXXXMMMD...
+  ...NMMMXXXXMMD...
+  ..NNMMXXXXMMMDD..`);
 const ITS_BACK = { ...DONKEY_PAINT, X: MANE[1] };
 
 const PLUM: Ramp = [rgb('#8a5884'), rgb('#694268'), rgb('#432a4c')];
@@ -250,9 +249,9 @@ interface Pose {
   sway: number;
 }
 
-const HIP = { paco: -17, dolors: -24, donkey: -15 } as const;
+const HIP = { paco: -16, dolors: -24, donkey: -15 } as const;
 /** From the hip up to the shoulders. */
-const LONG = { paco: 9, dolors: 13, donkey: 14 } as const;
+const LONG = { paco: 8, dolors: 13, donkey: 14 } as const;
 const down = (z: number): number => Math.round(z * 0.4);
 /** To the right or the left, whichever they have more of. */
 const wayOf = (face: Spot): 1 | -1 => (face[0] >= -0.01 ? 1 : -1);
@@ -281,10 +280,10 @@ function body(sheet: Floor, p: Pose): void {
     const hx = at[0] + (near ? 1 : -1) * way * (who === 'paco' ? 2 : 3);
     sheet.put(0);
     if (who === 'paco') {
-      const [kx, ky] = joint(hx, hip + 1, fx, fy - 3 - +toes, 6.7, 6.6, way);
+      const [kx, ky] = joint(hx, hip + 1, fx, fy - 3 - +toes, 7, 7, way);
       const c = near ? JEANS : FAR_JEANS;
-      sheet.limb(5, c, hx, hip + 1, kx, ky);
-      sheet.limb(4, c, kx, ky, fx, fy - 4);
+      sheet.limb(6, c, hx, hip + 1, kx, ky);
+      sheet.limb(5, c, kx, ky, fx, fy - 4);
       if (p.casks > i) {
         sheet.put(hx + way * (near ? 3 : -3), way);
         bulge(sheet, 0, hip + 7, c);
@@ -294,7 +293,7 @@ function body(sheet: Floor, p: Pose): void {
       // The left one is the one he lost.
       shoe(sheet, p.feet[1] === foot, p.boot, 0, fy, toes);
     } else if (who === 'dolors') {
-      sheet.limb(4, near ? HAM : FAR_HAM, hx, hip + 8, fx, fy - 4);
+      sheet.limb(5, near ? HAM : FAR_HAM, hx, hip + 8, fx, fy - 4);
       sheet.put(fx, way);
       const c = near ? SATIN : FAR_SATIN;
       sheet.next();
@@ -318,23 +317,23 @@ function body(sheet: Floor, p: Pose): void {
     }
   });
 
-  const up = hip - (who === 'paco' ? 13 : 12);
+  const up = hip - 12;
   sheet.put(at[0], way);
   if (who === 'paco') {
     sheet.next();
-    sheet.box(-4, hip - 1, 10, 4, JEANS);
+    sheet.box(-5, hip - 1, 12, 4, JEANS);
     draw(sheet, PAINT, back ? PACO_TRUNK_BACK : rowsOf(TRUNK), -7, up);
     let rows: readonly string[] = back ? PACO_HEAD_BACK : p.awake ? FACE : rowsOf(HEAD);
     if (!back && p.mouth) rows = over([...rows], rows.length - 3, rowsOf(OPEN[p.mouth]));
-    if (!back && p.shut) rows = over([...rows], 5, [rows[5].replace(/[wk]/g, 'l'), rows[6].replace(/[wk]/g, 'l')]);
-    const top = up - rows.length + 1;
-    draw(sheet, p.awake ? COLOURS : PAINT, rows, back ? -6 : -5, top);
-    if (p.hat) hatOn(sheet, 1, top + 2);
+    if (!back && p.shut) rows = over([...rows], 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[wk]/g, 'l')]);
+    draw(sheet, p.awake ? COLOURS : PAINT, rows, -6, up - rows.length + 2);
+    if (p.hat) hatOn(sheet, 1, up - rows.length + 5);
   } else if (who === 'dolors') {
     // A skirt with some way in it, and the apron over that.
     const flare = Math.abs(p.sway);
     const hem = hip + 17 - +(flare > 1);
     const [l, r] = [-12 - Math.max(0, -p.sway), 11 + Math.max(0, p.sway)];
+    sheet.modelled = true;
     sheet.next();
     const [plum, linen] = [tonesOf(PLUM), tonesOf(LINEN)];
     facet(sheet, plum[1], -9, hip - 1, 9, hip - 1, r, hem, l, hem);
@@ -365,7 +364,7 @@ function body(sheet: Floor, p: Pose): void {
       sheet.limb(2, LINEN, -1, hip, -3 + p.sway, hip + 8);
       sheet.limb(2, LINEN, 1, hip, 2 + p.sway, hip + 10);
     }
-    let rows: readonly string[] = back ? DOLORS_HEAD_BACK : p.mouth ? over(DOLORS_SOFT, 14, DOLORS_MOUTH[p.mouth]) : DOLORS_SOFT;
+    let rows: readonly string[] = back ? DOLORS_HEAD_BACK : p.mouth ? over(DOLORS_SOFT, 13, [DOLORS[13], ...DOLORS_MOUTH[p.mouth]]) : DOLORS_SOFT;
     if (!back && p.shut) rows = over([...rows], 10, [rows[10].replace(/[lk]/g, 'S'), rows[11].replace(/[ek]/g, 'l')]);
     draw(sheet, DOLORS_PAINT, rows, -9, hip - 32);
   } else {
@@ -409,13 +408,13 @@ function arm(sheet: Floor, p: Pose, side: 1 | -1, to: At, near: boolean, bend: 1
     return;
   }
   if (p.who === 'dolors') {
-    sleeved(sheet, { from: [x, y], elbow: [ex, ey], hand: to, sleeve: near ? BLOUSE_SLEEVE : FAR_BLOUSE, skin: near ? HAM : FAR_HAM, w: 6, bare: 5, ends: 'rolled' });
+    sleeved(sheet, { from: [x, y], elbow: [ex, ey], hand: to, sleeve: near ? BLOUSE_SLEEVE : FAR_BLOUSE, skin: near ? HAM : FAR_HAM, w: 7, bare: 5, ends: 'rolled' });
     hand(sheet, p, to, near);
     return;
   }
   sheet.limb(3, near ? SKIN : FAR_SKIN, ex, ey, to[0], to[1]);
   hand(sheet, p, to, near);
-  sheet.limb(4, near ? SHIRT : SLEEVE, x, y, ex, ey);
+  sheet.limb(5, near ? SHIRT : SLEEVE, x, y, ex, ey);
 }
 function hand(sheet: Floor, p: Pose, at: At, near: boolean): void {
   const [x, y] = [Math.round(at[0]), Math.round(at[1])];
@@ -467,7 +466,7 @@ function build(s: Step): Picture {
   const joined: At = [now.middle[0] - d * (s.who === 'dolors' ? 26 : 24), high + down(now.middle[1] - c * 9)];
   const [sx, sy] = shoulder(his, -1);
   const [ox] = shoulder(other, 1);
-  const round: At = [ox - c * (s.who === 'dolors' ? 3 : 2), HIP.paco - now.rise - 9 + down(other.at[1])];
+  const round: At = [ox - c * (s.who === 'dolors' ? 3 : 2), HIP.paco - now.rise - 10 + down(other.at[1])];
   const onto: At = [sx - c * 3 + d * 2, sy + 1];
   const [clasp, hold] = [
     () => {
@@ -487,7 +486,7 @@ function build(s: Step): Picture {
     const side = other.at[0] - (s.who === 'dolors' ? 9 : 8);
     sheet.limb(3, SKIN, side + 3, round[1] + 1, side + 7, round[1]);
     hand(sheet, his, [side + 8, round[1] - 1], true);
-    sheet.limb(4, SHIRT, side, round[1] + 2, side + 3, round[1] + 1);
+    sheet.limb(5, SHIRT, side, round[1] + 2, side + 3, round[1] + 1);
   }
   return sheet.finish();
 }

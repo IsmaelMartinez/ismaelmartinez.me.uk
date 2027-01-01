@@ -1051,7 +1051,6 @@ for ob in parts.values():
     bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
     if alone:
         for o, h in was.items(): o.hide_render = h
-    if ob.name == 'lid': helmet.lift(ob.data, shade)
     # Down a dark hole there is still something to be seen of a radiator.
     slots = [m.name for m in ob.data.materials]
     shade = ob.data.color_attributes['AO'].data

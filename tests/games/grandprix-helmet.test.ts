@@ -25,12 +25,16 @@ describe('the shape of the helmet', () => {
     for (const round of [(p: P3) => p[0] > HX + 0.08, (p: P3) => p[0] < HX - 0.08, (p: P3) => Math.abs(p[2]) > 0.08]) expect(span(shell.filter(round), 1)[0] - foot).toBeLessThan(0.02);
     expect(span(shell, 1)[1]).toBeCloseTo(HZ + 0.1357, 2);
   });
-  it('is closed at the foot by a lining, over a balaclava that goes down into the collar', () => {
-    expect(span(corners('lid', 'pad'), 1)[0]).toBeGreaterThan(foot - 0.01);
-    expect(span(corners('lid', 'white'), 1)[0]).toBeLessThan(foot - 0.05);
-    // Lit well enough to be seen to be cloth.
-    const cloth = parts.get('lid')!.find(p => p.stuff === 'white')!;
-    expect(Math.min(...cloth.shade.filter((_, k) => k % 4 === 0))).toBeGreaterThan(90);
+  it('is closed at the foot over dark cloth that goes down into the collar and spreads there: pale and straight it was a stovepipe', () => {
+    expect(corners('lid', 'white')).toEqual([]);
+    const cloth = corners('lid', 'pad').filter(p => p[1] < foot - 0.005);
+    const wide = (list: readonly P3[]) => span(list, 2)[1] - span(list, 2)[0];
+    const low = span(cloth, 1)[0];
+    expect(low).toBeLessThan(foot - 0.05);
+    expect(wide(cloth.filter(p => p[1] < low + 0.005))).toBeGreaterThan(wide(cloth.filter(p => p[1] > low + 0.03)) + 0.015);
+  });
+  it('wears its seal and pivots close, or from behind they stand out like ears', () => {
+    expect(span(corners('lid', 'dark'), 2)[1] - span(shell, 2)[1]).toBeLessThan(0.006);
   });
 });
 

@@ -92,11 +92,11 @@ def pipe(path, r, n=6, closed=True):
 
 def seal():
     a = sorted(q for q in rounds() if abs(q) <= END + 1e-6)
-    return pipe([at(q, window(q)[0], 0.003) for q in a] + [at(q, window(q)[1], 0.003) for q in reversed(a)][1:-1], 0.0040, 5)
+    return pipe([at(q, window(q)[0], 0.002) for q in a] + [at(q, window(q)[1], 0.002) for q in reversed(a)][1:-1], 0.0028, 5)
 
 def edge():
     """The rubber rolled round the foot of it."""
-    return pipe([at(q, foot(q), -0.001) for q in rounds()], 0.0065)
+    return pipe([at(q, foot(q), -0.001) for q in rounds()], 0.0048)
 
 def oval(x, rx, ry, z, a):
     return [(x + rx * math.cos(q), ry * math.sin(q), HZ + z) for q in a]
@@ -107,15 +107,10 @@ def padding():
     return grid([[at(q, foot(q), -0.004) for q in a], oval(NECK, 0.071, 0.069, -0.094, a)])
 
 def balaclava():
-    """Cloth from inside the helmet down into the collar, spreading over the shoulders: no ring of any kind."""
+    """Dark cloth from inside the helmet down into the collar, drawn in under the lining and spreading over the shoulders: it was pale and straight, and stood out behind like a stovepipe."""
     a = rounds()[::2]
     return grid([oval(NECK, rx, ry, z, a) for z, rx, ry in
-                 ((-0.180, 0.071, 0.074), (-0.165, 0.072, 0.075), (-0.145, 0.071, 0.071), (-0.122, 0.070, 0.068), (-0.100, 0.072, 0.070), (-0.085, 0.074, 0.071))])
-
-def lift(me, shade):
-    """The balaclava is under the helmet and down in the collar, where the baked shade would have it black; it is pale cloth, and is to be seen, if not to shine."""
-    slots = [m.name for m in me.materials]
-    for v in {v for p in me.polygons if slots[p.material_index] == 'white' for v in p.vertices}: shade[v].color = [max(0.42, q) for q in shade[v].color[:3]] + [1]
+                 ((-0.180, 0.084, 0.092), (-0.162, 0.075, 0.080), (-0.142, 0.069, 0.071), (-0.120, 0.067, 0.067), (-0.100, 0.070, 0.069), (-0.085, 0.074, 0.071))])
 
 def disc(a, z, r, high, n=12):
     """A flat round fitting standing on the shell: a pivot or a vent's boss."""
@@ -133,9 +128,9 @@ def parts():
     deg = math.radians
     out = [(f'shell{k}', 'driver', 'helmet', 60, m) for k, m in enumerate(shell())]
     out.append(('visor', 'driver', 'visor', 60, visor()))
-    out += [('edge', 'lid', 'dark', 50, edge()), ('padding', 'lid', 'pad', 50, padding()), ('balaclava', 'lid', 'white', 60, balaclava()), ('seal', 'lid', 'dark', 50, seal())]
+    out += [('edge', 'lid', 'dark', 50, edge()), ('padding', 'lid', 'pad', 50, padding()), ('balaclava', 'lid', 'pad', 60, balaclava()), ('seal', 'lid', 'dark', 50, seal())]
     for s in (1, -1):
-        out.append((f'pivot{s}', 'lid', 'dark', 45, disc(s * deg(87), 0.014, 0.0145, 0.0055)))
+        out.append((f'pivot{s}', 'lid', 'dark', 45, disc(s * deg(87), 0.014, 0.0135, 0.0040)))
         out.append((f'vent{s}', 'lid', 'dark', 45, slot(s * deg(17), s * deg(33), -0.064)))
     out += [('vent', 'lid', 'dark', 45, slot(deg(-9), deg(9), -0.056)), ('breather', 'lid', 'dark', 45, slot(deg(-9), deg(9), -0.072)),
             ('tearoff', 'lid', 'nut', 45, slot(deg(66), deg(80), 0.016, 0.0028))]

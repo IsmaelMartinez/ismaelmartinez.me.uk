@@ -123,7 +123,6 @@ def main():
         for o in scene.objects: o.select_set(False)
         ob.select_set(True); bpy.context.view_layer.objects.active = ob
         bpy.ops.object.bake(type='AO', target='VERTEX_COLORS')
-    helmet.lift(made['lid'].data, made['lid'].data.color_attributes['AO'].data)
     for name, ob in list(made.items()):
         lo = ob.copy(); lo.data = ob.data.copy(); scene.collection.objects.link(lo); lo.name = lo.data.name = name + '_far'
         m = lo.modifiers.new('d', 'DECIMATE'); m.ratio = 0.12

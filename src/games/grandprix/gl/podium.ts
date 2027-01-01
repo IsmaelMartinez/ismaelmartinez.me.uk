@@ -66,7 +66,7 @@ export function helmetIn(car: THREE.Object3D): Helmet | null {
   return it;
 }
 /** The middle of it on the car, where it is on the figure as modelled, and how much larger: a driver sits there with the chin drawn in. */
-const [IN_CAR, ON_FOOT, LARGER] = [[-0.0985, 0.7435, 0], [0, 1.712, 0.05], 1.09] as const;
+const [IN_CAR, ON_FOOT, LARGER] = [[-0.0985, 0.7435, 0], [0, 1.695, 0.045], 1.09] as const;
 /** That helmet on somebody's shoulders, closed as it is in the car. `follow` is for every picture, with where the skull has got to; `mirrored` for a scene that is, or its lettering runs backwards. */
 export function wornOn(it: Helmet, mirrored = false): { mesh: THREE.Mesh; follow(skull: THREE.Matrix4): void } {
   const mesh = new THREE.Mesh(it.shape, it.paint);

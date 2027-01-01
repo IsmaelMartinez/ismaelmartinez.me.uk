@@ -782,7 +782,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         }
         // Nobody wears a belt over sleeves he has tied.
         bool lid = who(int(aRow), 2).a > 0.5; float gear = who(int(aRow), 5).b;
-        bool off = aCode > 2.5 && aCode < 4.5 ? !lid || (aCode < 3.5 && has(gear, ${f1(OWN)})) : aCode > 12.5 ? who(int(aRow), 7).a < 0.5 : aCode > 11.5 ? lid || !has(gear, ${f1(EARS)}) : aCode > 10.5 ? lid || !has(gear, ${f1(CAP)}) : aCode > 9.5 ? lid : aCode > 8.5 ? who(int(aRow), 5).a < 0.5 : aCode > 0.5 && aCode < 1.5 && position.y > 0.8 && has(who(int(aRow), 9).a, 4.0);`)
+        bool off = aCode > 2.5 && aCode < 4.5 ? !lid || (aCode < 3.5 && has(gear, ${f1(OWN)})) : aCode > 12.5 ? who(int(aRow), 7).a < 0.5 : aCode > 11.5 ? lid || !has(gear, ${f1(EARS)}) : aCode > 10.5 ? lid || !has(gear, ${f1(CAP)}) : aCode > 9.5 ? lid : aCode > 8.5 ? who(int(aRow), 5).a < 0.5 : aCode > 0.5 && aCode < 1.5 && position.y > 0.8 && has(who(int(aRow), 9).a, 4.0);
+        // Under a helmet of his own there is a neck to be seen and no chin, which would hang out of it in front.
+        if (aCode > 3.5 && aCode < 4.5 && has(gear, ${f1(OWN)})) at_.z = min(at_.z, mix(0.2, 0.055, smoothstep(1.49, 1.55, position.y)));`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * facing_);')
       .replace('#include <begin_vertex>', /* glsl */ `
         // Overalls let down lie round him in a roll, thickest where the sleeves are knotted.

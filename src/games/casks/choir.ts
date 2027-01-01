@@ -23,7 +23,7 @@ export function choral(f: Pick<Frame, 'story' | 'line' | 'cued'>, was = false): 
   const { story: s, line, cued } = f;
   if (s.place !== 'house' || s.away) return false;
   if (line) return SAID.test(line.key);
-  return cued?.name === 'choir' || !!s.talk?.startsWith('sure') || (was && !!cued) || cued?.name === 'pancetta';
+  return cued?.name === 'seats' || !!s.talk?.startsWith('sure') || (was && !!cued) || cued?.name === 'pancetta';
 }
 /** Where words go in there, on the picture: under the family and over the two it is about. */
 export function choirMouth(who: Speaker): { x: number; y: number } {
@@ -225,7 +225,7 @@ export function drawChoir(ctx: Ctx, f: Frame, t: number, was: boolean): boolean 
 
   ctx.drawImage(stage(), 0, 0, 640, 360);
 
-  const comes = still || cued?.name !== 'choir' ? 1 : Math.min(1, cued.age / 1.1);
+  const comes = still || cued?.name !== 'seats' ? 1 : Math.min(1, cued.age / 1.1);
   if (!dreams) {
     // They come out of the dark from the outside in.
     const seats = [[0, 58, 112], [1, 172, 88], [4, 293, 76], [2, 414, 88], [3, 528, 112]] as const;

@@ -17,12 +17,12 @@ import { form } from './echoes';
 import { board, gangway, ready } from './ferry';
 import type { LineKey } from './lines/en';
 import { HEADS, PLACES, PLACE_NAMES, SPOTS, type Cast, type Place, type Spot } from './places';
-import { AGAIN, MOANS, MOANS_BACK, SHOWN, VOICE } from './replies';
+import { AGAIN, AGAIN_NOW, MOANS, MOANS_BACK, SHOWN, THRICE, VOICE } from './replies';
 import { chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, TO_LOSE, TO_WIN } from './talk';
 import { BRIDGE_LOSE, BRIDGE_WIN, TAUGHT, lesson, notebook, noted, went } from './bridge';
 import { SINK_LOSE, SINK_WIN, UPHILL, held, tuck, uphill, uphillFrom } from './uphill';
 import { aside, stirred } from './asides';
-import { mine, offered, pairOff, quip, running, snailHere } from './quips';
+import { hauled, mine, offered, pairOff, quip, running, snailHere } from './quips';
 import { fedUp, uncomplaining } from './morning';
 import { inHand, night, nightPockets, pair, pocketsIn, putOut } from './lastbeach';
 import { sipping, waters } from './glass';
@@ -80,7 +80,7 @@ export function visible(s: Story): Spot[] {
     night: putOut(s),
     wreck: { case: !tipped(s) },
     deck: {},
-    square: { snail: snailHere(s), church: clear, hat: clear && !s.flags.hat, banner: clear, gull: clear }
+    square: { snail: snailHere(s), church: clear, hat: clear && !s.flags.hat, banner: clear, gull: clear, cushion: clear && !!s.flags.gullGone }
   };
   return SPOTS.filter(spot => PLACES[s.place][spot] && there[s.place][spot] !== false);
 }
@@ -387,7 +387,7 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'loaf' && item === 'tomato') return has(s, 'bread') ? rub(s) : takeIt(s, spot);
   if (spot === 'tomatoes' && item === 'bread') return has(s, 'tomato') ? rub(s) : takeIt(s, spot);
   if (spot === 'shop' && s.flags.gerald) return shop(s);
-  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return paco(item === 'button' ? 'give.shopButton' : 'give.shopReceipt');
+  if (spot === 'shop' && (item === 'button' || item === 'receipt')) return item === 'button' ? inTurn(s, 'rang', 'give.shopButton', 'give.shopButton2') : paco('give.shopReceipt');
   if (spot === 'granny' && item === 'button') {
     return [
       ...paco('gran.button'), ...say('granny', 'gran.holes'), lose('button'), flag('dominoes'), ...say('granny', 'gran.double'),
@@ -554,7 +554,9 @@ function looks(s: Story, spot: Spot): LineKey {
     menu: s.flags.against && 'look.menuTuesday',
     ham: s.flags.against && 'look.hamTuesday',
     stall: s.flags.against ? 'look.stallTuesday' : s.flags.sawButcher && 'look.stallOpen',
-    poster: s.flags.against && 'look.posterTuesday'
+    poster: s.flags.against && 'look.posterTuesday',
+    prints: s.weather === 'wind' && 'look.printsWind',
+    banner: s.weather === 'wind' && 'look.bannerWind'
   };
   return now[spot] || (`look.${spot}` as LineKey);
 }
@@ -562,12 +564,25 @@ function looks(s: Story, spot: Spot): LineKey {
 /** Whoever looks twice is told something else, turn and turn about. */
 function seen(s: Story, spot: Spot): Beat[] {
   const line = looks(s, spot);
-  if (line !== `look.${spot}` || !AGAIN.includes(spot)) return [...paco(line), ...(line === 'look.shelfBare' ? [again('look.shelf')] : [])];
-  return [...paco(times(s, line) % 2 ? (`look2.${spot}` as LineKey) : line), again(line)];
+  return line === 'look.shelfBare' ? [...paco(line), again('look.shelf')] : inRound(s, line);
+}
+/** `look`, `look2` and `look3`, for as many as there are of it, and round again. */
+function inRound(s: Story, line: LineKey): Beat[] {
+  const what = line.slice('look.'.length);
+  const ways = THRICE.includes(what) ? 3 : [...AGAIN, ...AGAIN_NOW].some(w => w === what) ? 2 : 1;
+  const n = times(s, line) % ways;
+  return [...paco(n ? (`look${n + 1}.${what}` as LineKey) : line), ...(ways > 1 ? [again(line)] : [])];
 }
 
-/** Something done to a place in the picture, with an item in hand or without. */
+/**
+ * Something done to a place in the picture, with an item in hand or without. An answer that would do for anything
+ * says what it is about, so that whoever draws it can put that in his hand.
+ */
 export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
+  const beats = done(s, verb, spot, item);
+  return item ? beats.map(b => ('line' in b && /^(show|quip\.on)\.\w+\.any/.test(b.line) ? { ...b, held: item } : b)) : beats;
+}
+function done(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
   if (s.talk || s.flags.done || !visible(s).includes(spot) || (item && !has(s, item))) return [];
   s.turn++;
   if (s.place === 'night') return night(s, verb, spot, item);
@@ -603,10 +618,10 @@ export function act(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] {
     const beats = uphill(s, verb, spot, item);
     if (beats) return beats;
   }
-  if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? shrug(s, 'with');
+  if (item && (verb === 'use' || verb === 'give')) return together(s, item, spot) ?? (PEOPLE.includes(spot) ? null : hauled(s, item, spot, () => shrug(s, 'with'))) ?? shrug(s, 'with');
   switch (verb) {
     case 'look':
-      if (spot === 'sky') return paco(`look.${s.weather}`);
+      if (spot === 'sky') return inRound(s, `look.${s.weather}`);
       if (spot === 'cow') return [...paco('look.cow'), cue('steak'), ...paco(s.flags.cowSeen ? 'look.cow3' : 'look.cow2'), flag('cowSeen')];
       return seen(s, spot);
     case 'talk':

@@ -91,7 +91,7 @@ export function topics(s: Story, who: Talker): string[] {
     form2: ['all', 'none', 'five'],
     form3: ['zip', 'aye', 'bollard'],
     // The last of them for as often as he likes.
-    ramon: ['sign', 'goat', 'call', 'job', 'bout'],
+    ramon: ['bout', 'sign', 'goat', 'call', 'job'],
     angels: ['share', 'night', 'first', 'job', asked(s, 'angels.first') && 'drink', s.flags.sent && 'halo', wants(s) && 'glass'],
     ferran: ['long', asked(s, 'ferran.long') && 'said', warred(s) && 'war', asked(s, 'ferran.long') && 'tell'],
     // One at a time, since each of them costs a plate.
@@ -183,8 +183,9 @@ function practise(s: Story, id: string): Beat[] {
   beats.push(...say('quim', SO_FAR[count - 1]));
   if (!next) return beats;
   beats.push(
-    ...say('quim', 'duel.turn'),
-    ...say('quim', `ex.${next}`), learn('excuses', next), ...paco(um(s)), ...say('quim', ADVICE[(s.turn + times(s, 'lost')) % ADVICE.length]),
+    // Whose go it is is said once. In the middle of it he has stopped trying, and Quim has not.
+    ...(count === 1 ? say('quim', 'duel.turn') : []),
+    ...say('quim', `ex.${next}`), learn('excuses', next), ...(count === 3 || count === 4 ? [] : paco(um(s))), ...say('quim', ADVICE[(s.turn + times(s, 'lost')) % ADVICE.length]),
     ...(times(s, 'lost') && !asked(s, 'duel.tip') ? [...say('quim', 'duel.tip'), ask('duel.tip')] : []), again('lost'), again('glasses')
   );
   if (more.length) return beats;
@@ -279,14 +280,14 @@ function unrolls(s: Story, id: string): Beat[] {
   if (id === 'more') return [...put, roll, ...say('dolors', 'bill.same', 'bill.donkey', 'bill.bacon'), ...paco('bill.vote'), ...say('dolors', 'bill.one'), again('pulled')];
   return [
     ...put, talk(null), roll,
-    ...say('dolors', 'bill.all', 'bill.speech', 'bill.paid'),
+    // He is proud of it, and says so while it is still being talked of.
+    ...say('dolors', 'bill.all', 'bill.speech'), ...say('fernando', 'nobody.speech'), ...say('dolors', 'bill.paid'),
     ...paco('bill.all2'),
     ...say('dolors', 'bill.hat'),
     ...paco('bill.hat2'),
     ...say('dolors', 'bill.steeple'),
     ...paco('bill.why'),
     ...say('dolors', 'bill.bread'),
-    ...say('fernando', 'nobody.speech'),
     flag('bill')
   ];
 }
@@ -477,7 +478,7 @@ export function choose(s: Story, id: string): Beat[] {
   if (who === 'steeple') return gestures(s, id);
   if (who.startsWith('hook')) return hooked(s, id);
   if (who === 'steak') return carve(s, id);
-  if (who === 'others') return others(id);
+  if (who === 'others') return others(s, id);
   if (who === 'captain' && id === 'todo') return todo(s);
   if (NIGHT_SAYS[who]) return nightTalk(s, id);
   const put = paco(choices(s).find(c => c.id === id)!.line);
@@ -631,7 +632,7 @@ export function throwMe(s: Story): Beat[] {
   if (s.flags.hat) return say('hamish', 'throw.done');
   if (!knowsHat(s)) return [...paco('throw.list'), ...say('hamish', 'throw.deal', 'throw.whither'), ...paco('throw.later'), flag('agreed')];
   if (!has(s, 'list')) return [...put, ...say('hamish', 'throw.writing', 'throw.incident')];
-  const signed = s.flags.agreed ? [] : [...say('hamish', 'throw.writing'), ...paco('throw.list'), ...say('hamish', 'throw.deal'), flag('agreed')];
+  const signed = s.flags.agreed ? [] : [...say('hamish', 'throw.written'), ...paco('throw.list'), ...say('hamish', 'throw.deal'), flag('agreed')];
   if (!s.flags.fed) return [...put, ...signed, ...say('hamish', 'throw.catch'), ...say('tower', 'throw.nuria')];
   if (s.weather === 'fog') return [...put, ...signed, ...say('hamish', 'throw.fog')];
   if (s.weather === 'rain') return [...put, ...signed, ...say('hamish', 'throw.rain')];
@@ -662,7 +663,7 @@ export function throwMe(s: Story): Beat[] {
     // Only the weather has ever got it right.
     ...(asked(s, 'named') ? [...say('title', 'hat.wind'), ...paco('hat.wind2')] : []),
     flag('hat', 'hat'),
-    ...paco('hat.fits', 'hat.inside'),
+    ...paco('hat.inside'),
     flag('pancetta', 'pancetta'),
     ...paco('hat.pancetta', 'hat.idiot', 'hat.receipt', 'hat.given'),
     ...(s.flags.paid && s.flags.kissed && s.flags.agreed ? [...paco('hat.five'), ...say('fernando', 'hat.five2')] : []),

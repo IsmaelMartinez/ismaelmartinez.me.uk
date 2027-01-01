@@ -5,7 +5,7 @@ import { actFor, PLAYS } from '../../src/games/casks/acting';
 import { VERSES } from '../../src/games/casks/beats';
 import { callerIn } from '../../src/games/casks/butcher-art';
 import { dodge, keepOff, onlookers, type Box } from '../../src/games/casks/clear';
-import { KNOCKS } from '../../src/games/casks/deck';
+import { KNOCKS } from '../../src/games/casks/knocks';
 import { LINES } from '../../src/games/casks/lines';
 import type { LineKey } from '../../src/games/casks/lines/en';
 import { HEADS, MARK, W, WIDTH } from '../../src/games/casks/places';

@@ -12,7 +12,7 @@ import type { LineKey } from './lines/en';
 import type { Place, Spot } from './places';
 import { carved, flyting, goatTalk, mild, over } from './bridge';
 import { amiss, chat, topics, type Amiss } from './talk';
-import { FAR_OFF, furniture, war } from './rooms';
+import { FAR_OFF, furniture, turned, war } from './rooms';
 import { lastNight } from './lastbeach';
 import { poured } from './glass';
 import { goTo } from './ways';
@@ -108,7 +108,7 @@ function inStill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (item === 'pancetta') return say('gordon', 'show.angels.pancetta');
     if (item) return say('gordon', oneOf(s, 'show.angels.any1', 'show.angels.any2'));
     if (verb === 'talk' || (verb === 'use' && angels)) return angels ? chat(s, 'angels', 'ang.again', ...(s.flags.against ? (['idle.angels2'] as const) : []), 'idle.angels') : [...paco('angels.hello'), ...say('gordon', 'angels.snore'), ...paco('angels.snore2')];
-    if (verb === 'look') return paco(angels ? 'look.angelsUp' : 'look.angels');
+    if (verb === 'look') return angels ? paco('look.angelsUp') : turned(s, 'look.angels', 'look2.angels');
     if (verb === 'moan') return angels ? [...paco('moan.angels'), ...say('remei', 'moan.angelsBack')] : paco('moan.angelsOff');
   }
   return null;
@@ -121,14 +121,16 @@ function serve(s: Story): Beat[] {
 }
 
 /** One plate, one question, and she does not wait to be reminded. */
-const offers = (s: Story): Beat[] => (topics(s, 'avia').length ? [...say('avia', oneOf(s, 'avia.ask', 'avia.ask2')), talk('avia')] : []);
+const OFFERS = ['avia.ask', 'avia.ask2', 'avia.ask3', 'avia.ask4'] as const;
+const asks = (s: Story): Beat[] => [...say('avia', OFFERS[Math.min(times(s, 'asks'), OFFERS.length - 1)]), again('asks'), talk('avia')];
+const offers = (s: Story): Beat[] => (topics(s, 'avia').length ? asks(s) : []);
 
 const emptied: Beat[] = [lose('plate'), again('emptied')];
 
 /** Eating one himself, which can be done once. */
 export function eat(s: Story): Beat[] {
   if (s.place !== 'house') return paco('plate.away');
-  if (!times(s, 'ate')) return [...emptied, again('ate'), ...paco('plate.good', 'plate.written'), ...say('avia', 'plate.clean'), ...offers(s)];
+  if (!times(s, 'ate')) return [cue('eat'), ...emptied, again('ate'), ...paco('plate.good', 'plate.written'), ...say('avia', 'plate.clean'), ...offers(s)];
   return inTurn(s, 'full', 'plate.full1', 'plate.full2', 'plate.full3', 'plate.full4');
 }
 
@@ -160,8 +162,8 @@ function dogs(s: Story, item: Item): Beat[] | null {
   if (s.flags.given) return paco('dog.enough');
   if (!has(s, 'plate')) return paco('dog.nose');
   // The second time everybody knows how it goes.
-  if (times(s, 'offered')) return [...say('title', asked(s, 'choir') ? 'dog.back' : 'dog.back2'), again('offered'), cue('choir'), talk('sure1')];
-  return [...say('title', 'dog.looks'), ...paco('dog.no'), ...say('dog', 'dog.says'), ...paco('dog.notthat'), again('offered'), cue('choir'), talk('sure1')];
+  if (times(s, 'offered')) return [...say('title', asked(s, 'choir') ? 'dog.back' : 'dog.back2'), again('offered'), cue('seats'), talk('sure1')];
+  return [...say('title', 'dog.looks'), ...paco('dog.no'), ...say('dog', 'dog.says'), ...paco('dog.notthat'), again('offered'), cue('seats'), talk('sure1')];
 }
 
 /** Asked three times, because once would not be enough for anybody. */
@@ -209,7 +211,7 @@ function inHouse(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
     if (spot === 'front') return say('avia', 'front.plate');
   }
   // Whoever has only her to win over is sent back to her, whatever he brings to the sink.
-  if (spot === 'basin' && asked(s, 'avia.table') && !s.flags.washed && (verb === 'use' || verb === 'give' || verb === 'take')) return say('avia', 'use.basinAsk');
+  if (spot === 'basin' && asked(s, 'avia.table') && !s.flags.washed && (verb === 'use' || verb === 'give' || verb === 'take')) return [...say('avia', 'use.basinAsk'), ...upToIt(s)];
   if (spot === 'dog') {
     const offered = item && dogs(s, item);
     if (offered) return offered;
@@ -238,17 +240,22 @@ function avia(s: Story): Beat[] {
   }
   if (has(s, 'plate')) return say('avia', oneOf(s, 'avia.eat1', 'avia.eat2', 'avia.eat3'));
   if (asked(s, 'avia.table')) {
-    const first = unheard(s, s.turn);
-    return [
-      ...paco(times(s, 'pudding') ? 'sink.again' : 'sink.ask'), ...say('avia', times(s, 'pudding') ? 'sink.still' : 'sink.never'), ...(times(s, 'pudding') ? [] : [...say('ferran', 'sink.ferran'), ask('ferran.tell')]), ...puts(s, first),
-      change(x => {
-        x.talk = 'washing';
-        x.duel = { excuse: first, right: 0, wrong: 0 };
-      })
-    ];
+    return [...paco(times(s, 'pudding') ? 'sink.again' : 'sink.ask'), ...say('avia', times(s, 'pudding') ? 'sink.still' : 'sink.never'), ...upToIt(s)];
   }
-  if (times(s, 'emptied') > times(s, 'questions')) return [...say('avia', oneOf(s, 'avia.ask', 'avia.ask2')), talk('avia')];
+  if (times(s, 'emptied') > times(s, 'questions')) return asks(s);
   return serve(s);
+}
+
+/** She is between him and the sink, whether he has asked her for it or gone to it. */
+function upToIt(s: Story): Beat[] {
+  const first = unheard(s, s.turn);
+  return [
+    ...(times(s, 'pudding') ? [] : [...say('ferran', 'sink.ferran'), ask('ferran.tell')]), ...puts(s, first),
+    change(x => {
+      x.talk = 'washing';
+      x.duel = { excuse: first, right: 0, wrong: 0 };
+    })
+  ];
 }
 
 /** The next of hers that he has not been given yet, from `from` on: whoever is sent back to his pudding does not come back to the same ones. */
@@ -276,7 +283,7 @@ export function scrub(s: Story, id: string): Beat[] {
     if (id !== 'pay') return [...beats, ...say('avia', 'sink.no'), ...say('ferran', 'sink.prompt')];
     return [
       ...beats, over, ...say('title', 'sink.clock'), ...say('ferran', 'sink.stands'), ...say('avia', 'sink.sponge'),
-      cue('wash'), ...paco('sink.one', 'sink.two'), ...say('title', s.flags.served ? 'sink.voice2' : 'sink.voice'), ...paco('sink.home'), ...say('title', 'sink.nearly'), ...paco('sink.done'), ...say('avia', 'sink.rewash'), flag('washed'),
+      cue('wash'), ...paco('sink.one'), ...say('title', s.flags.served ? 'sink.voice2' : 'sink.voice'), ...paco('sink.done'), ...say('avia', 'sink.rewash'), flag('washed'),
       ...say('avia', 'sink.cloth'), gain('cloth'), ...say('avia', 'sink.icecream'), gain('tenner'), ...say('avia', 'sink.glass'), cue('drop'),
       ...say('title', 'sink.pause'), ...paco('sink.more'), ...say('fernando', 'sink.fernando'), ...lastNight(s)
     ];
@@ -323,7 +330,7 @@ function onHill(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] | null {
       if (spot === 'bridge' && asked(s, 'troll.named') && !asked(s, 'read.named')) return [...paco('look.bridgeNamed'), ask('read.named')];
       if (spot === 'bridge' && carved(s) && !(times(s, 'read') % 2)) return [...paco(`cv.${carved(s)!}`, 'look.carved'), again('read')];
       if (spot === 'bridge' && carved(s)) return [...paco('look.bridge'), again('read')];
-      if (spot === 'troll') return paco(s.flags.scarf ? 'look.trollScarf' : s.flags.crossed ? 'look.trollMild' : 'look.troll');
+      if (spot === 'troll') return s.flags.scarf || s.flags.crossed ? paco(s.flags.scarf ? 'look.trollScarf' : 'look.trollMild') : turned(s, 'look.troll', 'look2.troll');
       return null;
     case 'use':
       if (spot === 'lane') return goTo(s, 'square');

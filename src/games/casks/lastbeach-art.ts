@@ -168,7 +168,7 @@ const BEHIND = [648, 292] as const;
 /** Where he stands to letter one of them, on the far side of it from the donkey. */
 const PAINTER = [744, 324] as const;
 /** Lines he says from down there. */
-const ABED: readonly LineKey[] = ['nt.bed.fits', 'nt.bed.seen', 'nt.bed.shout', 'nt.bed.tell', 'nt.bed.asleep'];
+const ABED: readonly LineKey[] = ['nt.bed.fits', 'nt.bed.shout', 'nt.bed.tell', 'nt.bed.asleep'];
 /** Whether he is lying in it, for whoever puts his words over his head. */
 export const abed = (line: LineKey | null): boolean => !!line && ABED.includes(line);
 
@@ -179,7 +179,7 @@ function donkey(c: Ctx, f: Frame, says: boolean, clock: number): void {
   const t = f.still ? 0 : f.clock;
   if (line === 'nt.lead.wink') {
     // On all its own again, and very pleased with it.
-    const shut = f.still || (age > 0.5 && age < 1.5) || (age > 2.1 && age < 2.5);
+    const shut = f.still || (age > 0.5 && age < 1.5) || age > 2.1;
     drawDonkey(c, x + 8, y, false, shut ? WINKS : 0);
     return;
   }

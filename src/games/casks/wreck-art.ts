@@ -306,12 +306,15 @@ function toTheTill(age: number): Post {
 }
 const xy = ([x, y]: readonly [number, number]) => ({ x, y });
 
-/** Down off it, a dust, and over to him with it as if there were candles. */
-function withTheCase(age: number): Post & { bare?: boolean } {
+/** Where he has got to with it when he puts it down in front of somebody at `x`, who may have gone no farther than the first table. */
+const handsOver = (x: number): number => Math.min(HANDS_OVER, Math.max(200, x + 56));
+/** Down off it, a dust, and all the way over to him with it as if there were candles. */
+function withTheCase(age: number, to: number): Post & { bare?: boolean } {
   if (age < 0.4) return { ...xy(hop(ON_CASE, [628, FLOOR], age / 0.4, 10)), duty: 'stands' };
   if (age < 1.7) return { x: 626, y: FLOOR, duty: 'dusts', k: (Math.floor(age * 6) % 3) as 0 | 1 | 2 };
   if (age < 2) return { x: CASE_AT[0], y: FLOOR, duty: 'carries', bare: true };
-  return { x: between(CASE_AT[0], HANDS_OVER, (age - 2) / 1.5), y: FLOOR + 2, duty: 'carries', bare: true, walking: age < 3.5, k: age < 3.5 && Math.floor(age * 5) % 2 ? 1 : 0 };
+  const long = (CASE_AT[0] - to) / 130;
+  return { x: between(CASE_AT[0], to, (age - 2) / long), y: FLOOR + 2, duty: 'carries', bare: true, walking: age < 2 + long, k: age < 2 + long && Math.floor(age * 5) % 2 ? 1 : 0 };
 }
 
 /** Lines in which he is still at the table, doing it for somebody who has not come. */
@@ -344,10 +347,12 @@ export function postOf(f: Frame, t: number): Post & { bare?: boolean } {
     case 'tip.rubbed': return { ...idle, duty: age < 0.9 ? 'stands' : 'rubbed' };
     case 'tip.rubs': return { ...idle, duty: age < 2.6 ? 'rubs' : 'rubbed', k: ([0, 1, 2, 1] as const)[Math.floor(age * 7) % 4] };
     case 'tip.here': return { ...idle, duty: 'rubbed' };
-    case 'tip.case': return withTheCase(age);
-    case 'tip.light':
-      if (age < 0.5) return { x: between(HANDS_OVER, 528, age * 2), y: FLOOR, duty: 'stands' };
-      return age < 0.9 ? { ...xy(hop([528, FLOOR], AT_TABLE, (age - 0.5) / 0.4, 16)), duty: 'stands' } : { ...idle, duty: 'lays', k: 0 };
+    case 'tip.case': return withTheCase(age, handsOver(f.paco.x));
+    case 'tip.light': {
+      const [from, long] = [handsOver(f.paco.x), Math.max(0.5, Math.abs(handsOver(f.paco.x) - 528) / 150)];
+      if (age < long) return { x: between(from, 528, age / long), y: FLOOR, duty: 'stands', walking: true };
+      return age < long + 0.4 ? { ...xy(hop([528, FLOOR], AT_TABLE, (age - long) / 0.4, 16)), duty: 'stands' } : { ...idle, duty: 'lays', k: 0 };
+    }
     case 'look.waiterDone': case 'look.waiterMonday': return { ...idle, duty: 'card' };
     case 'talk.waiterDone': return { ...idle, duty: 'stands' };
     default: return key?.startsWith('show.waiter.') ? { ...idle, duty: 'stands' } : idle;

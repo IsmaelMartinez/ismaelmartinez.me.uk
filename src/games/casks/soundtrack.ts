@@ -57,11 +57,16 @@ export const remembering = (s: Story): boolean => s.night !== null;
 /** While he is asked about the pancetta there is a choir, and it does not sing in the key of the house. */
 export const sung = (s: Story): boolean => s.talk === 'sure1' || s.talk === 'sure2' || s.talk === 'sure3';
 
+/** Whether the butcher's is full of people who can see one another, which is not a quiet thing. */
+export const crowded = (s: Story): boolean => s.place === 'butcher' && !!s.flags.aired && !s.flags.against;
+
 /** How quiet it is: nothing at all, or nothing but the sea. */
 export type Hush = 'all' | 'sea' | null;
 const HELD: Partial<Record<LineKey, Hush>> = {
   'mumcall.quiet': 'all', 'mumcall.what': 'all', 'mumcall.foryou': 'all', 'mumcall.goes': 'all',
   'sink.clock': 'all', 'sink.stands': 'all', 'sink.sponge': 'all',
+  // Somebody says that it stops, so it does.
+  'slice.silence': 'all', 'cut.plate': 'all', 'cut.knife': 'all', 'cut.thin': 'all',
   'sail.pause': 'sea'
 };
 /** The quiet at a line. Between two lines there is none being said, and it stays as it was. */

@@ -19,7 +19,7 @@ import { picture } from './tones';
 type Act = 'cling' | 'reach' | 'what' | 'deny' | 'listen' | 'wave' | 'wear' | 'inside' | 'meat' | 'kiss' | 'read' | 'speech' | 'sit';
 
 const DOES: Partial<Record<LineKey, Act>> = {
-  'gull.says': 'cling', 'hat.got': 'cling', 'hat.yes': 'what', 'hat.polite': 'deny', 'hat.wind': 'listen', 'hat.wind2': 'listen', 'hat.fits': 'wear', 'hat.inside': 'inside',
+  'gull.says': 'cling', 'hat.got': 'cling', 'hat.yes': 'what', 'hat.polite': 'deny', 'hat.wind': 'listen', 'hat.wind2': 'listen', 'hat.inside': 'inside',
   'hat.pancetta': 'meat', 'hat.idiot': 'kiss', 'hat.receipt': 'read', 'hat.given': 'read', 'hat.five': 'sit', 'hat.five2': 'sit', 'speech.call': 'sit', 'speech.none': 'deny', 'speech.quiet': 'listen',
   'speech.word': 'wave', 'ask.steeple.bow': 'wave', 'ask.steeple.speak': 'speech', 'tell.steeple.bow': 'wave', 'speech.short': 'wave', 'speech.who': 'wear', 'speech.hat': 'wear', 'hat.tea': 'wave', 'hat.how': 'cling'
 };

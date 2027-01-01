@@ -219,7 +219,14 @@ export function glass(ctx: Ctx, f: Frame, t: number): void {
   const breath = f.still ? 0 : Math.round(Math.sin(t * 1.7));
   const blink = (n: number) => !f.still && Math.sin(t * 1.3 + n) > 0.985;
   inked(ctx, 'glass gordon', (blink(0) ? 1 : 0) + (over ? 2 : 0), 150 + lean * 2, 176 + breath, [110, 74, 112, 186], c => gordon(c, over ? 4 : 0, blink(0), over ? 6 : 5));
-  inked(ctx, 'glass remei', (blink(2) ? 1 : 0) + (over ? 2 : 0), 490 - lean * 2, 172 - breath, [96, 106, 96, 190], c => remei(c, blink(2), over ? -6 : -5, over));
+  inked(ctx, 'glass remei', (blink(2) ? 1 : 0) + (over ? 2 : 0), 490 - lean * 2, 180 - breath, [96, 106, 96, 190], c => remei(c, blink(2), over ? -6 : -5, over));
+  // It gives a good deal more light than it has whisky in it, and all of it on two noses.
+  for (const [x, y, way] of [[154 + lean * 2, 192 + breath, 1], [488 - lean * 2, 196 - breath, -1]] as const) {
+    const p = (color: string, ...q: number[]) => poly(ctx, color, ...q.map((v, i) => (i % 2 ? y + v : x + v * way)));
+    p('rgba(255,178,62,0.62)', -8, -6, 4, -8, 12, 4, 10, 14, 0, 16, -6, 8);
+    p('rgba(255,232,150,0.8)', 2, -4, 8, 2, 8, 8, 2, 8);
+    p('rgba(255,178,62,0.3)', 16, -2, 36, -8, 42, 8, 34, 24, 16, 22);
+  }
   const up = f.still ? 0 : over ? 8 : Math.round(Math.sin(t * 2.1)) * 2;
   const shape = over ? 1 : age >= 2.8 ? 2 + (Math.floor(age * 5) % 4) : 0;
   inked(ctx, 'glass hand', shape, 320, 214 + up, [60, 52, 112, 150], c => {
@@ -400,11 +407,13 @@ function hamish(c: Ctx, open: 0 | 1 | 2, shut: boolean, moved: number, chew: num
 function pinch(c: Ctx, full: boolean): void {
   const [S, s, d, D] = RUDDY;
   // The arm it is on, and a sleeve rolled as far as it would go.
-  poly(c, '#8a7a7c', 60, 150, 66, 104, 126, 78, 168, 92, 168, 150);
-  poly(c, '#eadfcc', 63, 150, 69, 106, 126, 81, 168, 95, 168, 150);
-  poly(c, '#fffaf0', 69, 106, 126, 81, 138, 85, 78, 114, 74, 134);
+  poly(c, '#8a7a7c', 60, 156, 66, 104, 126, 78, 168, 92, 188, 176, 190, 260, 96, 260);
+  poly(c, '#eadfcc', 63, 154, 69, 106, 126, 81, 166, 95, 185, 176, 187, 260, 99, 260);
+  poly(c, '#fffaf0', 69, 106, 126, 81, 138, 85, 78, 114, 76, 138, 112, 260, 99, 260, 63, 154);
   poly(c, '#a5919a', 78, 120, 142, 90, 146, 94, 82, 126);
-  poly(c, '#c9b9b0', 150, 96, 168, 96, 168, 150, 130, 150, 142, 122);
+  poly(c, '#c9b9b0', 152, 96, 166, 95, 185, 176, 187, 260, 148, 260, 156, 190, 142, 126);
+  poly(c, '#a5919a', 92, 160, 126, 148, 144, 160, 122, 158, 98, 172);
+  poly(c, '#a5919a', 104, 206, 134, 192, 150, 200, 128, 202, 108, 216);
   // The back of the hand has corners, and each of them has a knuckle on it.
   poly(c, D, -8, 34, 20, 10, 66, 2, 104, 18, 124, 44, 126, 78, 74, 110, 26, 98, -4, 62);
   poly(c, s, -5, 35, 21, 13, 66, 5, 102, 21, 121, 45, 122, 76, 74, 106, 28, 95, -1, 61);
@@ -413,7 +422,13 @@ function pinch(c: Ctx, full: boolean): void {
   // A tendon or two, for the gates.
   poly(c, d, 84, 22, 102, 34, 108, 44, 92, 34);
   poly(c, S, 78, 20, 92, 30, 98, 42, 84, 30);
-  for (const [y, l] of [[32, 66], [56, 62], [79, 50]]) {
+  // The little one, straight out, as it was shown how at a wedding.
+  poly(c, D, 44, 102, 34, 84, 6, 84, -20, 92, -44, 88, -50, 94, -44, 102, -18, 106, 8, 102, 30, 110);
+  poly(c, s, 42, 99, 33, 87, 6, 87, -20, 95, -43, 91, -46, 95, -42, 99, -18, 103, 8, 99, 30, 107);
+  poly(c, S, 33, 87, 6, 87, -20, 95, -43, 91, -45, 94, -20, 98, 6, 91, 30, 92);
+  poly(c, d, 4, 88, 8, 88, 9, 100, 5, 101);
+  poly(c, '#ffe6d2', -44, 92, -34, 94, -36, 97, -43, 97);
+  for (const [y, l] of [[32, 66], [56, 62]]) {
     // Folded over twice: a joint, the length of it, and the end.
     poly(c, D, 38, y, 34 + l - 8, y, 34 + l, y + 7, 34 + l - 4, y + 23, 40, y + 24, 30, y + 14);
     poly(c, s, 40, y + 3, 34 + l - 10, y + 3, 34 + l - 3, y + 8, 34 + l - 7, y + 20, 41, y + 21, 34, y + 13);
@@ -423,10 +438,14 @@ function pinch(c: Ctx, full: boolean): void {
     slab(c, '#ffe6d2', 34 + l - 22, y + 4, 8, 3);
   }
   if (full) {
-    poly(c, INK, -34, -26, -8, -32, 2, -10, -6, 6, -28, 2);
-    poly(c, '#ffd8c4', -32, -24, -9, -30, 0, -10, -7, 4, -26, 0);
-    poly(c, '#e2584c', -28, -21, -11, -26, -3, -10, -9, 0, -23, -3);
-    stroke(c, '#ffd8c4', 2, -24, -10, -16, -16, -8, -12);
+    // One can see through it, and there is a lamp of it on his thumb.
+    poly(c, INK, -48, -42, -30, -50, -6, -46, 6, -22, 0, 4, -20, 10, -40, 0, -52, -20);
+    poly(c, '#ffe2c8', -46, -40, -30, -47, -8, -43, 3, -22, -2, 2, -20, 7, -38, -2, -49, -20);
+    poly(c, '#e2584c', -41, -36, -28, -41, -12, -37, -3, -21, -8, -3, -20, 1, -34, -7, -43, -20);
+    poly(c, '#ff9a80', -41, -36, -28, -41, -20, -39, -26, -20, -36, -10, -43, -20);
+    poly(c, '#ffc8a8', -38, -33, -30, -37, -25, -35, -32, -24, -39, -22);
+    stroke(c, '#ffe2c8', 2, -34, -14, -24, -20, -16, -14, -8, -20);
+    stroke(c, '#ffe2c8', 2, -24, -20, -20, -34);
   }
   poly(c, D, -26, 6, -14, -8, 4, -8, 32, 8, 44, 24, 30, 40, 2, 26, -22, 18);
   poly(c, S, -23, 6, -13, -5, 3, -5, 30, 10, 38, 22, 28, 34, 2, 21, -20, 14);
@@ -490,6 +509,8 @@ export function huge(ctx: Ctx, f: Frame, t: number, talking: boolean): void {
   }
   // Up to look at, in, and away again.
   const k = age < 0.95 ? 0 : age < EATS ? (age - 0.95) / (EATS - 0.95) : 1;
+  // First to the eye, since it is as thin as that.
+  const up = Math.min(1, age / 0.3);
   const away = Math.min(1, Math.max(0, (age - EATS) / 0.5));
-  if (away < 1) inked(ctx, 'huge hand', away > 0 ? 1 : 0, Math.round((464 - k * 118 + away * 90) / 2) * 2, Math.round((232 + k * 12 + away * 150) / 2) * 2, [36, 36, 170, 152], c => pinch(c, away === 0));
+  if (away < 1) inked(ctx, 'huge hand', away > 0 ? 1 : 0, Math.round((422 - up * 30 - k * 46 + away * 90) / 2) * 2, Math.round((226 - up * 8 + k * 26 + away * 150) / 2) * 2, [54, 54, 190, 262], c => pinch(c, away === 0));
 }

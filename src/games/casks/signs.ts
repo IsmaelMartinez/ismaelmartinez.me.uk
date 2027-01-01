@@ -58,15 +58,17 @@ const BOARDS = {
   today: ['TODAY', 'HOY', 'AVUI', 38], after: ['TOMORROW', 'MAÑANA', 'DEMÀ', 38],
   tuesday: ['TUESDAY', 'MARTES', 'DIMARTS', 38], foremost: ['FIRST', 'PRIMERO', 'PRIMER', 38],
   // What is cut into the bridge once somebody has done four out of four on it: the word that each verse ends on.
-  c_park: ['DARK', 'PERSIANA', 'FOSCA', 46], c_coat: ['GOAT', 'PAREJA', 'MAI', 46], c_plate: ['BAIT', 'RETRATO', 'RECONEIX', 46],
-  c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SING', 'ABRIL', 'CANÇÓ', 46], c_boot: ['FREE', 'HABLAR', 'MARMOTA', 46],
+  c_park: ['DARK', 'PERSIANA', 'FOSCA', 46], c_coat: ['GOAT', 'PAREJA', 'MAI', 46], c_plate: ['WAIT', 'RETRATO', 'RECONEIX', 46],
+  c_hat: ['FLAT', 'TRASTERO', 'ESTRET', 46], c_string: ['SING', 'ABRIL', 'CANÇÓ', 46], c_boot: ['FREE', 'HABLAR', 'NOTA', 46],
   c_head: ['INSTEAD', 'CABRA', 'OBLIDA', 46], c_school: ['SCHOOL', 'SOCORRO', 'PLASTILINA', 46], c_chair: ['HAIR', 'COPETE', 'CLATELL', 46],
   c_clock: ['ROCK', 'ROCA', 'ROC', 46], c_town: ['DOWN', 'CUENTA', 'CREU', 46], c_door: ['SHORE', 'LLAMA', 'PERFUM', 46],
   c_born: ['CRIED', 'PERDÓN', 'VERGONYA', 46],
   // Can MacPuig, and what is held up for him to see on the way out.
   sit: ['SIT', 'SIÉNTATE', 'SEU', 40], score: ['9.5', '9,5', '9,5', 12],
   // A ticket for the boat that did not go back, and what the captain does to it.
-  goback: ['RETURN', 'VUELTA', 'TORNADA', 34], onmonday: ['MONDAY', 'LUNES', 'DILLUNS', 32], missed: ['MISSED', 'PERDIDO', 'PERDUT', 50]
+  goback: ['RETURN', 'VUELTA', 'TORNADA', 34], onmonday: ['MONDAY', 'LUNES', 'DILLUNS', 32], missed: ['MISSED', 'PERDIDO', 'PERDUT', 50],
+  // And what the shop does to the bishop's form.
+  refused: ['REFUSED', 'DENEGADO', 'DENEGAT', 40]
 } as const satisfies Record<string, readonly [string, string, string, number]>;
 export type Sign = keyof typeof BOARDS;
 

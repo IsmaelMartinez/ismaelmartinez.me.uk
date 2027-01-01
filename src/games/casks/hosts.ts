@@ -112,14 +112,19 @@ function host(m: Moment, how: Host): Picture {
     far([10, y + 7], [15, at]);
     const [bright, own, , dull] = tonesOf(SILVER);
     sheet.next();
-    crease(sheet, bright, 14, at + 2, 21, at - 9);
-    crease(sheet, dull, 15, at + 2, 22, at - 9);
+    crease(sheet, dull, 11, at + 6, 13, at + 5);
+    crease(sheet, bright, 13, at + 4, 18, at - 12);
+    crease(sheet, dull, 14, at + 4, 19, at - 12);
     sheet.next();
-    facet(sheet, own, 18, at - 13, 27, at - 13, 26, at - 10, 24, at - 8, 21, at - 8, 19, at - 10);
-    facet(sheet, bright, 18, at - 13, 21, at - 13, 21, at - 8, 19, at - 10);
-    facet(sheet, dull, 25, at - 13, 27, at - 13, 26, at - 10, 24, at - 8);
+    [[18, 10], [18, 10], [19, 8], [20, 6]].forEach(([l, w], j) => {
+      sheet.box(l, at - 12 + j, w, 1, own);
+      sheet.box(l, at - 12 + j, 2, 1, bright);
+      sheet.box(l + w - 3, at - 12 + j, 3, 1, dull);
+    });
+    sheet.box(18, at - 13, 10, 1, rgb('#e08230'));
+    sheet.box(20, at - 14, 6, 1, rgb('#ffb45c'));
     hand(sheet, MORAG_FAR, 15, at, 'fist');
-  } else if (how === 'guards') far([12, y + 4], [19, y - 1 - m.lift], 'open');
+  } else if (how === 'guards') far([14, y + 7], [20, y - 4 - m.lift], 'open');
   else if (how === 'reels') far([13, y + 3], [9, y - 6], 'open');
   else if (how === 'clings') far([10, y + 6], [4, y + 6], 'flat');
   else if (how === 'washes') far([10 + over, y + 6], [15 + over, y + 7 + m.lift], 'loose');
@@ -166,7 +171,7 @@ function host(m: Moment, how: Host): Picture {
   // The near one.
   if (how === 'leans') near([-3 + over, y + 7], [11 + over, y + 3 - m.lift], 'finger');
   else if (how === 'ladles' || how === 'sits') near([-8, y + 6], [1, y + 9], 'fist');
-  else if (how === 'guards') near([-13, y + 4], [-19, y - 1 + m.lift], 'open');
+  else if (how === 'guards') near([-14, y + 7], [-20, y - 4 + m.lift], 'open');
   else if (how === 'strikes') near([-1, y + 7], [14, y + 1 - m.lift], 'point');
   else if (how === 'reels') near([-13, y + 3], [-9, y - 6], 'open');
   else if (how === 'clings') near([-9, y + 6], [1, y + 7], 'flat');
@@ -288,6 +293,8 @@ export type Guest =
   | 'hands'
   /** Applause that makes no sound, and what respect gets him up for. */
   | 'claps' | 'stands'
+  /** One of them is a table's length away. */
+  | 'reaches'
   /** Only a head and a hand, from inside something. */
   | 'inside';
 
@@ -342,7 +349,7 @@ function guest(m: Moment, how: Guest): Picture {
   if (how === 'claps') bent('near', [-3, y + 7], [9 - m.lift, y], 'flat');
   else if (how === 'hands') bent('near', [-12, y + 8], [-13, y - 1 - m.breath], 'open');
   else if (how === 'stands') bent('near', [-9, y + 6], [1, y + 6], 'flat');
-  else bent('near', [-8, y + 6], [1, y + 8], 'flat');
+  else if (how !== 'reaches') bent('near', [-8, y + 6], [1, y + 8], 'flat');
   return shine(sheet, sheet.finish());
 }
 
@@ -350,7 +357,7 @@ function guest(m: Moment, how: Guest): Picture {
 const made = <T extends string>(all: readonly T[], own: (m: Moment, how: T) => Picture, tall: number): Record<T, Look> =>
   Object.fromEntries(all.map(how => [how, { own: (m: Moment) => own(m, how), tall, wide: 1.1 }])) as Record<T, Look>;
 export const MORAG = made<Host>(['sits', 'ladles', 'leans', 'serves', 'guards', 'strikes', 'reels', 'clings', 'offers', 'pours', 'gives', 'waits', 'washes'], host, 0.6);
-export const FERRAN = made<Guest>(['waits', 'eats', 'full', 'hands', 'claps', 'stands', 'inside'], guest, 0.6);
+export const FERRAN = made<Guest>(['waits', 'eats', 'full', 'hands', 'claps', 'stands', 'reaches', 'inside'], guest, 0.6);
 
 /** For the test. */
 export const HOSTS: readonly Drawing[] = [

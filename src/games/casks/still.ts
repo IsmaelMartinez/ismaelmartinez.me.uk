@@ -353,6 +353,12 @@ const SMALL = `
   gaaaaag
   .aAAAa.
   .bbbbb.`;
+const EMPTY = `
+  g.....g
+  gwaaaag
+  gwaaaag
+  .waaaa.
+  .bbbbb.`;
 /** Forty glasses, all of them full. */
 function samples(ctx: Ctx): void {
   const [x, y, w] = [468, 232, 66];
@@ -1006,6 +1012,8 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
     lay(ctx, roomBy(weather));
     ctx.globalAlpha = 1;
   }
+  // Two of them are empty, once there is somebody up there to have had them.
+  if (flags.angels) for (const dx of [26, 40]) picture(ctx, EMPTY, { g: '#cfe2e8', w: '#f6fafa', a: '#c2ab9a', b: '#8a98a8' }, 468 + dx, 222);
   firebox(ctx, t);
   drop(ctx, t);
   for (const [x, y] of LANTERNS) glow(ctx, x, y + 10, 40, '255,206,120');

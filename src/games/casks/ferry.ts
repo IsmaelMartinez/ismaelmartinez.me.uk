@@ -39,7 +39,12 @@ export function pending(s: Story): LineKey[] {
     ['pend.troll', !f.scarf], ['pend.dance', !f.danced], ['pend.halo', !f.halo], ['pend.gerald', !f.shod],
     ['pend.paid', !f.paid], ['pend.kiss', f.paid && !f.kissed], ['pend.band', !f.band],
     // There is one scene that nobody is told of, and it is the best of them.
-    ['pend.wars', summable(s)]
+    ['pend.wars', summable(s)],
+    // Whoever has sailed has had all the rest as riddles on the way, and she is not one to know less than a card does.
+    ...(times(s, 'ended') ? ([
+      ['todo.week', late(s)], ['pend.weekend', f.courted && !f.weekend && !begun(s)], ['pend.thirst', !f.served && !thirsty(s)], ['pend.nights', NIGHTS.some(n => !asked(s, `last.${n}`))],
+      ['pend.speech', SPEECH.some(who => !asked(s, `${who}.speech`))], ['pend.rude', !wicked(s)], ['pend.war', !asked(s, 'wars.mine') && !summable(s)], ['pend.gap', !asked(s, 'gap')]
+    ] as const) : [])
   ];
   return all.filter(([, open]) => open).map(([line]) => line);
 }
@@ -126,7 +131,7 @@ function farewells(s: Story): Beat[] {
 
 /** The last of them, and then the sea. */
 const out = (s: Story): Beat[] => [
-  ...say('hamish', 'bye.hamish'), ...(s.flags.against ? say('crowd', 'bye.butcher') : []), ...wishes(s), ...say('crowd', 'bye.crowd'),
+  ...say('hamish', 'bye.hamish'), ...wishes(s), ...say('crowd', 'bye.crowd'),
   ...paco('sail.paco'), ...say('crowd', 'sail.fernando'), ...paco('sail.yes'),
   ...aboardFirst(s), ...say('captain', 'sail.sit'), ...paco('sail.litres'), ...say('captain', 'sail.damp'),
   ...say('title', 'sail.knock'), ...paco('sail.new'), ...say('captain', 'sail.knows'),

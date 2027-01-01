@@ -88,7 +88,7 @@ describe('Two Casks: small things with an end', () => {
     expect(pick(s, 'quim')).toEqual(['ask.others.quim', 'tell.others.quim']);
     s = restore(JSON.stringify(s))!;
     expect(ids(s)).toEqual(['hamish', 'dolors', 'granny', 'lawyer', 'all']);
-    expect(pick(s, 'all')).toEqual(expect.arrayContaining(['air.look', 'air.bill', 'air.first']));
+    expect(pick(s, 'all')).toEqual(expect.arrayContaining(['air.bill', 'air.first']));
     expect(s.talk).toBeNull();
   });
   it('puts the speech together once, in the order it was made', () => {

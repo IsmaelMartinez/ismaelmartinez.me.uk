@@ -322,20 +322,30 @@ const STANCE = [2.5, -3.5] as const;
 
 const THIGH = 6.7;
 const SHIN = 6.6;
-/** A cask down a trouser leg: a ball of denim with two hoops showing through. */
+/*
+ * A cask down a trouser leg, in denim: 0 what lies over a hoop, 1 to 3 from the light to the dark,
+ * 4 what is under a hoop and in a fold, 5 the seam down the outside of it.
+ */
+const BARREL = rowsOf(`
+  ...112223...
+  ..11122233..
+  .1111222533.
+  000001222333
+  444444444444
+  111142225333
+  111412225333
+  114112225433
+  000001222333
+  444444444444
+  .1112222533.
+  ..11222533..
+  ...222333...`);
+/** With its staves straight, its hoops standing out, and the cloth pulled tight between the two. */
 export function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
-  const [rx, ry] = [5.8, 5.6];
   sheet.next();
-  for (let y = -8; y <= 8; y++) {
-    for (let x = -8; x <= 8; x++) {
-      const [u, v] = [x / rx, y / ry];
-      if (Math.abs(u) ** 2.4 + Math.abs(v) ** 2.4 > 1) continue;
-      const lit = u * 0.75 + v * 0.6;
-      const hoop = Math.abs(y - Math.round(u * u * -1.4) + 3) < 0.5 || Math.abs(y - Math.round(u * u * -1.4) - 3) < 0.5;
-      const base = lit < -0.5 ? c[0] : lit > 0.42 ? c[2] : c[1];
-      sheet.dot(cx + x, cy + y, hoop ? towards(base, DUSK, 0.34) : y === -2 || y === 4 ? towards(base, SUN, 0.16) : base);
-    }
-  }
+  const tones = [towards(c[0], SUN, 0.2), c[0], c[1], c[2], towards(c[2], DUSK, 0.3), towards(c[2], DUSK, 0.12)];
+  const [x, y] = [Math.round(cx) - 6, Math.round(cy) - 6];
+  BARREL.forEach((row, j) => [...row].forEach((q, i) => q !== '.' && sheet.dot(x + i, y + j, tones[Number(q)])));
 }
 
 export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean, shod = false): void {

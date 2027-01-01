@@ -19,6 +19,7 @@ import { PLUMBER } from './plumber';
 import { rowsOf } from './puppet';
 import type { Frame } from './render';
 import { paintFar, paintPlace } from './scene';
+import { drawBishop, drawCloth, drawDolors, drawPlunger, drawQuim, drawWelly } from './shouters';
 import { signed } from './signs';
 import type { Speaker } from './story';
 import { picture } from './tones';
@@ -26,7 +27,7 @@ import { ramonAs } from './trolls';
 
 /** The goodbyes, in the order they are shouted in. */
 export const SHOUTS: readonly LineKey[] = [
-  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.plumber', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'bye.butcher', 'bye.lawyer', 'bye.crowd',
+  'bye.nuria', 'bye.gap', 'bye.quim', 'bye.fisher', 'bye.fisher2', 'bye.fisher3', 'bye.dolors', 'bye.dolors2', 'bye.donkey', 'bye.plumber', 'bye.gerald', 'bye.gerald2', 'bye.piper', 'bye.best', 'bye.troll', 'bye.angels', 'bye.granny', 'bye.hamish', 'teeth.sail', 'teeth.sail3', 'bye.lawyer', 'bye.crowd',
   'sail.fernando'
 ];
 /** What Ramon has kept is said again word for word, and he is still there while he says it. */
@@ -83,11 +84,11 @@ function sky(c: Ctx, high: boolean): void {
 /** Which stretch of the quay each of them has come down to. */
 const STANDS: Partial<Record<LineKey, number>> = {
   'bye.quim': 420, 'bye.fisher': 900, 'bye.fisher2': 932, 'bye.fisher3': 900, 'bye.dolors': 360, 'bye.dolors2': 360, 'bye.donkey': 850, 'bye.plumber': 600, 'bye.gerald': 160, 'bye.gerald2': 180,
-  'bye.piper': 330, 'bye.best': 610, 'bye.troll': 610, 'bye.hamish': 690, 'bye.butcher': 240, 'bye.lawyer': 470, 'bye.crowd': 300
+  'bye.piper': 330, 'bye.best': 610, 'bye.troll': 610, 'bye.hamish': 690, 'bye.lawyer': 470, 'bye.crowd': 300
 };
 /** Neighbours a step behind whoever is shouting, since nobody comes down to a quay alone: where, and which. */
 const BESIDE: Partial<Record<LineKey, readonly (readonly [x: number, who: number])[]>> = {
-  'bye.quim': [[-66, 4]], 'bye.fisher': [[54, 1], [76, 6]], 'bye.fisher2': [[-52, 2], [-76, 7]], 'bye.fisher3': [[54, 1], [76, 6]], 'bye.dolors': [[-60, 5], [32, 3]], 'bye.dolors2': [[-66, 5]], 'bye.plumber': [[-66, 2], [22, 8]],
+  'bye.quim': [[-66, 4]], 'bye.fisher': [[54, 1], [76, 6]], 'bye.fisher2': [[-52, 2], [-76, 7]], 'bye.fisher3': [[54, 1], [76, 6]], 'bye.dolors': [[-60, 5], [32, 3]], 'bye.dolors2': [[-66, 5]], 'bye.plumber': [[-66, 2]],
   'bye.gerald': [[66, 1], [-60, 6]], 'bye.gerald2': [[-64, 6], [58, 1]], 'bye.troll': [[-74, 3], [64, 7]], 'bye.best': [[-74, 3], [64, 7]], 'bye.hamish': [[-70, 0]], 'bye.lawyer': [[-60, 8], [66, 2]], 'bye.donkey': [[62, 4]]
 };
 function quay(c: Ctx, key: LineKey, t: number): void {
@@ -134,28 +135,6 @@ function nearer(c: Ctx, [x, y]: readonly [x: number, y: number], draw: (c: Ctx) 
 }
 
 const NOTE = ['♪', '♪'];
-const GLOVE = rowsOf(`
-  .y.y.y..
-  .y.y.yy.
-  .yyyyyy.
-  yyyyyyo.
-  oyyyyyo.
-  .oyyyo..
-  ..yyyo..
-  .YYYYY..
-  ..yyo...
-  ..yyo...`);
-const GLOVES = { y: '#ffd94f', o: '#d99a35', Y: '#fff2a8' };
-const TOWEL = rowsOf(`
-  .wwwwwwwwwww
-  wwwwwwwwwwwW
-  rrrrrrrrrrrr
-  wwwwwwwwwwwW
-  wwwwwwwwwwWW
-  rrrrrrrrrrrr
-  WwwwwwwwwwWW
-  .WWwwwwWWWW.
-  ...WWWW.....`);
 const BROGUE = rowsOf(`
   .....bBBb...
   ....bb..bb..
@@ -164,27 +143,11 @@ const BROGUE = rowsOf(`
   bbbbbbbwbbd.
   bbbbbbbbbbd.
   kkkkkkkk.kk.`);
-const PLUM = rowsOf(`
-  .rrr...rrr...rrr.
-  rRrrrrrRrrrrrRrrr
-  rrrrd.rrrrd.rrrrd
-  .rdd...rdd...rdd.`);
-const WELLY = rowsOf(`
-  .ggggG...
-  .GGGGG...
-  .eggGG...
-  .eggGG...
-  .eggGG...
-  .eggGGg..
-  .egggGGG.
-  .egggggGG
-  .kkkkkkkk`);
-
 function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   if (key === 'bye.nuria') {
     // As high as it goes, so that he can see who it is from.
     sky(c, true);
-    drawTower(c, -8, 214, true, false, t, talking ? 'speaks' : 'reaches');
+    drawTower(c, -8, 214, true, null, t, talking ? 'speaks' : 'reaches');
     const [bx, by] = [38, -34 + Math.round(Math.sin(t * 5)) * 2];
     stroke(c, '#6a3f30', 5, talking ? 0 : 7, 18, 26, by + 14);
     stroke(c, '#eec4a0', 3, talking ? 0 : 7, 18, 26, by + 14);
@@ -195,6 +158,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     return;
   }
   if (key === 'bye.gap') return thirdRow(c, t, 0.42);
+  if (key === 'teeth.sail' || key === 'teeth.sail3') return drawBishop(c, t, talking, key === 'teeth.sail3');
   if (key === 'bye.angels') {
     // Straight enough for the two of them.
     sky(c, false);
@@ -243,23 +207,8 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
   }
   quay(c, key, t);
   if (key === 'bye.quim') {
-    // One for the road, and one for whoever is not here to have his.
-    nearer(c, [0, 10], n => {
-      person(n, 0, FEET, CAST.quim, { face: 1, clock: t, talking, arms: 'up' });
-      for (const side of [-1, 1]) {
-        const [x, y] = [side * 24 - 6, -34];
-        slab(n, '#4a3050', x - 2, y - 2, 16, 22);
-        slab(n, '#e09a34', x, y + 4, 12, 14);
-        slab(n, '#ffc862', x, y + 4, 4, 14);
-        slab(n, '#a8622c', x + 10, y + 4, 2, 14);
-        slab(n, '#fff6e4', x, y, 12, 4);
-        // Four fingers round it.
-        slab(n, '#4a3050', x - 2, y + 11, 16, 9);
-        slab(n, '#eab08c', x, y + 12, 12, 7);
-        slab(n, '#ffd2b0', x, y + 12, 12, 2);
-        slab(n, '#b87458', x + 2, y + 15, 10, 1);
-      }
-    });
+    // One for the road, and one that he is having for whoever is not here to have his.
+    drawQuim(c, t, talking);
   } else if (key === 'bye.donkey') {
     // Three steps, and a turn, with as much of a partner as there is.
     const beat = Math.floor(t * 2.4) % 6;
@@ -294,16 +243,6 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
       for (let y = -36; y < -46 + long; y += 6) slab(c, y > -48 + long ? '#b23f3c' : '#8a7f96', 32, y, 12 + ((y * 7) % 9 + 9) % 9, 2);
       slab(c, '#b23f3c', 32, -50 + long, 20, 4);
     });
-  } else if (key === 'bye.butcher') {
-    // Nobody has ever seen any of them before.
-    nearer(c, [0, -4], c => {
-      for (let i = 0; i < 5; i++) person(c, (i - 2) * 34, FEET + (i % 2) * 6, passer(i + 3), { face: i < 2 ? 1 : -1, clock: t + i, talking, arms: i % 2 ? 'fold' : 'hold' });
-      for (let i = 0; i < 4; i++) {
-        const y = 16 + Math.round(Math.sin(i * 1.9 + t * 2) * 1.5) * 2;
-        picture(c, PLUM, { r: '#b0443c', R: '#f09a7c', d: '#6e2230' }, -70 + i * 34, y);
-        slab(c, '#5a2a34', -70 + i * 34 - 2, y + 3, 4, 2);
-      }
-    });
   } else if (key === 'bye.fisher2') {
     drawBoat(c, 56, 40 + Math.round(Math.sin(t * 2)) * 2);
     nearer(c, [-10, 22], c => {
@@ -320,36 +259,27 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     oval(c, '#5a4a56', -59, 43, 10, 4);
     nearer(c, [8, 34], c => {
       person(c, 4, FEET, JAUME, { face: 1, clock: t, talking });
-      // The other one of a pair. There is always another one.
-      picture(c, WELLY, { g: '#4fa65e', G: '#2f7040', e: '#8fd08a', k: '#1d3a2a' }, -30, -50 - Math.round(Math.sin(t * 6)), j => (Math.sin(t * 6) > 0 ? 0 : j < 4 ? 1 : 0));
     });
-  } else if (key === 'bye.dolors' || key === 'bye.dolors2') {
-    const cries = key === 'bye.dolors2';
-    drawDonkey(c, cries ? 64 : 76, FEET - 4, false, t, cries ? 'down' : 'easy');
-    nearer(c, cries ? [20, 10] : [44, 36], c => {
-      person(c, -14, FEET, CAST.dolors, { face: 1, clock: t, talking, arms: cries ? 'fold' : 'up' });
-      if (cries) {
-        // Two fountains, and the town has only the one.
-        for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
-          const k = (t * 1.1 + i / 12) % 1;
-          slab(c, i % 3 ? '#5fb8e0' : '#e2f8ff', -10 + side * (8 + k * 44), -34 - Math.sin(k * 2.6) * 34 + k * 90, k < 0.2 ? 4 : 6, k < 0.2 ? 4 : 6);
-        }
-        for (const [x, w] of [[-52, 16], [28, 18]]) {
-          oval(c, '#5fb0d0', x, FEET + 6, w + Math.sin(t * 5) * 2, 4);
-          oval(c, '#a8e0f0', x - 2, FEET + 5, w * 0.6, 2);
-        }
-      }
-      const lean = Math.round(Math.sin(t * 8) * 2);
-      picture(c, GLOVE, GLOVES, cries ? -10 : -44, cries ? -2 : -50, cries ? undefined : j => Math.round((lean * (9 - j)) / 9));
+    // The other one of a pair. There is always another one.
+    drawWelly(c, t, -42, -4);
+  } else if (key === 'bye.dolors2') {
+    // Two fountains, and the town has only the one.
+    drawDonkey(c, 68, FEET - 4, false, t, 'down');
+    drawDolors(c, t, talking);
+  } else if (key === 'bye.dolors') {
+    drawDonkey(c, 76, FEET - 4, false, t, 'easy');
+    nearer(c, [44, 36], c => {
+      // A finger for each half of it, and in between the glass goes on being dried.
+      person(c, -8, FEET, CAST.dolors, { face: 1, clock: t, talking: talking && t % 2.6 > 1.3, arms: 'hold' });
     });
   } else if (key === 'bye.plumber') {
     // All of him, and the towel.
     drawVan(c, 60, FEET - 8, t);
     nearer(c, [22, 24], c => {
       person(c, -20, FEET + 8, PLUMBER.waves, { face: 1, clock: t, talking });
-      const swing = Math.round(Math.sin(t * 7) * 4);
-      picture(c, TOWEL, { w: '#fff6e0', W: '#d8c9b8', r: '#d9443f' }, 6, -32 - Math.abs(swing), j => Math.round((swing * j) / 9));
     });
+    drawPlunger(c, t, 38, -14);
+    drawCloth(c, -40, 30);
   } else if (key === 'bye.gerald') {
     // As far as there is quay.
     const run = Math.min(1, age / 1.3);
@@ -413,7 +343,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
 /** The tower from the second row up, with the one in the middle of it who is not there. */
 function thirdRow(c: Ctx, t: number, seen: number): void {
   sky(c, true);
-  drawTower(c, 0, 98, true, false, t, 'reaches', undefined, seen);
+  drawTower(c, 0, 112, true, null, t, 'reaches', undefined, seen);
 }
 
 /** The same place in it, from the window of the only house that can see it: over the kitchen, so that whoever is in there is in the picture too. */
@@ -508,7 +438,7 @@ export function drawSpyglass(ctx: Ctx, f: Frame, says: (who: Speaker) => boolean
   if (!key) return;
   const age = f.still ? 9 : f.line!.age;
   const t = f.still ? 0.4 : f.clock;
-  const talks = (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey', 'plumber'] as const).some(says);
+  const talks = key === 'teeth.sail' || (['nuria', 'fisher', 'dolors', 'gerald', 'piper', 'troll', 'gordon', 'hamish', 'crowd', 'quim', 'granny', 'lawyer', 'donkey', 'plumber'] as const).some(says);
   through(ctx, VIEW, t, f.still ? 1 : Math.min(1, 0.3 + age * 4), c => scene(c, key, { t, age, talking: talks }));
 }
 

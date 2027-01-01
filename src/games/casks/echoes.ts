@@ -68,7 +68,7 @@ const AT_ONCE = 2;
 function untold(s: Story): LineKey[] {
   const f = s.flags;
   const main: LineKey = !knowsHat(s) ? 'todo.owe' : !f.hat ? 'todo.hat' : !f.washed ? 'todo.hill' : !f.against ? 'todo.tide' : late(s) ? 'todo.week' : 'todo.none';
-  const others = [...(unasked(s) ? (['todo.sink'] as const) : []), ...pending(s)];
+  const others = [...(unasked(s) ? (['todo.sink'] as const) : []), ...pending(s).filter(line => line !== main)];
   // Nobody is finished who has somebody waiting for him, whether he has been told of it or not.
   return [...(main === 'todo.none' && others.length ? [] : [main]), ...others.filter(line => !HEARD[line] || HEARD[line](s))].filter(line => !asked(s, line));
 }

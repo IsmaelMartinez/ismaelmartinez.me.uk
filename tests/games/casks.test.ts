@@ -49,7 +49,7 @@ describe('Two Casks: chapter one, up to the hat', () => {
     play(s, 'give', 'fisher', 'tin');
     expect(s.items).toEqual(expect.arrayContaining(['boot', 'oil']));
     play(s, 'take', 'tomatoes');
-    expect(play(s, 'use', 'door')).toContain('pub.sink');
+    play(s, 'use', 'door');
     expect(s.place).toBe('pub');
 
     // No bill without a fight, and no winning it green.

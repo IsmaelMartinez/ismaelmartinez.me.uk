@@ -300,8 +300,8 @@ function block(ctx: Ctx): void {
   slab(ctx, '#c4905e', 798, 236, 30, 2);
 }
 
-/** In the light there is of a day like that, or with the sun let in. */
-function room(ctx: Ctx, sun: boolean): void {
+/** In the light there is of a day like that, or with the sun let in, or with the shutter up on a day that has none. */
+function room(ctx: Ctx, sun: boolean | 'dull'): void {
   walls(ctx);
   ceiling(ctx);
   floor(ctx);
@@ -323,7 +323,14 @@ function room(ctx: Ctx, sun: boolean): void {
   scales(ctx);
   urn(ctx);
   block(ctx);
-  if (sun) {
+  if (sun === 'dull') {
+    // Grey as far as the door mat, and the lamps for the rest.
+    light(ctx, SUNNY, (x, y) => {
+      const pane = y > 143 ? 0.8 - Math.hypot((x - 96) / 2.2, y - 150) / 34 : 0;
+      const lamp = 1.7 - Math.hypot(x - LAMP[0] / 2, (y - 66) * 0.8) / 40;
+      return 3.05 + Math.max(0, pane, lamp) - Math.max(0, Math.hypot(x - 210, (y - 100) * 1.3) - 130) / 60 - corners(x, y, WIDE / PIXEL) * 0.9;
+    });
+  } else if (sun) {
     // It comes in by the window and goes as far as it can.
     light(ctx, SUNNY, (x, y) => {
       const k = near((y - 42) / 138);
@@ -342,8 +349,9 @@ function room(ctx: Ctx, sun: boolean): void {
 export const butcherRoom = (ctx: Ctx): void => room(ctx, false);
 
 /** The same with the sun in it, of which `up` is let go up, as a curtain does. */
-export function sunlit(ctx: Ctx, up: number): void {
-  const all = () => once(ctx, 'butcher sun', 0, 0, WIDE, H, c => room(c, true));
+export function sunlit(ctx: Ctx, up: number, weather: Weather = 'sun'): void {
+  const dull = weather === 'rain' || weather === 'fog';
+  const all = () => once(ctx, dull ? 'butcher dull' : 'butcher sun', 0, 0, WIDE, H, c => room(c, dull ? 'dull' : true));
   if (up >= 1) return all();
   const top = Math.round((H * (1 - up)) / PIXEL) * PIXEL;
   within(ctx, 0, top, WIDE, H - top, all);
@@ -672,8 +680,8 @@ export function chalked(ctx: Ctx, after: boolean): void {
     say('today', 100, '#fff6dc');
     picture(ctx, BOWL, { w: '#d5e6dc', s: '#ff9a5c' }, 261, 101);
     slab(ctx, '#7a9a88', 240, 117, 64, 1);
-    say('after', 131, '#fff6dc');
-    picture(ctx, BOWL, { w: '#a9c4b8', s: '#c47a50' }, 261, 133);
+    say('after', 133, '#fff6dc');
+    picture(ctx, BOWL, { w: '#a9c4b8', s: '#c47a50' }, 261, 136);
     return;
   }
   say('tuesday', 100, '#ffe08a');

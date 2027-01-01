@@ -3,12 +3,12 @@ import { words } from './brush';
 import { glow, oval, PIXEL, poly, slab, stamp, stroke, type Ctx } from './pixels';
 import type { LineKey } from './lines/en';
 import { figure, ramp, rgb, Sheet, towards, DUSK, SUN, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
-import { arm as sleeved, crease, facet, farOf, hand as palmed, leg, shank, shoe, tonesOf, type Grip, type Size } from './limbs';
+import * as body from './body';
+import { between, go, mat, poly as cut, tube, type Mat, type Spot } from './body';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { picture } from './tones';
 
 type Paints = Readonly<Record<string, Paint>>;
-type At = readonly [number, number];
 
 const INK: Paint = [36, 24, 42];
 const WHITE: Paint = [255, 253, 246];
@@ -19,8 +19,17 @@ function say(rows: string[], from: number, open: string | undefined): void {
   if (open) rowsOf(open).forEach((r, i) => (rows[from + i] = r));
 }
 
-/** Planes by where they hang from: what a trunk is cut out of. */
-const cutter = (sheet: Sheet, x: number, y: number) => (tone: Paint, ...pts: number[]) => facet(sheet, tone, ...pts.map((v, i) => v + (i % 2 ? y : x)));
+/** Where an arm stops so that the hand on the end of it is at `to`. */
+const short = (elbow: Spot, to: Spot, by: number): Spot => {
+  const far = Math.hypot(to[0] - elbow[0], to[1] - elbow[1]) || 1;
+  return go(to, [(elbow[0] - to[0]) / far, (elbow[1] - to[1]) / far], by);
+};
+/** An arm from the shoulder to where the hand is to be, in a sleeve that is rolled up unless it has a cuff on the end of it. */
+function reaches(sheet: Sheet, { from, elbow, to, sleeve, skin, w, grip, cuff, far, flip, roll = 0.2, thick = w * 0.84 }: { roll?: number; thick?: number; from: Spot; elbow: Spot; to: Spot; sleeve: Mat; skin: Mat; w: number; grip?: body.HandName; cuff?: Mat; far?: boolean; flip?: boolean }): void {
+  // The bare forearm goes in whole first: what is left of it round a sleeve can fall short of it.
+  if (!cuff) body.paint(sheet, tube([elbow, short(elbow, to, 1.6)], [thick - 0.4, w * 0.68 - 0.6]), skin, { far });
+  body.arm(sheet, { shoulder: from, elbow, wrist: short(elbow, to, 1.6), sleeve, skin, widths: [w, thick, w * 0.68], cuff, to: cuff ? 1 : roll, grip, far, flip });
+}
 
 const CRUMB = { c: '#8a4f2c', C: '#d99a54', b: '#fbe6bc', t: '#e2553f', T: '#ff8a68', o: '#d8b23c', k: '#4a2634' };
 const CRUST = rowsOf('.kkkkk. kCCCCck kbTtbk. .kkkk..');
@@ -32,8 +41,8 @@ const HELD = { whole: [WHOLE, turnedRound(WHOLE)], bitten: [BITTEN, turnedRound(
 /** What was made for her: whole, then with a bite out of it, and at last a crust at the end of an arm. */
 export function sandwiched(ctx: Ctx, line: LineKey | null, age: number, face: 1 | -1): void {
   if (line !== 'feed.good' && line !== 'feed.over') return;
-  if (line === 'feed.over') return picture(ctx, CRUST, CRUMB, 834, 216);
-  picture(ctx, HELD[age > 0.5 ? 'bitten' : 'whole'][face < 0 ? 0 : 1], CRUMB, 825 + face * 15 - 13, 241);
+  if (line === 'feed.over') return picture(ctx, CRUST, CRUMB, 834, 204);
+  picture(ctx, HELD[age > 0.5 ? 'bitten' : 'whole'][face < 0 ? 0 : 1], CRUMB, 825 + face * 15 - 13, 229);
 }
 
 /** Pleats, each with a side to the light and a corner at the hem, and the lines of a tartan that step where they cross one; and a flat front with an edge to it. */
@@ -117,35 +126,27 @@ const HAMISH_OPEN = {
   .BcBcCMMMMMMCcBC..
   .BccBcCTTTTCBccC..`
 };
-const LINEN: Ramp = [rgb('#fffaf0'), rgb('#ece0d0'), rgb('#b8a6aa')];
-const FAR_LINEN: Ramp = [rgb('#d9ccc2'), rgb('#c2b3b0'), rgb('#8c7c90')];
-const HAMISH_ARM: Ramp = [rgb('#fac8a0'), rgb('#e0a27a'), rgb('#a25c48')];
-const HAMISH_FAR: Ramp = [rgb('#dba680'), rgb('#c08463'), rgb('#824a42')];
-const RED = ramp('#c9453d');
-const BROGUE: Ramp = [rgb('#7c5a48'), rgb('#4c3630'), rgb('#2c2028')];
-const SOCK: Ramp = [rgb('#fffaf0'), rgb('#e0d4c4'), rgb('#a2929c')];
+const LINEN = mat('#5e4a62 #b8a6aa #e6dacf #fffaf0');
+const HAMISH_SKIN = mat('#6b382c #a25c48 #e0a27a #fac8a0');
+const BROGUE = mat('#1c121a #2c2028 #4c3630 #7c5a48');
+const SOCK = mat('#6e5a68 #a2929c #e0d4c4 #fffaf0');
+const BELT = mat('#17101a #241a28 #3a2c34 #5a4652');
 
-/** A shirt with room in it, which he fills, open at the neck, with a lace that has given up. */
-function barrelled(sheet: Sheet, top: number): void {
-  const c = tonesOf(LINEN);
-  const f = cutter(sheet, 0, top);
-  sheet.next();
-  f(c[1], -7, 0, 7, 0, 12, 2, 14, 7, 13, 11, 10, 15, -9, 15, -12, 11, -12, 4, -10, 1);
-  f(c[0], -7, 0, 1, 0, -3, 5, -9, 9, -8, 15, -9, 15, -12, 11, -12, 4, -10, 1);
-  f(c[3], 9, 1, 12, 2, 14, 7, 13, 11, 10, 15, 5, 15, 9, 9);
-  // Under the chest, where it is tucked into the belt and hangs over it.
-  f(c[2], -6, 9, 0, 10, 8, 9, 9, 10, 0, 12, -7, 10);
-  f(c[2], 1, 12, 9, 11, 7, 15, 1, 15);
-  for (const x of [-7, -2, 4]) crease(sheet, c[3], x, top + 14, x + 1, top + 12);
+/** A shirt with room in it, which he fills, open at the neck, with a lace that has given up, and a belt that it hangs over. */
+function barrelled(sheet: Sheet, top: number, waist: number): void {
+  const t: body.Torso = { top: [0.5, top], hem: [0.5, waist + 1], sh: 14.5, waist: 12, low: 12, belly: 2.5 };
+  const on = body.torso(sheet, t, LINEN);
   // What there is under it, and it is warm there.
-  f(HAMISH.d, -1, 3, 5, 3, 3, 9, 2, 10, 1, 9);
-  f(HAMISH.c, 0, 5, 4, 5, 2, 9);
-  crease(sheet, HAMISH.L, 0, top + 7, 4, top + 7);
-  sheet.next();
-  f(HAMISH.K, -9, 14, 11, 14, 11, 17, -9, 17);
-  f(HAMISH.Q, 6, 14, 11, 14, 11, 17, -9, 17, -9, 16, 6, 16);
-  f(HAMISH.G, 0, 14, 4, 14, 4, 17, 0, 17);
-  f(HAMISH.K, 1, 15, 3, 15, 3, 16, 1, 16);
+  const chest = body.front(sheet, on, t, HAMISH_SKIN, { fx: 1.5, top: 4, low: 0.5, bottom: top + 11 });
+  body.dots(sheet, HAMISH_SKIN, 1, [[1, top + 5], [3, top + 6], [2, top + 8]], chest);
+  body.line(sheet, LINEN, 0, [0, top + 8], [4, top + 8], on);
+  // Where it is tucked in and hangs over.
+  body.line(sheet, LINEN, 1, [-8, waist - 5], [-2, waist - 4], on);
+  body.line(sheet, LINEN, 1, [4, waist - 4], [10, waist - 6], on);
+  body.paint(sheet, cut([-11.5, waist - 3], [13.5, waist - 3], [13.5, waist + 1], [-11.5, waist + 1]), BELT);
+  sheet.piece();
+  sheet.box(0, waist - 3, 4, 4, HAMISH.G);
+  sheet.box(1, waist - 2, 2, 2, HAMISH.K);
 }
 
 /**
@@ -159,8 +160,8 @@ export function hamish(m: Moment, caber?: Caber): Picture {
   const sheet = new Sheet(m.face);
   const up = m.arms === 'up' || caber === 'lets';
   const bent = caber === 'winds';
-  const waist = m.sitting ? 0 : bent ? -21 : up ? -28 : -26;
-  const top = waist - 17 - m.breath;
+  const waist = m.sitting ? 0 : bent ? -27 : up ? -34 : -32;
+  const top = waist - 18 - m.breath;
   const turn = m.phase === null ? 0 : (m.phase / 16) * Math.PI * 2;
   if (!m.sitting) {
     for (const near of [false, true]) {
@@ -168,42 +169,38 @@ export function hamish(m: Moment, caber?: Caber): Picture {
       const swing = m.phase === null ? 0 : Math.sin(turn) * on;
       const lift = m.phase === null ? 0 : Math.round(Math.max(0, Math.cos(turn) * on) * 3);
       // His weight is on the near one, unless there is a tree in his arms.
-      const x = m.phase === null ? (near ? -6 : 7) * (up || bent || caber === 'heaves' ? 1.3 : 1) : (near ? -2 : 2) + swing * 7;
-      const hip = near ? -5 : 6;
-      const knee: At = [(hip + x) / 2 + (bent ? 4 : m.phase === null && near ? 0 : 1), bent ? -9 : -10 - lift * 0.6];
-      shank(sheet, { hip: [hip, waist + 10], knee, foot: [x, -2 - lift], skin: near ? HAMISH_ARM : HAMISH_FAR, sock: near ? SOCK : farOf(SOCK), w: 6, from: 0.3 });
-      const bare = near ? HAMISH_ARM : HAMISH_FAR;
-      if (!bent) sheet.box(Math.round(knee[0]) - 3, Math.round(knee[1]) - 1, 2, 3, bare[near ? 0 : 1]);
+      const x = m.phase === null ? (near ? -7 : 8) * (up || bent || caber === 'heaves' ? 1.3 : 1) : (near ? -2 : 2) + swing * 7;
+      const hip: Spot = [near ? -5 : 6, waist + 9];
+      const ankle: Spot = [x, -2 - lift];
+      const knee: Spot = [(hip[0] + x) / 2 + (bent ? 4 : m.phase === null && near ? 0 : 1), bent ? -12 : -13 - lift * 0.6];
+      const calf = between(knee, ankle, 0.4);
+      body.paint(sheet, tube([hip, knee, calf, ankle], [9.4, 7, 8, 5]), HAMISH_SKIN, { far: !near, onto: near });
+      body.paint(sheet, tube([between(knee, ankle, 0.25), calf, ankle], [7.4, 8, 5.2]), SOCK, { far: !near });
       // A flash of red at the garter.
-      const over = near ? SOCK : farOf(SOCK);
-      sheet.next();
-      sheet.box(x - 4, -7 - lift, 8, 2, over[0]);
-      sheet.box(x + 1, -7 - lift, 3, 2, over[1]);
-      sheet.box(x + (near ? -4 : 2), -5 - lift, 2, 2, near ? RED[1] : RED[2]);
-      shoe(sheet, near ? BROGUE : farOf(BROGUE), INK, x, -lift, { tip: swing < -0.3 && lift > 0 });
+      body.paint(sheet, cut([x - 4, calf[1] - 3], [x + 4, calf[1] - 3], [x + 4, calf[1] - 1], [x - 4, calf[1] - 1]), SOCK, { far: !near });
+      sheet.box(x + (near ? -4 : 2), calf[1] - 1, 2, 3, HAMISH.r);
+      body.shoe(sheet, swing < -0.3 && lift > 0 ? 'toedown' : 'flat', x, -lift, BROGUE, !near);
     }
-    kilt(sheet, waist, 13, -10, 12, 3, { base: rgb('#3a7a5a'), band: rgb('#24425a'), line: rgb('#e0a83e') }, up ? -2 : Math.round(Math.sin(turn) * 1.5));
+    kilt(sheet, waist, 16, -11.5, 13.5, 2.5, { base: rgb('#3a7a5a'), band: rgb('#24425a'), line: rgb('#e0a83e') }, up ? -2 : Math.round(Math.sin(turn) * 1.5));
     draw(sheet, HAMISH, rowsOf(SPORRAN), -2 - (up ? 1 : 0), waist + 3);
     for (const [x, y] of [[-6, 0], [-5, 1], [-4, 2], [9, 0], [8, 1], [7, 2]]) sheet.dot(x, waist + y, HAMISH.G);
   }
-  const reach = (side: 1 | -1, elbow: At, to: At, grip: Grip = 'fist', way: 1 | -1 = 1) => {
-    const from: At = [side < 0 ? -10 : 11, top + 5];
-    const e: At = [from[0] + elbow[0], from[1] + elbow[1]];
-    const h: At = [from[0] + to[0], from[1] + to[1]];
-    sleeved(sheet, { from, elbow: e, hand: h, sleeve: side < 0 ? LINEN : FAR_LINEN, skin: side < 0 ? HAMISH_ARM : HAMISH_FAR, w: 9, bare: 7, ends: 'rolled', grip, size: 2, way });
+  const reach = (side: 1 | -1, elbow: Spot, to: Spot, grip: body.HandName = 'fist', flip = false) => {
+    const from: Spot = [side < 0 ? -11.5 : 12.5, top + 5];
+    reaches(sheet, { from, elbow: [from[0] + elbow[0], from[1] + elbow[1]], to: [from[0] + to[0], from[1] + to[1]], sleeve: LINEN, skin: HAMISH_SKIN, w: 9.6, thick: 9.4, roll: 0.06, grip, far: side > 0, flip });
   };
   const s = m.phase === null ? 0 : Math.sin(turn) * 4;
   // Both hands are wanted in front of him, so neither is drawn yet.
   if (caber === 'covers') sheet.next();
   else if (caber === 'lets') reach(1, [8, -4], [13, -20], 'open');
-  else if (up) reach(1, [7, -6], [5, -23], 'open');
-  else if (bent || caber === 'heaves') reach(1, [3, 9], [10, 15]);
-  else if (caber === 'looks' || m.arms === 'hips' || m.arms === 'fold') reach(1, [8, 8], [0, 14]);
+  else if (up) reach(1, [7, -6], [5, -22], 'open');
+  else if (bent || caber === 'heaves') reach(1, [8, 12], [15, 15]);
+  else if (caber === 'looks' || m.arms === 'hips' || m.arms === 'fold') reach(1, [9, 7], [1, 17]);
   else if (m.arms === 'hold') reach(1, [7, 7], [11, -9 - m.lift]);
-  else if (m.talking) reach(1, [6, 8], [15, 3 - m.lift], 'palm');
-  else reach(1, [3, 8], [3 + s, 20], 'loose');
+  else if (m.talking) reach(1, [6, 9], [15, 4 - m.lift], 'palm');
+  else reach(1, [8, 8], [6 + s, 24]);
 
-  barrelled(sheet, top);
+  barrelled(sheet, top, waist);
 
   const rows = rowsOf(HAMISH_HEAD);
   say(rows, 15, up && !m.mouth ? HAMISH_OPEN[2] : HAMISH_OPEN[m.mouth as 1 | 2]);
@@ -221,18 +218,18 @@ export function hamish(m: Moment, caber?: Caber): Picture {
 
   if (caber === 'covers') {
     // One on top of the other, and as much of the beard as they will hold.
-    reach(1, [5, 8], [-9, 1], 'flat', -1);
-    reach(-1, [-5, 8], [9, -3], 'flat');
-  } else if (caber === 'lets') reach(-1, [-4, -7], [-3, -23], 'open');
-  else if (bent || caber === 'heaves') reach(-1, [-1, 11], [22, 13]);
+    reach(1, [5, 9], [-9, 1], 'flat', true);
+    reach(-1, [-5, 9], [9, -3], 'flat');
+  } else if (caber === 'lets') reach(-1, [-4, -7], [-3, -22], 'open');
+  else if (bent || caber === 'heaves') reach(-1, [4, 18], [28, 17]);
   // A hand like a shelf over his eyes, once he has wiped them.
   else if (caber === 'looks') reach(-1, [-9, -4], [5, -15], 'flat');
-  else if (up) reach(-1, [-7, -6], [-5, -23], 'open');
-  else if (m.arms === 'fold') reach(-1, [-5, 7], [6, -5 + m.lift]);
+  else if (up) reach(-1, [-7, -6], [-5, -22], 'open');
+  else if (m.arms === 'fold') reach(-1, [-5, 8], [6, -5 + m.lift]);
   else if (m.arms === 'hold') reach(-1, [-7, 7], [-11, -9 - m.lift]);
-  else if (m.arms === 'hips' && !m.talking) reach(-1, [-8, 9], [5, 12]);
-  else if (m.talking) reach(-1, [-4, 9], [9, 6], 'flat');
-  else reach(-1, [-4, 9], [-2 - s, 20], 'loose');
+  else if (m.arms === 'hips' && !m.talking) reach(-1, [-10, 8], [3, 16]);
+  else if (m.talking) reach(-1, [-4, 10], [9, 7], 'flat');
+  else reach(-1, [-8, 8], [-5 - s, 24]);
   return sheet.finish();
 }
 
@@ -272,52 +269,42 @@ const NURIA_OPEN = {
   ...dqMMMMMMM...
   ....dqTTTTs....`
 };
-const SHIRT: Ramp = [rgb('#c8566a'), rgb('#9c3148'), rgb('#5e1f40')];
-const FAR_SHIRT: Ramp = [rgb('#86304a'), rgb('#6e2642'), rgb('#481a38')];
-const GIRL: Ramp = [rgb('#fbd0aa'), rgb('#e6a67e'), rgb('#a4604c')];
-const FAR_GIRL: Ramp = [rgb('#deaa88'), rgb('#c68a68'), rgb('#8a5048')];
-const TROUSERS: Ramp = [rgb('#fffaec'), rgb('#eee4d4'), rgb('#b8aab0')];
-const FAR_TROUSERS: Ramp = [rgb('#ddd2c8'), rgb('#cabec0'), rgb('#968a9e')];
+const SHIRT = mat('#3a1430 #7a2444 #a83a52 #cc5c70');
+const GIRL = mat('#6b382c #a4604c #e6a67e #fbd0aa');
+const TROUSERS = mat('#5a4c60 #b8aab0 #e4d8ca #fffaec');
+const SASH = mat('#0e0a14 #1c1622 #352c3c #574a60');
+const PLIMSOLL = mat('#4a3026 #a88a6c #d9c6a4 #f0e2c4');
+const RED = ramp('#c9453d');
 
 /** A shirt a size too large, a sash a size too long, and the end of it. */
-function striker(sheet: Sheet, top: number, stands: boolean): void {
-  const c = tonesOf(SHIRT);
-  const f = cutter(sheet, 0, top);
-  // What is left over of the sash hangs where a pocket would be.
-  sheet.next();
-  if (stands) {
-    f(NURIA.K, -7, 8, -4, 8, -5, 15, -8, 15);
-    f(NURIA.J, -7, 8, -6, 8, -7, 15, -8, 15);
-    for (const x of [-8, -6]) sheet.box(x, top + 15, 1, 1, NURIA.K);
-  }
-  sheet.next();
-  f(c[1], -4, 0, 4, 0, 7, 2, 6, 8, -6, 8, -7, 2);
-  f(c[0], -4, 0, -1, 0, -4, 5, -5, 8, -6, 8, -7, 2);
-  f(c[3], 5, 1, 7, 2, 6, 8, 3, 8, 4, 4);
-  crease(sheet, c[3], -2, top + 7, 0, top + 5);
-  f(NURIA.W, -1, 0, 4, 0, 2, 3);
-  f(NURIA.t, 2, 0, 4, 0, 2, 3);
-  sheet.next();
-  f(NURIA.K, -6, 7, 6, 7, 6, 11, -6, 11);
-  f(NURIA.J, -6, 7, -2, 7, 1, 11, -2, 11, -4, 9, -6, 9);
-  f(NURIA.Q, 3, 7, 6, 7, 6, 11, 4, 11);
+function striker(sheet: Sheet, top: number, waist: number, stands: boolean): void {
+  const t: body.Torso = { top: [0.5, top], hem: [0.5, waist + 1], sh: 6.4, waist: 5, low: 5.8 };
+  const on = body.torso(sheet, t, SHIRT);
+  body.front(sheet, on, t, body.WHITE, { top: 2.4, low: 0.4, bottom: top + 4 });
+  body.line(sheet, SHIRT, 1, [-3, top + 6], [-1, top + 4], on);
+  body.paint(sheet, cut([-5.5, waist - 2], [6.5, waist - 2], [6.5, waist + 1], [-5.5, waist + 1]), SASH);
+  // What is left over of it hangs down her front, fringe and all.
+  if (!stands) return;
+  sheet.piece();
+  body.paint(sheet, cut([-8, waist - 2], [-4, waist - 1], [-5, waist + 4], [-8, waist + 4]), SASH);
+  for (const x of [-8, -6]) sheet.box(x, waist + 4, 1, 2, SASH[2]);
 }
 
 export function nuria(m: Moment): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? 0 : -13;
-  const top = hip - 10 - m.breath;
+  const hip = m.sitting ? 0 : -15;
+  const top = hip - 15 - m.breath;
   if (!m.sitting) for (const near of [false, true]) {
     // One foot out, for tapping.
     const turn = m.phase === null ? null : (m.phase / 16) * Math.PI * 2;
     const on = near ? 1 : -1;
-    const x = turn === null ? (near ? -3 : 5) : (near ? -1 : 1) + Math.sin(turn) * on * 5;
+    const x = turn === null ? (near ? -3.5 : 5) : (near ? -1 : 1) + Math.sin(turn) * on * 5;
     const lift = turn === null ? 0 : Math.round(Math.max(0, Math.cos(turn) * on) * 2);
-    const cloth = near ? TROUSERS : FAR_TROUSERS;
-    leg(sheet, { hip: [near ? -3 : 3, hip + 1], knee: [((near ? -3 : 3) + x) / 2 + (turn === null ? 0 : 1), -7 - lift / 2], foot: [x, -3 - lift], cloth, w: 5, hem: 4 });
-    shoe(sheet, ramp('#d9c6a4', '#a88a6c'), NURIA.g, x, -lift, { small: true, tip: lift > 0 && turn !== null && Math.sin(turn) * on < -0.3 });
+    const hx = near ? -2.5 : 2.5;
+    body.leg(sheet, { hip: [hx, hip], knee: [(hx + x) / 2 + (turn === null ? 0.3 : 1), (hip - lift - 2) / 2], ankle: [x, -2 - lift], cloth: TROUSERS, widths: [6.4, 5.4, 4.6], far: !near });
+    body.shoe(sheet, lift > 0 && turn !== null && Math.sin(turn) * on < -0.3 ? 'toedown' : 'small', x, -lift, PLIMSOLL, !near);
     // The ribbon it is tied with.
-    sheet.box(x - 1, -2 - lift, 3, 1, near ? SHIRT[1] : FAR_SHIRT[1]);
+    sheet.box(x - 1, -2 - lift, 3, 1, RED[near ? 1 : 2]);
   }
   // Two plaits, tight enough to hang a ham from.
   for (const [x, out] of [[5, 1], [-6, -1]]) {
@@ -333,11 +320,11 @@ export function nuria(m: Moment): Picture {
   }
   // The arms are the strike.
   const folded = m.arms === 'fold' || m.arms === 'hold' || m.arms === 'down';
-  const y = top + 3;
-  const arm = (near: boolean, elbow: At, to: At, grip?: Grip, size: Size = 1) => sleeved(sheet, { from: [near ? -5 : 5, y], elbow, hand: to, sleeve: near ? SHIRT : FAR_SHIRT, skin: near ? GIRL : FAR_GIRL, w: 5, bare: 4, ends: 'rolled', grip, size });
-  if (m.arms === 'up') arm(false, [10, y - 5], [8, y - 15], 'fist');
-  else if (!folded || (m.talking && m.arms !== 'hold')) arm(false, [10, y + 4], [5, y + 9], 'fist', 0);
-  striker(sheet, top, !m.sitting);
+  const y = top + 4;
+  const arm = (near: boolean, elbow: Spot, to: Spot, grip: body.HandName = 'fist', flip = false) => reaches(sheet, { from: [near ? -5 : 5.5, y], elbow, to, sleeve: SHIRT, skin: GIRL, w: 4.4, grip, far: !near, flip });
+  if (m.arms === 'up') arm(false, [11.5, y - 4], [10.5, y - 16]);
+  else if (!folded || (m.talking && m.arms !== 'hold')) arm(false, [10, y + 5], [5, y + 10], 'fist', true);
+  striker(sheet, top, hip, !m.sitting);
   const rows = rowsOf(NURIA_HEAD);
   say(rows, 12, NURIA_OPEN[m.mouth as 1 | 2]);
   if (m.blink) {
@@ -345,13 +332,13 @@ export function nuria(m: Moment): Picture {
     rows[10] = rows[10].replace(/wk/g, 'll');
   }
   draw(sheet, NURIA, rows, -7, top - 13);
-  if (m.arms === 'up') arm(true, [-10, y - 5], [-8, y - 15], 'fist');
+  if (m.arms === 'up') arm(true, [-11.5, y - 4], [-10.5, y - 16]);
   else if (folded && (!m.talking || m.arms === 'hold')) {
     // One over the other, and a corner at either end.
-    arm(false, [9, y + 4], [-3, y + 6]);
-    arm(true, [-9, y + 4], [5, y + 4], 'flat');
-  } else if (m.talking) arm(true, [-6, y + 6], [8, y + 1 - m.lift], 'finger');
-  else arm(true, [-10, y + 4], [-4, y + 8], 'fist', 0);
+    arm(false, [9, y + 7], [-2, y + 6]);
+    arm(true, [-9, y + 6], [4, y + 6], 'flat');
+  } else if (m.talking) arm(true, [-6, y + 7], [8, y + 1 - m.lift], 'finger');
+  else arm(true, [-10, y + 6], [-4, y + 10]);
   return sheet.finish();
 }
 
@@ -397,11 +384,12 @@ const PIPER: Paints = {
   S: rgb('#efbc98'), s: rgb('#d9a07c'), d: rgb('#b87a5e'), n: rgb('#e8806c'), P: rgb('#ee8f7a'), p: rgb('#c9645a'), w: WHITE, k: INK, m: rgb('#5a2028'), M: rgb('#54142a'), T: rgb('#da6260'), E: rgb('#f7f0e0'),
   O: rgb('#6c8cb0'), o: rgb('#446488'), q: rgb('#2c4264'), W: rgb('#f1eadb'), G: rgb('#f0c86a'), K: rgb('#2a2230')
 };
-const JACKET: Ramp = [rgb('#86a4c4'), rgb('#4a6c94'), rgb('#28395f')];
-const FAR_JACKET: Ramp = [rgb('#4c6a8c'), rgb('#385272'), rgb('#22304e')];
-const PIPER_SKIN: Ramp = [rgb('#fac8a2'), rgb('#e0a27c'), rgb('#a05c4a')];
-const HOSE: Ramp = [rgb('#fffaf0'), rgb('#e0d4c4'), rgb('#a2929c')];
-const BAG: Ramp = [rgb('#7cba90'), rgb('#4a8a70'), rgb('#25504e')];
+const JACKET = mat('#1a2444 #28395f #4a6c94 #86a4c4');
+const PIPER_SKIN = mat('#6b382c #a05c4a #e0a27c #fac8a2');
+const HOSE = mat('#6e5a68 #a2929c #e0d4c4 #fffaf0');
+const DANCING = mat('#17101a #2a1e2c #4a3a46 #7a6874');
+const CUFF = mat('#6e5a58 #b4a294 #f1e6cc #fffaf0');
+const BAG = mat('#12302e #25504e #4a8a70 #7cba90');
 const PIPE = ramp('#4a3a46', '#2a1e2c');
 const DRONE = ramp('#7a5248', '#4a3036');
 const IVORY = rgb('#f1e6cc');
@@ -422,23 +410,21 @@ export function piper(m: Moment): Picture {
   const blowing = !m.talking && beat < 8;
   const squeeze = m.talking ? 1 : beat < 4 ? beat / 4 : beat < 8 ? 1 : 1 - (beat - 8) / 8;
   const full = m.talking ? 0 : Math.round(squeeze * 2);
-  const waist = m.sitting ? 0 : -20;
-  const top = waist - 10 - (blowing && beat > 1 ? 1 : 0);
+  const waist = m.sitting ? 0 : -25;
+  const top = waist - 12 - (blowing && beat > 1 ? 1 : 0);
   if (!m.sitting) {
     const tap = beat % 4 < 2 && !m.talking ? 1 : 0;
     for (const near of [false, true]) {
       const x = near ? -4 : 5;
-      const [skin, sock, leather] = near ? [PIPER_SKIN, HOSE, PIPE] : [farOf(PIPER_SKIN), farOf(HOSE), farOf(PIPE)];
-      shank(sheet, { hip: [near ? -4 : 4, -13], knee: [x + (near ? 0 : 1), -10], foot: [x, -2], skin, sock, w: 5, from: 0.24 });
-      sheet.next();
-      sheet.box(x - 3, -9, 6, 2, sock[0]);
-      sheet.box(x + 1, -9, 2, 2, sock[1]);
+      const knee: Spot = [x * 0.85 + (near ? 0 : 0.5), -12];
+      body.paint(sheet, tube([[near ? -3.5 : 4, waist + 6], knee, between(knee, [x, -2], 0.35), [x, -2]], [6.4, 4.6, 5.4, 3.4]), PIPER_SKIN, { far: !near, onto: near });
+      body.paint(sheet, tube([between(knee, [x, -2], 0.2), between(knee, [x, -2], 0.4), [x, -2]], [5.2, 5.4, 3.6]), HOSE, { far: !near });
+      body.paint(sheet, cut([x - 3, -11], [x + 3, -11], [x + 3, -9], [x - 3, -9]), HOSE, { far: !near });
       // The far one keeps time, by its toe.
-      if (near || !tap) shoe(sheet, leather, INK, x, 0);
-      else draw(sheet, { 1: leather[0], 2: leather[1], 3: leather[2], S: INK }, ['.....112.', '.112222SS', '11222SS..', 'SSSSS....'], x - 3, -3);
+      body.shoe(sheet, near || !tap ? 'flat' : 'toeup', x, 0, DANCING, !near);
       sheet.dot(x + 1, -2, IVORY);
     }
-    kilt(sheet, waist, 10, -7, 8, 2, { base: rgb('#a03448'), band: rgb('#54244a'), line: rgb('#f0c04c') });
+    kilt(sheet, waist, 12, -7, 8, 2, { base: rgb('#a03448'), band: rgb('#54244a'), line: rgb('#f0c04c') });
   }
   // Three drones over the shoulder, each with an opinion.
   const shake = m.talking ? 0 : [0, 1, 0, -1][beat & 3];
@@ -448,27 +434,23 @@ export function piper(m: Moment): Picture {
   }
 
   const y = top + 3;
-  const jacket = tonesOf(JACKET);
-  const f = cutter(sheet, 0, top);
-  sheet.next();
-  f(jacket[1], -4, 0, 5, 0, 7, 2, 8, 6, 7, 12, -6, 12, -7, 6, -7, 2);
-  f(jacket[0], -4, 0, -1, 0, -4, 6, -4, 12, -6, 12, -7, 6, -7, 2);
-  f(jacket[3], 5, 1, 7, 2, 8, 6, 7, 12, 4, 12, 5, 6);
-  crease(sheet, jacket[3], 2, top + 2, 2, top + 11);
-  for (const j of [3, 5, 7]) sheet.box(1, top + j, 1, 1, PIPER.G);
-  f(PIPER.W, 0, 0, 5, 0, 3, 3);
-  sheet.next();
-  f(PIPER.K, -6, 9, 8, 9, 8, 11, -6, 11);
-  f(PIPER.G, 1, 9, 3, 9, 3, 11, 1, 11);
+  const t: body.Torso = { top: [0.5, top], hem: [0.5, waist + 1], sh: 7.4, waist: 5.8, low: 6.8 };
+  const on = body.torso(sheet, t, JACKET);
+  body.front(sheet, on, t, body.WHITE, { fx: 1.5, top: 2.4, low: 0.4, bottom: top + 5 });
+  for (const j of [4, 6, 8]) sheet.box(2, top + j, 1, 1, PIPER.G);
+  body.paint(sheet, cut([-6.5, waist - 3], [7.5, waist - 3], [7.5, waist], [-6.5, waist]), BELT);
+  sheet.piece();
+  sheet.box(1, waist - 3, 2, 3, PIPER.G);
   // The chanter, and the far hand at the bottom of it.
+  const far = (elbow: Spot, to: Spot, grip: body.HandName) => reaches(sheet, { from: [6, y], elbow, to, sleeve: JACKET, skin: PIPER_SKIN, w: 5.4, cuff: CUFF, grip, far: true });
   if (!m.talking) {
-    pipe(sheet, 2, 6, y + 7, 11, y + 17, PIPE, 0.05);
-    sheet.box(10, y + 17, 4, 2, IVORY);
-    sleeved(sheet, { from: [6, y], elbow: [13, y + 5], hand: [10, y + 13], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 5, trim: IVORY, grip: 'fist' });
+    pipe(sheet, 2, 6, y + 7, 11, y + 19, PIPE, 0.05);
+    sheet.box(10, y + 19, 4, 2, IVORY);
+    far([13, y + 6], [10, y + 15], 'fist');
   } else {
-    pipe(sheet, 2, 4, y + 8, 6, y + 19, PIPE, 0.05);
-    sheet.box(5, y + 19, 4, 2, IVORY);
-    sleeved(sheet, { from: [6, y], elbow: [11, y + 6], hand: [17, y - m.lift], sleeve: FAR_JACKET, skin: farOf(PIPER_SKIN), w: 5, trim: IVORY, grip: 'open' });
+    pipe(sheet, 2, 4, y + 8, 6, y + 21, PIPE, 0.05);
+    sheet.box(5, y + 21, 4, 2, IVORY);
+    far([11, y + 7], [17, y - m.lift], 'open');
   }
   const rows = rowsOf(PIPER_HEAD);
   if (blowing && full) for (const [j, r] of Object.entries(PIPER_BLOWN)) rows[+j] = r;
@@ -480,25 +462,21 @@ export function piper(m: Moment): Picture {
   draw(sheet, PIPER, rows, -6, top - 16);
   // The bag, which is fatter than it was a moment ago, or thinner: the elbow does the work.
   const [bx, by, ry] = [1, y + 6 + (m.talking ? 2 : 0), 4 + full];
-  const bag = tonesOf(BAG);
   // A sheep, to begin with, and it still has corners where the legs were.
   const [w, h] = [7 + Math.round(full * 0.5), ry];
-  const g = cutter(sheet, bx, by);
-  sheet.next();
-  g(bag[1], -w, -1, -w + 2, -h + 1, -1, -h, 5, -h + 1, w, -h, w + 1, -h + 3, w - 1, h - 2, 4, h, -4, h, -w + 1, h - 2);
-  g(bag[0], -w, -1, -w + 2, -h + 1, -1, -h, 5, -h + 1, 1, -h + 3, -3, -1, -w + 2, 1);
-  g(bag[3], w, -h, w + 1, -h + 3, w - 1, h - 2, 4, h, -4, h, -w + 1, h - 2, 2, h - 2, w - 2, -1);
-  if (full) crease(sheet, bag[0], 3 + bx, by - 1, 5 + bx, by - 2);
-  else crease(sheet, bag[3], bx - 2, by - 1, bx + 2, by);
+  const skin = body.paint(sheet, cut(...([[-w, -1], [-w + 2, -h + 1], [-1, -h], [5, -h + 1], [w, -h], [w + 1, -h + 3], [w - 1, h - 2], [4, h], [-4, h], [-w + 1, h - 2]] as const).map(([i, j]): Spot => [bx + i, by + j])), BAG, { dim: 0.25 });
+  if (full) body.line(sheet, BAG, 3, [bx + 3, by - 1], [bx + 5, by - 2], skin);
+  else body.line(sheet, BAG, 1, [bx - 2, by - 1], [bx + 2, by], skin);
+  sheet.piece();
   for (const i of [-4, -1, 2, 5]) sheet.box(bx + i, by + h - (Math.abs(i) > 3 ? 1 : 0), 1, 2, PIPER.G);
   // The elbow does the work: over it, and as far in as it goes.
-  sleeved(sheet, { from: [-5, y], elbow: [-9 - full * 0.5, y + 5], hand: m.talking ? [0, y + 10] : [9, y + 9], sleeve: JACKET, skin: PIPER_SKIN, w: 5, trim: IVORY, grip: m.talking ? 'flat' : undefined });
+  reaches(sheet, { from: [-5, y], elbow: [-9 - full * 0.5, y + 6], to: m.talking ? [0, y + 11] : [9, y + 10], sleeve: JACKET, skin: PIPER_SKIN, w: 5.4, cuff: CUFF, grip: m.talking ? 'flat' : undefined });
   if (m.talking) pipe(sheet, 2, 5, by - 3, 11, by - 9, PIPE, 1);
   else {
     pipe(sheet, 2, 4, by - ry + 1, 4, top - 2, PIPE, 0.2);
     // The near hand has the high notes.
-    palmed(sheet, PIPER_SKIN, 9, y + 9, 'fist');
-    for (const i of [0, 1, 2]) if ((beat + i) % 3) sheet.dot(12, y + 8 + i, PIPER_SKIN[0]);
+    body.hand(sheet, 'fist', [9, y + 10], PIPER_SKIN);
+    for (const i of [0, 1, 2]) if ((beat + i) % 3) sheet.dot(12, y + 9 + i, PIPER_SKIN[0]);
   }
   return sheet.finish();
 }
@@ -616,8 +594,9 @@ const CHILD = `
   TT....tv
   tv....vv
   gg....gk`;
-const SLEEVE: Ramp = [rgb('#d0606e'), rgb('#a4384c'), rgb('#661f40')];
-const SHADED: Ramp = [rgb('#8c3048'), rgb('#74263f'), rgb('#4a1a36')];
+const SLEEVE = mat('#3e1430 #661f40 #a4384c #d0606e');
+const SHADED = mat('#2a0e24 #4a1a36 #74263f #8c3048');
+const BREECHES = mat('#3a1430 #561c3c #8c2e44 #b85668');
 
 const stock = new Map<string, Picture>();
 /** A picture made the first time it is asked for. */
@@ -630,7 +609,6 @@ function once(name: string, make: () => Picture): Picture {
 }
 const sheetFor = (draws: (sheet: Sheet) => void, face: 1 | -1 = 1): Picture => {
   const sheet = new Sheet(face, 44, 44);
-  sheet.modelled = true;
   draws(sheet);
   return sheet.finish();
 };
@@ -643,59 +621,52 @@ const headOf = (i: number, shouts = false) => once(`head${i}${shouts}`, () => sh
 }));
 /** Somebody standing on somebody: which arm goes round whom, or -1 or 1 for an end of the row, who keeps one arm to himself. */
 const bodyOf = (end: number) => once(`body${end}`, () => sheetFor(s => {
-  for (const side of [-1, 1] as const) if (end === side || end === 2) sleeved(s, { from: [side * 4, -17], elbow: [side * 9, -13], hand: [side * 5, -9], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? GIRL : FAR_GIRL, w: 4, grip: 'fist', size: 0 });
+  for (const side of [-1, 1] as const) if (end === side || end === 2) reaches(s, { from: [side * 4, -17], elbow: [side * 9, -13], to: [side * 4, -9], sleeve: SLEEVE, skin: GIRL, w: 4, cuff: body.WHITE, grip: 'swing', far: side > 0 });
   draw(s, CLOTH, rowsOf(STOREY), -5, -19);
 }));
 /** An arm along the shoulders of whoever stands next. */
 const yoke = () => once('yoke', () => sheetFor(s => {
+  body.paint(s, cut([1, 0], [8, 1], [8, 4], [1, 5]), SLEEVE, { lying: true });
+  body.band(s, cut([1, 0], [8, 0], [8, 1], [1, 1]), 0, SLEEVE, 3);
   s.next();
-  facet(s, SLEEVE[1], 1, 0, 7, 1, 7, 3, 1, 4);
-  facet(s, SLEEVE[0], 1, 0, 7, 1, 7, 2, 1, 2);
-  facet(s, CLOTH.P as Paint, 1, 0, 7, 0, 7, 1, 1, 1);
-  s.next();
-  s.box(8, 1, 3, 2, GIRL[1]);
-  s.box(8, 1, 2, 1, GIRL[0]);
+  s.box(8, 1, 3, 2, GIRL[2]);
+  s.box(8, 1, 2, 1, GIRL[3]);
 }));
 /** A foot with nothing on, and a dark line under it, which is the weight of him. */
 const barefoot = (side: 1 | -1) => once(`foot${side}`, () => sheetFor(s => {
   s.next();
   s.box(-2, -3, 3, 2, CLOTH.t);
-  s.box(-2, -1, 4, 2, GIRL[1]);
-  s.box(-2, -1, 3, 1, GIRL[0]);
-  s.box(1, 0, 1, 1, GIRL[2]);
+  s.box(-2, -1, 4, 2, GIRL[2]);
+  s.box(-2, -1, 3, 1, GIRL[3]);
+  s.box(1, 0, 1, 1, GIRL[1]);
 }, side));
 /** Bread with tomato, whole or bitten, in somebody's hand. */
 const slice = (bitten: 0 | 1) => once(`slice${bitten}`, () => sheetFor(s => {
   draw(s, { R: rgb('#e0503f'), r: rgb('#ff9a78'), c: rgb('#f0cc8c'), C: rgb('#b57f46') }, rowsOf(bitten ? '..RrR. .RRRRR cccccc .CCCC.' : '.RrRR. RRRRrR cccccc .CCCC.'), -3, -4);
   s.next();
-  s.box(0, 0, 3, 2, GIRL);
+  s.box(0, 0, 3, 2, GIRL[2]);
 }));
 const child = () => once('child', () => sheetFor(s => {
-  for (const side of [-1, 1] as const) sleeved(s, { from: [side * 3, -10], elbow: [side * 7, -7], hand: [side * 4, -3], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? GIRL : FAR_GIRL, w: 3, grip: 'fist', size: 0 });
+  for (const side of [-1, 1] as const) reaches(s, { from: [side * 3, -10], elbow: [side * 7, -7], to: [side * 3, -3], sleeve: SLEEVE, skin: GIRL, w: 3.4, cuff: body.WHITE, grip: 'swing', far: side > 0 });
   draw(s, CLOTH, rowsOf(CHILD), -4, -12);
 }));
 
 /** An uncle seen from the side, with his whole weight in it. */
 const pusher = (i: number, face: 1 | -1) => once(`push${i}${face}`, () => sheetFor(s => {
-  const cloth: Ramp = i % 2 ? SLEEVE : [rgb('#b85668'), rgb('#8c2e44'), rgb('#561c3c')];
-  const c = tonesOf(cloth);
-  const skin = ramp(`rgb(${SKINS[(i * 5) % 5].map(Math.round).join()})`);
+  const cloth = i % 2 ? SLEEVE : BREECHES;
+  const [h, n, l] = [SKINS[(i * 5) % 5], DUSK, SUN];
+  const skin: Mat = [towards(h, INK, 0.55), towards(h, n, 0.28), h, towards(h, l, 0.3)];
   // The front one bent, the back one as straight as a prop.
-  leg(s, { hip: [-3, -9], knee: [3, -7], foot: [0, -3], cloth: FAR_TROUSERS, w: 5 });
-  shoe(s, ramp('#a88a6c'), CLOTH.k as Paint, 0, 0, { small: true });
-  leg(s, { hip: [-5, -9], knee: [-7, -6], foot: [-12, -3], cloth: TROUSERS, w: 6, hem: 5 });
-  shoe(s, ramp('#d9c6a4', '#a88a6c'), CLOTH.g as Paint, -12, 0, { small: true });
-  sleeved(s, { from: [4, -16], elbow: [9, -15], hand: [14, -19], sleeve: SHADED, skin, w: 4, grip: 'flat', size: 0 });
+  body.leg(s, { hip: [-3, -9], knee: [3, -7], ankle: [0, -2], cloth: TROUSERS, widths: [5.4, 4.6, 3.8], far: true });
+  body.shoe(s, 'small', 0, 0, PLIMSOLL, true);
+  body.leg(s, { hip: [-5, -9], knee: [-8.5, -6], ankle: [-12, -2], cloth: TROUSERS, widths: [6.2, 5, 4.2] });
+  body.shoe(s, 'small', -12, 0, PLIMSOLL);
+  reaches(s, { from: [4, -16], elbow: [9, -15], to: [14, -19], sleeve: SHADED, skin, w: 4, cuff: body.WHITE, grip: 'swing', far: true });
   // A back like a table that has been told to hold.
-  s.next();
-  facet(s, c[1], -8, -13, -1, -20, 5, -18, 6, -13, 0, -8, -6, -7);
-  facet(s, c[0], -8, -13, -1, -20, 3, -19, -4, -13, -7, -10);
-  facet(s, c[3], 6, -15, 6, -13, 0, -8, -6, -7, -5, -9, 1, -11);
-  s.next();
-  facet(s, CLOTH.K as Paint, -9, -12, -6, -14, -1, -8, -5, -6);
-  facet(s, CLOTH.J as Paint, -9, -12, -6, -14, -5, -12, -8, -10);
+  body.paint(s, cut([-8, -13], [-1, -20], [5, -18], [6, -13], [0, -8], [-6, -7]), cloth);
+  body.paint(s, cut([-9, -12], [-6, -14], [-1, -8], [-5, -6]), SASH);
   draw(s, paintFor(i * 5, i * 3 + 1), HEADS[[0, 4, 2, 5, 3, 1][i % 6]], 1, -24);
-  sleeved(s, { from: [0, -15], elbow: [5, -11], hand: [13, -14], sleeve: cloth, skin, w: 5, bare: 4, ends: 'rolled', grip: 'flat', size: 0 });
+  reaches(s, { from: [0, -15], elbow: [5, -11], to: [13, -14], sleeve: cloth, skin, w: 5, grip: 'swing' });
 }, face));
 
 /** Uncle Pere, at the very bottom, in the middle, after seven courses. */
@@ -714,24 +685,17 @@ const PERE = `
   ..hhhhhhhhd..`;
 const PERE_OPEN: Record<1 | 2, string> = { 1: '.hcMMMMMMchd.', 2: '.hcEMMMMEchd.' };
 const pere = (mouth: 0 | 1 | 2) => once(`pere${mouth}`, () => sheetFor(s => {
-  const skin: Ramp = [rgb('#f2a484'), rgb('#d0745e'), rgb('#86403e')];
+  const skin = mat('#5a2428 #86403e #d0745e #f2a484');
   for (const side of [1, -1] as const) {
     // He has got down to it, and will need a hand up.
-    leg(s, { hip: [side * 4, -9], knee: [side * 9, -7], foot: [side * 7, -3], cloth: side < 0 ? TROUSERS : FAR_TROUSERS, w: 6 });
+    body.leg(s, { hip: [side * 4, -9], knee: [side * 9, -7], ankle: [side * 7, -2], cloth: TROUSERS, widths: [6.4, 5.6, 4.6], far: side > 0 });
     s.next();
     s.box(side * 7 - 3, -1, 6, 1, CLOTH.t);
     s.box(side * 7 - 3, 0, 6, 1, CLOTH.g);
-    sleeved(s, { from: [side * 7, -13], elbow: [side * 13, -11], hand: [side * 10, -21], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? skin : farOf(skin), w: 6, bare: 5, ends: 'rolled', grip: 'open' });
+    reaches(s, { from: [side * 7, -13], elbow: [side * 13, -11], to: [side * 10, -21], sleeve: side < 0 ? SLEEVE : SHADED, skin, w: 6, grip: 'open', far: side > 0, flip: side < 0 });
   }
-  const c = tonesOf(SLEEVE);
-  s.next();
-  facet(s, c[1], -6, -16, 6, -16, 10, -14, 10, -7, -10, -7, -10, -14);
-  facet(s, c[0], -6, -16, -2, -16, -6, -7, -10, -7, -10, -14);
-  facet(s, c[3], 7, -16, 10, -14, 10, -7, 5, -7);
-  s.next();
-  facet(s, CLOTH.K as Paint, -10, -9, 10, -9, 9, -5, -9, -5);
-  facet(s, CLOTH.J as Paint, -10, -9, -4, -9, 0, -5, -5, -5, -7, -7, -10, -7);
-  facet(s, CLOTH.k as Paint, 6, -9, 10, -9, 9, -5, 6, -5);
+  body.paint(s, cut([-6, -16], [6, -16], [10, -14], [10, -7], [-10, -7], [-10, -14]), SLEEVE);
+  body.paint(s, cut([-10, -9], [10, -9], [9, -5], [-9, -5]), SASH);
   const rows = rowsOf(PERE);
   if (mouth) rows[9] = PERE_OPEN[mouth];
   draw(s, { ...paintFor(5, 2), w: WHITE }, rows, -6, -24);
@@ -756,15 +720,12 @@ const TOP: Look = {
     draw(s, CLOTH, rowsOf(CHILD), -4, -11);
     for (const side of [-1, 1] as const) {
       const wave = m.talking && side > 0 ? m.lift : 0;
-      if (m.arms === 'fold') {
-        // Head down, and both hands on her helmet.
-        sleeved(s, { from: [side * 3, -10], elbow: [side * 9, -13], hand: [side * 5, -20], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? GIRL : FAR_GIRL, w: 3, bare: 3, ends: 'rolled', grip: 'flat', size: 0, way: side < 0 ? 1 : -1 });
-      } else if (side > 0 && m.arms === 'hold') {
-        // As far as she goes, which is not as far as the hat.
-        sleeved(s, { from: [3, -10], elbow: [8, -14], hand: [13, -23], sleeve: SHADED, skin: FAR_GIRL, w: 3, bare: 3, ends: 'rolled', grip: 'open', size: 0 });
-      } else {
-        sleeved(s, { from: [side * 3, -10], elbow: [side * 9, -13], hand: [side * 7 + wave, -21], sleeve: side < 0 ? SLEEVE : SHADED, skin: side < 0 ? GIRL : FAR_GIRL, w: 3, bare: 3, ends: 'rolled', grip: 'open', size: 0 });
-      }
+      const arm = (elbow: Spot, to: Spot, grip: body.HandName) => reaches(s, { from: [side * 3, -10], elbow, to, sleeve: SLEEVE, skin: GIRL, w: 4, grip, far: side > 0, flip: side < 0 });
+      // Head down, and both hands on her helmet.
+      if (m.arms === 'fold') arm([side * 9, -13], [side * 5, -20], 'swing');
+      // As far as she goes, which is not as far as the hat.
+      else if (side > 0 && m.arms === 'hold') arm([8, -14], [13, -23], 'open');
+      else arm([side * 9, -13], [side * 7 + wave, -21], 'open');
     }
     const rows = rowsOf(NURIA_SMALL);
     if (m.blink) rows[5] = rows[5].replace(/k/g, 'd');
@@ -843,7 +804,7 @@ export function drawTower(ctx: Ctx, x: number, y: number, up: boolean, talking: 
 
 /** An arm with a verdict at the end of it. */
 const raised = (side: 1 | -1) => once(`raised${side}`, () => sheetFor(s => {
-  sleeved(s, { from: [2, 1], elbow: [8, 0], hand: [12, -9], sleeve: SLEEVE, skin: GIRL, w: 4, bare: 3, ends: 'rolled', grip: 'fist', size: 0 });
+  reaches(s, { from: [2, 1], elbow: [8, 0], to: [12, -9], sleeve: SLEEVE, skin: GIRL, w: 4, grip: 'fist' });
 }, side));
 const board = () => once('board', () => sheetFor(s => {
   s.next();

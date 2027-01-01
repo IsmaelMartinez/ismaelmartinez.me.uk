@@ -1,6 +1,6 @@
 /** Carme, the butcher: three generations of it in her arms, and a carrot in her pocket. */
-import { ramp, rgb, Sheet, type Look, type Moment, type Paint, type Picture, type Ramp } from './figure';
-import { arm as sleeved, crease, facet, farOf, hand as palmed, shank, shoe, tonesOf, type Grip } from './limbs';
+import * as body from './body';
+import { rgb, Sheet, stepAt, type Foot, type Look, type Moment, type Paint, type Picture } from './figure';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
 /* W v  her cap    R r  the band of it, and of her lips    H h x  hair that was as dark as her daughter's    f  a freckle    o  an earring */
@@ -32,41 +32,24 @@ const PEGGED = rowsOf(`
   .xxddsSSSSSSSSS.
   ...ordppSSSSSp..`);
 const CLOSED = rowsOf('hHhxdSSSSSSSSS.. hhhxsdSxxSSSxxn.');
-/* Q q u  her blouse, and N n A a  the stripes of an apron with nothing on it, ever. D d  her neck, and what her chin keeps from the light */
-const TRUNK = rowsOf(`
-  .......DDdsSs.......
-  .....QQnDDdsQqu.....
-  ...QQqqnADDdAnquu...
-  ..QQqqqnAAAaAnnquu..
-  ..QqqqnnAAAaAnnNquu.
-  .QqqqqnnAAAaAnnNquu.
-  .QqqqunnAAAaAnnNNuu.
-  .qqqqunnAAAaAnnNNuu.
-  ..qquuNNAAAaaNNNNu..
-  ...uuNNNaaaaaNNNNu..
-  ...BBBBBBBBBBBBbbbb.
-  ..NNaaaNNNaaaNNaaNN.
-  ..nnAAannnAAannaaNN.
-  .nnnAAannnAAannaaNN.
-  .nnAAAannnAAAnnnaaNN
-  .nnAAAannnAAAnnnaaNN
-  nnnAAAannnAAAnnnaaNN
-  aaaaaaaaaaaaaaaaNNNN`);
 const PAINT: Record<string, Paint> = {
-  D: rgb('#a4685a'), N: rgb('#45608c'),
   W: rgb('#ffffff'), v: rgb('#c8d0dc'), B: rgb('#3f6a9c'), b: rgb('#2b4a74'), H: rgb('#b9a49c'), h: rgb('#84625a'), x: rgb('#4e3438'),
   S: rgb('#f6cba9'), s: rgb('#e2aa86'), d: rgb('#b97f66'), n: rgb('#5f88b8'), p: rgb('#ec9a88'), k: [40, 28, 44], o: rgb('#f0c04c'), R: rgb('#c04a4a'), r: rgb('#cf8a72'), M: [92, 26, 40], T: rgb('#dc6a66'), E: [252, 246, 234],
-  y: rgb('#e6b066'), Y: rgb('#b97c3c'), Q: rgb('#ffffff'), q: rgb('#e6e2e0'), u: rgb('#aaa2ba'), A: rgb('#fffcf2'), a: rgb('#c6c9da')
+  y: rgb('#e6b066'), Y: rgb('#b97c3c')
 };
 /** The same letters for her face, where an n is a nose. */
 const FACE = { ...PAINT, n: rgb('#ffdcc0') };
-const SKIN: Ramp = [rgb('#ffd8bb'), rgb('#efb592'), rgb('#b06e5a')];
-const FAR_SKIN: Ramp = [rgb('#efbb9e'), rgb('#d89e82'), rgb('#a3654f')];
-const SLEEVE: Ramp = [rgb('#ffffff'), rgb('#dfdadf'), rgb('#a59db8')];
-const FAR_SLEEVE: Ramp = [rgb('#cdc7d4'), rgb('#b2abc0'), rgb('#827a9a')];
-const SKIRT: Ramp = [rgb('#60719a'), rgb('#41507a'), rgb('#2b3358')];
-const SHOE = ramp('#6a443a', '#40282a');
-const SOLE = rgb('#241a22');
+const SKIN = body.mat('#6b382c #b97f66 #efb592 #ffd8bb');
+const BLOUSE = body.matOf('#e2dde0', '#b2abc0');
+const SKIRT = body.matOf('#46557f', '#2b3358');
+const APRON = body.matOf('#f4efe2', '#c6c9da');
+const STRIPE = body.matOf('#6a8cba', '#45608c');
+const CLOG = body.matOf('#6a443a', '#40282a');
+const WOOD = body.matOf('#96583c', '#6a3a28');
+/* The sole of a clog, as whoever comes in sees it. */
+const SOLE = ['.kkk.', 'klssk', 'klssk', 'klsdk', 'kdsdk', 'kdsdk', 'kdddk', '.kkk.'];
+/** Half a step of hers, which is what her skirt allows. */
+const STEP = 5;
 /* What is left of whatever it was dusted off. */
 const DUSTER = rowsOf(`
   .....Pp......
@@ -89,73 +72,89 @@ interface How {
   floor?: boolean;
 }
 
+/** A striped apron: the white of it, and the blue over every other part of that. */
+function striped(sheet: Sheet, shape: body.Shape): void {
+  const on = body.paint(sheet, shape, APRON, { onto: true, dim: 0.22 });
+  for (let x = -14; x < 16; x += 5) body.paint(sheet, body.both(on, body.poly([x, -50], [x + 2, -50], [x + 2, 8], [x, 8])), STRIPE, { flat: 2, patch: true });
+}
+
 export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
-  const sheet = new Sheet(m.face);
-  const hip = floor ? -5 : m.sitting ? 0 : -14;
-  const up = hip - 11 - m.breath;
-  const arm = (near: boolean, elbow: readonly [number, number], to: readonly [number, number], grip?: Grip) => {
-    const [x, y] = [near ? -7 : 7, up + 5];
+  const sheet = new Sheet(m.face, 80);
+  const walking = m.phase !== null && !floor && !m.sitting;
+  const u = walking ? m.phase! / 16 : 0;
+  const near: Foot = walking ? stepAt(u, STEP, 3) : { x: -5, up: 0, as: 'flat' };
+  const far: Foot = walking ? stepAt(u + 0.5, STEP, 3) : { x: 6, up: 0, as: 'flat' };
+  const bob = walking ? Math.round(Math.abs(near.x - far.x) / (2 * STEP)) : 0;
+  const hip = floor ? -5 : m.sitting ? 1 : -22 + bob;
+  const up = floor ? -20 - m.breath : m.sitting ? -14 - m.breath : hip - 16 - m.breath;
+  type By = readonly [number, number];
+  const arm = (close: boolean, elbow: By, to: By, grip: body.HandName = 'fist') => {
+    const [x, y] = [close ? -8 : 8, up + 4];
+    const wrist = [x + to[0], y + to[1]] as const;
     // Rolled up since six this morning.
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: [x + to[0], y + to[1]], sleeve: near ? SLEEVE : FAR_SLEEVE, skin: near ? SKIN : FAR_SKIN, w: 7, bare: 5, ends: 'rolled', grip });
-    return [x + to[0], y + to[1]] as const;
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist, sleeve: BLOUSE, skin: SKIN, widths: [7.4, 6.8, 5.4], to: 0.2, grip, flip: !close && grip === 'hang', far: !close });
+    return wrist;
   };
+  const planted = m.sitting && (m.arms === 'down' || m.arms === 'hips');
+  const speaks = m.talking && !floor && !planted && m.arms === 'down';
+  const [ne, nh, fe, fh, held = 'fist'] = floor ? ([[-5, 7], [2, 11], [5, 6], [3, 10]] as const)
+    : m.arms === 'up' ? ([[-9, -2], [-9, -15], [9, -2], [9, -15], 'open'] as const)
+    : planted ? ([[-5, 5], [0, 10], [5, 5], [1, 10], 'flat'] as const)
+    : m.arms === 'hips' ? ([[-6, 7], [1, 12], [6, 7], [-1, 12]] as const)
+    : m.arms === 'fold' || m.arms === 'hold' ? ([[-3, 10], [10, 8], [3, 7], [-10, 6]] as const)
+    : speaks ? ([[-6, 7], [1, 12], [6, 7], [13, 1 - m.lift]] as const)
+    : ([[-4, 8], [-4, 16], [4, 8], [4, 16], 'hang'] as const);
+  // A hand held out, or laid across her, is drawn after the rest of her, or it goes behind it.
+  const forward = speaks || m.arms === 'fold' || m.arms === 'hold' || planted || !!floor;
+  const farArm = () => arm(false, fe, fh, speaks ? 'palm' : held);
+  if (!duster && !forward) farArm();
+  if (!floor && !m.sitting) {
+    for (const [f, x, back] of [[far, 3.5, true], [near, -3.5, false]] as const) {
+      const ankle = [f.x, -2 - f.up] as const;
+      body.shank(sheet, { hip: [x, -14], knee: [(x + ankle[0]) / 2 + 0.5, -8], ankle, cloth: SKIN, far: back });
+      body.shoe(sheet, f.as, f.x, -Math.round(f.up), CLOG, back);
+    }
+  }
+  body.neck(sheet, [0, up - 2], SKIN);
+  const trunk: body.Torso = { top: [0, up], hem: [0, floor ? -6 : hip + 1], sh: 10, waist: 8, low: 9 };
+  const blouse = body.torso(sheet, trunk, BLOUSE);
+  body.collar(sheet, [0, up], BLOUSE);
+  const waist = floor ? -9 : m.sitting ? up + 12 : hip - 1;
   if (floor) {
     // Her skirt goes over both knees, and there is a clog at the end of each leg with its sole to whoever comes in.
-    const c = tonesOf(SKIRT);
-    const clog = (x: number, near: boolean) => {
-      const l = tonesOf(near ? SHOE : farOf(SHOE));
-      sheet.next();
-      facet(sheet, l[1], x, -7, x + 3, -9, x + 4, -8, x + 4, 0, x, 0);
-      facet(sheet, l[0], x, -7, x + 2, -9, x + 2, 0, x, 0);
-      sheet.box(x + 4, -8, 1, 9, SOLE);
-    };
-    shank(sheet, { hip: [8, -6], knee: [14, -7], foot: [20, -5], skin: FAR_SKIN, w: 4 });
-    clog(21, false);
-    sheet.next();
-    facet(sheet, c[3], 2, -9, 13, -10, 15, -4, 2, 0);
-    shank(sheet, { hip: [6, -2], knee: [10, -2], foot: [15, -1], skin: SKIN, w: 4 });
-    clog(15, true);
-    sheet.next();
-    facet(sheet, c[1], -8, -7, 4, -7, 11, -5, 12, 1, -9, 1);
-    facet(sheet, c[0], -8, -7, 4, -7, 11, -5, 4, -4, -8, -4);
-    facet(sheet, c[3], -9, -1, 12, -1, 12, 1, -9, 1);
-    crease(sheet, c[3], 3, -4, 8, -1);
+    body.shank(sheet, { hip: [8, -8], knee: [18, -11], ankle: [26, -10], cloth: SKIN, far: true });
+    body.stamp(sheet, SOLE, 25, -15, CLOG);
+    body.paint(sheet, body.poly([-9, -8], [9, -9], [17, -13], [19, -7], [13, 1], [-11, 1]), SKIRT, { lying: true });
+    body.shank(sheet, { hip: [9, -2], knee: [15, -3], ankle: [22, -2], cloth: SKIN });
+    body.stamp(sheet, SOLE, 21, -7, CLOG);
+    body.paint(sheet, body.poly([-10, -7], [6, -8], [13, -5], [11, 1], [-11, 1]), SKIRT, { onto: true });
+    body.line(sheet, SKIRT, 1, [2, -5], [9, -1]);
   } else if (!m.sitting) {
-    const step = m.phase === null ? 0 : Math.sin((m.phase / 16) * Math.PI * 2) * 5;
-    const lifts = m.phase === null ? 0 : Math.cos((m.phase / 16) * Math.PI * 2);
-    for (const [x, by, near] of [[4, step, false], [-3, -step, true]] as const) {
-      const rise = Math.max(0, near ? -lifts : lifts) * 2;
-      shank(sheet, { hip: [x, hip + 5], knee: [x + by * 0.6 + 1, -7], foot: [x + by, -3 - rise], skin: near ? SKIN : FAR_SKIN, w: 4 });
-      shoe(sheet, near ? SHOE : farOf(SHOE), SOLE, x + by, -rise);
-    }
-    const c = tonesOf(SKIRT);
-    sheet.next();
-    facet(sheet, c[1], -9, hip + 5, 10, hip + 5, 11, -4, -11, -4);
-    facet(sheet, c[0], -9, hip + 5, -5, hip + 5, -8, -4, -11, -4);
-    facet(sheet, c[3], 5, hip + 5, 10, hip + 5, 11, -4, 6, -4);
+    const sway = walking ? Math.round((near.x + far.x) / 4) : 0;
+    const skirt = body.paint(sheet, body.poly([-8, waist], [8, waist], [12 + sway, -8], [-12 + sway, -8]), SKIRT, { onto: true, dim: 0.28 });
+    for (const x of [-7, 8]) body.line(sheet, SKIRT, 1, [x * 0.8, waist + 6], [x + sway, -9], skirt);
+    body.line(sheet, SKIRT, 0, [-12, -9], [12, -9], skirt);
   }
-  const planted = m.sitting && (m.arms === 'down' || m.arms === 'hips');
-  const [ne, nh, fe, fh, held = 'fist'] = floor ? ([[-4, 6], [3, 8], [4, 5], [2, 7], 'fist'] as const)
-    : m.arms === 'up' ? ([[-7, -3], [-6, -14], [7, -3], [7, -14], 'open'] as const)
-    : planted ? ([[-6, 4], [-2, 9], [5, 4], [3, 9], 'flat'] as const)
-    : m.arms === 'hips' ? ([[-8, 4], [0, 8], [7, 4], [0, 8]] as const)
-    : m.arms === 'fold' || m.arms === 'hold' ? ([[-3, 6], [9, 4], [3, 6], [-6, 6]] as const)
-    : m.talking ? ([[-8, 4], [0, 8], [5, 5], [11, -1 - m.lift]] as const)
-    : ([[-3, 5], [-1, 13], [3, 5], [3, 12], 'loose'] as const);
-  if (!duster) arm(false, fe, fh, m.talking && !floor && !planted && m.arms === 'down' ? 'palm' : held);
-  draw(sheet, { ...PAINT, n: rgb('#6c92c2') }, floor || m.sitting ? TRUNK.slice(0, 13) : TRUNK, -10, up);
-  if (!floor) {
-    // Her elevenses.
-    sheet.next();
-    for (const [x, y] of [[3, 7], [5, 7], [4, 8]]) sheet.box(x, up + y, 1, 2, rgb('#5fae52'));
-    sheet.box(3, up + 10, 3, 2, rgb('#f0893c'));
-    sheet.box(4, up + 12, 1, 1, rgb('#b9552c'));
+  // The bib, its two strings, and the rest of it from where she is tied in the middle.
+  for (const [a, b] of [[-5, -2], [6, 3]]) body.line(sheet, STRIPE, 1, [a, up + 5], [b, up + 1], blouse);
+  striped(sheet, body.poly([-5, up + 5], [6, up + 5], [7, waist], [-6, waist]));
+  if (!floor && !m.sitting) striped(sheet, body.poly([-7, waist], [8, waist], [10, -12], [-9, -12]));
+  body.paint(sheet, body.poly([-8, waist - 1], [9, waist - 1], [9, waist + 1], [-8, waist + 1]), STRIPE, { flat: 1, patch: true });
+  {
+    // Her elevenses, out of the top of the pocket.
+    const y = waist + (m.sitting || floor ? -6 : 1);
+    sheet.piece();
+    for (const [x, dy] of [[3, 0], [5, 0], [4, 1]]) for (const j of [0, 1]) sheet.dot(x, y + dy + j, rgb('#5fae52'));
+    sheet.box(3, y + 3, 3, 2, rgb('#f0893c'));
+    sheet.box(4, y + 5, 1, 2, rgb('#b9552c'));
+    if (!floor && !m.sitting) body.line(sheet, APRON, 0, [0, y + 4], [7, y + 4]);
   }
   const rows = [...HEAD];
   if (peg) rows.splice(9, 3, ...PEGGED);
   if (m.mouth) rows.splice(12, MOUTHS[m.mouth].length, ...MOUTHS[m.mouth]);
   if (m.blink) rows.splice(8, 1, CLOSED[0]);
   if (m.blink && !peg) rows.splice(9, 1, CLOSED[1]);
+  sheet.next();
   draw(sheet, FACE, rows, -8, up - 13);
   if (peg) {
     sheet.next();
@@ -168,12 +167,11 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
   }
   if (duster) {
     // Whatever it is, it has a feather in its ear by now.
-    const [x, y] = arm(false, [6, 2], [12, -5 - m.lift]);
-    const wood = ramp('#96583c');
-    sheet.limb(2, wood, x - 2, y + 3, x + 4, y - 6);
-    draw(sheet, DUSTER_PAINT, DUSTER, x, y - 16);
-    palmed(sheet, FAR_SKIN, x, y, 'fist');
-  }
+    const [x, y] = [24, up - 3 - m.lift];
+    body.paint(sheet, body.tube([[x - 2, y + 3], [x + 4, y - 7]], [3, 3]), WOOD);
+    draw(sheet, DUSTER_PAINT, DUSTER, x, y - 17);
+    arm(false, [8, 5], [x - 8, y - up - 4], 'hold');
+  } else if (forward) farArm();
   arm(true, ne, nh, held);
   return sheet.finish();
 }
@@ -181,4 +179,4 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
 const made = (how: How, tall: number, wide = 1.2): Look => ({ own: m => carme(m, how), tall, wide });
 export const CARME = { stands: made({}, 0.62), floor: made({ floor: true }, 0.4, 1.6), opens: made({ peg: true, duster: true }, 0.62), pegged: made({ peg: true }, 0.62) } as const;
 /** For the test. */
-export const CARMES: readonly Drawing[] = [...drawings(FACE, HEAD, PEGGED, CLOSED, ...MOUTHS), ...drawings(PAINT, TRUNK), ...drawings(DUSTER_PAINT, DUSTER)];
+export const CARMES: readonly Drawing[] = [...drawings(FACE, HEAD, PEGGED, CLOSED, ...MOUTHS), ...drawings(DUSTER_PAINT, DUSTER)];

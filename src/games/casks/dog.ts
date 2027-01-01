@@ -5,7 +5,7 @@
 import { bones, foreleg, lines, mass, now, round, shadow, show, sway, tones, tuft } from './beast';
 import type { Ctx } from './brush';
 import { mouthAt, rgb, Sheet, type Paint, type Picture } from './figure';
-import type { Tones } from './limbs';
+import type { Tones } from './planes';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
 type Mouth = 0 | 1 | 2;

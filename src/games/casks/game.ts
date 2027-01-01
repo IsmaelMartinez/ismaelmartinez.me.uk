@@ -9,6 +9,7 @@ import { WITNESSES, witnesses } from './echoes';
 import { bodyOf, onHimself } from './himself';
 import type { Locale } from '../../i18n/translations';
 import type { LineKey, Lines } from './lines/en';
+import { CYCLE } from './paco';
 import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK, OVER, OVERHEAD, ARMS, SET_DOWN, held as inArms, STONES, HURLED, INDOORS, BRIDGE_AT, CHAIR, FOLLOWS, RISES, SAT, seated, bathing, hatted, PLACES, SPLASH, spotIn, SETTLED, SPOTS, STEEPLE, W, WIDTH, type Cast, type Place, type Spot, type SpotPlace } from './places';
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
@@ -42,7 +43,7 @@ import { sentence } from './words';
 import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
 
 const SAVE = 'arcade-save-casks';
-const WALK = 190;
+const WALK = 170;
 /** Seconds the story waits after a change, for it to be seen. */
 const PAUSE: Partial<Record<Cue, number>> = {
   weather: 0.7, place: 0.35, steak: 3, pancetta: 3, cauliflower: 3, catch: 1.4, hat: 1, stand: 2.2, night: 1.2, now: 0.7, moon: 1.2, door: 0.8, moo: 0.5, leaves: 0.05, take: 0.15, ring: 1, plates: 1.1, bill: 2.3, gasp: 0.8, bray: 1.1,
@@ -749,7 +750,7 @@ export function initCasksGame(): void {
     }
     // Nor over his face, wherever it is that he stands.
     const standing = !story.night && !story.away && !story.dance && !at.below && y > FLOOR[story.place][0] - 20;
-    if (standing) off.push([x - 22, y - (bathing(story, { x, y }) ? 44 : sitting ? 66 : 90), 44, 40]);
+    if (standing) off.push([x - 22, y - (bathing(story, { x, y }) ? 64 : sitting ? 70 : 110), 44, 40]);
     // The ham that is being spoken to.
     if (story.flags.hiding && who !== 'paco') off.push([mouthOf('paco', story, { x, y }, sitting, camera).x - 22, 146, 44, 50]);
     off.push(...faces(who));
@@ -757,7 +758,7 @@ export function initCasksGame(): void {
     const besides: Box[] = [];
     const spoken = !story.night && !story.dance && !at.below && !at.beside && !FACELESS.includes(who) && who !== 'paco' && FACE[who] === undefined;
     if (spoken && stageOf(story) !== 'deck') besides.push(bodyAt(at.x, at.y));
-    if (standing && !sitting && !bathing(story, { x, y })) besides.push(bodyAt(x, y - 92));
+    if (standing && !sitting && !bathing(story, { x, y })) besides.push(bodyAt(x, y - 112));
     // In a picture from closer to, none of that is where it was.
     if (unpacking(story, line) || choral({ story, line: line && { key: line, age: 0 }, cued: null }) || ((who === 'paco' || who === 'fernando') && !at.beside && !at.below && aloft({ x, y }))) off.length = 0;
     const [px, py] = dodge([middle - broad / 2, foot - deep, broad, deep], off, [left, over, across, ch * unit], besides);
@@ -1431,8 +1432,9 @@ export function initCasksGame(): void {
         put([from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k - Math.sin(k * Math.PI) * high]);
         if (high) turn = k * Math.PI * 4 * face;
         else {
-          if (Math.floor(stride / Math.PI) !== Math.floor((stride + dt * 9) / Math.PI)) sound.step(story.place, 0.7);
-          stride += dt * 9;
+          const turned = (Math.hypot(to[0] - from[0], to[1] - from[1]) / over) * dt * ((Math.PI * 2) / CYCLE);
+          if (Math.floor(stride / Math.PI) !== Math.floor((stride + turned) / Math.PI)) sound.step(story.place, 0.7);
+          stride += turned;
         }
         if (k === 1) arrive();
       }
@@ -1453,7 +1455,8 @@ export function initCasksGame(): void {
         } else {
           put([x + (dx / gap) * step, y + (dy / gap) * step]);
           const before = Math.floor(stride / Math.PI);
-          stride += dt * 9 * Math.sqrt(pace);
+          // His feet all but stay where he puts them: they slide a little, and more at a trot, rather than scurry.
+          stride += step * ((Math.PI * 2) / CYCLE) / (1.1 * Math.sqrt(pace));
           if (Math.floor(stride / Math.PI) !== before) sound.step(story.place);
         }
       }

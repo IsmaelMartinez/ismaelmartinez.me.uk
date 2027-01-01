@@ -6,15 +6,17 @@
 import { hash01 } from '../engine';
 import type { PacoPose } from './people';
 import { glow, oval, poly, slab, stroke, tone, words, type Ctx } from './brush';
-import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_HARD, FAR_OIL, FAR_SUEDE, HARD_SKIN, MUG, OIL, oilskin, RUBBER, SUEDE } from './crew';
-import { arm, farOf, hand, leg, shoe, tonesOf } from './limbs';
+import * as body from './body';
+import { DENIM, INK, MUSTARD, SKIN, towards, WHITE } from './body';
+import { CAPTAIN, CAPTAIN_MOUTH, CAPTAIN_PAINT, COAT_PAINT, FAR_OIL, FAR_SUEDE, HARD, OIL, oilskin, SEA_BOOT, SEA_RUBBER, SUEDE } from './crew';
+import { tonesOf } from './planes';
 import { evening, glints, HOURS, LIGHTS, LINE, lit, lowSun, SIDE } from './dusk';
-import { mouthAt, ramp, rgb, Sheet, type Picture } from './figure';
+import { mouthAt, rgb, Sheet, type Picture } from './figure';
 import type { Shapes } from './fog';
 import { drawIsle } from './isle';
 import { KNOCKS } from './knocks';
 import type { LineKey } from './lines/en';
-import { FAR_LEATHER, HEAD, JEANS, OPEN, PAINT, RUBBER as GREEN, SHIRT, SKIN } from './paco';
+import { foot, HEAD, jacketBack, OPEN, PAINT } from './paco';
 import { drawCask, drawGull, drawPaco, person, smudgeOf } from './people';
 import { PIXEL, stamp, within } from './pixels';
 import { plume } from './plume';
@@ -272,21 +274,6 @@ const NAPE = rowsOf(`
   ..hDhhDhhDDD..
   ...sSSSSsdd...
   ....sSSssd....`);
-const SHIRT_BACK = rowsOf(`
-  ....oOOOOOOOq....
-  ..ooOOOOOOOOOqq..
-  .oooOOOOOOOOOOqq.
-  .ooOOOOOOOOOOOqq.
-  .oOOOOOOqOOOOOqQ.
-  .oOOOOOOqOOOOOqQ.
-  .oOOOOOOqOOOOOqQ.
-  ..oOOOOOqOOOOqQ..
-  ..oOOOOOqOOOOqQ..
-  ..oOOOOOOqOOOqQ..
-  ..oOOOOOOqOOOqQ..
-  ..KKKKKKKKKKKKK..
-  ..oOOOOKKKKKKKK..
-  ..oOOOq..........`);
 /** And of hers: a cap, what hair there is under it drawn over to one side for the plait, the nape it leaves bare, and a collar. */
 const CAP_BACK = rowsOf(`
   .....11222222....
@@ -343,57 +330,56 @@ const once = (name: string, of: Behind, face: 1 | -1, build: (s: Sheet) => void)
   return made;
 };
 
+/* Her sea boots and what is over them, and hands that have hauled on things. */
+const MUG = body.mat('#5d6679 #b9c6d0 #dfe6ea #f6fafb');
+/** Her coat or her oilskin, as the cloth of a sleeve. */
+const cloth = ([lit, plain, shade]: typeof OIL): body.Mat => [towards(shade, INK, 0.55), shade, plain, lit];
+
 /** Paco with his elbows on the rail, or one of them, and a hand on what he came with. */
 const pacoBehind = (of: Behind): Picture => once('paco', of, 1, s => {
-  const up = -29 - of.breath;
+  const up = -37 - of.breath;
   for (const side of [-1, 1] as const) {
-    s.limb(6, side < 0 ? JEANS : ramp('#435a8c'), side * 3, -16, side * 4 - 0.5, -4);
-    s.next();
-    const c = side < 0 && !of.shod ? (of.boot ? GREEN : SKIN) : side < 0 ? ramp('#9a5a30', '#74401f') : FAR_LEATHER;
-    const x = side * 4 - 3;
-    if (side < 0 && !of.shod && of.boot) s.box(x, -8, 6, 5, c);
-    s.box(x, -3, 6, 3, c);
-    s.box(x, 0, 6, 1, rgb('#3d2417'));
+    body.leg(s, { hip: [side * 3.5, -24], knee: [side * 4.5, -13], ankle: [side * 5, -2], cloth: DENIM, widths: [6.6, 5.4, 4.4], far: side > 0 });
+    // The far foot is his left one, which from behind is on our left.
+    foot(s, of, side < 0 ? 'far' : 'near', { x: side * 5, up: 0, as: 'flat' });
   }
-  s.limb(5, SHIRT, -6, up + 4, -11, up + 8);
-  s.limb(3, SKIN, -11, up + 8, -11, up + 3);
+  body.arm(s, { shoulder: [-6, up + 3], elbow: [-13, up + 9], wrist: [-12, up + 3], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip: 'fist' });
   // The other hand is on the cask.
-  s.limb(5, ramp('#bd6f2c'), 6, up + 4, 12, up + 9);
-  s.limb(3, SKIN, 12, up + 9, 19, up + 10);
-  s.box(18, up + 9, 5, 3, SKIN);
-  draw(s, PAINT, SHIRT_BACK, -8, up);
+  body.arm(s, { shoulder: [6, up + 3], elbow: [13, up + 10], wrist: [21, up + 13], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip: 'flat' });
+  jacketBack(s, { top: [0, up], hem: [0, -23], sh: 7.4, waist: 5.8, low: 6.6 });
   if (of.round) {
     const rows = rowsOf(HEAD);
     if (of.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[of.mouth]));
-    draw(s, PAINT, rows, -6, up - 13);
-  } else draw(s, PAINT, NAPE, -7, up - 12);
+    draw(s, PAINT, rows, -7, up - rows.length);
+  } else draw(s, PAINT, NAPE, -7, up - 13);
 });
 
 const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1 : 1, s => {
-  const up = -29 - of.breath;
+  const up = -37 - of.breath;
   const way = of.round ? -1 : 1;
   for (const side of [1, -1]) {
-    const c = side < 0 ? RUBBER : farOf(RUBBER);
-    leg(s, { hip: [side * 5, -10], knee: [side * 5 + 0.4, -7], foot: [side * 5, -4], cloth: c, w: 7, hem: 6 });
-    shoe(s, c, rgb('#17131f'), side * 5, 0, { shaft: 3 });
+    const [x, far] = [side * 6, side > 0];
+    body.leg(s, { hip: [side * 5, -22], knee: [side * 5.6, -12], ankle: [x, -3], cloth: SEA_RUBBER, widths: [7.6, 6.2, 5], far });
+    body.paint(s, body.tube([[x, -8], [x, -2]], [6.6, 5.6]), SEA_BOOT, { far });
+    body.line(s, SEA_BOOT, 3, [x - 2, -8], [x + 2, -8]);
+    body.shoe(s, 'flat', x, 0, SEA_BOOT, far);
   }
   const [near, far] = of.coat ? [SUEDE, FAR_SUEDE] : [OIL, FAR_OIL];
+  const cuff = body.matOf(of.coat ? '#fff3d6' : '#f6cd5c');
   // The arm with the tea in it is on the side of the table, whichever way she looks.
   const reach = (side: number, tea: boolean) => {
-    const by = side < 0;
-    const [hx, hy] = tea && of.sip ? [side * 10, up - 1] : [side * 15, up + 2];
-    arm(s, { from: [side * 8, up + 5], elbow: [side * 16, up + 11], hand: [hx, hy], sleeve: by ? near : far, skin: by ? HARD_SKIN : FAR_HARD, w: 7, grip: tea ? undefined : 'fist' });
+    const [hx, hy] = tea && of.sip ? [side * 9, up + 1] : [side * 16, up + 6];
+    body.arm(s, { shoulder: [side * 7.5, up + 4.5], elbow: [side * 15, up + 13], wrist: [hx, hy], sleeve: cloth(side < 0 ? near : far), skin: HARD, widths: [7.2, 6.4, 5.4], cuff, grip: tea ? undefined : 'fist', far: side > 0 });
     if (!tea) return;
-    s.next();
-    s.box(hx - 3, hy - 7, 6, 7, MUG);
-    hand(s, by ? HARD_SKIN : FAR_HARD, hx, hy, 'fist');
+    body.paint(s, body.poly([hx - 3, hy - 7], [hx + 3, hy - 7], [hx + 3, hy], [hx - 3, hy]), MUG);
+    body.hand(s, 'fist', [hx, hy], HARD, side < 0);
   };
   reach(-way, false);
   reach(way, true);
-  oilskin(s, tonesOf(near), up, 21, 0, true);
+  oilskin(s, tonesOf(near), up, 26, 0, true);
   if (of.round) {
     draw(s, CAPTAIN_PAINT, of.mouth ? [...CAPTAIN.slice(0, 12), ...CAPTAIN_MOUTH[of.mouth], ...CAPTAIN.slice(12 + CAPTAIN_MOUTH[of.mouth].length)] : CAPTAIN, -9, up - 13);
-    draw(s, CAPTAIN_PAINT, TRESS, -9, up + 1);
+    draw(s, CAPTAIN_PAINT, TRESS, -11, up + 1);
   } else {
     draw(s, of.coat ? COAT_PAINT : CAPTAIN_PAINT, CAP_BACK, -9, up - 13);
     draw(s, CAPTAIN_PAINT, TRESS, -9, up - 1);
@@ -640,4 +626,4 @@ export function drawDeck(ctx: Ctx, f: Frame, weather: Weather, t: number, says: 
 }
 
 /** For the test. */
-export const ABOARD: readonly Drawing[] = [...drawings(PAINT, NAPE, SHIRT_BACK), ...drawings(CAPTAIN_PAINT, CAP_BACK, TRESS), ...[[RING, RING_PAINT] as const, [NO_CASKS, NO_CASKS_PAINT] as const].flatMap(([rows, c]) => drawings(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)])), rows))];
+export const ABOARD: readonly Drawing[] = [...drawings(PAINT, NAPE), ...drawings(CAPTAIN_PAINT, CAP_BACK, TRESS), ...[[RING, RING_PAINT] as const, [NO_CASKS, NO_CASKS_PAINT] as const].flatMap(([rows, c]) => drawings(Object.fromEntries(Object.entries(c).map(([k, v]) => [k, rgb(v)])), rows))];

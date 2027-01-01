@@ -10,7 +10,7 @@ import { COWS } from './cow';
 import { DOGS } from './dog';
 import { DONKEYS } from './donkey';
 import { SHEEP } from './flock';
-import type { Tones } from './limbs';
+import type { Tones } from './planes';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import { PIXEL } from './pixels';
 

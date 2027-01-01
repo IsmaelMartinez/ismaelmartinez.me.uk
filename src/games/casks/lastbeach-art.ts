@@ -385,10 +385,10 @@ export function drawLastBeach(ctx: Ctx, f: Frame, t: number, says: Says, notYet:
   moonroad(ctx, t, (1 - cloud) * (face.r / 26));
   lapping(ctx, t, cam);
   if (line === 'nt.sea.kiss' && !f.still) {
-    if (age > 1.55 && age < 3.3) flying(ctx, f.paco.x + 26, f.paco.y - 60, (age - 1.55) / 1.75);
+    if (age > 1.55 && age < 3.3) flying(ctx, f.paco.x + 34, f.paco.y - 84, (age - 1.55) / 1.75);
     plop(ctx, (age - 3.25) / 0.9);
   }
-  if (f.cued?.name === 'drop' && !f.still && flags.thrown && f.cued.age > 0.2) flying(ctx, f.paco.x + 26, f.paco.y - 60, clamp((f.cued.age - 0.2) / 0.7));
+  if (f.cued?.name === 'drop' && !f.still && flags.thrown && f.cued.age > 0.2) flying(ctx, f.paco.x + 34, f.paco.y - 84, clamp((f.cued.age - 0.2) / 0.7));
   if (line === 'nt.use.trumpet' && !f.still) windows(ctx, age);
   else if (!sleeps) lights(ctx, line === 'nt.window' && age < 1.2 ? awake(f.story) + 1 : awake(f.story));
   const waved = line === 'nt.use.hill';

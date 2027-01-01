@@ -101,8 +101,8 @@ def join(obs, name):
 
 def among(car):
     """The old car round about, without its old head, for the shade: as car.py has it when it shades the driver."""
-    for name in ('body', 'body_emerald', 'body_8', 'nose_emerald', 'tail_emerald', 'body_12', 'body_10', 'driver', 'steer', 'arms'):
-        if name in ('body_8', 'body_12', 'body_10') or not any(n['name'] == name for n in car.j['nodes']): continue
+    for name in ('body', 'body_emerald', 'nose_emerald', 'tail_emerald', 'driver', 'steer', 'arms'):
+        if not any(n['name'] == name for n in car.j['nodes']): continue
         for k, p in enumerate(car.parts(name)):
             if name == 'driver' and car.stuff(p) in HEAD: continue
             at = car.list_of(p['attributes']['POSITION']); ix = car.list_of(p['indices']).reshape(-1, 3)

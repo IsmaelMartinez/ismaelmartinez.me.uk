@@ -144,6 +144,13 @@ describe('what is heard of them', () => {
     other.run(1, uproar({ what: 'gasp', starts: 7 }), true);
     expect(other.live.filter(q => q.take === 'ooh')).toHaveLength(0);
   });
+  it('cheers when it is told to, so that a word can be said first', () => {
+    const r = open();
+    const had = r.live.length;
+    r.sound.cheer(0.8, 0.3, 1.2);
+    expect(r.live.slice(had).map(q => q.at - r.ctx.currentTime)).toEqual([expect.closeTo(1.2, 5), expect.closeTo(1.2, 5)]);
+  });
+
   it('has a horn, a whistle, drums or a song over it, seldom and never after the same time, and none while somebody is to be understood or where nobody sits', () => {
     const over = (seconds: number, u: Partial<Uproar>, busy = false): { take: Take; at: number }[] => {
       const r = open(11);

@@ -142,7 +142,7 @@ export interface RaceSound {
   hit(force: number, wall: boolean): void;
   /** `wait` is seconds from now, for what would otherwise be rung over the crew's "Go!". */
   chime(good: boolean, wait?: number): void;
-  cheer(level: number): void;
+  cheer(level: number, wait?: number): void;
   tick(): void;
   /** Through standing water. */
   splash(force: number): void;
@@ -696,8 +696,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const L = (bus?.level ?? 0.2) * 0.3;
       (good ? [1047, 1568, 2093] : [1047, 1319]).forEach((hz, k) => tone(hz, 0.13, L, 'triangle', wait + k * 0.055));
     },
-    cheer(level) {
-      if (ready() && !hushed) people().cheer(level, bus!.level);
+    cheer(level, wait) {
+      if (ready() && !hushed) people().cheer(level, bus!.level, wait);
     },
     heard(what, pan = 0) {
       const L = bus?.level ?? 0.2;

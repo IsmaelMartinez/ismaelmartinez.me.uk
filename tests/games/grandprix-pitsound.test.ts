@@ -1036,5 +1036,6 @@ describe('the go', () => {
     // The game's own chimes for a stop and for the getaway are among those that wait.
     const game = readFileSync('src/games/grandprix/game.ts', 'utf8');
     expect(game.match(/sound\.chime\(true, AFTER_GO\)/g)).toHaveLength(3);
+    expect(game).toMatch(/sound\.cheer\(0\.8, AFTER_GO\);\n\s+sound\.chime\(true, AFTER_GO\)/);
   });
 });

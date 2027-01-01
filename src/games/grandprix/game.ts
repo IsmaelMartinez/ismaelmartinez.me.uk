@@ -1168,7 +1168,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (!well && !takenOn(p) && !settings.tapped) run!.tapNews = true;
     hud.note(`${time.toFixed(2)} s`, best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '', 3);
     if (best || field) {
-      sound.cheer(0.8);
+      sound.cheer(0.8, AFTER_GO);
       sound.chime(true, AFTER_GO);
     } else if (grade === 'perfect') sound.chime(true, AFTER_GO);
     rumble(grade === 'perfect' ? 0.9 : 0.5, 300);

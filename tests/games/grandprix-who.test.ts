@@ -183,6 +183,8 @@ describe('the screen that asks', () => {
 describe('the three letters on the car', () => {
   it('are set apart only where that does not pull a word to pieces', () => {
     for (const s of ['PUI', 'MUÑ', 'ΑΝΔ', 'МАР', 'AB2']) expect(bitsOf(s, 0.12), s).toEqual([...s]);
+    // Accents that have no letter of their own to go into stay on the one they are written on.
+    expect(bitsOf('x\u0323\u0302AV', 0.12)).toEqual(['x\u0323\u0302', 'A', 'V']);
     // Arabic joins and runs from the right, Hebrew runs from the right, and a Devanagari vowel sign belongs to its letter.
     for (const s of ['محم', 'דני', 'अनि']) expect(bitsOf(s, 0.12), s).toEqual([s]);
   });

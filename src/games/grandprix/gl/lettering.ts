@@ -68,8 +68,8 @@ export function fieldOf(cover: ArrayLike<number>, w: number, h: number): Float32
   return out.map((o, i) => Math.sqrt(into[i]) - Math.sqrt(o));
 }
 
-/** A word's letters one by one where they are to be set apart. A script that joins them, or runs the other way, has to be left whole, or a name comes out backwards. */
-export const bitsOf = (text: string, gap: number): string[] => (gap && !/(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{L}/u.test(text) ? [...text] : [text]);
+/** A word's letters one by one, each with the accents it wears, where they are to be set apart. A script that joins them, or runs the other way, has to be left whole, or a name comes out backwards. */
+export const bitsOf = (text: string, gap: number): string[] => (gap && !/(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}])\p{L}/u.test(text) ? text.match(/\P{M}\p{M}*|\p{M}+/gu) ?? [] : [text]);
 
 const words = new Map<string, Word>();
 /** The same word is on two cars and in several places: it is worked out once. */

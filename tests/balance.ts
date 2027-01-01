@@ -35,6 +35,8 @@ export const SECONDS: Record<string, number> = {
   'tests/games/football-verbs.test.ts': 148,
   'tests/games/hotfix.test.ts': 95,
   'tests/games/grandprix-damage.test.ts': 46,
+  'tests/games/grandprix-limits-sweep.test.ts': 190,
+  'tests/games/grandprix-limits-honest.test.ts': 100,
   'tests/games/football-reflexes.test.ts': 45,
   'tests/games/football-air.test.ts': 40,
   'tests/games/football-keeper-rig.test.ts': 38,

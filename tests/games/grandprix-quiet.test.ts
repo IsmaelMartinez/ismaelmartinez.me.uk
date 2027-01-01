@@ -48,6 +48,8 @@ describe('what a race puts on the screen', () => {
     const [lines, loose, laps] = [[] as string[], new Set<string>(), new Set<number>()];
     let [most, up, last, called, over] = [0, 0, null as Element | null, false, false];
     let quiet = 0;
+    /** Two corners cut, as far as the rules can tell, and whether the boost said so while power was held. */
+    let [cuts, marked, long] = [0, false, 0];
     const boxes = Object.keys(layoutOf(844, 390, true).boxes);
     initGrandPrix(root(), T, s => {
       const me = s.cars[s.player];
@@ -63,6 +65,15 @@ describe('what a race puts on the screen', () => {
         else quiet++;
         for (const e of hud.children) if (!(e as HTMLElement).hidden && !e.matches('.gp-close') && !boxes.includes((e as HTMLElement).dataset.box!) && e.textContent) loose.add(e.className);
       }
+      if (cuts < 2 && me.lap === (cuts ? 4 : 1) && s.limits.head > 200 && Number.isNaN(s.limits.from)) {
+        const l = s.limits;
+        const from = l.head - 100;
+        cuts++;
+        Object.assign(l, { from, till: l.head });
+        [l.time[from % 1024], l.due[from % 1024]] = [s.time - 1, l.clock - 3];
+      }
+      // Well after the charge itself is old news, and still paying.
+      if (me.owed > 0.2 && ++long === 300) marked = Boolean(root().querySelector('.gp-hud .boost.lit.down'));
       if (!called && me.lap === 2 && fromLine(s.track, me.place.s) > laneOf(s.track).off - 900 && fromLine(s.track, me.place.s) < 0) {
         called = true;
         dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' }));
@@ -85,6 +96,9 @@ describe('what a race puts on the screen', () => {
     // It was a race, with its stop in it.
     expect([over, called, laps.size]).toEqual([true, true, 6]);
     expect(lines).toContain(T.pitLeft);
+    // Told why once, however often it happens.
+    expect([cuts, marked]).toEqual([2, true]);
+    expect(lines.filter(q => q === T.cut)).toHaveLength(1);
     expect(lines.length, lines.join(' | ')).toBeLessThanOrEqual(MOST);
     expect(most).toBe(1);
     expect([...loose]).toEqual([]);

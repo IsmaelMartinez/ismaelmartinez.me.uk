@@ -5,7 +5,7 @@ import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { createMarshals, FLAG } from '../../src/games/grandprix/flags';
 import { GONE, wearOf } from '../../src/games/grandprix/gl/marks';
 import { BELT, buildTrack, DS, gapTo, type Track } from '../../src/games/grandprix/track';
-import { CASTS, postsOf, rubberOf, TRACKSIDE } from '../../src/games/grandprix/trackside';
+import { brakeBoards, CASTS, postsOf, rubberOf, TRACKSIDE } from '../../src/games/grandprix/trackside';
 import source from '../../src/games/grandprix/gl/materials.ts?raw';
 import type { Racer } from '../../src/games/grandprix/race';
 
@@ -181,5 +181,25 @@ describe('the marshals', () => {
     const leader = car(at - 25, 60, { lap: 2, dist: 3 * t.length + (at - 25) * DS });
     expect(after([slow, leader], 1).shown[6]).toBe(FLAG.blue);
     expect([...after([slow, car(at - 25, 60)], 1).shown].some(f => f === FLAG.blue)).toBe(false);
+  });
+});
+
+describe.each(CIRCUIT_IDS)('the brake boards at %s', id => {
+  const t = tracks.get(id)!;
+  const boards = brakeBoards(t, speedProfile(t, BASE)).sort((a, b) => a.i - b.i);
+
+  it('only count down between one corner and the next, and never a single number by itself', () => {
+    for (const [k, b] of boards.entries()) {
+      const was = boards[(k + boards.length - 1) % boards.length];
+      const ahead = (from: number, to: number): number => (((to - from) % t.n) + t.n) % t.n;
+      const between = t.corners.some(c => ahead(was.i, c.apex) < ahead(was.i, b.i));
+      if (!between) expect(b.m, `${was.m} at ${was.i * DS} and then ${b.m} at ${b.i * DS}`).toBeLessThan(was.m);
+      const next = boards[(k + 1) % boards.length];
+      expect([was, next].some(o => o.side === b.side && Math.abs(gapTo(o.i, b.i, t.n)) * DS <= 102), `${b.m} by itself at ${b.i * DS}`).toBe(true);
+    }
+  });
+
+  it('say how far it is to a corner', () => {
+    for (const b of boards) expect(t.corners.some(c => Math.abs((gapTo(b.i, c.from, t.n)) * DS - b.m) <= DS), `${b.m} at ${b.i * DS}`).toBe(true);
   });
 });

@@ -172,3 +172,29 @@ export function postsOf(t: Track): { i: number; side: 1 | -1; corner: number }[]
   }
   return found.sort((a, b) => a.i - b.i);
 }
+
+/** What the boards before a corner count down through, metres. */
+export const BRAKE_MARKS = [150, 100, 50] as const;
+
+/**
+ * The brake boards of a lap: where each stands, what it says and on which side. They count down to where the profile starts to
+ * turn in, for the first corner of a run that is braked for: those after it have a count of their own only on road that
+ * begins past its apex, or two counts would stand among one another and contradict each other.
+ */
+export function brakeBoards(t: Track, pace: Float32Array): { i: number; m: (typeof BRAKE_MARKS)[number]; side: 1 | -1 }[] {
+  const { n } = t;
+  const braked = t.corners.filter(c => {
+    let peak = c.from;
+    for (let q = 0; q < 160 && pace[wrap(peak - 1, n)] > pace[peak]; q++) peak = wrap(peak - 1, n);
+    return pace[peak] - pace[c.apex] > 14;
+  });
+  return braked.flatMap((c, k) => {
+    const last = braked[wrap(k - 1, braked.length)];
+    const since = last === c ? n : wrap(c.from - last.apex, n);
+    const set = BRAKE_MARKS.map(m => ({ i: wrap(c.from - Math.round(m / DS), n), m, side: -c.dir as 1 | -1 }))
+      // Between linked bends there is no time to read one, and none is put up.
+      .filter(b => b.m / DS < since && [0, 10, 20, 30].every(q => Math.abs(t.k[wrap(b.i - q, n)]) <= (q ? 0.012 : 0.006)));
+    // One number by itself counts nothing down.
+    return set.length > 1 ? set : [];
+  });
+}

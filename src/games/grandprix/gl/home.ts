@@ -12,13 +12,14 @@ import { DS, groundY, sampleAt, type Track } from '../track';
 import { gloves } from './cars';
 import { createTroupe, type Figure } from './figure';
 import { driverLook, helmeted, lookOf } from './looks';
-import { atBox, liningOf, shellOf, type Helmet, type Podium } from './podium';
+import { atBox, atOnce, liningOf, shellOf, type Helmet, type Podium, type InParts } from './podium';
 
 /** A scene like the podium, that ends by itself and has a car in it that moves. */
 export interface Home extends Omit<Podium, 'cues' | 'time' | 'hush'> { readonly plan: Arrival }
 
+export const createHome = (...as: Parameters<typeof homeInParts>): Home => atOnce(homeInParts(...as));
 /** `top` is the first three, as places in `field`; `mine` is one of them. `car` is the player's as it is drawn, whose steering wheel comes off. */
-export function createHome(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, crowned: boolean, car: THREE.Object3D, helmet: Helmet | null): Home {
+export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, crowned: boolean, car: THREE.Object3D, helmet: Helmet | null): InParts<Home> {
   const team = field[mine].entry.team;
   const place = (top.indexOf(mine) + 1) as Place;
   const plan = createArrival(seed, place, crowned, PODS[TEAM_IDS.indexOf(team)]);
@@ -33,6 +34,7 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
     return o;
   };
 
+  yield made;
   // ---- the cars: the player's rolls, and whoever was in front stands at their own board already
   const across = (at: number): number => side * lanePath(t, at);
   const cars = field.map((c, k) => (k === mine ? atBox(t, c, u, across(u)) : top.includes(k) ? atBox(t, c, u + (place - 1 - top.indexOf(k)) * APART, across(u + (place - 1 - top.indexOf(k)) * APART)) : c));
@@ -47,6 +49,7 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
   const rolling = new THREE.Group();
   group.add(rolling);
 
+  yield made;
   // ---- the boards
   const white = keep(new THREE.MeshStandardMaterial({ color: 0xd8d5ca, roughness: 0.6 }));
   const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
@@ -67,6 +70,7 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
   const print = keep(new THREE.CanvasTexture(canvas));
   print.colorSpace = THREE.SRGBColorSpace;
   print.anisotropy = 8;
+  yield made;
   const [plates, posts]: THREE.BufferGeometry[][] = [[], []];
   // The third one's is not out yet when the second comes in: he would roll up before it, and not before his own.
   for (let k = 0; k < (place === 2 ? 2 : 3); k++) {
@@ -90,10 +94,12 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
   solid(keep(mergeGeometries(posts)!), white);
   solid(keep(mergeGeometries(plates)!), face).castShadow = false;
 
+  yield made;
   // ---- the people: the driver goes along with the car, so there is a troupe for one
   const alone = keep(createTroupe(figure, 1, true, side < 0));
   rolling.add(alone.mesh);
   const folk = keep(createTroupe(figure, MATES + 1, true, side < 0));
+  yield made;
   group.add(folk.mesh);
   const pale = (q: THREE.Color): THREE.Color => {
     const sum = q.r + q.g + q.b;
@@ -104,12 +110,14 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
     const second = pale(new THREE.Color(paint.second === paint.base ? paint.accent : paint.second));
     who.wear(n, pale(new THREE.Color(paint.base)), second, second, TEAM_IDS.indexOf(id), look);
   };
+  yield made;
   const hand = gloves(field[mine].entry.driver.helmet);
   wear(alone, 0, team, helmeted(field[mine].entry.driver, [hand.r, hand.g, hand.b]));
   for (let n = 0; n < MATES; n++) wear(folk, n, team, { ...lookOf(team, n + 2, n % 3 === 2 ? 'staff' : 'crew'), helmet: false });
   // Whoever has won is there before anybody else, with a hand out.
   if (place > 1) wear(folk, 0, field[top[0]].entry.team, driverLook(field[top[0]].entry.driver));
   folk.wear(MATES, new THREE.Color(0.75, 0.3, 0.03), new THREE.Color(0.6, 0.6, 0.57), new THREE.Color(0.75, 0.3, 0.03), -1, { ...lookOf(null, 5, 'staff'), helmet: false, cap: true });
+  yield made;
   const inside = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }));
   const on = helmet ? [solid(keep(shellOf()), helmet.paint, rolling), solid(keep(liningOf()), inside, rolling)] : [];
   for (const o of on) {
@@ -117,6 +125,7 @@ export function createHome(t: Track, figure: Figure, field: Racer[], mine: numbe
     o.frustumCulled = false;
   }
 
+  yield made;
   // ---- the steering wheel, which is the car's own
   let fixed: THREE.Mesh | null = null;
   car.traverse(o => void (o.name === 'steering' && (fixed = o as THREE.Mesh)));

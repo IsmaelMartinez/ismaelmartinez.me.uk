@@ -20,6 +20,7 @@ import type { Racer, Session } from './race';
 import { touches } from './ride';
 import { TEAMS, type TeamId } from './teams';
 import { TEMPER, type Temper } from './temper';
+import { RANK, myTurn } from './turns';
 
 /** Revs the loops are built at; playback rate does the rest. */
 const LOOP_RPM = 9000;
@@ -495,7 +496,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
 
   return {
     prepare: async () => {
-      void recordAll();
+      void myTurn(RANK.sound).then(recordAll);
       await bakeAll();
     },
     update(s, dt, inside, uproar) {

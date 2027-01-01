@@ -134,11 +134,11 @@ def grow(name, seed):
         leaf(q, d, norm(q - centre), 1.1)
         if s.get('trail'):  # curtains: lengths of the same hanging shoots, each begun well above the end of the last
             for _ in range(10):
-                a = q + rng.normal(0, .85, 3) * [1, .35, 1] - out * rng.uniform(0, 1.6) - [0, .2, 0]; az = rng.uniform(0, 6.28); way = norm(out + rng.normal(0, .55, 3) * [1, .2, 1]); face = np.array([math.cos(az), 0, math.sin(az)])
+                a = q + rng.normal(0, .85, 3) * [1, .35, 1] - out * (.55 + rng.uniform(0, 1.6)) - [0, .55, 0]; az = rng.uniform(0, 6.28); way = norm(out + rng.normal(0, .55, 3) * [1, .2, 1]); face = np.array([math.cos(az), 0, math.sin(az)])
                 size = s['spray'] * rng.uniform(.8, 1.15); n = int(min(rng.integers(3, 13), max(3, (a[1] - rng.uniform(.8, 3.2)) / s['trail'])))
-                # Over the shoulder first, then straight down: a curtain that began in mid air would hang there like washing.
+                # Begun inside the crown, a little over the shoulder and then straight down: one from mid air hangs there like washing, and one that sets out level is a wisp against the sky.
                 for j in range(n):
-                    fall = min(1, .30 + .42 * j); lean = norm(way * (1 - fall) + [0, .25 - 1.25 * fall, 0] + rng.normal(0, .05, 3) * [1, 0, 1]); good = way * .4 + face + [0, .9 * (1 - fall), 0]
+                    fall = min(1, .58 + .30 * j); lean = norm(way * (1 - fall) + [0, .25 - 1.25 * fall, 0] + rng.normal(0, .05, 3) * [1, 0, 1]); good = way * .4 + face + [0, .9 * (1 - fall), 0]
                     t.card(a, lean, good - lean * np.dot(good, lean), size * (1 if j < n - 1 else .75), s['tile'][0]); a = a + lean * s['trail']; face = norm(face + rng.normal(0, .12, 3) * [1, 0, 1])
     q, d = stem[-1][0], norm(np.array([rng.normal(0, .1), 1, rng.normal(0, .1)]))
     if not s.get('trail'): leaf(q, d, np.array([0, 1.0, 0])); leaf(q, d + side_of(d, 1) * .5, np.array([0, 1.0, 0]))

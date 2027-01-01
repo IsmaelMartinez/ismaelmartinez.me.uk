@@ -17,9 +17,10 @@ import duskUrl from '../assets/sky-dusk.webp?url';
 import { loadFigure, type Figure } from './figure';
 import { fetched, opened } from './pack';
 import { picture } from './slim';
-import { squash, warmSquash } from './squash';
+import { squashed, warmSquash } from './squash';
 import { loadTrees, type TreeKit } from './trees';
 import type { Sky } from '../circuits';
+import { leads, RANK, myTurn } from '../turns';
 
 export interface CarPart {
   geometry: THREE.BufferGeometry;
@@ -50,10 +51,11 @@ const SKY_URL: Record<Sky, string> = { day: dayUrl, gold: goldUrl, soft: softUrl
 /** The packed file of the cars, once for whoever asks: the studio has it before the first circuit is there. One that did not come is asked for again. */
 let packed: ReturnType<typeof fetched> | null = null;
 export async function loadCar(): Promise<CarKit> {
-  packed ??= fetched(carUrl).catch((error: unknown) => {
+  // The one thing that whoever goes to look at the cars waits for, so the rest is asked for once it is here.
+  packed ??= leads(RANK.car, fetched(carUrl, { priority: 'high' }).catch((error: unknown) => {
     packed = null;
     throw error;
-  });
+  }));
   const body = await packed;
   const kit: CarKit = {
     car: new Map(),
@@ -81,8 +83,8 @@ export async function loadAssets(onStep: (done: number, total: number) => void, 
   warmSquash();
   let done = 0;
   const total = 7;
-  const step = <T>(p: Promise<T>): Promise<T> =>
-    p.then(v => {
+  const step = <T>(load: () => Promise<T>): Promise<T> =>
+    myTurn(RANK.circuit).then(load).then(v => {
       onStep(++done, total);
       return v;
     });
@@ -113,17 +115,18 @@ export async function loadAssets(onStep: (done: number, total: number) => void, 
     }
     return held.map;
   };
+  const car = loadCar();
   // Whoever asks for all of this has a circuit in mind, and its sky is one more thing to wait for: on its way with the rest, or it is waited for by itself.
-  if (first) sky(first).catch(() => {});
+  if (first) void myTurn(RANK.circuit).then(() => sky(first)).catch(() => {});
   // The ground's own two hold a separate thing in each channel, which packing blurs together, and a sky is all slopes: those stay whole.
   const [ground, groundN, trees, facades, crowd, cars, figure] = await Promise.all([
-    step(tex(groundUrl, true, false)),
-    step(tex(groundNUrl, true, false)),
-    step(loadTrees()),
-    step(tex(facadesUrl, false, true).then(t => squash(t))),
-    step(tex(crowdUrl, true, true, true).then(t => squash(t, 'cover'))),
-    step(loadCar()),
-    step(loadFigure())
+    step(() => tex(groundUrl, true, false)),
+    step(() => tex(groundNUrl, true, false)),
+    step(loadTrees),
+    step(() => tex(facadesUrl, false, true).then(t => squashed(t))),
+    step(() => tex(crowdUrl, true, true, true).then(t => squashed(t, 'cover'))),
+    step(() => car),
+    step(loadFigure)
   ]);
   facades.wrapT = THREE.RepeatWrapping;
   /** The cars are made anew for every circuit and every field, and between times there is only the packed file of them. */

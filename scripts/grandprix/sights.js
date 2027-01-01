@@ -13,6 +13,8 @@
  *   VIEWS=14 node scripts/grandprix/sights.js http://localhost:5197/ suzuka (looks 14 times each through the game's own cameras: from behind the car
  *                                                                           and out of the seat, askew, backwards, off the road, in the pits, on a phone
  *                                                                           held upright, in the mirror; with MEND=1 what they miss is added)
+ *   MOVED=1 node scripts/grandprix/sights.js http://localhost:5197/         (after a change that left everything about where it was: a piece with a few
+ *                                                                           corners more keeps the lists it had; look with CHECK=1 afterwards)
  *   STALE=1 node scripts/grandprix/sights.js http://localhost:5197/         (only says of each how much of it the lists do not know by now: some
  *                                                                           seconds a circuit, and the thing to run after any change to the scenery)
  *   SEED=5 with any of them looks from other places than the last time.
@@ -45,6 +47,13 @@ try {
       const { share, most } = existsSync(at) ? await tab.evaluate(f => window.page.stale(f), [...readFileSync(at)]) : { share: 1, most: 0 };
       console.log(`${id}: ${(share * 100).toFixed(0)}% new to its lists${share > most ? ', which are therefore not used' : share > most / 2 ? ', and at ' + most * 100 + '% they are not used any more' : ''}`);
       bad ||= share > most;
+      await tab.close();
+      continue;
+    }
+    if (process.env.MOVED) {
+      const { file, again, left } = await tab.evaluate(f => window.page.moved(f), [...readFileSync(at)]);
+      writeFileSync(at, Buffer.from(file));
+      console.log(`${id}: ${again} known again, ${left.length} still new${left.length ? `: ${[...new Set(left)].slice(0, 8).join(', ')}` : ''}`);
       await tab.close();
       continue;
     }

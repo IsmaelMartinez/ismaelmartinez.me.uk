@@ -1,7 +1,7 @@
 /** What the device remembers: the career, best laps with their ghosts, and the settings. Storage may be missing; the game plays on without it. */
 import type { CircuitId } from './circuits';
 import type { Quality } from './gl/stage';
-import type { Difficulty, Visit } from './race';
+import { LEVELS, type Difficulty, type Visit } from './race';
 import type { View } from './gl/camera';
 import type { Medal } from './medals';
 import type { Toll } from './damage';
@@ -10,7 +10,7 @@ import { raised, sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
 import { SEASON } from './circuits';
 import { TEAM_IDS, type TeamId } from './teams';
-import { freshRungs, type Rungs, type Sign } from './rungs';
+import { freshRungs, REMEMBERED, type Rungs, type Sign } from './rungs';
 import { saveBest } from '../engine/highscores';
 import { markDone } from '../engine/progress';
 
@@ -20,6 +20,8 @@ const LAPS = 'arcade-gp-laps-2';
 const HONOURS = 'arcade-gp-medals';
 const GHOST = 'arcade-gp-ghost-2-';
 const FINISHES = 'arcade-gp-finishes';
+const PLACES = 'arcade-gp-places';
+const RACES = 'arcade-gp-races';
 const SETTINGS = 'arcade-gp-settings';
 const FORM = 'arcade-gp-form-2';
 /** Where it was kept while every level was a notch lower. */
@@ -85,9 +87,28 @@ export function bestFinishes(): Partial<Record<CircuitId, number>> {
   const all = json<Record<string, unknown>>(read(FINISHES), {});
   return Object.fromEntries(Object.entries(all).filter(([, v]) => Number.isInteger(v) && (v as number) > 0));
 }
-export function offerFinish(id: CircuitId, place: number): void {
+export type Places = Partial<Record<Difficulty, number>>;
+/** The best place at each level. Of what was kept before there were levels to it nobody knows where it was won, so it is `bestFinishes` alone that has it. */
+export function bestPlaces(): Partial<Record<CircuitId, Places>> {
+  const all = json<Record<string, Places>>(read(PLACES), {});
+  return Object.fromEntries(SEASON.map(id => [id, Object.fromEntries(LEVELS.map(d => [d, all[id]?.[d]] as const).filter(([, n]) => Number.isInteger(n) && n! > 0))] as const).filter(([, kept]) => Object.keys(kept).length));
+}
+export function offerFinish(id: CircuitId, place: number, level: Difficulty): void {
+  const places = bestPlaces();
+  const here = places[id] ?? {};
+  if ((here[level] ?? Infinity) > place) write(PLACES, JSON.stringify({ ...places, [id]: { ...here, [level]: place } }));
   const all = bestFinishes();
   if ((all[id] ?? Infinity) > place) write(FINISHES, JSON.stringify({ ...all, [id]: place }));
+}
+/** Keeps the time of a whole race if it is the best of its kind here, and says by how much it beat the one before, s: nothing for a first one, or a slower one. */
+export function offerRace(id: CircuitId, wet: boolean, laps: number, worn: boolean, time: number): number | null {
+  const key = `${ground(id, wet)}-${laps}${worn ? '-worn' : ''}`;
+  const all = json<Record<string, unknown>>(read(RACES), {});
+  const had = typeof all[key] === 'number' ? all[key] : null;
+  const t = Math.round(time * 1000) / 1000;
+  if (had !== null && had <= t) return null;
+  write(RACES, JSON.stringify({ ...all, [key]: t }));
+  return had === null ? null : had - t;
 }
 
 /** The quickest pit stop at each circuit, for tyres and nothing else, by the watch. */
@@ -163,7 +184,7 @@ export const saveForm = (f: Form): void => write(FORM, JSON.stringify(f));
 export function loadRungs(level: Difficulty): Rungs {
   const r = json<Partial<Rungs>>(read(RUNGS), {});
   if (r.level !== level || !Array.isArray(r.signs)) return freshRungs(level);
-  return { level, signs: r.signs.filter((v): v is Sign => v === 'won' || v === 'last' || v === '').slice(-4), asked: r.asked === true };
+  return { level, signs: r.signs.filter((v): v is Sign => v === 'won' || v === 'last' || v === '').slice(-REMEMBERED), asked: r.asked === true };
 }
 export const saveRungs = (r: Rungs): void => write(RUNGS, JSON.stringify(r));
 
@@ -216,7 +237,7 @@ export interface Settings {
 export type Help = 'off' | 'wet' | 'on';
 export const helps = (h: Help, wet: boolean): boolean => h === 'on' || (h === 'wet' && wet);
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', car: 'verdant', circuit: 'monza', quality: 'auto', view: 'chase', line: true, autoBrake: 'wet', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
+export const DEFAULTS: Settings = { difficulty: 'rookie', car: 'verdant', circuit: 'kyalami', quality: 'auto', view: 'chase', line: true, autoBrake: 'wet', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -259,7 +280,7 @@ export function loadSettings(): Settings {
   const milder = TOLLS[Math.min(TOLLS.indexOf(chosen), TOLLS.indexOf(oneOf(s.seasonToll, TOLLS, chosen)))];
   const toll = Object.keys(s).length ? milder : DEFAULTS.toll;
   return {
-    difficulty: oneOf(s.difficulty, ['rookie', 'pro', 'ace'], DEFAULTS.difficulty),
+    difficulty: oneOf(s.difficulty, LEVELS, DEFAULTS.difficulty),
     car: oneOf(s.car, TEAM_IDS, DEFAULTS.car), circuit: oneOf(s.circuit, SEASON, DEFAULTS.circuit),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
     view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),

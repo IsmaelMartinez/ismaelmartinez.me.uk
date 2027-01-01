@@ -14,6 +14,7 @@ import { planOf, stopTime, WHEELS, type Condition, type Job, type Part } from '.
 import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
 import { mendsAt } from './story';
+import { RANK, myTurn } from './turns';
 
 export type Noise =
   | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'clap' | 'shout' | 'horn'
@@ -773,6 +774,7 @@ const baked = new Map<string, Float32Array<ArrayBuffer>>();
 /** Makes them all beforehand, one at a time with room for everything else between. Needs no audio yet, so it can go on behind a loading screen. */
 export async function bakeAll(): Promise<void> {
   for (const { id, noise, take } of SHELF) {
+    await myTurn(RANK.circuit);
     if (!baked.has(id)) baked.set(id, bake(noise, RATE, take));
     await new Promise(r => setTimeout(r));
   }

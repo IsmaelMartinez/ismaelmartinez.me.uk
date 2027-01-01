@@ -5,14 +5,25 @@
  */
 import { clamp } from '../engine/math';
 import { POINTS, RIVAL_PACE, type Difficulty } from './race';
+import { TEAMS, type TeamId } from './teams';
 
-const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.74, 0.95], ace: [0.87, 1.05] };
+const REACH: Record<Difficulty, [number, number]> = { rookie: [0.48, 0.82], pro: [0.7, 0.95], ace: [0.85, 1.05] };
 
 /** The level of each setting, and the one somebody first won at. */
 export interface Form extends Record<Difficulty, number> {
   won?: Partial<Record<Difficulty, number>>;
 }
 export const newForm = (): Form => ({ ...RIVAL_PACE });
+
+/** Whoever comes up from the level below finds the next one this much quicker than they had that, and not where it begins for somebody who starts there. */
+const STEP = 0.05;
+const BELOW: Partial<Record<Difficulty, Difficulty>> = { pro: 'rookie', ace: 'pro' };
+/** The pace the rivals have at a level: what they found for this player, or, where they have yet to meet, what the level below says of them. */
+export function paceAt(form: Form, d: Difficulty): number {
+  const below = BELOW[d];
+  const met = (q: Difficulty): boolean => form[q] !== RIVAL_PACE[q];
+  return !met(d) && below && met(below) ? clamp(form[below] + STEP, REACH[d][0], form[d]) : form[d];
+}
 
 type Stored = Partial<Record<Difficulty | 'won', unknown>>;
 /** A stored form, held to what each setting allows. */
@@ -34,15 +45,18 @@ export const raised = (f: Stored): Form => sane(Object.fromEntries(Object.entrie
 
 /** How fast the rivals learn from being beaten, and from a player who is left behind: they are quicker to catch up than to wait. */
 const [CHASE, EASE] = [2, 1.3];
+/** Seconds behind the winner that are no race at all, and by how much the rivals may then be let off after it. */
+const [FAR, MOST_DOWN] = [20, 0.12];
 /**
  * After a race of `time` seconds. `gap` is by how many the player won it, or
  * minus how many they were behind the winner. A race won by a car's length or
- * lost by a few seconds is what is wanted, and changes nothing much. With `held` it may go up and not down.
+ * lost by a few seconds is what is wanted, and changes nothing much. With `held` it may go up and not down. Somebody left `FAR` behind
+ * who has never won here is met halfway at once: at the usual step the first three races of the clumsiest were all run at the very back.
  */
-export function nextPace(d: Difficulty, pace: number, gap: number, time: number, held = false): number {
+export function nextPace(d: Difficulty, pace: number, gap: number, time: number, held = false, won = true): number {
   const off = gap > 0 ? Math.max(0.6, gap - 1) : Math.min(0, gap + 5);
   // A lap goes roughly with the root of the grip, so twice the share of the time is the share of the pace.
-  const step = clamp((off > 0 ? CHASE : EASE) * pace * (off / Math.max(60, time)), -0.05, 0.05);
+  const step = clamp((off > 0 ? CHASE : EASE) * pace * (off / Math.max(60, time)), gap < -FAR && !won ? -MOST_DOWN : -0.05, 0.05);
   return clamp(pace + (held ? Math.max(0, step) : step), ...REACH[d]);
 }
 /**
@@ -58,15 +72,24 @@ const KEPT: Record<Difficulty, number> = { rookie: 0, pro: 0.78, ace: 0.9 };
 /** The form after a race. Whoever has won at a level finds the rivals no slower there again than where they were first beaten, or than what is `KEPT`.
  * `won` says so where the gap is not the one at the flag (`drivenGap`). */
 export function learn(form: Form, d: Difficulty, gap: number, time: number, held: boolean, won = gap > 0): Form {
-  const first = form.won?.[d] ?? (won ? form[d] : undefined);
-  const next = nextPace(d, form[d], gap, time, held);
+  const now = paceAt(form, d);
+  const first = form.won?.[d] ?? (won ? now : undefined);
+  const next = nextPace(d, now, gap, time, held, first !== undefined);
   return first === undefined ? { ...form, [d]: next } : { ...form, [d]: Math.max(next, Math.min(first, KEPT[d])), won: { ...form.won, [d]: first } };
 }
 
 /** What going without the stop that a race wanted costs, as a share of its time. */
 const SKIPPED = 0.03;
-/** The gap `nextPace` is to learn from. What was lost for want of a stop says nothing about the driving, so the rivals do not slow down for it. */
-export const drivenGap = (gap: number, time: number, skipped: boolean): number => (skipped ? gap + SKIPPED * time : gap);
+/** How much of what a good car is worth in a race counts as the car's doing. Twice as much, and medium was won more often than not by the second season. */
+const GIVEN = 0.2;
+/** And a race won counts as won by this share of its time, six seconds in three laps, whatever it says at the line: the second man closes up on a player who leads (`zealOf` in `race.ts`), and would hide how much there was in hand. More than any car is let off, so that the rivals always answer a win, however long the race. */
+const IN_HAND = 0.025;
+/**
+ * The gap `nextPace` is to learn from. What was lost for want of a stop says nothing about the driving, so the rivals do not slow down for it.
+ * Nor does what the `seat` was worth that somebody fought for all season: without that the rivals took back all there is to be had from a better car, and there was no title in it.
+ */
+export const drivenGap = (gap: number, time: number, skipped: boolean, seat?: TeamId): number =>
+  (gap > 0 ? Math.max(gap, IN_HAND * time) : gap) + (skipped ? SKIPPED * time : 0) - (seat ? GIVEN * time * Math.max(0, TEAMS[seat].grip * Math.sqrt(TEAMS[seat].power) - 1) : 0);
 
 /** What the named rival finds in themselves from the first, and the most they ever do: shares of the grip. */
 export const EDGE = 0.03;

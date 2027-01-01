@@ -6,7 +6,9 @@
  */
 import { SEASON, type CircuitId } from './circuits';
 import { DRIVERS, PLAYER, TEAMS, TEAM_IDS, type Driver, type TeamId } from './teams';
-import { POINTS, type Difficulty, type Entry } from './race';
+import { seededRng } from '../engine/math';
+import { LEVELS, POINTS, rivalLap, worthOf, type Difficulty, type Entry } from './race';
+import type { Track } from './track';
 
 /** Beating the rival this many more times than they beat you settles it. */
 export const RIVAL_TARGET = 2;
@@ -37,6 +39,8 @@ export interface Career {
   /** This season's duels that were settled, for the player and against, and the team it was begun in. */
   settled?: [won: number, lost: number];
   began?: TeamId;
+  /** The seat was won by the last duel, and the next one lost costs nothing but itself. */
+  fresh?: boolean;
   /** Races that the duel has gone on for. */
   raced?: number;
   /** Duels won from the top seat since one was last lost. */
@@ -45,6 +49,10 @@ export interface Career {
   edge?: number;
   /** The year before: the place in the championship and the points. */
   last?: [place: number, points: number];
+  /** What sets this career apart from every other: a whole number. */
+  luck?: number;
+  /** Seasons finished in this career, which is what the form of a year goes by. */
+  year?: number;
   /** Champion of the year before, and so number 1 on the car. */
   crowned?: boolean;
 }
@@ -86,6 +94,55 @@ export function entriesOf(c: Career): Entry[] {
   return Object.entries(c.seats)
     .map(([id, team]) => ({ driver: numbered(driverById(id), c), team, ...(id === PLAYER.id ? { player: true } : {}) }))
     .sort((a, b) => TEAMS[a.team].rank - TEAMS[b.team].rank);
+}
+
+/** How much better or worse than usual a driver can be all year, and on the day. */
+const [YEAR, DAY] = [0.03, 0.04];
+/** A whole number thrown far from its neighbours. `seededRng` will not do here: one round would be all but the same as the next. */
+function thrown(n: number): number {
+  const x = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  const y = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
+  return (y ^ (y >>> 16)) >>> 0;
+}
+/** Every driver's luck, from -1 to 1. */
+const fortunes = (seed: number) => (d: Driver): number => (2 * thrown(thrown(seed) + d.taste)) / 2 ** 32 - 1;
+/**
+ * The rivals as they are at this round, the same however often it is asked. Without it the best driver in the best car started
+ * every race from the front, and won every championship there was.
+ */
+function inForm(c: Career): Entry[] {
+  const year = ((c.luck ?? 0) * 64 + (c.year ?? c.titles) + 1) * 64;
+  const [all, day] = [fortunes(year + SEASON.length), fortunes(year + c.round)];
+  // The one with a name has no bad days, or there is no duel on them.
+  const today = (d: Driver): number => (d.id === c.rival ? Math.max(0, day(d)) : day(d));
+  return entriesOf(c).filter(e => !e.player).map(e => ({ ...e, form: 1 + YEAR * all(e.driver) + DAY * today(e.driver) }));
+}
+const byWorth = (a: Entry, b: Entry): number => worthOf(b) - worthOf(a);
+
+/** Where the player starts in a race that belongs to no season, from nought. */
+const MIDDLE = 11;
+/** The field of a single race in a car of this team, as it lines up on a day of that `luck`, 0 to 1. */
+export function singleGrid(team: TeamId, luck: number): Entry[] {
+  const field = entriesOf(newCareer());
+  const me = field.find(e => e.player)!;
+  // The second driver of the chosen team stands aside for the day.
+  const out = field.filter(e => e.team === team && !e.player).pop();
+  if (me.team !== team && out) {
+    out.team = me.team;
+    me.team = team;
+  }
+  const day = fortunes(1 + Math.floor(luck * 1e6));
+  const rest = field.filter(e => !e.player).map((e): Entry => ({ ...e, form: 1 + DAY * day(e.driver) })).sort(byWorth);
+  rest.splice(MIDDLE, 0, me);
+  return rest;
+}
+
+/** The rivals' laps in qualifying for this round, fastest first and without the player. */
+export function qualifiers(t: Track, c: Career, pace: number): { entry: Entry; time: number }[] {
+  const rng = seededRng(c.round * 997 + c.titles * 13 + 5);
+  return inForm(c).map(entry => ({
+    entry, time: rivalLap(t, entry, c.difficulty, entry.driver.id === c.rival ? seededRng(c.round * 97 + entry.driver.taste) : rng, pace)
+  })).sort((a, b) => a.time - b.time);
 }
 
 /** How many there are to choose from in the best car. */
@@ -147,7 +204,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
       const [won, lost] = c.settled ?? [0, 0];
       if (c.began) c.settled = up ? [won + 1, lost] : [won, lost + 1];
       // Win and take the rival's car; lose and the team moves you down one.
-      const other = up ? c.rival : downTo(c);
+      const other = up ? c.rival : canDrop(c) ? downTo(c) : null;
       const to = other ? c.seats[other] : from;
       if (other && to !== from && (up ? TEAMS[to].rank < TEAMS[from].rank : true)) {
         c.seats[PLAYER.id] = to;
@@ -159,6 +216,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
         c.points[PLAYER.id] = (c.points[PLAYER.id] ?? 0) + bonus;
         c.defended = (c.defended ?? 0) + 1;
       }
+      c.fresh = up && seat !== null;
       c.run = bonus ? (c.run ?? 0) + 1 : 0;
       c.rival = null;
     }
@@ -175,8 +233,8 @@ function downTo(c: Career): string | null {
   return hit[0]?.[0] ?? null;
 }
 
-/** What a duel can cost: in the last team there is nowhere to be sent. */
-export const canDrop = (c: Career): boolean => downTo(c) !== null;
+/** What a duel can cost: in the last team there is nowhere to be sent, and a seat just won is not lost again by the first one. */
+export const canDrop = (c: Career): boolean => !c.fresh && downTo(c) !== null;
 /** What it can bring: from the best car there is nothing to climb to. */
 export const canClimb = (c: Career): boolean => TEAMS[c.seats[PLAYER.id]].rank > 1;
 
@@ -210,14 +268,14 @@ export function startOf(c: Career): number {
   return last ? Math.max(UNQUALIFIED, last) : NEWCOMER;
 }
 /**
- * The grid with nobody having qualified: the cars in their order, the player in the place that is theirs, and the named rival
+ * The grid with nobody having qualified: the rivals by what they have in them that day, the player in the place that is theirs, and the named rival
  * right in front of them, so that the duel is on the road from the first bend on and not somewhere else in the field.
  */
 export function gridOf(c: Career): Entry[] {
-  const all = entriesOf(c);
+  const all = inForm(c).sort(byWorth);
   const foe = (e: Entry): boolean => e.driver.id === c.rival;
-  const grid = all.filter(e => !e.player && !foe(e));
-  grid.splice(startOf(c) - (c.rival ? 2 : 1), 0, ...all.filter(foe), ...all.filter(e => e.player));
+  const grid = all.filter(e => !foe(e));
+  grid.splice(startOf(c) - (c.rival ? 2 : 1), 0, ...all.filter(foe), ...entriesOf(c).filter(e => e.player));
   return grid;
 }
 
@@ -282,7 +340,7 @@ export const easier = (d: Difficulty): Difficulty => (d === 'ace' ? 'pro' : 'roo
 export function nextSeason(c: Career): Career {
   const { place, points } = fightOf(c);
   const champion = place === 1;
-  return { ...c, last: [place, points], settled: undefined, began: c.seats[PLAYER.id], round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, year: (c.year ?? c.titles) + 1, last: [place, points], settled: undefined, began: c.seats[PLAYER.id], round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */
@@ -297,7 +355,7 @@ export function parseCareer(raw: string | null): Career | null {
       c.version === 1 && Number.isInteger(c.round) && c.round >= 0 && c.round <= SEASON.length && seats.length === 16 &&
       seats.every(([id, team]) => ids.has(id) && team in TEAMS) && PLAYER.id in c.seats && c.points !== null && typeof c.points === 'object' &&
       c.wins !== null && typeof c.wins === 'object' && Array.isArray(c.results) && (c.rival === null || (c.rival in c.seats && c.rival !== PLAYER.id)) &&
-      ['rookie', 'pro', 'ace'].includes(c.difficulty) && Number.isFinite(c.duel) && Number.isFinite(c.titles);
+      LEVELS.includes(c.difficulty) && Number.isFinite(c.duel) && Number.isFinite(c.titles);
     return sane ? c : null;
   } catch {
     return null;

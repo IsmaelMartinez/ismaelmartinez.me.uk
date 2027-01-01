@@ -10,19 +10,19 @@ import './ui.css';
 import { listenUntilSwap } from '../engine/listen';
 import { createGameAudio } from '../engine/audio';
 import { wireSoundToggles } from '../engine/soundButton';
-import { clamp, seededRng } from '../engine/math';
+import { clamp } from '../engine/math';
 import { CIRCUITS, SEASON, type CircuitId, type Sky } from './circuits';
 import { speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, rivalLap, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
+import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { engineAt, noisesOf, type Arrival } from './arrival';
 import { FROM, homeOf, joyOf, rideHome, rideSeen, ridesSeen, takeAt, trustOf, type Ride, willBe } from './home';
 import type { Story } from './ceremony';
 import type { Joy } from './glad';
-import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, recordRound, rivalChoices, seasonOver, standings, startOf, type Career } from './season';
+import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, qualifiers, recordRound, rivalChoices, seasonOver, singleGrid, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
 import { gapsOf } from './gaps';
 import { composeInput, KEYS, type Pad, type Touch } from './input';
@@ -35,6 +35,7 @@ import { OPENING, VIEWS } from './gl/camera';
 import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
 import { arrange, insetsOf } from './layout';
+import { leads, RANK, myTurn } from './turns';
 import { createWall } from './tell';
 import { createFeastSound, type FeastSound } from './feastsound';
 import { createRaceSound, SHOWN, tuneOf } from './sound';
@@ -47,8 +48,8 @@ import { createShowroom, type Parlour } from './showroom';
 import { drillTimes, perfectVisit, medalFor, MEDALS, medalTimes, raceTimes, wayLost, TRIAL_TEAM, type Medal } from './medals';
 import { lapClock } from './pace';
 import { skipped } from './frames';
-import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
-import { drivenGap, EDGE, holds, learn, nextEdge } from './form';
+import { awardDrill, awardMedal, bank, bestFinishes, bestLaps, bestParts, bestPlaces, bestStops, bestVisit, drilled, forgetLevel, handheld, helps, loadCareer, loadForm, loadGhost, loadRungs, loadSettings, lowerLevel, medals, offerFinish, offerLap, offerParts, offerRace, offerStop, offerVisit, saveCareer, saveForm, saveRungs, saveSettings, usualLevel } from './records';
+import { drivenGap, EDGE, holds, learn, nextEdge, paceAt } from './form';
 import { rains, wetRound } from './weather';
 import type { Strings } from './strings';
 
@@ -584,6 +585,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   function show(el: HTMLElement | null): void {
     if (parlour) {
       parlour = null;
+      arrived();
       sound.stop();
       music.duck(1);
       stage?.leave?.();
@@ -631,6 +633,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const own: Site = { own: ownOf(entries), id, wet, track: null, entries, ready: Promise.resolve(), up: false, fresh: true };
     site = own;
     root.classList.add('gp-bare');
+    // What is this circuit's alone comes along with what all of them have, and not after it.
+    void myTurn(RANK.circuit).then(() => void (site === own && loadLand(id).catch(() => {})));
     const work = async (): Promise<void> => {
       await nextPaint();
       await furnish();
@@ -737,7 +741,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (!track) return false;
     const difficulty = kind === 'season' ? career!.difficulty : settings.difficulty;
     const s = kind === 'drill' ? createDrill(track, { entries, difficulty, seed: 1, manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), steady: helps(settings.steady, wet) }) : createSession(track, {
-      mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: loadForm()[difficulty], seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
+      mode, laps: o.laps ?? settings.laps, entries, difficulty, pace: paceAt(loadForm(), difficulty), seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0,
       manual: settings.manual, autoBrake: helps(settings.autoBrake, wet), toll: kind === 'demo' ? 'none' : settings.toll, steady: helps(settings.steady, wet), demo: kind === 'demo', foe: o.rival, edge: kind === 'season' ? career!.edge ?? EDGE : 0, nursed: !settings.stops
     });
     const trial = kind === 'trial' ? medalTimes(track) : kind === 'drill' ? drillTimes(id, wet, helping(wet)) : null;
@@ -745,7 +749,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     let goal: number | null = trial ? nextMedal(trial, best) : null;
     let field: Run['field'] = [];
     if (mode === 'quali') {
-      field = qualifiers(track, career!);
+      field = qualifiers(track, career!, paceAt(loadForm(), difficulty));
       goal = (field.find(q => q.entry.driver.id === career!.rival) ?? field[0]).time;
     }
     const ghost = kind === 'trial' ? loadGhost(id) : null;
@@ -796,13 +800,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const left = Object.values(times).filter(v => v < (best ?? Infinity));
     return left.length ? Math.max(...left) : best;
   };
-  /** The rivals' laps for this round, the same however often it is asked. Fastest first, and without the player. */
-  function qualifiers(t: Track, c: Career): Run['field'] {
-    const rng = seededRng(c.round * 997 + c.titles * 13 + 5), pace = loadForm()[c.difficulty];
-    return entriesOf(c).filter(e => !e.player).map(entry => ({
-      entry, time: rivalLap(t, entry, c.difficulty, entry.driver.id === c.rival ? seededRng(c.round * 97 + entry.driver.taste) : rng, pace)
-    })).sort((a, b) => a.time - b.time);
-  }
   const surname = (e: Entry): string => e.driver.name.split(' ').at(-1)!;
   /** The times on the board: the pole and the rival's, or the three medals. */
   function aims(r: Run): Aim[] {
@@ -1309,11 +1306,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
     // As it was rehearsed, if it was with these three.
     if (place <= 3 && r.rehearsed?.podium !== order.slice(0, 3).join()) r.told = toldOf(r);
-    offerFinish(r.id, place);
+    offerFinish(r.id, place, level);
     // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
     const form = loadForm();
-    saveForm(learn(form, level, drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten), place === 1));
+    saveForm(learn(form, level, drivenGap(wonBy(s), s.time, s.wear && !s.cars[s.player].stops, r.kind === 'season' ? s.cars[s.player].entry.team : undefined), s.time, holds(level, place, s.foe < 0 ? null : order.indexOf(s.foe) + 1, beaten), place === 1));
     // The last page of a season has no next race to offer it for, so it is kept for one that has.
     const offers = beaten && !settings.rainAsked && !(r.kind === 'season' && career!.round + 1 >= SEASON.length);
     if (offers) {
@@ -1326,7 +1323,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       go();
     } : null;
     // Whoever wins easily again and again is asked whether they would like it harder, and whoever keeps coming last the other way about.
-    const rung = climb(loadRungs(level), level, beaten ? '' : signOf(level, place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds, form[level] > RIVAL_PACE[level], TEAMS[s.cars[s.player].entry.team].rank === 1));
+    const rung = climb(loadRungs(level), level, beaten ? '' : signOf(level, place, rows.length, gaps[1].laps ? Infinity : gaps[1].seconds, paceAt(form, level) > RIVAL_PACE[level], TEAMS[s.cars[s.player].entry.team].rank === 1));
     saveRungs(rung.rungs);
     const offer = (go: () => void): { to: Difficulty; go: () => void } | null => rung.offer && rung.offer !== settings.difficulty ? {
       to: rung.offer, go: () => {
@@ -1353,7 +1350,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       settings.knowsWear = true;
       saveSettings(settings);
     }
-    const said = { level, stops, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
+    // Whoever did not win is told who was next and by how little, and anybody that it was their best race here so far. One that ended a lap down was a shorter one.
+    const ahead = place > 1 ? gaps[place - 2] : null;
+    const short = ahead && ahead.laps === gaps[place - 1].laps ? { s: gaps[place - 1].seconds - ahead.seconds, name: surname(s.cars[ahead.car].entry) } : null;
+    const better = gaps[place - 1].laps ? null : offerRace(r.id, Boolean(s.track.def.wet), s.laps, s.wear, s.cars[s.player].finished);
+    const said = { level, stops, short, better: better && better >= 0.1 ? better : 0, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
     const films: ((next: () => void) => void)[] = [];
     // Whoever has seen enough of the way home has seen enough of the end of it.
     if (place <= 3 && r.after < SKIPPED) films.push(next => arrive(r, order.slice(0, 3), next));
@@ -1397,7 +1398,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       if (place === 1) said.notes.unshift(fill(T.wonOf, { n: tally().won, of: SEASON.length }));
       after = () => {
         land(screens.results(T, r.id, rows, null, null, null, [screens.button(T.toMenu, home, 'back'), [screens.button(T.toCircuits, pickSingle)], screens.button(place <= 3 ? fill(T.nextAt, { name: screens.placeOf(T, to) }) : T.retry, next, 'main')], { ...said, offer: offer(next), rain: dries(next) }));
-        if (place <= 3) scout(SCOUT, to, rains(to, luck, settings.weather), fieldOf(settings.car));
+        if (place <= 3) scout(SCOUT, to, rains(to, luck, settings.weather), singleGrid(settings.car, luck));
       };
     }
     const roll = (): void => {
@@ -1578,7 +1579,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     filming = asked + 1;
     if (site) {
       const { id, wet, entries } = site;
-      return begin('demo', 'race', id, entries.length > 1 ? entries : fieldOf(entries[0].team), { again: () => {}, laps: 99, wet });
+      return begin('demo', 'race', id, entries.length > 1 ? entries : singleGrid(entries[0].team, 0), { again: () => {}, laps: 99, wet });
     }
     const c = !career ? newCareer(settings.difficulty) : seasonOver(career) ? nextSeason(career) : career;
     const id = circuitOf(c);
@@ -1676,9 +1677,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   /** Everything there is to fetch, once. One that failed is tried again by whoever asks next. */
   function furnish(): Promise<void> {
     if (fetching) return fetching;
-    // What only the first circuit asks for comes along with the rest, and not after it.
-    if (site) loadLand(site.id).catch(() => {});
-    const all = loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total)), site ? (site.wet ? 'rain' : CIRCUITS[site.id].sky) : undefined);
+    const all = leads(RANK.circuit, loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total)), site ? (site.wet ? 'rain' : CIRCUITS[site.id].sky) : undefined));
     return (fetching = Promise.all([all, sound.prepare()]).then(([got]) => {
       assets = got;
       haul.classList.add('creep');
@@ -1700,7 +1699,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function fresh(): void {
     const go = (): void => {
-      career = newCareer(settings.difficulty);
+      career = { ...newCareer(settings.difficulty), luck: Math.floor(Math.random() * 1e6) };
       named = null;
       saveCareer(career);
       season();
@@ -1781,20 +1780,22 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     };
     // The weather is drawn as a circuit is looked at and not as it is raced, so that it can be laid meanwhile. Nobody's first race is run in the rain, unless they ask for it.
     const luckOf = (id: CircuitId): number => luck.get(id) ?? (luck.set(id, settings.starts ? Math.random() : 1), luck.get(id)!);
-    const next = (): void => scout(SCOUT, looked, rains(looked, luckOf(looked), settings.weather), fieldOf(settings.car));
+    const next = (): void => scout(SCOUT, looked, rains(looked, luckOf(looked), settings.weather), singleGrid(settings.car, luckOf(looked)));
     const change = (): void => (saveSettings(settings), next());
     show(screens.circuits(T, T.single, {
-      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), won: {}, rain, times: null, race: { set: settings, change, drill: drillHere }, car: { team: settings.car, go: () => pickCar(again) }
+      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), places: bestPlaces(), won: {}, rain, times: null, race: { set: settings, change, drill: drillHere }, car: { team: settings.car, go: () => pickCar(again) }
     }, looked, id => (looked = id, next()), id => single(id, luckOf(id)), home));
     next();
   }
   function pickCar(then: () => void): void {
-    visit(settings.car, then, fieldOf, null, t => {
+    visit(settings.car, then, team => singleGrid(team, 0), null, t => {
       settings.car = t;
       saveSettings(settings);
     });
   }
   /** Round the cars, to choose one or only for a look. `field` is who would race if the player were in the car looked at, and `why` how a car is come by that is only to be looked at. */
+  /** Whoever goes to look at the cars is waited on first, until there is one. */
+  let arrived = (): void => {};
   function visit(mine: TeamId, then: () => void, field: (t: TeamId) => Entry[], why: ((t: TeamId) => string) | null, take?: (t: TeamId) => void): void {
     const room = createShowroom(T, mine, {
       studio() {
@@ -1823,6 +1824,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       crew: team => field(team).filter(e => e.team === team).sort((a, b) => Number(!a.player) - Number(!b.player)).map(e => e.driver),
       why: why ?? undefined,
       tick: () => sound.tick(),
+      there: () => arrived(),
       done(team) {
         if (team) take?.(team);
         then();
@@ -1832,29 +1834,16 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     let mended = false;
     show(room.el);
     parlour = room;
+    void leads(RANK.car, new Promise<void>(r => (arrived = r)));
     root.classList.add('gp-studio');
     asked++;
     run = null;
-  }
-  /** The whole field, with the player in a car of this team and in the middle of it. */
-  function fieldOf(team: TeamId): Entry[] {
-    const field = entriesOf(newCareer());
-    const me = field.find(e => e.player)!;
-    // The second driver of the chosen team stands aside for the day.
-    const out = field.filter(e => e.team === team && !e.player).pop();
-    if (me.team !== team && out) {
-      out.team = me.team;
-      me.team = team;
-    }
-    const rest = field.filter(e => !e.player).sort((a, b) => TEAMS[a.team].rank - TEAMS[b.team].rank);
-    rest.splice(11, 0, me);
-    return rest;
   }
   function single(id: CircuitId, luck: number): void {
     if (settings.toll !== 'none') settings.knowsStops = true;
     settings.circuit = looked = id;
     saveSettings(settings);
-    void begin('single', 'race', id, fieldOf(settings.car), { again: () => single(id, luck), wet: rains(id, luck, settings.weather) });
+    void begin('single', 'race', id, singleGrid(settings.car, luck), { again: () => single(id, luck), wet: rains(id, luck, settings.weather) });
   }
   /** Alone on the circuit, as at practice and against the clock. */
   const alone = (team: TeamId = TRIAL_TEAM): Entry[] => [{ driver: driverById(PLAYER.id), team, player: true }];
@@ -1946,7 +1935,14 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     jukebox.update();
     if (gone) return;
     requestAnimationFrame(frame);
-    if (stage && skipped(stage.beat, (now - last) / 1000)) return;
+    if (stage && skipped(stage.least, (now - last) / 1000)) return;
+    const began = performance.now();
+    picture(now);
+    if (stage) stage.work = (performance.now() - began) / 1000;
+  }
+  /** Frames since the instruments were last looked at. */
+  let unread = 0;
+  function picture(now: number): void {
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const pad = readPad();
@@ -2056,7 +2052,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     flash = Math.max(0, flash - dt * 1.6);
     fade = Math.min(1, fade + dt * 2.5);
     // At the box the gauge hangs where the mirror does.
-    const mirror = settings.rear && me.pit?.phase !== 'stop' && !brakeFor(s) && !run.over && !holder.firstElementChild;
+    const called = Boolean(brakeFor(s));
+    const mirror = settings.rear && me.pit?.phase !== 'stop' && !called && !run.over && !holder.firstElementChild;
     stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done' && !opens(run), rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine, laps: s.mode === 'race' && !demoing && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });
     root.classList.toggle('gp-rear', mirror && !hud.el.hidden && rig.view !== 'cockpit');
     root.classList.toggle('gp-served', me.pit?.phase === 'stop');
@@ -2064,7 +2061,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     root.classList.toggle('gp-lane', Boolean(me.pit));
     if (demoing) return;
     hud.el.hidden = run.intro > 0 || run.shown;
-    if (!hud.el.hidden) {
+    // Every frame of it round the box, where the call to brake is worth a perfect stop.
+    if (!hud.el.hidden && ++unread >= (s.phase === 'live' && !me.pit && !called ? stage.thrift.hud : 1)) {
+      unread = 0;
       const into = s.time - me.lapStart;
       hud.update(s, clock, run.pace && me.lap >= 0 && s.phase === 'live' && into > 1 ? into - run.pace(me.place.s) : null);
       advise(s);

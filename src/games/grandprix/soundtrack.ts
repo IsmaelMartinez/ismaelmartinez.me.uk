@@ -5,6 +5,7 @@
  */
 import type { GameAudio } from '../engine/audio';
 import { createRecords, type Order, type Records, type Tune } from '../engine/records';
+import { RANK, myTurn } from './turns';
 import rock from './assets/music/black-rock.mp3?url';
 import blown from './assets/music/blown-away.mp3?url';
 import star from './assets/music/dark-star.mp3?url';
@@ -120,6 +121,8 @@ export type Soundtrack = Records<Mood>;
 
 /** On a slow line two megabytes of music would hold up the circuit, so whatever else is on its way goes first. */
 const later = async (url: string, signal: AbortSignal): Promise<ArrayBuffer> => {
+  await myTurn(RANK.sound);
+  signal.throwIfAborted();
   const got = await fetch(url, { priority: 'low', signal });
   if (!got.ok) throw new Error(`${got.status} ${url}`);
   return got.arrayBuffer();

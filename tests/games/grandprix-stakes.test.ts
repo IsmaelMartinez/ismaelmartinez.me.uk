@@ -67,11 +67,11 @@ describe('the level of a season', () => {
   it('never falls below where somebody has first won, or a little under the start, further up than easy', () => {
     let f = newForm();
     for (let k = 0; k < 20; k++) f = learn(f, 'pro', -30, 230, false);
-    expect(f.pro).toBe(0.74);
+    expect(f.pro).toBe(0.7);
     f = learn(f, 'pro', 0.5, 230, true);
     for (let k = 0; k < 20; k++) f = learn(f, 'pro', -30, 230, false);
     // First beaten at their slowest, and so as slow as that again.
-    expect(f.pro).toBe(0.74);
+    expect(f.pro).toBe(0.7);
     let g = learn(newForm(), 'pro', 4, 230, true);
     expect(g.pro).toBeGreaterThan(newForm().pro);
     for (let k = 0; k < 20; k++) g = learn(g, 'pro', -30, 230, false);
@@ -80,7 +80,7 @@ describe('the level of a season', () => {
     let lost = learn(newForm(), 'pro', 4, 230, false, false);
     expect(lost.won).toBeUndefined();
     for (let k = 0; k < 20; k++) lost = learn(lost, 'pro', -30, 230, false);
-    expect(lost.pro).toBe(0.74);
+    expect(lost.pro).toBe(0.7);
     let e = learn(newForm(), 'rookie', 4, 230, true);
     for (let k = 0; k < 40; k++) e = learn(e, 'rookie', -30, 230, false);
     expect(e.rookie).toBe(0.48);

@@ -459,13 +459,15 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
         #ifndef LITE
         // Repairs. Now and then a length was laid again from edge to edge, in another year's stone, and met the old road at a tarred joint;
         // more often somebody dug a trench along it, and closed it with a bead of tar that has since broken up.
-        float ragged = (mid - 0.5) * 0.5 + (fine - 0.5) * 0.16;
+        float laidPx = fwidth(vRoad.x) + 0.02;
+        // Ragged for whoever is near enough to see by how much: further on it came out as a row of teeth.
+        float ragged = ((mid - 0.5) * 0.5 + (fine - 0.5) * 0.16) * (1.0 - smoothstep(0.04, 0.22, laidPx));
+        laidPx += fwidth(ragged);
         float laidAt = vRoad.x / 260.0, laidId = floor(laidAt), laidIn = (laidAt - laidId) * 260.0 + ragged;
         float laidTo = 70.0 + 120.0 * hash(vec2(laidId, 1.7)), laid = step(hash(vec2(laidId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)})), ${f1(0.06 + 0.6 * local.age)});
-        float laidPx = fwidth(vRoad.x) + 0.02;
         float relaid = laid * smoothstep(20.0 - laidPx, 20.0 + laidPx, laidIn) * (1.0 - smoothstep(laidTo - laidPx, laidTo + laidPx, laidIn));
         tar *= 1.0 - ${f1(0.10 + 0.22 * local.age)} * relaid * (0.7 + 0.6 * mid);
-        float weld = laid * (1.0 - smoothstep(0.03, 0.07 + laidPx, min(abs(laidIn - 20.0), abs(laidIn - laidTo)))) * smoothstep(0.30, 0.52, fine + 0.15 * mid) * min(1.0, 0.09 / laidPx);
+        float weld = laid * (1.0 - smoothstep(0.03, 0.07 + laidPx, min(abs(laidIn - 20.0), abs(laidIn - laidTo)))) * mix(smoothstep(0.30, 0.52, fine + 0.15 * mid), 0.8, smoothstep(0.04, 0.22, laidPx)) * min(1.0, 0.09 / laidPx);
         float dugAt = vRoad.x / 118.0 + 0.4, dugId = floor(dugAt), dugIn = (dugAt - dugId) * 118.0;
         float dugLot = hash(vec2(dugId, ${(3.1 + def.name.length * 7.7 + def.name.charCodeAt(1) * 0.61).toFixed(2)} + 5.0)), dugTo = 24.0 + 60.0 * hash(vec2(dugId, 4.1));
         float dugOff = abs(d - (hash(vec2(dugId, 8.3)) - 0.5) * half_ * 1.5 - ragged * 0.12) - (0.20 + 0.16 * hash(vec2(dugId, 2.9)));

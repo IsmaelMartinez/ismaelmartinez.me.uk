@@ -16,7 +16,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
     const nothing = (): void => {};
     const s = {
-      lost: false, gone: false, busy: false, beat: 1, strain: 0, fleet: null, world: null, fx: null, rig: { forget: nothing }, resize: nothing, frame: nothing, strike: nothing, leave: nothing, cut: nothing,
+      lost: false, gone: false, busy: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: null, world: null, fx: null, rig: { forget: nothing }, resize: nothing, frame: nothing, strike: nothing, leave: nothing, cut: nothing,
       studio: () => ({ busy: false, hang: nothing, draw: nothing, dispose: nothing, dress: async () => true }), dispose: () => void (s.gone = true)
     };
     stages.push(s);

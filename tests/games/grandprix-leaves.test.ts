@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { cover, sample } from '../../src/games/grandprix/gl/trees';
 
-/** The cut-out of a leaf as the shader has it, run here: how much of a pixel is drawn for a cover, a leaf's size in it (`small`), the pixel's own lot and how far inside the crown it is. */
+/** The cut-out of a leaf as the shader has it, run here: how much of a pixel is drawn for a cover, a leaf's size in it (`small`), the pixel's own lot how far inside the crown it is, and whether it is some way off. */
 const run = (glsl: string) => {
   const body = glsl.replace(/diffuseColor\.a/g, 'a').replace(/\bfloat /g, 'var ').replace(/discard/g, 'return 0');
-  const f = new Function('a', 'small', 'lot', 'deep', 'fwidth', 'smoothstep', 'mix', 'min', 'max', 'clamp', `${body}; return a;`);
+  const f = new Function('a', 'small', 'lot', 'deep', 'afar', 'fwidth', 'smoothstep', 'mix', 'min', 'max', 'clamp', `${body}; return a;`);
   const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
   const step = (p: number, q: number, v: number): number => {
     const t = clamp((v - p) / (q - p), 0, 1);
     return t * t * (3 - 2 * t);
   };
-  return (a: number, small: number, lot = 0.5, deep = 1): number => f(a, small, lot, deep, () => 0.3, step, (p: number, q: number, t: number) => p + (q - p) * t, Math.min, Math.max, clamp);
+  return (a: number, small: number, lot = 0.5, deep = 1, afar = 0): number => f(a, small, lot, deep, afar, () => 0.3, step, (p: number, q: number, t: number) => p + (q - p) * t, Math.min, Math.max, clamp);
 };
 const covers = Array.from({ length: 21 }, (_, k) => k / 20);
 const LOTS = [0, 0.3, 0.6, 0.99];
@@ -22,6 +22,21 @@ describe('the leaves of a tree', () => {
     // Those of a photograph are all smaller than a pixel, and are still dealt out.
     const shot = run(cover(0, true));
     expect(covers.some(a => new Set(LOTS.map(lot => shot(a, 1, lot))).size > 1)).toBe(true);
+  });
+
+  it('stay on the tree some way off, where a spray is one even shade of cover and no more than a third or so of it', () => {
+    // Otherwise a tree was bare from thirty metres on, and in leaf again as its picture took over.
+    const phone = run(cover(0));
+    for (const deep of [0, 1]) {
+      expect(phone(0.32, 1, 0.5, deep, 1)).toBe(1);
+      expect(phone(0.15, 1, 0.5, deep, 1)).toBe(0);
+    }
+    expect(phone(0.32, 1, 0.5, 0)).toBe(0);
+    const leaf = run(cover(4));
+    expect(leaf(0.32, 1, 0.5, 0, 1)).toBeGreaterThan(0.5);
+    // Not shut, as the inside of a crown is: the sky still shows between the outer ones.
+    expect(leaf(0.32, 1, 0.5, 0, 1)).toBeLessThan(leaf(0.32, 1, 0.5, 1, 1));
+    expect(leaf(0.15, 1, 0.5, 0, 1)).toBeLessThan(0.15);
   });
 
   it('leave no pinhole of sky in a crown where it has: three quarters covered is as good as covered', () => {

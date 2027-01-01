@@ -71,8 +71,19 @@ export function helmetIn(car: THREE.Object3D): Helmet | null {
 /** How high its lower edge is on the car, and the middle of it. */
 export const RIM: P3 = [-0.1, 0.613, 0];
 
+/** A scene that is built a piece at a time: after each it says what it has made so far, which is for whoever gives up on it to throw away. */
+export type InParts<T> = Generator<{ dispose(): void }[], T>;
+/** All of it at once, for whoever needs it now. */
+export function atOnce<T>(work: InParts<T>): T {
+  for (;;) {
+    const step = work.next();
+    if (step.done) return step.value;
+  }
+}
+
+export const createPodium = (...as: Parameters<typeof podiumInParts>): Podium => atOnce(podiumInParts(...as));
 /** `top` is the first three, as places in `field`. `title` goes on the wall behind them. What they do is drawn from `seed` and from `told`, which is what there is to say of the race. */
-export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmets: (k: number) => Helmet | null = () => null): Podium {
+export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmets: (k: number) => Helmet | null = () => null): InParts<Podium> {
   const looks = top.slice(0, 3).map(k => driverLook(field[k].entry.driver));
   const teams = top.slice(0, 3).map(k => field[k].entry.team);
   const mates = ([[0, 1], [0, 2], [1, 2]] as const).find(([a, b]) => teams[a] && teams[a] === teams[b]) ?? null;
@@ -109,6 +120,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     return o;
   };
 
+  yield made;
   // ---- the steps ------------------------------------------------------------
   const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const built = buildStage(dress, lite, floor);
@@ -141,6 +153,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     c.fillText(s, 0, 0);
     c.restore();
   };
+  yield made;
   const figures = print(768, 256, c => {
     c.fillStyle = '#efece2';
     c.fillRect(0, 0, 768, 256);
@@ -151,6 +164,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
       fit(c, String(k + 1), 128 + k * 256, 136, 230, 220);
     });
   });
+  yield made;
   const numbers = STEPS.map((s, k) => {
     const h = Math.min(0.62, s.h - 0.06);
     const g = new THREE.PlaneGeometry(h, h).translate(s.x, s.h - 0.03 - h / 2, DEEP / 2 + 0.006);
@@ -163,6 +177,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   // ---- the wall behind them, no higher than their chests -------------------------
   const winner = TEAMS[team(0)];
   const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
+  yield made;
   const board = print(1536, 400, c => {
     c.fillStyle = dress.wall;
     c.fillRect(0, 0, 1536, 400);
@@ -181,6 +196,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   solid(built.walls, wall).castShadow = false;
   const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
 
+  yield made;
   // ---- cups and a wreath --------------------------------------------------------
   const P = (list: number[][]): THREE.Vector2[] => list.map(([x, y]) => new THREE.Vector2(x, y));
   const cup = (h: number): THREE.BufferGeometry => {
@@ -232,13 +248,16 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     };
     return m;
   };
+  yield made;
   const cups = [solid(cup(CUPS[0].tall), metal(0xffc64a, 0, 0.13)), solid(cup(CUPS[1].tall), metal(0xe8ecf2, 1, 0.17)), solid(cup(CUPS[2].tall), metal(0xb07a3c, 2, 0.2))];
+  yield made;
   const wreath = solid(laurel([winner.base, winner.second]), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })));
   // On the winner's shoulders, whatever those do.
   wreath.geometry.translate(0, 1.47, -0.012);
   wreath.matrixAutoUpdate = false;
   wreath.frustumCulled = false;
 
+  yield made;
   // ---- a bottle each: green glass, gold foil down the neck and a pale label
   const glass = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 }));
   const shape = (): THREE.BufferGeometry => {
@@ -251,8 +270,10 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   };
   const bottles = STEPS.map(() => solid(shape(), glass));
 
+  yield made;
   // ---- the people -----------------------------------------------------------------
   const folk = keep(createTroupe(figure, 3 + FANS + HOSTS, true, false, true));
+  yield made;
   group.add(folk.mesh);
   const capped = new THREE.Color();
   const wear = (n: number, id: TeamId, driver?: Driver): void => {
@@ -269,6 +290,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), look, false, driver ? 0.42 : 0.2);
     capped.copy(second);
   };
+  yield made;
   const cap = figure.cap.getAttribute('position');
   let [low, mid] = [9, 0];
   for (let k = 0; k < cap.count; k++) {
@@ -305,20 +327,24 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     }
     group.add(lids[n].at);
   });
+  yield made;
   const glad = createFans(plan, FANS, seed);
   const homes = homesOf(glad);
   const fans = homes.map(({ x, z }, n) => {
     wear(3 + n, team(glad[n].own));
     return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) };
   });
+  yield made;
   // Whoever hands the cups up, in the blazer of the club.
   for (let n = 0; n < HOSTS; n++) {
     const k = 3 + FANS + n;
     const navy = new THREE.Color(0x141c33);
     folk.wear(k, navy, navy, navy, -1, { ...lookOf(null, n * 4 + (Math.abs(seed) % 3), 'marshal'), helmet: false, cap: false, ears: 0, coat: true, open: 0.5, worn: 0, slacks: [0.16, 0.155, 0.15], shoes: [0.03, 0.02, 0.015], gloves: undefined, pads: false }, false, 0.2);
   }
+  yield made;
   const cloths = keep(createEnsigns([0, 1, 2].map(n => (top[n] === undefined ? null : field[top[n]].entry.driver.nation)), TEAMS[team(Math.max(0, story.mine))], seed % 2 ? 1 : -1));
   group.add(cloths.hung, cloths.carried);
+  yield made;
   // The small cameras of those who film it.
   const film = solid(mergeGeometries([box(0.075, 0.1, 0.17, 0, 0, 0), new THREE.CylinderGeometry(0.034, 0.03, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.012, 0.11), box(0.05, 0.05, 0.06, -0.055, 0.03, -0.05)].map(g => (g.index ? g.toNonIndexed() : g)))!, dark);
   const films = [film, ...Array.from({ length: 3 }, () => {
@@ -327,6 +353,7 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     return m;
   })];
 
+  yield made;
   // ---- what lies where the winner stood in the foam: it spreads, and darkens the carpet
   const pool = print(128, 128, c => {
     for (let k = 0; k < 26; k++) {
@@ -343,12 +370,14 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   puddle.castShadow = false;
   puddle.position.set(0, STEPS[0].h + 0.032, 0.05);
 
+  yield made;
   // ---- paper, and what comes out of the bottles
   const shower = keep(createShower({
     bursts: plan.bursts, wet: story.wet, lite, gold: story.title, road: new THREE.Vector3(floor(0, 2), (floor(1, 2) - floor(-1, 2)) / 2, (floor(0, 4) - floor(0, 0)) / 4),
     inks: story.title ? ['#f3c21b', '#d99a12', '#ffe38a', winner.base] : [...[winner.base, winner.second, winner.accent].filter(q => new THREE.Color(q).getHSL({ h: 0, s: 0, l: 0 }).l > 0.12), '#f3c21b', '#f1efe8']
   }));
   group.add(shower.group);
+  yield made;
   const [soaked, foamed] = [[0, 0, 0], [0, 0, 0]];
   const counted = [0, 0, 0];
   const heads: (P3 | null)[] = [null, null, null];

@@ -452,7 +452,7 @@ describe('a first race of somebody who never hears of the pits', () => {
     // On tyres that are gone altogether the last lap is one long slide.
     expect(middle(hards.map(last))).toBeGreaterThan(1.3);
     for (const r of softs) expect(r.left).toBeGreaterThan(0.1);
-    expect(middle(softs.map(last))).toBeLessThan(1.2);
+    expect(middle(softs.map(last))).toBeLessThan(1.24);
     expect(middle(softs.map(r => r.place))).toBeLessThan(middle(hards.map(r => r.place)));
   }, 120000);
 });

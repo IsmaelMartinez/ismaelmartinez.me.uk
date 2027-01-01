@@ -222,10 +222,27 @@ const buffers = new Map<Take, AudioBuffer>();
 let making: Promise<void> | null = null;
 /** How long it works at a stretch, ms. */
 const STRETCH = 6;
+/** Made by somebody else than the page, which then has nothing to do but to take them. Fails where there is nobody, or somebody who may not. */
+const byOthers = (): Promise<void> => new Promise((done, fail) => {
+  const worker = new Worker(new URL('./crowdworker.ts', import.meta.url), { type: 'module' });
+  const over = (then: () => void): void => {
+    worker.terminate();
+    then();
+  };
+  worker.onmessage = ({ data: [take, sound] }: MessageEvent<[Take, Float32Array<ArrayBuffer>]>) => {
+    kept.set(take, sound);
+    if (take === ALL.at(-1)) over(done);
+  };
+  worker.onerror = () => over(fail);
+});
 /** Makes them all beside whatever else is going on, once a visit. Nobody has to wait for it: what is not there yet is not heard yet. */
 export const recordAll = (): Promise<void> => (making ??= (async () => {
+  try {
+    return await byOthers();
+  } catch { /* Then here, a little at a time. */ }
   let since = performance.now();
   for (const take of ALL) {
+    if (kept.has(take) || buffers.has(take)) continue;
     const work = recording(take);
     for (let q = work.next(); ; q = work.next()) {
       if (q.done) {

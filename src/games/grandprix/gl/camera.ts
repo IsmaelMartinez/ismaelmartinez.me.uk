@@ -216,6 +216,16 @@ const [LEVEL, ABOARD] = [3, 4];
 const FILM = [LEVEL, 0, 1, ABOARD, 2] as const;
 /** For how long each of them rides, s. */
 const RIDE = 4.2;
+/** How far beyond a scaffold the car is let go of, m, and for how long it is filmed from the air, s. */
+const GONE_BY = 75;
+const IN_THE_AIR = 4.5;
+/** Whether any of the road is under a roof, or close to the mouth of one, for `far` metres from `s` on. */
+const roofed = (t: Track, s: number, far: number): boolean => {
+  if (!t.def.tunnel) return false;
+  const [from, to] = t.def.tunnel;
+  const ahead = gapTo(s, from - 15, t.length);
+  return ahead <= 0 ? ahead + to - from + 30 > 0 : ahead < far;
+};
 /** The longest lens there is beside a road, degrees, and how much of a car's length stands above and below it there. */
 const LONGEST = 6;
 const ROOM = 3.3;
@@ -523,7 +533,7 @@ export function createRig(): Rig {
       const L = t.length;
       const gone = spot.s < 0 ? 999 : gapTo(spot.s, c.place.s, L);
       // Low by the wall while the car arrives; high on a scaffold while it goes by; then from the air.
-      const over = spot.s < 0 || Math.abs(gone) > 260 || (spot.shot === 0 ? gone > -9 && (!home || spot.age > 1.4) : spot.shot === 1 ? gone > 75 : spot.shot >= LEVEL ? spot.age > RIDE || home > 0 || (spot.shot === LEVEL && !clearOn(t, c, about.get(camera) ?? [], spot.d < 0 ? -1 : 1, 0.4)) : spot.age > 4.5);
+      const over = spot.s < 0 || Math.abs(gone) > 260 || (spot.shot === 0 ? gone > -9 && (!home || spot.age > 1.4) : spot.shot === 1 ? gone > GONE_BY : spot.shot >= LEVEL ? spot.age > RIDE || home > 0 || (spot.shot === LEVEL && !clearOn(t, c, about.get(camera) ?? [], spot.d < 0 ? -1 : 1, 0.4)) : spot.age > IN_THE_AIR);
       if (over || (c.vx < 8 && spot.age > 5)) {
         const free = home ? 0 : clearSide(t, c, about.get(camera) ?? []);
         // Nor beside a wall that closes in before the picture is over, or it is a glimpse.
@@ -558,6 +568,8 @@ export function createRig(): Rig {
           else spot.shot = 2;
           side = place();
         }
+        // A tunnel has nothing to be seen of it from a scaffold or from the air but its lining and its roof: there the camera rides along.
+        if (spot.shot === 1 ? roofed(t, c.place.s, gapTo(c.place.s, spot.s, L) + GONE_BY) : spot.shot === 2 && roofed(t, c.place.s, c.vx * IN_THE_AIR)) spot.shot = ABOARD;
         spot.h = spot.shot === 0 ? 1.1 : 6.5;
         if (spot.shot === 2) spot.d = side;
         if (spot.shot === LEVEL) spot.d = room;

@@ -49,6 +49,33 @@ describe('the director', () => {
     expect(shortest).toBeGreaterThan(1);
   });
 
+  it('never films a car in a tunnel from outside it, nor from up in its roof', () => {
+    const t = buildTrack('monaco');
+    const [from, to] = t.def.tunnel!;
+    const shots = new Set<string>();
+    for (let start = from - 700; start < to; start += 37) {
+      const s = field('monaco', true, true);
+      s.phase = 'live';
+      const me = s.cars[s.player];
+      const rig = createRig();
+      for (let f = 0; start + f * 60 * DT < to + 60; f++) {
+        putOnTrack(t, me, start + f * 60 * DT, 0);
+        me.vx = 60;
+        rig.tv(t, me, DT);
+        if (me.place.s < from || me.place.s > to) continue;
+        const { x, y, z } = rig.camera.position;
+        const { i } = t.nearest(x, z);
+        const off = (z - t.z[i]) * t.tx[i] - (x - t.x[i]) * t.tz[i];
+        const where = `at ${me.place.s.toFixed(0)}, having begun at ${start}: ${off.toFixed(1)} to the side and ${(y - t.y[i]).toFixed(1)} up`;
+        expect(off, where).toBeLessThan(t.wallR[i] + 0.3);
+        expect(-off, where).toBeLessThan(t.wallL[i] + 0.3);
+        expect(y - t.y[i], where).toBeLessThan(4);
+        shots.add(y - me.y > 0.9 ? 'high' : 'low');
+      }
+    }
+    expect(shots.size).toBe(2);
+  });
+
   it('sees down a straight and not round a corner', () => {
     const s = field('monza', true, true);
     const me = s.cars[s.player];

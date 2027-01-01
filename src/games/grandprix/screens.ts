@@ -6,7 +6,7 @@ import { bestOf, canClimb, canDrop, circuitOf, clinches, decides, DEFENCE, drive
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
 import { markChips } from './hud';
-import type { Settings } from './records';
+import type { Places, Settings } from './records';
 import { pitWindow } from './stops';
 import { PARTS, type Part } from './showcase';
 import { against, figure, TRAITS, traitOf, type Trait } from './traits';
@@ -14,7 +14,7 @@ import { ENGINE_CREDIT } from './engines';
 import { MUSIC_CREDITS } from './soundtrack';
 import noticesUrl from './NOTICES.txt?url';
 import carsUrl from './assets/cars.webp?url';
-import type { Difficulty, Visit } from './race';
+import { LEVELS, type Difficulty, type Visit } from './race';
 import type { Strings } from './strings';
 
 type Go = () => void;
@@ -125,7 +125,7 @@ export function ask(text: string, yes: string, no: string, onYes: Go, onNo: Go):
   return screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, text), foot(button(no, onNo, 'back'), [], button(yes, onYes))));
 }
 
-const head = (big: string, small: Child = '', right: Child = null): HTMLElement => h('header', { class: 'gp-head' }, h('div', {}, h('h2', {}, big), small ? h('p', {}, small) : null), right);
+const head = (big: Child, small: Child | Child[] = '', right: Child = null): HTMLElement => h('header', { class: 'gp-head' }, h('div', {}, h('h2', {}, big), small ? h('p', {}, small) : null), right);
 
 export const trackLength = (id: CircuitId): number => {
   const p = CIRCUIT_DATA[id].nodes.split(' ').map(n => n.split(',').map(v => Number(v) / 10));
@@ -133,7 +133,7 @@ export const trackLength = (id: CircuitId): number => {
 };
 
 /** A figure and what it is; one with `least` is the first to go where there is no room for them all. */
-type Fact = [string, string, ('least' | 'place')?];
+type Fact = [string, Child | Child[], ('least' | 'place')?];
 const facts = (list: Fact[]): HTMLElement => h('dl', { class: 'gp-facts' }, list.map(([k, v, least]) => h('div', least ? { class: least } : {}, h('dt', {}, k), h('dd', {}, v))));
 
 /** Whether there is news of stops to give: there are some, and nobody has gone out to a race that has them yet. */
@@ -297,6 +297,8 @@ export function grid(T: Strings, id: CircuitId, rows: Row[], rival: string | nul
 
 /** Seconds within which a duel was a near thing, and is told with how near. */
 const CLOSE = 3;
+/** And within which the place in front was there to be had, and is worth another go. */
+const NEARLY = 10;
 /** What else there is to say after a race than who came where. */
 export interface After {
   level: Difficulty;
@@ -304,6 +306,10 @@ export interface After {
   stops?: [string, string][];
   visit?: Visit | null;
   notes?: string[];
+  /** Who came in one place in front of the player, and by how many seconds. */
+  short?: { s: number; name: string } | null;
+  /** By how many seconds it was the player's best race here. */
+  better?: number;
   /** Seconds between the player and the rival at the flag. */
   apart?: number;
   /** The championship before the round, for whether a place was won in it. */
@@ -316,7 +322,7 @@ export interface After {
 /** `c` is the career after the round. */
 export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | null, round: RoundResult | null, c: Career | null, buttons: [back: Child, others: Child[], main: Child], after: After): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
-  const { stops = [], notes = [], offer, was, rain } = after;
+  const { stops = [], notes = [], offer, was, rain, short, better } = after;
   const news: HTMLElement[] = [];
   if (rain) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, T.rainHard), h('p', {}, T.rainNote)), button(T.rainHelp, rain)));
   if (offer) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, fill(offer.to === 'rookie' || (offer.to === 'pro' && after.level === 'ace') ? T.tooHard : T.tooEasy, { level: T[offer.to] })), c && !seasonOver(c) ? h('p', {}, T.staysPut) : null), button(fill(T.raceOn, { level: T[offer.to] }), offer.go)));
@@ -333,9 +339,11 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
   // Among those without a point the order is an accident, and to go down in it is no news.
   const moved = now && was && now.fight.points ? was.place - now.fight.place : 0;
   const line = now && h('p', { class: 'gp-fight' }, h('strong', {}, now.title), moved ? h('i', { class: moved > 0 ? 'up' : 'down' }, `${moved > 0 ? '\u25b2' : '\u25bc'}${Math.abs(moved)}`) : null, h('span', {}, now.line));
+  // What brings somebody back for another go stands right under the place, where it is read: below the table it was under the buttons.
+  const told = [`${placeOf(T, id)} \u00b7 ${T.difficulty}: ${T[after.level]}`, ...[short && short.s < NEARLY ? fill(T.shortOf, { s: short.s.toFixed(1), name: short.name }) : '', better ? fill(T.bestRace, { s: better.toFixed(1) }) : ''].filter(Boolean).flatMap(q => ['\u00a0\u00b7 ', h('strong', {}, q)])];
   return screen('gp-side', h('div', { class: 'gp-panel' },
-    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), `${placeOf(T, id)} \u00b7 ${T.difficulty}: ${T[after.level]}`), news.length ? h('div', { class: 'gp-newsrow' }, news) : null, line, field(T, rows, rival),
-    stops.length ? h('div', { class: 'gp-stops' }, facts(stops), after.visit ? h('p', { class: 'gp-marks' }, markChips(T, after.visit)) : null) : null, notes.map(q => h('p', { class: 'gp-note' }, q)), foot(...buttons)));
+    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), told), news.length ? h('div', { class: 'gp-newsrow' }, news) : null, line, field(T, rows, rival),
+    h('div', { class: 'gp-tail' }, stops.length ? h('div', { class: 'gp-stops' }, facts(stops), after.visit ? h('p', { class: 'gp-marks' }, markChips(T, after.visit)) : null) : null, notes.map(q => h('p', { class: 'gp-note' }, q))), foot(...buttons)));
 }
 
 export interface Drilled {
@@ -568,6 +576,8 @@ export interface Shelf {
   /** The player's best stop at each, once there is one. */
   stops?: Record<string, number>;
   finish: Partial<Record<CircuitId, number>>;
+  /** And at which level, so that a circuit won on one still has something left on the next. */
+  places?: Partial<Record<CircuitId, Places>>;
   won: Partial<Record<CircuitId, Medal>>;
   /** The chance of rain with the weather that has been asked for. */
   rain(id: CircuitId): number;
@@ -580,6 +590,7 @@ export interface Shelf {
   /** A race and its settings, and the practice of a stop for somebody who has not heard of them. */
   race?: { set: Settings; change: Go; drill: Go };
 }
+const METALS = ['gold', 'silver', 'bronze'];
 /** Sixteen circuits, and what there is to know about the one in hand. */
 export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: CircuitId, look: (id: CircuitId) => void, go: (id: CircuitId) => void, back: Go): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
@@ -601,7 +612,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     const at = finish[id];
     info.replaceChildren(facts([
       [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`, 'least'],
-      ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`, 'least'], ...(at ? [[T.bestFinish, fill(T.finished, { n: at }), 'place']] : [])] as Fact[]),
+      ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`, 'least'], ...(at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] : [])] as Fact[]),
       // A record there is none of yet is only worth a line where it is what one has come for.
       ...(best[id] || times ? [[T.yourBest, best[id] ? put_(best[id]) : '\u2013']] as Fact[] : []),
       ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));
@@ -611,12 +622,17 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     put(null);
     void times(id).then(list => now === id && put(list));
   };
+  /** The best place at each level, in words, and by itself in front where nobody wrote down at which level that was. */
+  const placed = (at: number, by: Places = {}): Child[] => {
+    const known = Object.values(by);
+    return [at < Math.min(...known) ? `${fill(T.finished, { n: at })} ` : '', ...(known.length ? LEVELS.map(d => h('span', { class: 'gp-at' }, h('small', {}, T[d]), ` ${by[d] ? fill(T.finished, { n: by[d] }) : '\u2013'} `)) : [])];
+  };
   const cards = SEASON.map(id => {
     const b = h('button', { type: 'button', class: `gp-card ${id === chosen ? 'on' : ''}`, 'aria-pressed': String(id === chosen) },
       circuitMap(id, ''), h('strong', {}, placeOf(T, id)),
       won[id] && times ? h('span', { class: `gp-medal ${won[id]}` }, names[won[id]])
         // The best place there so far, so that sixteen of them are something to fill.
-        : finish[id] ? h('span', { class: finish[id] <= 3 ? `gp-medal ${['gold', 'silver', 'bronze'][finish[id] - 1]}` : '' }, fill(T.finished, { n: finish[id] })) : h('span', {}, CIRCUITS[id].country));
+        : finish[id] ? h('span', { class: finish[id] <= 3 ? `gp-medal ${METALS[finish[id] - 1]}` : '' }, fill(T.finished, { n: finish[id] })) : h('span', {}, CIRCUITS[id].country));
     b.addEventListener('click', () => {
       cards.forEach(o => (o.classList.toggle('on', o === b), o.setAttribute('aria-pressed', String(o === b))));
       open(id);
@@ -636,7 +652,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
 
 type Of<V> = [V, string | (() => string)][];
 const laps = (T: Strings): Of<number> => [3, 5, 10].map(n => [n, fill(T.lapsN, { n })]);
-const levels = (T: Strings): Of<Difficulty> => (['rookie', 'pro', 'ace'] as const).map(d => [d, T[d]]);
+const levels = (T: Strings): Of<Difficulty> => LEVELS.map(d => [d, T[d]]);
 const tolls = (T: Strings): Of<Settings['toll']> => [['none', T.off], ['tyres', T.on], ['damage', T.wearDamage]];
 
 /**

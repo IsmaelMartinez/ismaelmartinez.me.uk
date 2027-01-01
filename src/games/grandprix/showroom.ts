@@ -34,6 +34,8 @@ export interface Host {
   /** How a car that cannot be taken here is come by. */
   why?(team: TeamId): string;
   tick(): void;
+  /** The first car has come, or is not coming: nobody is waiting any more. */
+  there?(): void;
   /** With the car, or without it for somebody who only came to look or thought better of it. */
   done(team: TeamId | null): void;
 }
@@ -198,7 +200,10 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
         failed = null;
       }
       without = here ? 0 : without + dt;
-      if (!here) return screen.live(false, without > NEVER);
+      if (!here) {
+        if (without > NEVER) host.there?.();
+        return screen.live(false, without > NEVER);
+      }
       change.tick(dt);
       stand.tick(dt);
       el.classList.toggle('gp-close', stand.part === 'whole' && stand.near);
@@ -213,6 +218,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
             if (open !== here) return;
             fetching = false;
             if (!done) return;
+            host.there?.();
             on = wanted;
             if (wanted !== team) return;
             age = 0;
@@ -223,6 +229,7 @@ export function createShowroom(T: Strings, mine: TeamId, host: Host, look = fals
             if (open !== here) return;
             fetching = false;
             failed = wanted;
+            host.there?.();
             on = null;
             // Better a drawing of it than an empty studio.
             screen.live(false, true);

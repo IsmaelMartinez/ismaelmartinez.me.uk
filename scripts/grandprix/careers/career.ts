@@ -97,10 +97,11 @@ export function career(o: Setting): Raced[] {
       const events = tickSession(s, drive(s), STEP);
       const hit = events.find(e => e.type === 'hit');
       for (const e of events) if (e.type === 'broke' && e.car === s.player) broke.push(`${e.part} ${me.lap + 1} ${hit?.type === 'hit' ? (hit.wall ? 'wall' : `car ${hit.other}`) : '?'}`);
+      // The game spares a newcomer's tyres until their first stop, and no longer.
+      if (me.stops) s.nursed = nursed = false;
       if (!last && s.cars.some(q => q.dist >= (o.laps - 1) * track.length)) last = classification(s).indexOf(s.player) + 1;
       if (s.time > STUCK) throw new Error(`${o.hands} with seed ${o.seed} never came home at ${id}`);
     }
-    if (me.stops) nursed = false;
     const gaps = gapsOf(s);
     const own = gaps.find(g => g.car === s.player)!;
     const foe = gaps.find(g => g.car === s.foe);

@@ -30,7 +30,7 @@ export const es: Lines = {
   'ui.banner': '¡LA ÚLTIMA! Y VAN 104',
   'ui.music': 'Música',
   'ui.cut': 'acortadas y niveladas. Grabaciones de freesound.org.',
-  'ui.workshop': 'Todavía en obras, fuera de la web pública.',
+  'ui.workshop': 'Todavía en obras. Cuidado, que la pintura mancha.',
   'ui.score': 'Ganadas: {right} de {win}. Perdidas: {wrong} de {lose}',
 
   'verb.look': 'Mirar', 'verb.take': 'Coger', 'verb.use': 'Usar', 'verb.give': 'Dar', 'verb.talk': 'Hablar con', 'verb.moan': 'Quejarse de',

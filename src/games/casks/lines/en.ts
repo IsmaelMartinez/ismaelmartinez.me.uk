@@ -37,7 +37,7 @@ export const en = {
   'ui.banner': 'THE 104th LAST TIME!',
   'ui.music': 'Music',
   'ui.cut': 'shortened and levelled. Recordings from freesound.org.',
-  'ui.workshop': 'Still being made, not on the public site yet.',
+  'ui.workshop': 'Still being made. Mind the wet paint.',
   'ui.score': 'Won {right} of {win}, lost {wrong} of {lose}',
   'ui.hit': 'A hit!',
   'ui.miss': 'Missed!',

@@ -1350,9 +1350,9 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       settings.knowsWear = true;
       saveSettings(settings);
     }
-    // Whoever did not win is told who was next and by how little, and anybody that it was their best race here so far. One that ended a lap down was a shorter one.
+    // Whoever did not win is told who was next and by how little, and anybody that it was their best race here so far. One that ended a lap down was a shorter one, and has no seconds.
     const ahead = place > 1 ? gaps[place - 2] : null;
-    const short = ahead && ahead.laps === gaps[place - 1].laps ? { s: gaps[place - 1].seconds - ahead.seconds, name: surname(s.cars[ahead.car].entry) } : null;
+    const short = ahead && !gaps[place - 1].laps ? { s: gaps[place - 1].seconds - ahead.seconds, name: surname(s.cars[ahead.car].entry) } : null;
     const better = gaps[place - 1].laps ? null : offerRace(r.id, Boolean(s.track.def.wet), s.laps, s.wear, s.cars[s.player].finished);
     const said = { level, stops, short, better: better && better >= 0.1 ? better : 0, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
     const films: ((next: () => void) => void)[] = [];

@@ -367,6 +367,14 @@ const PALM = { along: 0.09, open: 0.014, shut: 0.034 } as const;
 const DOWN = [0, 1, 2, 1, 0, 1, 0, 2, 1] as const;
 /** Half the width and depth of a chest with an arm beside it, and how far its middle is in front of the shoulders'. */
 const RIBS = { wide: 0.222, deep: 0.178, ahead: 0.03 } as const;
+/** How fast an elbow comes round the line from its shoulder to its wrist, radians a second: any quicker and the arm is a toy's. */
+const SWIVEL = 6;
+/** On its way from one thing to another no wrist comes nearer its own shoulder than this: an arm folded double has no say in where its elbow goes. */
+const NEAR = 0.3;
+/** From one thing to another a hand goes no faster than this, metres a second at its quickest, and is never longer about it than the second figure. */
+const REACH = { speed: 2.8, long: 0.95 } as const;
+/** How far out of the straight way round a hand swings on a long one, so that it goes past the shoulder and not through the face. */
+const BULGE = 0.5;
 
 /** How thick a leg in overalls is above the knee, from the bone. */
 const LAP = 0.075;
@@ -1480,8 +1488,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const z = v.d.z + (v.b.z - v.d.z) * t;
       const side = (e[0] * x + e[4] * y + e[8] * z + e[12]) / RIBS.wide;
       const deep = (e[2] * x + e[6] * y + e[10] * z + e[14] - RIBS.ahead) / RIBS.deep;
-      // An arm that hangs beside the ribs is thinner than one that lies across them, and below the belt there are none.
-      const below = Math.min(1, Math.max(0, (1.02 - (e[1] * x + e[5] * y + e[9] * z + e[13])) / 0.12));
+      // An arm that hangs beside the ribs is thinner than one that lies across them, and below the belt there are none, nor above the shoulders.
+      const up = e[1] * x + e[5] * y + e[9] * z + e[13];
+      const below = Math.min(1, Math.max(0, (1.02 - up) / 0.12, (up - parts[SIDES[0].upper].from.y) / 0.12));
       least = Math.min(least, Math.sqrt(side * side + deep * deep) - 1 + below * below * (3 - 2 * below));
     }
     room[0] = least;
@@ -1489,8 +1498,35 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   /** The arm that is being laid, for the two below: which side, what it is about and how far it has got with it, how long its bones are, and what the other hand has. */
   const limb = { n: 0, q: 1, kind: 0, got: 0, one: 0, two: 0, other: null as P3 | null, faces: null as P3 | null, ear: false, flat: false, under: false, rest: false, want: false, leaves: false, size: 0.9, held: 0, its: null as Row['arms'][number] | null };
   const [mid, here, past] = [V(), V(), V()];
+  /** Of the body's axes: ahead, up and to the left. And back. */
+  const inBody = (out: THREE.Vector3, x: number, y: number, z: number): THREE.Vector3 => out.set(x * F.x + z * F.z, y, x * S.x + z * S.z);
+  const outOfBody = (out: THREE.Vector3, q: THREE.Vector3): THREE.Vector3 => out.set(F.x * q.x + S.x * q.z, q.y, F.z * q.x + S.z * q.z);
+  const [line, side_, pole] = [V(), V(), V()];
+  /** The elbow is not where it is wanted at once: it comes round from where it was, about the line from the shoulder to the wrist. */
+  const carries = (): void => {
+    const its = limb.its!;
+    if (now.fresh) return;
+    unit(line.subVectors(v.b, v.a));
+    // The way it was out from the line, as near as the line now lets it be: a wrist that goes about close to the shoulder does not take the elbow round with it.
+    unit(across(outOfBody(side_, its.elbow), line));
+    here.subVectors(v.d, v.a);
+    const along = here.dot(line);
+    here.addScaledVector(line, -along);
+    const round_ = Math.atan2(past.crossVectors(side_, here).dot(line), side_.dot(here));
+    // Where the arm points straight along the way the elbow would go, that way is no way at all, and it stays as it was.
+    const sure = ease(0.05, 0.35, across(pole.copy(v.c), line).length() / (v.c.length() || 1));
+    const most = SWIVEL * now.dt * sure;
+    if (Math.abs(round_) <= most) return;
+    const far = here.length();
+    const by = Math.sign(round_) * most;
+    side_.applyAxisAngle(line, by);
+    v.d.copy(v.a).addScaledVector(line, along).addScaledVector(side_, far);
+    // An elbow left in the ribs on its way makes haste out of them.
+    clears();
+    if (room[0] < -0.05) v.d.copy(v.a).addScaledVector(line, along).addScaledVector(side_.applyAxisAngle(line, Math.sign(round_) * Math.min(Math.abs(round_) - most, most * 0.75)), far);
+  };
   /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
-  const bends = (): void => {
+  const seeks = (): void => {
     const { kind, q, one, two } = limb;
     const high = kind && kind < 3 ? ease(-0.12, 0.08, v.b.y - v.a.y) : 0;
     v.c.copy(v.f).multiplyScalar(kind === 3 ? 0.1 : -0.55 + 1.1 * high).addScaledVector(v.l, (kind ? 0.36 - 0.06 * high : 0.1) * q).setY(-0.75);
@@ -1521,6 +1557,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         by -= room[0] >= 0 ? room[0] / (room[0] - had) : 1;
       }
     }
+  };
+  const bends = (): void => {
+    seeks();
+    carries();
   };
   /** Which way the hand goes on from the wrist (`v.q`), and which way its thumb is (`v.o`). */
   const turns = (): void => {
@@ -1554,7 +1594,11 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       else v.c.set(0, 1, 0).addScaledVector(v.l, -0.5 * q).addScaledVector(v.f, v.q.y > 0.6 ? -1 : 0);
       square(v.o, v.c, v.b, v.c2.copy(v.b).add(v.q), v.h);
       v.o.multiplyScalar(0.85).addScaledVector(v.h, 0.15);
-    } else v.o.copy(v.f).addScaledVector(v.l, -0.35 * q).addScaledVector(v.h, 0.2);
+    } else {
+      // A hand that hangs is not a paddle on the end of its arm: it falls in a little at the wrist.
+      unit(v.q.addScaledVector(v.f, 0.16).addScaledVector(v.l, -0.08 * q));
+      v.o.copy(v.f).addScaledVector(v.l, -0.35 * q).addScaledVector(v.h, 0.2);
+    }
   };
   /** How far a wrist gives, to the side and back. */
   const GIVES = 0.95;
@@ -1653,7 +1697,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
      * What each hand is about (nothing, a hold, the headset) and how far it has got with it, from 0 to 1 in `long` seconds. In the body's own axes: what it
      * was after and where that has the wrist, how far the wrist is still from there and what it makes on that, and where it was drawn and how it went.
      */
-    arms: { kind: number; idle: boolean; lap: THREE.Vector3; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3; /** What it has hold of that has a right way round, and how much it goes by that. */ lies: { nose: THREE.Vector3; way: THREE.Vector3; about: THREE.Vector3; cups: boolean }; held: number }[];
+    arms: { kind: number; idle: boolean; lap: THREE.Vector3; t: number; long: number; goal: THREE.Vector3; aim: THREE.Vector3; off: THREE.Vector3; on: THREE.Vector3; was: THREE.Vector3; went: THREE.Vector3; turned: THREE.Vector3; /** What it has hold of that has a right way round, and how much it goes by that. */ lies: { nose: THREE.Vector3; way: THREE.Vector3; about: THREE.Vector3; cups: boolean }; held: number;
+      /** Which side of the line from shoulder to wrist the elbow was on; the way round from one thing to the next, how it began and how far it swings out. */
+      elbow: THREE.Vector3; way: { at: number; long: number; turn: THREE.Vector3; spin: THREE.Vector3; far: number; from: number; on: number; out: number } }[];
     clock: number;
     tall: number;
     wide: number;
@@ -1671,7 +1717,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
     fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
     roll: 0, weight: 0, hip: { at: 0.94, v: 0 }, back: { at: 0.1, v: 0 }, turned: { at: 0.1, v: 0 }, nods: { at: 0.1, v: 0 }, face: { at: 0.1, v: 0 }, up: 1, high: { at: 0.94, v: 0 }, over: 0, chest: 0,
-    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0 })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
+    vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0, elbow: V(), way: { at: 1, long: 1, turn: V(), spin: V(), far: 0, from: 0, on: 0, out: 0 } })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
   }));
   /**
    * Takes a foot that is in the air on to where it is to come down by `t`, which may have moved since: it covers what is left of the way in what is
@@ -2090,7 +2136,8 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     } else if (kind) v.b.fromArray(FOLD[n][0]).applyMatrix4(chest);
     else {
       const back = Math.cos(2 * Math.PI * (r.gait - on / 2 + 0.25)) * q;
-      v.b.copy(v.a).addScaledVector(F, 0.095 + 0.02 * breath + (r.stands === 3 ? -0.05 : r.stands === 2 ? 0.04 : 0) * own + 0.16 * run - back * 0.34 * run + 0.1 * low).addScaledVector(S, q * (0.052 + 0.035 * (wide - 1) * 4 + (r.stands === 1 ? 0.035 : 0) * own - 0.07 * run * Math.max(0, -back) - 0.02 * r.weight * q)).setY(v.a.y - (0.51 - run * 0.2 - 0.1 * low - run * 0.09 * Math.max(0, -back)) * tall);
+      // A hand hangs a little ahead of its shoulder, and swings as far behind as before once he is walking.
+      v.b.copy(v.a).addScaledVector(F, 0.095 - 0.08 * r.going + 0.02 * breath + (r.stands === 3 ? -0.05 : r.stands === 2 ? 0.04 : 0) * own + 0.04 * run - back * 0.34 * run + 0.1 * low).addScaledVector(S, q * (0.052 + 0.035 * (wide - 1) * 4 + (r.stands === 1 ? 0.035 : 0) * own - 0.07 * run * Math.max(0, -back) - 0.02 * r.weight * q)).setY(v.a.y - (0.51 - run * 0.2 - 0.1 * low - run * 0.09 * Math.max(0, -back)) * tall);
       if (p.sit) v.b.copy(v.H).addScaledVector(F, 0.33).addScaledVector(S, 0.13 * q).setY(v.H.y + 0.12);
     }
     // From one thing to the next the hand takes its time, and so it does to the same thing somewhere else: longer where it has further to go.
@@ -2110,9 +2157,11 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     limb.flat = flat;
     limb.under = under;
     limb.rest = rest;
-    // The wrist stops short of what the hand holds, by as much as the palm is out in front of it.
+    // The wrist stops short of what the hand holds, by as much as the palm is out in front of it. That is worked out with the elbow where it would like to be,
+    // not where it was drawn last, or the two chase each other and the hand shudders. A gun is too close for that.
     if (want) for (let k = 0; k < 3; k++) {
-      bends();
+      if (p.gun) bends();
+      else seeks();
       turns();
       unit(across(v.o, v.q));
       clasps();
@@ -2120,47 +2169,100 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     }
     if (want && v.b.y < v.a.y - 0.25) now.short = Math.max(now.short, v.b.distanceTo(v.a) - 0.97 * (one + two));
   };
+  const [shoulder, aim, drawn_, from, bulge] = [V(), V(), V(), V(), V()];
+  /**
+   * Sets off from where the wrist is drawn to where it is wanted (`aim`, from the shoulder): round the shoulder, the way and the reach told apart, over a
+   * time that the length of the way decides, and from whatever speed it had.
+   */
+  const departs = (p: Pose, its: Row['arms'][number]): void => {
+    const { way } = its;
+    const r0 = Math.max(0.05, its.was.length());
+    const r1 = clamp(aim.length(), 0.05, limb.one + limb.two);
+    from.copy(its.was).divideScalar(r0);
+    drawn_.copy(aim).divideScalar(r1);
+    const angle = between(from, drawn_);
+    way.turn.crossVectors(drawn_, from);
+    // Straight across from one another, it goes by way of the side.
+    if (way.turn.lengthSq() < 0.04 && angle > 2) way.turn.addScaledVector(across(bulge.crossVectors(drawn_, from.set(0, 0, limb.q)), drawn_), 1);
+    unit(way.turn).multiplyScalar(angle);
+    way.out = BULGE * (angle / Math.PI) ** 2;
+    way.far = r0 - r1;
+    way.from = r0;
+    const long = (angle * (r0 + r1) / 2 + Math.abs(way.far)) * (1 + way.out / 2);
+    // A gun and a knee have their own pace, which the work sets; the rest take a bell of speed, quickest half way.
+    way.long = its.idle || limb.rest || p.gun ? Math.max(p.over ?? 0.3, long / 3) : Math.max(p.over ?? 0.3, Math.min(REACH.long, (1.875 * long) / REACH.speed));
+    // What it was doing it goes on doing for a moment, but nobody's arm is a whip.
+    const speed = its.went.length();
+    if (speed > 2) its.went.multiplyScalar(2 / speed);
+    from.copy(its.was).divideScalar(r0);
+    way.on = its.went.dot(from) * way.long;
+    way.spin.crossVectors(from, its.went).multiplyScalar(way.long / r0).clampLength(0, 1.5);
+    way.at = 0;
+  };
+  /** Where that has it now: `aim` is where it is wanted, and is changed to where it is on the way. */
+  const goes = (its: Row['arms'][number]): void => {
+    const { way } = its;
+    way.at += now.dt;
+    const s = way.at / way.long;
+    if (s >= 1) return;
+    const left = 1 - s * s * s * (10 - s * (15 - 6 * s));
+    const still = s - s * s * s * (6 - s * (8 - 3 * s));
+    // No further than an arm goes, whatever is pointed at.
+    const r1 = Math.min(aim.length(), limb.one + limb.two);
+    const reach = r1 + way.far * left + way.on * still;
+    // Whatever it is going to may move while it is on the way, and that passes straight through.
+    drawn_.copy(way.turn).multiplyScalar(left).addScaledVector(way.spin, still);
+    const angle = drawn_.length();
+    unit(aim);
+    if (angle > 1e-6) aim.applyAxisAngle(drawn_.divideScalar(angle), angle);
+    unit(aim.addScaledVector(bulge.set(0, 0, limb.q), way.out * 16 * s * s * (1 - s) * (1 - s))).multiplyScalar(Math.max(Math.min(NEAR, r1, way.from), reach));
+  };
   /** Where the wrist is on its way there, and the elbow and the hand with it. */
   const swings = (p: Pose, its: Row['arms'][number]): void => {
     const { dt, fresh } = now;
     const { want, leaves } = limb;
-    // Where that has the wrist in the body's axes. Whatever it would jump by goes into `off`, which is then made up for as a hand does it: without a
-    // jolt, from the way it was going, and no faster than an arm can.
-    v.c.set((v.b.x - p.x) * F.x + (v.b.z - p.z) * F.z, v.b.y - p.y, (v.b.x - p.x) * S.x + (v.b.z - p.z) * S.z);
-    if (want) v.e.set((v.g.x - p.x) * F.x + (v.g.z - p.z) * F.z, v.g.y - p.y, (v.g.x - p.x) * S.x + (v.g.z - p.z) * S.z);
+    inBody(shoulder, v.a.x - p.x, v.a.y - p.y, v.a.z - p.z);
+    // Where that has the wrist in the body's axes. Whatever the same hold jumps by goes into `off`, which is made up for without a jolt.
+    inBody(v.c, v.b.x - p.x, v.b.y - p.y, v.b.z - p.z);
+    if (want) inBody(v.e, v.g.x - p.x, v.g.y - p.y, v.g.z - p.z);
+    aim.subVectors(v.c, shoulder);
     if (fresh) {
       its.off.set(0, 0, 0);
       its.on.set(0, 0, 0);
+      its.way.at = its.way.long = 1;
     }
     else if (leaves) {
-      its.off.subVectors(its.was, v.c);
-      its.on.copy(its.went).clampLength(0, 3);
-      // With a knee at either end of the way there is no hurry.
-      its.long = Math.max(p.over ?? 0.3, its.off.length() / (its.idle || limb.rest || p.gun ? 3 : 4.2));
+      departs(p, its);
+      its.off.set(0, 0, 0);
+      its.on.set(0, 0, 0);
+      // The hand takes as long to turn to what it is going to.
+      its.long = its.way.long;
     } else {
       // The same hold, but the hand turns round it, or shuts: that part of it is not the hold's doing.
       v.h.subVectors(its.aim, v.c);
       if (want) v.h.add(v.e).sub(its.goal);
-      if (v.h.length() > 0.012) {
-        its.off.add(v.h);
-        its.long = Math.max(its.long, 0.25);
-      }
+      if (v.h.length() > 0.012) its.off.add(v.h);
     }
     its.idle = limb.rest;
     its.aim.copy(v.c);
     if (want) its.goal.copy(v.e);
     {
-      const rate = 4.6 / its.long;
-      const less = Math.exp(-rate * dt);
+      // The hands take their time from one thing to another above; what is left here is the same hold's own small jumps, which are made up at once.
+      const RATE = 15;
+      const less = Math.exp(-RATE * dt);
       const { off, on } = its;
-      const kx = on.x + rate * off.x;
-      const ky = on.y + rate * off.y;
-      const kz = on.z + rate * off.z;
+      const kx = on.x + RATE * off.x;
+      const ky = on.y + RATE * off.y;
+      const kz = on.z + RATE * off.z;
       off.set((off.x + kx * dt) * less, (off.y + ky * dt) * less, (off.z + kz * dt) * less);
-      on.set((on.x - rate * kx * dt) * less, (on.y - rate * ky * dt) * less, (on.z - rate * kz * dt) * less);
+      on.set((on.x - RATE * kx * dt) * less, (on.y - RATE * ky * dt) * less, (on.z - RATE * kz * dt) * less);
     }
-    v.c.add(its.off);
-    v.b.set(p.x, p.y + v.c.y, p.z).addScaledVector(F, v.c.x).addScaledVector(S, v.c.z);
+    goes(its);
+    aim.add(its.off);
+    outOfBody(v.b, aim.add(shoulder));
+    v.b.x += p.x;
+    v.b.y += p.y;
+    v.b.z += p.z;
     bends();
     turns();
     // Nor does a wrist turn faster than one does.
@@ -2177,6 +2279,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const { dt, fresh } = now;
     const { tall } = r;
     const sleeve = r.wide ** 0.7 * (r.woman ? 0.94 : 1) * (r.shirt ? 1 : 0.93);
+    // Which way the elbow went, for next time. A straight arm has none to tell of.
+    unit(v.n.subVectors(v.b, v.a));
+    across(v.e.subVectors(v.d, v.a), v.n);
+    if (fresh || v.e.length() > 0.02) inBody(its.elbow, v.e.x, v.e.y, v.e.z).normalize();
     const bends_ = between(v.e.subVectors(v.d, v.a), v.c2.subVectors(v.b, v.d));
     const raised = clamp(unit(v.e).y + 0.35, 0, 1.2);
     v.e.subVectors(v.b, v.d);
@@ -2195,10 +2301,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       tell(i, TURN + n, r.turn[n]);
       set(i, s.upper, v.a, v.d, front, sleeve * (r.shirt ? 1 : 0.94), tall);
     }
-    const wx = v.b.x - p.x;
-    const wz = v.b.z - p.z;
+    // Where the wrist is from its own shoulder, and how it goes.
     v.g.copy(its.was);
-    its.was.set(wx * F.x + wz * F.z, v.b.y - p.y, wx * S.x + wz * S.z);
+    inBody(its.was, v.b.x - v.a.x, v.b.y - v.a.y, v.b.z - v.a.z);
     if (dt > 0 && !fresh) its.went.subVectors(its.was, v.g).divideScalar(dt);
     else its.went.set(0, 0, 0);
     its.turned.copy(v.o);

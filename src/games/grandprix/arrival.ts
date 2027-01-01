@@ -130,9 +130,12 @@ export function createArrival(seed: number, place: Place, pod: number = PODS[0])
   const mates: Mate[] = [];
   const deeds = shuffled(DEEDS, roll);
   // Those who can touch the driver are the first three there.
-  // Whoever is first is right behind, and nobody stands between the driver and the camera.
-  const [bx, , bz] = behind(far, 0, 0.48, 0);
-  const spots: [number, number, number][] = [[bx, bz, facing(far)], [x + 0.52, z + 0.3, Math.PI], [x - 0.52, z + 0.32, 0], [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
+  // Whoever is first is right behind, the next two off either shoulder and no nearer the camera than he is, or his one fist goes up inside them.
+  const beside = (q: number, back: number, a?: number): [number, number, number] => {
+    const [bx, , bz] = behind(far, q, back, 0);
+    return [bx, bz, a ?? Math.atan2(z - bz, x - bx)];
+  };
+  const spots: [number, number, number][] = [beside(0, 0.48, facing(far)), beside(0.56, 0.34), beside(-0.56, 0.34), [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
   spots.forEach(([to, deep, a], n) => {
     const late = n < 3 ? n * 0.16 : 0.45 + (n - 3) * 0.2;
     const comes = held - 0.12 + late + 0.12 * roll();
@@ -253,8 +256,8 @@ export function driverAt(p: Arrival, t: number): Act {
   act.cock = 0.17 * smooth(p.down + 0.4, p.down + 0.8, t);
   if (t > p.down + 0.1) {
     const [c, sn] = [Math.cos(act.a), Math.sin(act.a)];
-    // Right up for a win, and no higher than the helmet for less.
-    const up = top + (p.place === 1 ? 0.98 : 0.66) + 0.07 * nods;
+    // Right up for a win, and about as high as the helmet for less: any lower and it is lost among shoulders.
+    const up = top + (p.place === 1 ? 0.98 : 0.8) + 0.07 * nods;
     act.right = [s.x + c * 0.18 - sn * 0.4, up, s.z + sn * 0.18 + c * 0.4];
     act.grip = [0.6, 1];
   }
@@ -338,7 +341,9 @@ function does(p: Arrival, n: number, t: number): Act {
       // Which of the driver's sides he is on.
       const his = (x - DOWN.x) * -(tz - DOWN.z) + (z - DOWN.z) * (tx - DOWN.x) > 0 ? -1 : 1;
       const side = Math.sign(x - DOWN.x);
-      const top: P3 = m.deed === 'thump' ? [DOWN.x + side * 0.18, head - 0.02, DOWN.z + 0.12] : behind(p.far, his * 0.2, 0.04, 1.52);
+      // On the helmet, on the side of it that is nearest to him.
+      const reach = 0.24 / Math.hypot(x - DOWN.x, z - DOWN.z);
+      const top: P3 = m.deed === 'thump' ? [DOWN.x + (x - DOWN.x) * reach, head - 0.06, DOWN.z + (z - DOWN.z) * reach] : behind(p.far, his * 0.2, 0.04, 1.52);
       // Lifted no further than an elbow will do by itself, or it is a drainpipe coming down.
       const hand: P3 = [top[0] + side * 0.04 * lifted, top[1] + 0.09 * lifted, top[2]];
       const other = behind(p.far, his * 0.17, 0.14, 1.2);

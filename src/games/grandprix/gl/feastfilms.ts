@@ -49,10 +49,11 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
     case 'two': return alone(1);
     case 'three': return alone(2);
     case 'over': {
-      // From behind the winner's shoulder, or on an upright screen the player's, who would otherwise be out of it: his people, the road and those in the stand.
+      // From behind the winner's shoulder: his people, the road and those in the stand.
       const k = clamp(t / 4, 0, 1.4);
-      const s = STEPS[host];
-      return tall ? shows([s.x - stand * (0.55 - 0.1 * k), s.h + 2, -2.4], [s.x + stand * 1.1, 2.4, 3.4], 1.2, 2.7, 30, 62) : shows([-stand * (1 - 0.25 * k), h + 1.95, -2.4], [stand * (1.6 + 0.4 * k), 2.45, 4], 3.4, 2.15, 30, 62);
+      // An upright screen cannot hold a player who has not won from back there, and from behind him it loses the winner's cup just as it goes up: both from in front.
+      if (aside) return shows([aside - stand * (0.5 - 0.15 * k), h + 0.8, 5.6], [aside, h + 1.05, 0], 1.55, 1.5);
+      return tall ? shows([-stand * (0.55 - 0.1 * k), h + 2, -2.4], [stand * 1.1, 2.4, 3.4], 1.2, 2.7, 30, 62) : shows([-stand * (1 - 0.25 * k), h + 1.95, -2.4], [stand * (1.6 + 0.4 * k), 2.45, 4], 3.4, 2.15, 30, 62);
     }
     case 'stand': {
       // Through a long lens from over the heads of those by the road.

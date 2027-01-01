@@ -687,4 +687,21 @@ describe('the gestures of one who is looked at', () => {
     for (const l of out) by[l.split(" ").slice(0, 2).join(" ")] = (by[l.split(" ").slice(0, 2).join(" ")] ?? 0) + 1;
     expect(by).toEqual({});
   });
+  it('and does not lose the winner for it as the cups go up', () => {
+    let lost = 0;
+    for (const plan of RACES.filter(c => c.story.mine > 0)) for (let t = 0.5; t < plan.until; t += 0.25) {
+      if (shotAt(plan, t, true).what !== 'over') continue;
+      const w = does(plan, 0, t);
+      for (const stand of [-1, 1] as const) {
+        const p = picture(plan, t, t, VIEWPORT, stand);
+        const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+        camera.position.set(...p.from);
+        camera.lookAt(...p.to);
+        camera.updateMatrixWorld();
+        const v = new THREE.Vector3(w.pose.x, w.pose.y + 1.25 * (w.pose.hip / 0.932), w.pose.z).project(camera);
+        if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) lost++;
+      }
+    }
+    expect(lost).toBe(0);
+  });
 });

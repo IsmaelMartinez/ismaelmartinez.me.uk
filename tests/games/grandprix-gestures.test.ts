@@ -84,7 +84,7 @@ function podiums() {
 /** Twenty-four arrivals, the driver in the player's own closed helmet. */
 function arrivals() {
   const [all, driver] = [fresh(), fresh()];
-  let [pitch, away, hidden] = [-90, 0, 0];
+  let [pitch, away, hidden, masked] = [-90, 0, 0, 0];
   for (let k = 0; k < 24; k++) {
     const p = createArrival(k * 7919 + 3, [1, 2, 1, 3][k % 4] as Place, PODS[k % 8]);
     const T = troupe(MATES + 2, 0);
@@ -103,16 +103,22 @@ function arrivals() {
       const ahead = T.at(0, 'upper.R').sub(T.at(0, 'upper.L')).setY(0).normalize();
       // Once he is down and has had the moment it takes to turn.
       if (t > p.down + 0.6 && new THREE.Vector3(ahead.z, 0, -ahead.x).angleTo(eye.clone().sub(chest).setY(0)) > (50 * Math.PI) / 180) away++;
-      const sight = new THREE.Line3(eye, chest);
       const near = new THREE.Vector3();
-      for (let i = 1; i < MATES + 2; i++) for (const bone of ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'fore.L', 'fore.R']) {
-        const q = T.at(i, bone);
-        const along = sight.closestPointToPointParameter(q, true);
-        if (along < 0.93 && sight.at(along, near).distanceTo(q) < (bone.startsWith('hand') || bone.startsWith('fore') ? 0.08 : 0.2)) hidden++;
+      // His middle and, once it is up, the fist that is all he has to say: both to be seen.
+      const marks = [chest, ...(t > p.lasts - 1 ? [T.at(0, 'hand.R')] : [])];
+      for (const mark of marks) {
+        const sight = new THREE.Line3(eye, mark);
+        for (let i = 1; i < MATES + 2; i++) for (const bone of ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'fore.L', 'fore.R']) {
+          const q = T.at(i, bone);
+          const along = sight.closestPointToPointParameter(q, true);
+          if (along < 0.93 && sight.at(along, near).distanceTo(q) < (bone.startsWith('hand') || bone.startsWith('fore') ? 0.08 : 0.2)) [hidden, masked] = mark === chest ? [hidden + 1, masked] : [hidden, masked + 1];
+          // Nor is the fist inside somebody, from whatever side one looks.
+          if (mark !== chest && mark.distanceTo(q) < (bone === 'hips' || bone === 'chest' || bone === 'head' ? 0.2 : 0.06)) masked++;
+        }
       }
     }
   }
-  return { all, driver, pitch, away, hidden };
+  return { all, driver, pitch, away, hidden, masked };
 }
 
 describe('the gestures of those who are pleased', () => {
@@ -137,6 +143,7 @@ describe('the gestures of those who are pleased', () => {
   it('leaves the driver to be seen at the end of the arrival, facing whoever looks', () => {
     expect(arrival.away).toBe(0);
     expect(arrival.hidden).toBe(0);
+    expect(arrival.masked).toBe(0);
   });
   it('does not make the podium any longer', () => {
     for (const from of podium.lengths) expect(from).toBeLessThan(21.5);

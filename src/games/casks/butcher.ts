@@ -86,7 +86,7 @@ export function hooked(s: Story, id: string): Beat[] {
     change(x => {
       delete x.flags.hiding;
       x.flags.packed = true;
-    }), ...say('title', 'pack.dark'), ...paco('pack.say')
+    }), ...say('title', 'pack.dark', 'pack.knock'), ...paco('pack.hollow'), ...say('title', 'pack.back'), ...paco('pack.say')
   ];
 }
 
@@ -116,7 +116,7 @@ export function others(s: Story, id: string): Beat[] {
   return [
     ...put, talk(null),
     ...say('dolors', 'air.one'), ...say('title', 'air.glass'), ...say('hamish', 'air.stood'), ...say('quim', 'air.bill'),
-    cue('bell'), ...say('nuria', 'air.shop'), ...paco('air.butcher'), ...say('carme', 'air.am', 'air.asked', 'air.friday'), ...paco('air.where'), ...say('carme', 'air.dog'), ...say('nuria', 'air.meant'),
+    cue('bell'), ...say('nuria', 'air.shop'), ...paco(asked(s, 'told.veg') ? 'air.butcher' : 'air.butcher2'), ...say('carme', 'air.am', 'air.asked', 'air.friday'), ...paco('air.where'), ...say('carme', 'air.dog'), ...say('nuria', 'air.meant'),
     ...say('carme', 'air.yours'), ...say('quim', 'air.pays'), cue('gasp'), ...say('title', 'air.faints'),
     ...say('title', 'air.sleeves'), ...say('carme', 'air.mind'), ...paco('air.first')
   ];
@@ -131,15 +131,30 @@ function brings(s: Story, who: Spot, item: Item, made: readonly Item[], ...lines
   return [...say(who as Speaker, lines[Math.min(1, times(s, `got.${item}`))]), again(`got.${item}`), gain(item)];
 }
 
-function guest(s: Story, who: Spot): Beat[] {
-  const given =
+/** What he would be given by any of them as things stand, if anything. */
+const pocketed = (s: Story, who: Spot): Beat[] | null =>
     who === 'dolors' ? brings(s, who, 'bread', ['rubbed', 'sandwich'], 'got.bread', 'got.bread2')
     : who === 'fisher' ? brings(s, who, 'tomato', ['rubbed', 'sandwich'], 'got.tomato', 'got.tomato2')
     : who === 'granny' ? brings(s, who, 'goodoil', ['sandwich'], 'got.oil', 'got.oil2')
     : null;
+
+function guest(s: Story, who: Spot): Beat[] {
+  const given = pocketed(s, who);
   if (given) return given;
   if (who === 'nuria' || who === 'carme') return say(who, `party.${who}${s.flags.vegFed ? 'Fed' : ''}` as LineKey);
   return [...say(who as Speaker, `party.${who}${times(s, `party.${who}`) % 2 ? 2 : ''}` as LineKey), again(`party.${who}`)];
+}
+
+/** What there is to eat there, for whoever it is held out to. */
+const FOOD: readonly Item[] = ['bread', 'tomato', 'goodoil', 'oil', 'rubbed', 'fishy', 'sandwich'];
+/** Whoever has what it lacks gives him that, as they would if he had asked. Nobody else takes any of it before the two who have waited. */
+function heldOut(s: Story, who: Spot, item: Item): Beat[] {
+  if (!FOOD.includes(item) || s.flags.vegFed) return say('title', 'party.any');
+  const given = pocketed(s, who);
+  // Those two are the ones who have waited, and nobody need be pointed at them.
+  if (!given) return say('title', who === 'nuria' || who === 'carme' ? 'party.any' : 'party.them');
+  const sees = who === 'granny' ? (item === 'bread' || item === 'rubbed' ? 'got.dry' : null) : who === 'fisher' ? (item === 'bread' ? 'got.just' : null) : item === 'tomato' ? 'got.loose' : null;
+  return [...(sees ? say(who as Speaker, sees) : []), ...given];
 }
 
 /** The two at the door go first, and are done properly. */
@@ -166,7 +181,7 @@ export function carve(s: Story, id: string): Beat[] {
     ...paco('crumb.get'), ...say('crowd', 'crumb.no'), ...say('title', 'crumb.sits'), ...paco('crumb.bread'),
     ...say('nuria', 'crumb.half'), ...paco('crumb.who'), ...say('nuria', 'crumb.you'),
     ...say('carme', 'tue.open'), ...say('crowd', 'tue.crowd'), cue('cheer'), ...say('captain', 'tue.ten'), ...paco('tue.tide'), ...say('captain', 'tue.queue'),
-    flag('against'), cue('door'), change(x => void (x.place = 'square'), 'place')
+    flag('against'), cue('door'), change(x => void (x.place = 'square'), 'place'), ...paco('tue.boat')
   ];
 }
 
@@ -220,22 +235,26 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     // It has had something to do, and it is not what it was.
     if (spot === 'scales' && item !== 'empty' && item !== 'full') return item || verb === 'give' ? paco('scales.anyAfter') : verb === 'look' ? twice(s, 'look.scalesAfter', 'look2.scalesAfter') : paco(`${verb}.scalesAfter`);
     if (spot === 'street' && verb === 'look') return twice(s, 'look.streetAfter', 'look2.streetAfter');
-    if (spot === 'hams' && verb === 'use') return paco('use.hamsAfter');
+    if ((spot === 'hams' || spot === 'hooks') && verb === 'use') return paco('use.hamsAfter');
     if (spot === 'slate' && verb === 'look') return paco(done ? 'look.slateWeek' : 'look.slateAfter');
   } else if (light) {
     if (spot === 'street' && verb === 'use') return paco('party.door');
     if (GUESTS.includes(spot)) {
-      if (item) return ((spot === 'nuria' || spot === 'carme') && serve(s, item)) || say('title', 'party.any');
+      if (item) return ((spot === 'nuria' || spot === 'carme') && serve(s, item)) || heldOut(s, spot, item);
       if (verb === 'look') return paco(`crowd.${spot}` as LineKey);
       return verb === 'moan' ? paco(oneOf(s, 'party.moan', 'party.moan2', 'party.moan3')) : guest(s, spot);
     }
-    if (spot === 'hams' && verb === 'use') return paco('party.hams');
+    if ((spot === 'hams' || spot === 'hooks') && verb === 'use') return paco('party.hams');
   } else if (packed) {
     if (spot === 'sky' && (verb === 'moan' || verb === 'look')) return null;
     return spot === 'street' && verb === 'use' ? paco('dark.door') : dark(s);
   } else {
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
     if (spot === 'hams' && verb === 'use' && !item) return hide(s);
+    // Nobody hides under a thing that size, nor behind a table, and there is a hook to spare.
+    if (spot === 'hooks' && verb === 'use' && !item) return paco('use.hooks');
+    if (spot === 'counter' && verb === 'use' && !item) return paco('use.counter', 'use.counter2');
+    if (spot === 'hams' && item && item !== 'empty' && item !== 'full') return paco('give.hams');
   }
   if (spot === 'steak') return steak(s, item ? 'give' : verb);
   if (item === 'empty' || item === 'full') return spot === 'scales' ? paco('scales.cask') : null;

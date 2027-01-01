@@ -16,7 +16,7 @@ import { butcher, openUp } from './butcher';
 import { form } from './echoes';
 import { board, gangway, ready } from './ferry';
 import type { LineKey } from './lines/en';
-import { HEADS, PLACES, PLACE_NAMES, SPOTS, type Cast, type Place, type Spot } from './places';
+import { HEADS, PLACES, PLACE_NAMES, SETTLED, SPOTS, type Cast, type Place, type Spot } from './places';
 import { AGAIN, AGAIN_NOW, MOANS, MOANS_BACK, SHOWN, THRICE, VOICE } from './replies';
 import { bided, chat, choices, dishes, faceOf, knowsHat, meetCaptain, throwMe, topics, TO_LOSE, TO_WIN } from './talk';
 import { BRIDGE_LOSE, BRIDGE_WIN, TAUGHT, lesson, notebook, noted, went } from './bridge';
@@ -69,12 +69,13 @@ export function visible(s: Story): Spot[] {
       van: !!s.flags.served,
       snail: snailHere(s)
     },
-    pub: {},
+    // The bill is on the floor until somebody has paid it, and the lamp is somebody's, who may come for it.
+    pub: { bill: !!s.flags.bill && !s.flags.paid && !has(s, 'table'), bulb: !s.flags.halo && !has(s, 'halo') },
     shop: {},
     // He has been told about all of it, so it can be found in any weather.
     hill: { sea: clear, snail: snailHere(s) },
     still: {},
-    house: { trapdoor: true },
+    house: { trapdoor: true, dinner: !SETTLED(s) },
     // Nobody is there until the light is on them, and afterwards only whose shop it is.
     butcher: { ...Object.fromEntries((['hamish', 'dolors', 'fisher', 'quim', 'granny', 'lawyer', 'nuria'] as const).map(who => [who, !!s.flags.aired && (!s.flags.against || (late(s) && who !== 'nuria'))])), carme: !!s.flags.aired, captain: !!s.flags.aired && !s.flags.against, steak: !s.flags.against },
     night: putOut(s),
@@ -102,7 +103,7 @@ function feed(s: Story, item: 'sandwich' | 'fishy' | 'rubbed' | 'bread'): Beat[]
   if (s.flags.fed) return say('nuria', 'feed.full');
   if (item === 'bread') return say('nuria', 'feed.dry');
   if (item === 'rubbed') return say('nuria', 'feed.nooil');
-  if (item === 'fishy') return [...say('nuria', 'feed.fish'), ...paco('feed.while'), ...say('nuria', 'feed.tell', 'feed.him')];
+  if (item === 'fishy') return [...say('nuria', 'feed.fish'), ...paco('feed.while'), ...say('nuria', 'feed.tell', 'feed.him'), ask('told.veg')];
   return [
     lose('sandwich'),
     ...say('nuria', 'feed.good', 'feed.over'),
@@ -421,6 +422,12 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
     ];
   }
   if (spot === 'stall' && (item === 'key' || s.flags.sawButcher)) return openUp(s);
+  if (spot === 'stall' && (item === 'tenner' || item === 'boot' || item === 'towel')) return paco(`give.stall.${item}`);
+  if (item === 'towel' && (spot === 'empty' || spot === 'full')) return toweled(s);
+  // His nets and his boots are as good as the man himself, and there is only the one thing he wants.
+  if (item === 'tin' && spot === 'boots') return trade(s);
+  // She has one half of it, and it is not the half that he can do without.
+  if (spot === 'granny' && (item === 'bread' || item === 'rubbed') && !s.flags.dominoes) return say('granny', 'gran.dry');
   if ((spot === 'ferry' || spot === 'captain') && s.flags.hat && (item === 'ticket' || item === 'pound')) return item === 'ticket' ? gangway(s, true) : say('captain', 'show.captain.pound');
   if (spot === 'ferry' && item === 'ticket') return sail(s);
   if ((spot === 'captain' || spot === 'ferry' || spot === 'booth') && (item === 'table' || item === 'tenner')) return s.weather === 'rain' ? say('captain', 'sail.rain') : ready(s) ? board(s) : say('captain', item === 'tenner' ? 'sail.casks' : 'sail.fare');
@@ -438,7 +445,8 @@ function together(s: Story, item: Item, spot: Spot): Beat[] | null {
   if (spot === 'nuria' && s.flags.fed) return say('nuria', 'show.nuria.top');
   if (spot === 'nuria' && item === 'tomato') return say('nuria', 'feed.tomato');
   if ((spot === 'gull' || spot === 'hat') && item === 'fishy') return s.place === 'square' && s.flags.gullGone ? paco('lure.full') : lure(s);
-  if (spot === 'gull' && item === 'sandwich') return paco('lure.veg');
+  // On that hat he has an opinion about anything with bread in it.
+  if (s.place === 'square' && (spot === 'gull' || spot === 'hat') && (item === 'sandwich' || item === 'rubbed' || item === 'bread')) return paco(s.flags.gullGone ? 'lure.full' : 'lure.veg');
   if (spot === 'hamish' && item === 'list') return late(s) ? say('hamish', 'week.place') : throwMe(s);
   if (spot === 'donkey' && (item === 'tomato' || item === 'bread')) return [cue('bray'), ...(item === 'tomato' ? oneTomato(s) : [lose(item)]), ...paco('give.donkey')];
   if (spot === 'donkey' && item === 'thistle') return [lose('thistle'), ...paco('give.donkeyThistle'), cue('bray'), ...say('donkey', 'donkey.says'), ...paco('give.donkeyMore')];
@@ -489,6 +497,9 @@ function unaided(s: Story): Beat[] {
   return [...say('title', 'third.hands'), lose('bread'), lose('tomato'), ...(oil ? [lose('goodoil')] : []), gain(oil ? 'sandwich' : 'rubbed'), ...paco(oil ? 'third.done' : 'third.dry')];
 }
 
+/** It is the right idea and the wrong cloth. */
+const toweled = (s: Story): Beat[] => paco('make.towel', ...(has(s, 'table') ? [] : (['make.towel2'] as const)));
+
 /** Two things he is carrying, one used on the other. */
 export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (s.talk || s.flags.done || one === two || !has(s, one) || !has(s, two)) return [];
@@ -505,6 +516,7 @@ export function combine(s: Story, one: Item, two: Item): Beat[] {
   if (both('empty', 'full')) return paco('make.casks');
   if (both('cloth', 'empty')) return [lose('cloth'), lose('empty'), gain('table'), ...paco('make.table', 'make.table2')];
   if (both('cloth', 'full')) return paco('make.notyet');
+  if (both('towel', 'empty') || both('towel', 'full')) return toweled(s);
   if (both('pancetta', 'bread') || both('pancetta', 'rubbed') || both('pancetta', 'sandwich')) return paco('make.pancetta');
   if (one === 'plate' || two === 'plate') {
     const hidden = tuck(s, one === 'plate' ? two : one);

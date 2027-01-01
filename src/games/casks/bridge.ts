@@ -46,7 +46,10 @@ export const TEACHERS: readonly (readonly [verse: Verse, spot: Spot, place: Plac
 ];
 const learnt = (id: string): Beat => change(s => void (s.verses.includes(id) || s.verses.push(id)));
 /** What he has been taught goes down on the back of the receipt, which he says once. */
-export const learns = (s: Story, id: string): Beat[] => [learnt(id), ...(asked(s, 'noted') ? [] : [...paco('note.first'), ask('noted')])];
+export const learns = (s: Story, id: string): Beat[] => [learnt(id), ...(asked(s, 'noted') ? [] : [...paco('note.first'), ask('noted')]), ...enough(s, id)];
+/** Nobody need go round the whole island for what the bridge costs, and whoever has it is told so. */
+const enough = (s: Story, id: string): Beat[] =>
+  s.flags.crossed || asked(s, 'note.four') || new Set([...known(s), id].filter(v => !BLUNTLY(v))).size < BRIDGE_WIN ? [] : [...say('fernando', 'note.four'), ask('note.four')];
 
 /** The verses there is nobody but a troll to have heard yet, those whose owner he has not been told of first. */
 const unheard = (s: Story): Verse[] => {
@@ -334,5 +337,5 @@ export function flyte(s: Story, id: string): Beat[] {
 /** He shouts back the worst thing that anybody has ever said to him, so as not to lose it. */
 export function parting(s: Story): Beat[] {
   const best = carved(s) ?? VERSES[lastOf(s) - 1];
-  return [...(best ? say('troll', 'bye.best', `cv.${best}`) : []), ...(s.flags.scarf ? say('troll', 'bye.troll') : [])];
+  return [...(best ? say('troll', `cv.${best}`, 'bye.best') : []), ...(s.flags.scarf ? say('troll', 'bye.troll') : [])];
 }

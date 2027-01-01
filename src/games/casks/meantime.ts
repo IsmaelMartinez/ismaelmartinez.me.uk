@@ -14,11 +14,16 @@ import { picture } from './tones';
 import { drawWolves } from './wolves';
 
 type Says = (who: Speaker) => boolean;
-/** Where the words go over a picture of its own. */
-const WORDS: Partial<Record<LineKey, { x: number; y: number; below?: boolean }>> = {
-  'mean.back': { x: 548, y: 196 }, 'mean.lay': { x: 404, y: 14, below: true }, 'mean.dream': { x: 156, y: 26, below: true }, 'mean.hall': { x: 462, y: 268, below: true }
+/** What the dog sees: where it hangs, and how big it is. */
+export const DREAM = [336, 26, 144, 98] as const;
+/** Where the words go over a picture of its own, and how far across they may come. */
+type Said = { x: number; y: number; below?: boolean; to?: number };
+const WORDS: Partial<Record<LineKey, Said>> = {
+  'mean.back': { x: 548, y: 196 }, 'mean.lay': { x: 404, y: 14, below: true }, 'mean.light': { x: 404, y: 14, below: true },
+  // On the dark of the wall, since the dream is what there is to look at.
+  'mean.dream': { x: 156, y: 26, below: true, to: DREAM[0] - 8 }, 'mean.hall': { x: 462, y: 268, below: true }
 };
-export const elsewhere = (line: LineKey | null): { x: number; y: number; below?: boolean } | null => (line && WORDS[line]) ?? null;
+export const elsewhere = (line: LineKey | null): Said | null => (line && WORDS[line]) ?? null;
 
 function shell(c: Ctx): void {
   const wood = '#6a4452';
@@ -191,7 +196,7 @@ function seen(ctx: Ctx, f: Frame, t: number, hill: boolean): void {
 }
 
 /** Turned by `k` from the window to whoever is looking at this. */
-function brass(ctx: Ctx, x: number, y: number, k: number, t: number, still: boolean): void {
+export function brass(ctx: Ctx, x: number, y: number, k: number, t: number, still: boolean, lit: boolean): void {
   for (const [dx, c] of [[-40, '#5a3436'], [40, '#5a3436'], [4, '#8a5648']] as const) {
     stroke(ctx, '#24141f', 12, x, y, x + dx, 322);
     stroke(ctx, c, 6, x, y, x + dx, 319);
@@ -237,6 +242,15 @@ function brass(ctx: Ctx, x: number, y: number, k: number, t: number, still: bool
   oval(ctx, '#fffbe2', gx + 13, gy - 14, 5);
   const bob = still ? 0 : Math.round(Math.sin(t * 1.6)) * PIXEL;
   picture(ctx, '....rr..... ....kk..... ..wwwwwww.. ..wkwkwkw.. rrrrrrrrrrr .rrrrrrrrr. ..rrrrrrr..', { r: '#d9443f', k: '#24141f', w: '#fbf7ee' }, gx - 14, gy + bob);
+  // And behind the boat, on whatever is over there, somebody is up.
+  if (lit) {
+    slab(ctx, '#1c1c3c', gx - 24, gy + 4, 14, 5);
+    slab(ctx, '#1c1c3c', gx - 20, gy, 8, 5);
+    if (still || t % 2.6 > 0.3) {
+      slab(ctx, '#ffe39a', gx - 18, gy + 2, 2, 2);
+      slab(ctx, '#e0a83c', gx - 18, gy + 11, 2, 4);
+    }
+  }
   for (const [px, py, w] of [[-24, 14, 8], [12, 16, 10], [-6, 19, 8]]) slab(ctx, '#d6e2ee', gx + px, gy + py, w, 2);
   stroke(ctx, 'rgba(255,255,255,0.7)', 3, gx - rx * 0.6, gy - ry * 0.2, gx - rx * 0.3, gy - ry * 0.56);
 }
@@ -356,7 +370,7 @@ export function drawMeantime(ctx: Ctx, f: Frame, t: number, says: Says): void {
     ctx.restore();
     return;
   }
-  if (line === 'mean.lay') {
+  if (line === 'mean.lay' || line === 'mean.light') {
     once(ctx, 'seat', 0, 0, W, H, seat);
     ctx.save();
     ctx.translate(-10, 60);
@@ -365,17 +379,17 @@ export function drawMeantime(ctx: Ctx, f: Frame, t: number, says: Says): void {
     hands(ctx, 447 + Math.floor(t * 0.5));
     ctx.restore();
     // A bit at a time, as things are turned that have not been turned since 1951.
-    const k = Math.min(1, Math.floor(Math.max(0, age - 0.6) * 4) / 14);
+    const k = line === 'mean.light' ? 1 : Math.min(1, Math.floor(Math.max(0, age - 0.6) * 4) / 14);
     const lag = k < 1 && !f.still ? Math.round(Math.sin(age * 25)) : 0;
     for (const [x, y, w, h, c] of [[372, 270, 60, 8, '#24141f'], [374, 270, 56, 4, '#a5744a'], [378, 278, 8, 42, '#24141f'], [418, 278, 8, 42, '#24141f'], [380, 278, 4, 40, '#7a5238'], [420, 278, 4, 40, '#7a5238'], [386, 296, 32, 5, '#24141f']] as const) slab(ctx, c, x, y, w, h);
     person(ctx, 400, 272, MORAG.washes, { face: -1, clock: k < 1 ? t : 0, talking: says('avia'), sitting: false });
-    brass(ctx, 300, 208 + lag, k, t, f.still);
+    brass(ctx, 300, 208 + lag, k, t, f.still, line === 'mean.light');
     return;
   }
   if (line === 'mean.dream') {
     once(ctx, 'floor', 0, 0, W, H, floor);
     drawBliss(ctx, 196, 316, f.still ? 0 : f.clock);
-    drawWolves(ctx, 336, 26, 144, 98, t, 1);
+    drawWolves(ctx, ...DREAM, t, 1);
     return;
   }
   dining(ctx, f, t, says, line, age);

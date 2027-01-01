@@ -1,7 +1,7 @@
 /** The Drookit Donkey from within, and the dining room of Can MacPuig. */
 import { hash01 } from '../engine';
 import { dot, masonry, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
-import { PIXEL, stamp, weave } from './pixels';
+import { paneOf, PIXEL, stamp, weave } from './pixels';
 import { H, W, WIDTH } from './places';
 import { letters } from './letters';
 import { DOLORS, PACO } from './marks';
@@ -40,6 +40,9 @@ export const CANDLELIGHT: readonly Tint[] = [[0.36, 0.38, 0.62], [0.5, 0.48, 0.7
 const FRAY = 0.42;
 /** Lets the light into a painted room in steps that fray into one another. Sizes and places are in pixels, and holes stay holes. */
 export function light(ctx: Ctx, steps: readonly Tint[], level: (x: number, y: number) => number, from = 0, to = ctx.canvas.width): void {
+  const pane = paneOf(ctx);
+  [from, to] = [Math.max(from, pane[0]), Math.min(to, pane[1])];
+  if (to <= from) return;
   const [w, h] = [to - from, ctx.canvas.height];
   const image = ctx.getImageData(from, 0, w, h);
   for (let y = 0; y < h; y++) {

@@ -26,6 +26,9 @@ describe('the ferry', () => {
       expect(s.items).toContain('tenner');
       go(s, ask(s));
       go(s, choose(s, 'all'));
+      // He has done hardly anything for anybody, and she makes sure.
+      expect(s.flags.done).toBeUndefined();
+      go(s, choose(s, 'all'));
       onward(s);
       expect(s.flags.done).toBe(true);
     }

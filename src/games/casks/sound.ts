@@ -27,6 +27,12 @@ const SHOTS = [
 export type Shot = (typeof SHOTS)[number];
 /** Seconds over which the end of a bed is laid on its beginning. */
 const LAP = 2;
+/** In how many straight pieces a bed comes in or goes out, so that the two of them together are as loud as either. */
+const BENDS = 8;
+/** Seconds that somebody is left to say something before a gull, a foghorn or a drip has anything to add. */
+export const MANNERS = 1.5;
+/** At what pace each goes in its turn, since there is one donkey and one pocket and both are heard all evening. */
+export const PACES: Partial<Record<Cue, readonly number[]>> = { bray: [1, 0.92, 1.08, 0.85, 1.15], take: [1, 1.06, 0.94] };
 /** How long one that happens once takes to be there, and how long to go, at its own end and where it is cut. */
 const [RISE, FALL, CUT] = [0.005, 0.02, 0.12];
 /** All of it together goes no higher than this, however many come at once, which leaves the music room above it. */
@@ -104,6 +110,10 @@ const knock = (play: Play, at: number, level: number, rate: number): void => pla
 export function playLine(play: Play, line: LineKey): void {
   // From the harbour, once everything has stopped to listen.
   if (line === 'mumcall.quiet') play('faraway', 0.13, 1.8);
+  // The square, hoarse, and the quay.
+  if (line === 'hat.crowd') play('cheer', 0.35, 0.15);
+  if (line === 'sail.fernando') play('cheer', 0.18, 0.15);
+  if (line === 'pub.crowd') play('cheer', 0.4);
   if (line === 'sink.clock') play('drip', 0.4, 2.2);
   // A slip out and a glass in; a drop that comes and one that goes; and what twenty-eight years of thirst sounds like through crockery.
   if (line === 'water.slip') play('paper', 0.24, 0.5);
@@ -147,15 +157,17 @@ export function playLine(play: Play, line: LineKey): void {
   if (line.startsWith('serve.')) play('hatch', 0.12 + Number(line.slice(-1)) * 0.05, 0.6);
 }
 
-/** What a change sounds like. */
-export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = null): void {
+/** What a change sounds like, the so-manieth time it is heard. */
+export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = null, time = 0): void {
+  const paces = PACES[name];
+  const pace = paces?.[time % paces.length];
   switch (name) {
     case 'weather':
       if (weather === 'rain') play('thunder', 0.6);
       else if (weather === 'fog') play('foghorn', 0.22);
       else play('harp', 0.16);
       break;
-    case 'take': return play('take', 0.25);
+    case 'take': return play('take', 0.25, 0, undefined, undefined, pace);
     case 'drop': return play('plop', 0.4);
     case 'pack':
       play('wood', 0.25, 0.65, 0, 0.6);
@@ -170,11 +182,11 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'door': return play('door', 0.34);
     case 'hum': return play('laugh', 0.4);
     case 'ring': return hush ? play('faraway', 0.16) : play('ring', 0.3);
-    case 'plates': return play('plates', 0.6);
+    case 'plates': return play('plates', 0.4);
     case 'bill': return play('paper', 0.2);
     // There is only a goat up there to do it.
     case 'gasp': return hush ? undefined : play('gasp', 0.45);
-    case 'bray': return play('bray', 0.3);
+    case 'bray': return play('bray', 0.3, 0, undefined, undefined, pace);
     case 'cheer': return play('cheer', 0.4);
     case 'throw':
       play('up', 0.14);
@@ -210,7 +222,6 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     case 'place':
     case 'end':
     case 'leaves':
-    case 'catch':
     case 'hat':
     case 'stand':
     case 'dance':
@@ -223,6 +234,11 @@ export function playCue(play: Play, name: Cue, weather: Weather, hush: Hush = nu
     // They have not been told what to sing.
     case 'seats':
       break;
+    // Out it comes, and what it was full of goes back.
+    case 'catch':
+      play('plop', 0.35, 0.55);
+      play('drip', 0.14, 1.25);
+      return play('drip', 0.09, 1.7, 0, undefined, 0.9);
     case 'climb': return play('drip', 0.3);
     case 'caught':
       play('down', 0.14);
@@ -330,6 +346,9 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
   let there: Stage | null = null;
   /** When the next gull or foghorn is due, by the clock of the sound itself. */
   let far = 0;
+  /** When somebody last began to say something. */
+  let said = -Infinity;
+  const heard = new Map<Cue, number>();
   let quiet: Hush = null;
 
   return {
@@ -371,9 +390,9 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
         source.buffer = on.buffer;
         edge.gain.value = 0;
         edge.gain.setValueAtTime(0, from);
-        edge.gain.linearRampToValueAtTime(1, from + LAP);
+        for (let i = 1; i <= BENDS; i++) edge.gain.linearRampToValueAtTime(Math.sin((i / BENDS) * (Math.PI / 2)), from + (LAP * i) / BENDS);
         edge.gain.setValueAtTime(1, from + long - LAP);
-        edge.gain.linearRampToValueAtTime(0, from + long);
+        for (let i = 1; i <= BENDS; i++) edge.gain.linearRampToValueAtTime(i === BENDS ? 0 : Math.cos((i / BENDS) * (Math.PI / 2)), from + long - LAP + (LAP * i) / BENDS);
         source.connect(edge).connect(on.gain);
         source.start(from);
         on.next = from + long - LAP;
@@ -384,7 +403,7 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
         drops = 0;
       }
       there = stage;
-      if (now > far) {
+      if (now > far && now - said > MANNERS) {
         if (far && !hush) {
           if (stage === 'still') play('drip', 0.09, 0, 0, undefined, 0.85 + (drops % 3) * 0.1);
           else if (outdoors(stage)) play(weather === 'fog' ? 'foghorn' : 'gull', weather === 'fog' ? 0.14 : 0.07);
@@ -405,9 +424,12 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
       if (who === 'gull') play('gull', 0.3);
     },
     cue(name, weather) {
-      playCue(play, name, weather, quiet);
+      const time = heard.get(name) ?? 0;
+      heard.set(name, time + 1);
+      playCue(play, name, weather, quiet, time);
     },
     line(line) {
+      said = audio.effectsBus()?.ctx.currentTime ?? said;
       playLine(play, line);
     },
     rest(on) {

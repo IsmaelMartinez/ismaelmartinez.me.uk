@@ -22,13 +22,13 @@ export const SPOTS = [
   // The weather and what is far away lie at the bottom of the heap.
   'sky', 'sea', 'light', 'ferry', 'hill', 'church', 'hat', 'cushion',
   // The butcher's, which on a Tuesday has people standing in front of all of it.
-  'street', 'slate', 'hams', 'chart', 'counter', 'scales', 'urn', 'block',
+  'street', 'hooks', 'slate', 'hams', 'chart', 'counter', 'scales', 'urn', 'block',
   // The beach.
   'path', 'wreck', 'prints', 'castle', 'chair', 'camp', 'trumpet', 'crab', 'rules', 'thistle', 'towel', 'tin', 'cow', 'tenant', 'slept', 'empty', 'full',
   // The harbour.
   'back', 'shop', 'door', 'tally', 'poster', 'up', 'phone', 'pots', 'boots', 'bollard', 'sign', 'booth', 'tomatoes', 'fisher', 'captain',
   // The pub.
-  'out', 'portrait', 'pipes', 'fire', 'menu', 'darts', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
+  'out', 'team', 'loch', 'trout', 'bulb', 'card', 'bill', 'portrait', 'pipes', 'fire', 'menu', 'darts', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
   // The square.
   'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull',
   // The button shop.
@@ -38,7 +38,7 @@ export const SPOTS = [
   // The distillery.
   'yard', 'copper', 'rack', 'samples', 'book', 'angels', 'patch', 'hook',
   // Can MacPuig.
-  'coats', 'dresser', 'front', 'family', 'clock', 'plant', 'telescope', 'trapdoor', 'basin', 'ferran', 'avia', 'soup', 'dog',
+  'dinner', 'coats', 'dresser', 'front', 'family', 'clock', 'plant', 'telescope', 'trapdoor', 'basin', 'ferran', 'avia', 'soup', 'dog',
   // On the lamp's side of the counter, and whose it is.
   'steak', 'carme',
   // The beach, last night.
@@ -70,7 +70,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     prints: { box: [482, 324, 94, 26], stand: [590, 340] },
     chair: { box: [500, 256, 70, 48], stand: [474, 312] },
     camp: { box: [736, 284, 66, 34], stand: [820, 316] },
-    trumpet: { box: [830, 314, 48, 26], stand: [904, 332] },
+    trumpet: { box: [826, 308, 56, 36], stand: [904, 332] },
     slept: { box: [606, 256, 84, 44], stand: [574, 322] },
     empty: { box: [576, 244, 44, 58], stand: [648, 312] },
     full: { box: [676, 244, 44, 58], stand: [648, 312] },
@@ -98,7 +98,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     pots: { box: [772, 254, 76, 46], stand: [744, 316] },
     fisher: { box: [878, 212, 58, 88], stand: [1036, 312] },
     boots: { box: [950, 262, 64, 40], stand: [1036, 316] },
-    bollard: { box: [1056, 264, 32, 36], stand: [1036, 312] },
+    bollard: { box: [1052, 260, 40, 44], stand: [1036, 312] },
     gull: { box: [1096, 176, 42, 40], stand: [1146, 308] },
     // As close as he can be without his hat over half of it.
     sign: { box: [1158, 208, 48, 84], stand: [1110, 314] },
@@ -111,6 +111,14 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   pub: {
     sky: { box: [104, 122, 60, 66], stand: [134, 306] },
     out: { box: [18, 150, 58, 136], stand: [52, 306] },
+    // What hangs over their heads, and what it costs to ask the man underneath.
+    team: { box: [194, 102, 62, 44], stand: [238, 326] },
+    loch: { box: [268, 90, 44, 54], stand: [290, 326] },
+    trout: { box: [314, 110, 48, 30], stand: [352, 326] },
+    bulb: { box: [276, 58, 42, 28], stand: [296, 326] },
+    card: { box: [207, 272, 46, 28], stand: [172, 326] },
+    // All of it, along the floor, under everybody's feet.
+    bill: { box: [88, 300, 620, 22], stand: [420, 332] },
     lawyer: { box: [150, 252, 56, 48], stand: [102, 318] },
     granny: { box: [254, 212, 82, 86], stand: [396, 318] },
     portrait: { box: [392, 78, 60, 66], stand: [424, 306] },
@@ -121,9 +129,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     darts: { box: [484, 38, 54, 58], stand: [450, 314] },
     bottles: { box: [656, 96, 160, 72], stand: [664, 316] },
     quim: { box: [572, 198, 56, 102], stand: [698, 316] },
-    loaf: { box: [652, 208, 42, 26], stand: [636, 320] },
+    loaf: { box: [650, 200, 46, 38], stand: [636, 320] },
     dolors: { box: [706, 160, 58, 70], stand: [664, 316] },
-    eggs: { box: [792, 196, 32, 36], stand: [840, 314] },
+    eggs: { box: [788, 190, 40, 44], stand: [840, 314] },
     ham: { box: [854, 22, 32, 38], stand: [858, 314] },
     sink: { box: [864, 112, 124, 172], stand: [876, 310] }
   },
@@ -166,13 +174,15 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   },
   house: {
     sky: { box: [296, 44, 72, 104], stand: [336, 330] },
+    // His chair, the cloth in front of it and whatever is on the cloth: wherever it is pressed, he sits down to it.
+    dinner: { box: [212, 180, 390, 112], stand: [164, 322] },
     front: { box: [18, 100, 84, 176], stand: [128, 324] },
     coats: { box: [106, 124, 60, 100], stand: [150, 324] },
     dresser: { box: [1018, 76, 104, 118], stand: [990, 324] },
     clock: { box: [680, 110, 48, 166], stand: [738, 328] },
     family: { box: [736, 56, 98, 54], stand: [738, 328] },
     avia: { box: [370, 164, 68, 78], stand: [276, 322] },
-    soup: { box: [452, 222, 76, 40], stand: [276, 322] },
+    soup: { box: [464, 222, 64, 40], stand: [276, 322] },
     ferran: { box: [604, 200, 62, 92], stand: [276, 322] },
     dog: { box: [312, 262, 78, 78], stand: [276, 322] },
     plant: { box: [734, 132, 64, 162], stand: [712, 330] },
@@ -193,7 +203,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     prints: { box: [482, 324, 94, 26], stand: [590, 340] },
     chair: { box: [500, 256, 70, 48], stand: [474, 312] },
     camp: { box: [736, 284, 66, 34], stand: [820, 316] },
-    trumpet: { box: [830, 314, 48, 26], stand: [904, 332] },
+    trumpet: { box: [826, 308, 56, 36], stand: [904, 332] },
     // On the outside of either of them, or he is under a donkey.
     empty: { box: [576, 244, 44, 58], stand: [540, 318] },
     full: { box: [676, 244, 44, 58], stand: [744, 324] },
@@ -211,6 +221,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
   butcher: {
     sky: { box: [108, 84, 112, 92], stand: [160, 306] },
     street: { box: [14, 122, 72, 168], stand: [60, 308] },
+    // The big ones by the ceiling, for cows, with room to the left for where they go to as the picture moves.
+    hooks: { box: [60, 6, 132, 42], stand: [146, 312] },
     slate: { box: [230, 84, 84, 70], stand: [272, 306] },
     hams: { box: [322, 78, 250, 132], stand: [444, 306] },
     counter: { box: [590, 214, 172, 82], stand: [566, 314] },
@@ -238,9 +250,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     belts: { box: [100, 86, 90, 84], stand: [146, 307] },
     notice: { box: [194, 106, 52, 66], stand: [218, 311] },
     tables: { box: [232, 226, 292, 76], stand: [232, 312] },
-    service: { box: [246, 220, 28, 32], stand: [232, 312] },
+    service: { box: [240, 214, 40, 40], stand: [232, 312] },
     teapot: { box: [322, 216, 50, 38], stand: [306, 316] },
-    roll: { box: [394, 228, 34, 28], stand: [374, 319] },
+    roll: { box: [391, 222, 40, 38], stand: [374, 319] },
     waiter: { box: [548, 242, 74, 52], stand: [524, 326] },
     case: { box: [550, 294, 72, 36], stand: [524, 326] },
     porthole: { box: [632, 122, 144, 66], stand: [640, 333] },
@@ -357,7 +369,7 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
   // Back at work, one place farther on.
   wreck: [{ when: s => !!s.asked?.includes('tipped'), spots: { waiter: { box: [446, 200, 58, 52], stand: [524, 326] } }, heads: { crab: [474, 198] } }],
   house: [
-    { when: s => SETTLED(s), spots: { avia: { box: [1146, 208, 58, 62], stand: [990, 324] }, ferran: { box: [1032, 200, 58, 60], stand: [990, 324] }, dog: { box: [1256, 268, 80, 78], stand: [1010, 328] }, basin: { box: [1206, 192, 32, 76], stand: [1010, 322] } }, heads: { avia: [1178, 212], ferran: [1062, 202], dog: [1278, 270] } },
+    { when: s => SETTLED(s), spots: { avia: { box: [1146, 208, 58, 62], stand: [990, 324] }, ferran: { box: [1032, 200, 58, 60], stand: [990, 324] }, dog: { box: [1256, 268, 80, 78], stand: [1010, 328] }, basin: { box: [1205, 192, 50, 76], stand: [1010, 322] } }, heads: { avia: [1178, 212], ferran: [1062, 202], dog: [1278, 270] } },
     { when: 'given', spots: { dog: { box: [298, 286, 112, 54], stand: [276, 322] } }, heads: { dog: [386, 288] } }
   ]
 };

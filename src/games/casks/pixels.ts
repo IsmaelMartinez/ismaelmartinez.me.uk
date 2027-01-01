@@ -20,19 +20,49 @@ const straight = (m: Matrix) => Math.abs(m[1]) < 1e-6 && Math.abs(m[2]) < 1e-6;
 /** The rows of the shape being made: for each, the ends of its runs. */
 let rows: Map<number, number[]> = new Map();
 let tall = 0;
+/** Between which columns there is anything to be painted. */
+let low = 0;
 let wide = 0;
+
+/** The one sheet that is being painted a strip at a time, and the strip. */
+let pane: { canvas: HTMLCanvasElement; from: number; to: number } | null = null;
+/** The columns of a sheet that are wanted just now, which is nearly always all of them. */
+export const paneOf = (ctx: Ctx): readonly [from: number, to: number] => (pane?.canvas === ctx.canvas ? [pane.from, pane.to] : [0, ctx.canvas.width]);
+/**
+ * Lets `draw` paint from one column of a sheet up to another and nowhere else.
+ * A whole place is a tenth of a second's work, and a strip of it is a share of
+ * that: whatever goes over every pixel leaves the others out. Painted strip by
+ * strip it comes out the same to the pixel as in one go.
+ */
+export function paned(ctx: Ctx, from: number, to: number, draw: () => void): void {
+  ctx.save();
+  const back = ctx.getTransform();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(from, 0, to - from, ctx.canvas.height);
+  ctx.clip();
+  ctx.setTransform(back);
+  const was = pane;
+  pane = { canvas: ctx.canvas, from, to };
+  try {
+    draw();
+  } finally {
+    pane = was;
+    ctx.restore();
+  }
+}
 
 function begin(ctx: Ctx): void {
   rows = new Map();
   tall = ctx.canvas.height;
-  wide = ctx.canvas.width;
+  [low, wide] = paneOf(ctx);
 }
 
 function run(y: number, from: number, to: number): void {
-  if (y < 0 || y >= tall || to <= 0 || from >= wide || to <= from) return;
+  if (y < 0 || y >= tall || to <= low || from >= wide || to <= from) return;
   const row = rows.get(y);
-  if (row) row.push(Math.max(0, from), Math.min(wide, to));
-  else rows.set(y, [Math.max(0, from), Math.min(wide, to)]);
+  if (row) row.push(Math.max(low, from), Math.min(wide, to));
+  else rows.set(y, [Math.max(low, from), Math.min(wide, to)]);
 }
 
 /** Lays the shape down once, so that paint one can see through is not laid twice where its parts overlap. */
@@ -65,10 +95,14 @@ function lay(ctx: Ctx, color: string): void {
 function polygon(pts: number[]): void {
   let top = Infinity;
   let bottom = -Infinity;
+  let [left, right] = [Infinity, -Infinity];
   for (let i = 1; i < pts.length; i += 2) {
     top = Math.min(top, pts[i]);
     bottom = Math.max(bottom, pts[i]);
+    left = Math.min(left, pts[i - 1]);
+    right = Math.max(right, pts[i - 1]);
   }
+  if (right < low - 1 || left > wide + 1) return;
   for (let y = Math.max(0, Math.ceil(top - 0.5)); y < Math.min(tall, bottom - 0.5); y++) {
     const cross: [number, number][] = [];
     const at = y + 0.5;
@@ -92,6 +126,7 @@ function round(cx: number, cy: number, rx: number, ry: number): void {
   const h = Math.max(1, Math.round(ry * 2));
   const left = Math.round(cx - w / 2);
   const top = Math.round(cy - h / 2);
+  if (left >= wide || left + w <= low) return;
   for (let j = 0; j < h; j++) {
     const k = (j + 0.5 - h / 2) / (h / 2);
     const inset = Math.min(Math.floor((w - 1) / 2), Math.round((w / 2) * (1 - Math.sqrt(1 - k * k)) - (w < 5 ? 0.2 : 0)));
@@ -105,7 +140,7 @@ export function poly(ctx: Ctx, color: string, ...pts: number[]): void {
   for (let i = 0; i < pts.length; i += 2) out.push(a * pts[i] + c * pts[i + 1] + e, b * pts[i] + d * pts[i + 1] + f);
   begin(ctx);
   polygon(out);
-  lay(ctx, color);
+  if (rows.size) lay(ctx, color);
 }
 
 export function oval(ctx: Ctx, color: string, x: number, y: number, rx: number, ry = rx, tilt = 0): void {
@@ -126,6 +161,39 @@ export function oval(ctx: Ctx, color: string, x: number, y: number, rx: number, 
   lay(ctx, color);
 }
 
+/** From one pixel to another, straight on to the paper. */
+function box(ctx: Ctx, color: string, left: number, top: number, right: number, bottom: number): void {
+  const [from, to] = paneOf(ctx);
+  if (right <= from || left >= to) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = color;
+  ctx.fillRect(left, top, right - left, bottom - top);
+  ctx.restore();
+}
+
+type Run = (color: string, from: number, y: number, to: number) => void;
+/**
+ * Rows of pixels one under another, each box of them as wide as its own run:
+ * what `slab` would do for each, with the getting ready done once. `each` is
+ * told between which columns any of it will be seen.
+ */
+export function runs(ctx: Ctx, each: (run: Run, low: number, high: number) => void): void {
+  const m = matrixOf(ctx);
+  const [a, , , d, e, f] = m;
+  if (!straight(m) || a <= 0 || d <= 0) return each((color, from, y, to) => slab(ctx, color, from * PIXEL, y * PIXEL, (to - from) * PIXEL, PIXEL), -Infinity, Infinity);
+  const [first, last] = paneOf(ctx);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  let filled = '';
+  each((color, from, y, to) => {
+    if (color !== filled) ctx.fillStyle = filled = color;
+    const [left, top] = [Math.round(a * from * PIXEL + e), Math.round(d * y * PIXEL + f)];
+    ctx.fillRect(left, top, Math.max(1, Math.round(a * to * PIXEL + e) - left), Math.max(1, Math.round(d * (y + 1) * PIXEL + f) - top));
+  }, Math.floor((first - e) / (a * PIXEL)) - 1, Math.ceil((last - e) / (a * PIXEL)) + 1);
+  ctx.restore();
+}
+
 /** A box, its corners taken off by `r`, or the four of them by four. */
 export function slab(ctx: Ctx, color: string, x: number, y: number, w: number, h: number, r: number | readonly [number, number, number, number] = 0): void {
   const m = matrixOf(ctx);
@@ -134,11 +202,14 @@ export function slab(ctx: Ctx, color: string, x: number, y: number, w: number, h
   const [x0, x1] = [Math.min(a * x, a * (x + w)) + e, Math.max(a * x, a * (x + w)) + e];
   const left = Math.round(x0);
   const right = Math.max(left + 1, Math.round(x1));
+  if (pane?.canvas === ctx.canvas && (right <= pane.from || left >= pane.to)) return;
   const top = Math.round(d * y + f);
   const bottom = Math.max(top + 1, Math.round(d * (y + h) + f));
   const most = Math.min(right - left, bottom - top) / 2;
   const corner = (typeof r === 'number' ? [r, r, r, r] : r).map(q => Math.min(Math.abs(a) * q, typeof r === 'number' ? most : (right - left) / 2));
   if (a < 0) corner.splice(0, 4, corner[1], corner[0], corner[3], corner[2]);
+  // Most of what there is in a picture is a plain box, and that is one thing to lay and not a row at a time.
+  if (corner.every(q => q < 0.7)) return box(ctx, color, left, top, right, bottom);
   const inset = (q: number, j: number) => (q < 0.7 || j >= q ? 0 : Math.round(q - Math.sqrt(Math.max(0, q * q - (q - j - 0.5) ** 2))));
   begin(ctx);
   for (let y0 = top; y0 < bottom; y0++) {

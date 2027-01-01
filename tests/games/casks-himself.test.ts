@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bodyOf, onHimself } from '../../src/games/casks/himself';
 import { CHAIR, SAT, spotIn } from '../../src/games/casks/places';
-import { handle, visible } from '../../src/games/casks/story';
+import { act, handle, visible } from '../../src/games/casks/story';
 import { LATE, staged } from './casks-play';
 
 const him = { x: 300, y: 320 };
@@ -39,7 +39,9 @@ describe('Two Casks: something used on himself', () => {
         const [x, y, w, h] = spotIn(s, spot).box;
         return at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h;
       });
-      expect(over).toEqual([]);
+      // But for the table he is sitting at, where a plate is for eating as well.
+      expect(over).toEqual(['dinner']);
+      expect(act(structuredClone(s), 'use', 'dinner', 'plate').some(b => 'line' in b && b.line === 'plate.good')).toBe(true);
       expect(onHimself(at, body, null, 'avia')).toBe(true);
     }
     expect(handle(s, 'use', 'plate').some(b => 'line' in b && b.line === 'plate.good')).toBe(true);

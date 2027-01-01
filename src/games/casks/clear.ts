@@ -35,7 +35,8 @@ const SPIED: readonly LineKey[] = ['mean.thin', 'mean.sent', 'mean.across'];
 
 /** Who else has a face worth seeing just now, without having a word to say: whoever hangs beside him, and whoever is keeping the score. */
 export function onlookers(s: Story, line: LineKey | null): readonly Speaker[] {
-  if (s.place === 'pub' && s.talk === 'quim') return ['dolors'];
+  // She is behind the bar whoever he talks to, and the wall over the bottles is free; and nobody should stop a game and hide who is playing it.
+  if (s.place === 'pub') return line && /^(pub|law|halo)\./.test(line) ? ['dolors', 'granny', 'gerald'] : ['dolors'];
   if (s.place === 'butcher' && s.flags.hiding) return (['dolors', 'hamish', 'fisher'] as const).filter(who => s.asked.includes(`ham.${who}`));
   // In the sun, with everybody on their feet, there is a row of faces at the height of his.
   if (s.place === 'butcher' && s.flags.aired && !s.flags.against && !s.asked.includes('steak.slice')) return ['nuria', 'carme', 'granny', 'fisher', 'lawyer', 'hamish', 'dolors', 'quim'];
@@ -63,23 +64,29 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
 const over = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
 /** How much of whoever is being spoken to is face, from the top of the head: across, and down as far as what it does shows. */
-const FACE: Partial<Record<Speaker, readonly [number, number]>> = { troll: [104, 84], goat: [62, 60], cow: [66, 50], donkey: [60, 56], dog: [66, 44], crab: [64, 40], sheep: [56, 40] };
+export const FACE: Partial<Record<Speaker, readonly [number, number]>> = { troll: [104, 84], goat: [62, 60], cow: [66, 50], donkey: [60, 56], dog: [66, 44], crab: [64, 40], sheep: [56, 40] };
 export const faceAt = (who: Speaker, x: number, y: number): Box => {
   const [w, h] = FACE[who] ?? [46, 40];
   return [x - w / 2, y + 2, w, h];
 };
+/** What there is of somebody on his feet under that, which is what he talks with. */
+export const bodyAt = (x: number, y: number): Box => [x - 22, y + 42, 44, 46];
 /** A crowd has no one face, and a mother on the telephone has a picture of her own. */
 export const FACELESS: readonly Speaker[] = ['title', 'fernando', 'crowd', 'tower', 'mum', 'gull'];
 /** A place to one side of somebody narrower than this is no use for a sentence. */
 export const ROOM = 200;
 
-/** The nearest place for a balloon that covers none of them and is still in the picture. If there is none, the last of them has to put up with it. */
-export function dodge(at: Box, off: readonly Box[], frame: Box): Box {
+/**
+ * The nearest place for a balloon that covers none of them and is still in the picture. If there is none, the last of them has to put up with it.
+ * What is `besides` is no reason to move, but is not to be come down upon by one that moves anyway.
+ */
+export function dodge(at: Box, off: readonly Box[], frame: Box, besides: readonly Box[] = []): Box {
   if (!off.some(o => over(at, o))) return at;
   const [x, y, w, h] = at;
   const [fx, fy, fw, fh] = frame;
-  const xs = [x, fx, fx + fw - w, ...off.flatMap(o => [o[0] - w - 2, o[0] + o[2] + 2])];
-  const ys = [y, ...off.flatMap(o => [o[1] - h - 2, o[1] + o[3] + 2])];
+  const all = [...off, ...besides];
+  const xs = [x, fx, fx + fw - w, ...all.flatMap(o => [o[0] - w - 2, o[0] + o[2] + 2])];
+  const ys = [y, ...all.flatMap(o => [o[1] - h - 2, o[1] + o[3] + 2])];
   let best = at;
   let least = Infinity;
   for (const px of xs) {
@@ -87,11 +94,14 @@ export function dodge(at: Box, off: readonly Box[], frame: Box): Box {
       if (px < fx || py < fy || px + w > fx + fw || py + h > fy + fh) continue;
       // Up or down is dearer: it is the side that says whose words they are.
       const far = Math.abs(px - x) + Math.abs(py - y) * 1.3;
-      if (far < least && !off.some(o => over([px, py, w, h], o))) {
-        least = far;
-        best = [px, py, w, h];
-      }
+      if (far >= least) continue;
+      // Made once and not for each of them, since this is asked in every frame in which somebody speaks.
+      const there: Box = [px, py, w, h];
+      if (all.some(o => over(there, o))) continue;
+      least = far;
+      best = there;
     }
   }
-  return least < Infinity ? best : dodge(at, off.slice(0, -1), frame);
+  if (least < Infinity) return best;
+  return besides.length ? dodge(at, off, frame, besides.slice(0, -1)) : dodge(at, off.slice(0, -1), frame);
 }

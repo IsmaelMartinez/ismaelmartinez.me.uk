@@ -141,7 +141,7 @@ Object.assign(window, {
     for (let k = 0; k < 3; k++) tools.append(document.createElement('button'));
     corner?.append(tools);
     // And the music where a screen leaves room for it, with the longest name there is.
-    const tune = Object.values(TUNES).flat().find(q => q.title === 'Raving Energy (faster)')!;
+    const tune = Object.values(TUNES).flat().reduce((a, b) => (b.title.length > a.title.length ? b : a));
     el.querySelector('.gp-music')?.append(createJukebox(STRINGS[lang], { music: { now: () => tune, skip: go }, on: () => true, flip: go }).el);
     document.getElementById('page')!.replaceChildren(el);
   }

@@ -117,10 +117,11 @@
 .gp-flag[aria-checked='true'] i { background: #2f9e55; } .gp-flag[aria-checked='true'] i::after { translate: 22px 0; }
 /* The music, over the options and on the pause menu: the switch, and what is playing with the way to the next. */
 .gp-jukebox { display: flex; gap: 6px; max-width: 720px; } .gp-jukebox .gp-flag { flex: 0 0 170px; }
-.gp-tune { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 12px; background: rgb(245 242 233 / .1); } .gp-tune p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; line-height: 1.15; } .gp-tune small { font-size: 16px; opacity: .75; }
+.gp-tune { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding-left: 12px; background: rgb(245 242 233 / .1); } .gp-tune p { flex: 1; min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 18px; line-height: 1.15; } .gp-tune small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 16px; opacity: .75; }
 .gp-tune .gp-btn { flex: none; min-height: 44px; padding: 4px 14px; font-size: 18px; }
 @media (max-height: 520px) { .gp-shade .gp-jukebox { margin-top: 8px; } } /* Clear of the corner. */
-@media (max-width: 520px) { .gp-tune small { display: block; } .gp-jukebox { flex-wrap: wrap; } .gp-jukebox > * { flex: 1 0 100% !important; } }
+/* A long title takes a second line on an upright phone rather than lose its end. */
+@media (max-width: 520px) { .gp-tune p { white-space: normal; } .gp-jukebox { flex-wrap: wrap; } .gp-jukebox > * { flex: 1 0 100% !important; } }
 .gp-credits summary { padding: 13px 0; cursor: pointer; }
 /* ---- choosing a car and a circuit ---- */
 /* The car somebody has, coming out of its own colours, and the arrow to the others. */

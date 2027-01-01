@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# The soundtrack: tracks by seven artists, CC BY or CC0 (credited in the game, CREDITS.md and NOTICES.txt), cut to where each
+# The soundtrack: tracks by ten artists, CC BY or CC0 (credited in the game, CREDITS.md and NOTICES.txt), cut to where each
 # gets going, brought to one loudness and faded out. Needs curl, ffmpeg and awk. What is there already is left as it is: to make
 # one again, delete it first.
 #   scripts/grandprix/music.sh [cache folder]
-# 112 kbit/s, since at 96 the noise of the coding comes up by a decibel; so all of it is kept under 34 MB by the lengths,
-# which are whole phrases.
+# 112 kbit/s, since at 96 the noise of the coding comes up by a decibel; so all of it is kept under 68 MB by the lengths,
+# which are whole phrases. Only one track is fetched at a time, so the weight is the site's and not the visitor's.
 set -euo pipefail
 cache=${1:-$(mktemp -d)}
 out="$(cd "$(dirname "$0")/../.." && pwd)/src/games/grandprix/assets/music"
@@ -85,5 +85,47 @@ finish
 take dark-star 'Dark Star' "$kevin" "$by4" "$km/Dark Star.mp3" 5.65 48 0.4 & jobs+=($!)
 take there-it-is 'There It Is' "$kevin" "$by4" "$km/There It Is.mp3" 0.45 34 0.4 & jobs+=($!)
 take steppin-up 'Steppin Up!' 'Dan Knoflicek' 'CC BY 3.0' "$oga/384. Steppin Up_1.mp3" 0 49.5 3 & jobs+=($!)
+finish
+# The second batch, for the race.
+take pure-raceway 'Pure Raceway' 'MintoDog' 'CC0' "$oga/pure_raceway_bpm160.mp3" 0 96 3 & jobs+=($!)
+take sky-blue-street 'Sky Blue Street' 'MintoDog' 'CC0' "$oga/sky_blue_street_bpm165.mp3" 0 104.7 3 & jobs+=($!)
+finish
+take retroracing-beach 'Retroracing Beach' 'Bogart VGM' "$by4" "$oga/Retroracing Beach_2.mp3" 0.49 105 3 & jobs+=($!)
+take retroracing-rival-racers 'Retroracing Rival Racers' 'Bogart VGM' "$by4" "$oga/Retroracing Rival Racers_0.mp3" 12.31 113.7 3 & jobs+=($!)
+finish
+take classic-fuzz-rock 'Classic Fuzz Rock' 'Bogart VGM' "$by4" "$oga/Classic Fuzz Rock_2.mp3" 0 103.4 3 & jobs+=($!)
+take unstoppable-driver 'Unstoppable Driver' 'Alexandr Zhelanov' "$by4" "$oga/unstoppable_driver_loop_remastered.wav" 11.71 105.4 3 & jobs+=($!)
+finish
+take street-justice 'Street Justice' 'Dan Knoflicek' 'CC BY 3.0' "$oga/345. Street Justice_0.mp3" 14.81 101 3 & jobs+=($!)
+take action-track 'Action Track' 'LushoGames' 'CC0' "$oga/actionTrack_0.mp3" 0 101 3 & jobs+=($!)
+finish
+take mega-hyper-ultrastorm 'Mega Hyper Ultrastorm' "$kevin" "$by4" "$km/Mega Hyper Ultrastorm.mp3" 0 104.7 3 & jobs+=($!)
+take cyborg-ninja 'Cyborg Ninja' "$kevin" "$by4" "$km/Cyborg Ninja.mp3" 0 96 3 & jobs+=($!)
+finish
+take voltaic 'Voltaic' "$kevin" "$by4" "$km/Voltaic.mp3" 16.43 96 3 & jobs+=($!)
+take exit-the-premises 'Exit the Premises' "$kevin" "$by4" "$km/Exit the Premises.mp3" 7.87 104.9 3 & jobs+=($!)
+finish
+take take-the-lead 'Take the Lead' "$kevin" "$by4" "$km/Take the Lead.mp3" 41.16 96 3 & jobs+=($!)
+take pinball-spring 'Pinball Spring 160' "$kevin" "$by4" "$km/Pinball Spring 160.mp3" 0 108 3 & jobs+=($!)
+finish
+take neon-laser-horizon 'Neon Laser Horizon' "$kevin" "$by4" "$km/Neon Laser Horizon.mp3" 6 96 3 & jobs+=($!)
+# For the menus.
+take racing-game-menu 'Racing Game Menu' 'MintoDog' 'CC0' "$oga/racing_game_menu_bpm165.mp3" 0 104.7 3 & jobs+=($!)
+finish
+take drive 'Drive' 'Zane Little Music' 'CC0' "$oga/drive_0.mp3" 8.77 85.5 3 & jobs+=($!)
+take midnight-cruiser 'Midnight Cruiser' 'Zane Little Music' 'CC0' "$oga/midnight_cruiser_0.mp3" 0 104.5 3 & jobs+=($!)
+finish
+take urbania 'Urbania' 'Dan Knoflicek' 'CC BY 3.0' "$oga/268. Urbania_0.mp3" 19.73 100.5 3 & jobs+=($!)
+take disco-medusae 'Disco Medusae' "$kevin" "$by4" "$km/Disco Medusae.mp3" 4.68 100.2 3 & jobs+=($!)
+finish
+take funky-chunk 'Funky Chunk' "$kevin" "$by4" "$km/Funky Chunk.mp3" 0 100.2 3 & jobs+=($!)
+# For the podium.
+take surf-shimmy 'Surf Shimmy' "$kevin" "$by4" "$km/Surf Shimmy.mp3" 1.42 45.2 3 & jobs+=($!)
+finish
+take motivator 'Motivator' "$kevin" "$by4" "$km/Motivator.mp3" 0.45 45.7 3 & jobs+=($!)
+take welcome-to-the-show 'Welcome to the Show' "$kevin" "$by4" "$km/Welcome to the Show.mp3" 7.79 46.4 3 & jobs+=($!)
+finish
+take cool-rock 'Cool Rock' "$kevin" "$by4" "$km/Cool Rock.mp3" 1.89 44.7 3 & jobs+=($!)
+take funked-up 'Funked Up' 'Joth' 'CC0' "$oga/Funked Up.mp3" 0 44.1 3 & jobs+=($!)
 finish
 ls -la "$out"

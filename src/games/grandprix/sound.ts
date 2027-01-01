@@ -753,6 +753,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     stop() {
       if (mine) drop(mine);
       box?.cut();
+      // Cut short in the middle of the "Go!", nobody would be back to fill the hollow, and every scene after would be heard through it.
+      for (const f of hollow) to(f.gain, 0, 0.02);
       crowd?.stop();
       others.forEach(drop);
       field?.forEach(drop);

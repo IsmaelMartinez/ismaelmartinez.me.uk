@@ -1029,5 +1029,12 @@ describe('the go', () => {
     const word = b.nodes.find(n => n.kind === 'gain' && n.to.has(out))!;
     sound.hush(true);
     expect((word.gain as Param).value).toBe(0);
+    // And a race left in the middle of the word leaves no hollow behind it, for the scenes that follow are heard through the same desks.
+    for (const f of through) (f.gain as Param).value = WORD_ROOM;
+    sound.stop();
+    expect(rooms()).toEqual([0, 0]);
+    // The game's own chimes for a stop and for the getaway are among those that wait.
+    const game = readFileSync('src/games/grandprix/game.ts', 'utf8');
+    expect(game.match(/sound\.chime\(true, AFTER_GO\)/g)).toHaveLength(3);
   });
 });

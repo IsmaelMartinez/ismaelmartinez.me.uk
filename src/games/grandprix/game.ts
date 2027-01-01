@@ -17,7 +17,7 @@ import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, asMe, type TeamId } from './teams';
 import { isHome } from './nations';
 import { wantsPit, WHEELS } from './damage';
-import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
+import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, flagTime, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, winnerTime, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { engineAt, noisesOf, type Arrival } from './arrival';
 import { FROM, joyOf, rideHome, rideSeen, ridesSeen, takeAt, trustOf, type Ride, willBe } from './home';
@@ -241,6 +241,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   /** The laps at whose end a stop is a good one in the race that is on, worked out once. */
   let open: ReturnType<typeof pitWindow> = null;
   let spins = 0;
+  /** Whether it has been explained that what is cut off a corner is given back. */
+  let cut = false;
   /** Those and the times the car had to be put back on the road. */
   let falls = 0;
   /** The pit wall, while there is a race with stops in it. */
@@ -840,6 +842,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     radio = s.wear && kind !== 'demo' && kind !== 'drill' ? pitRadio(s.laps) : null;
     wall = createWall();
     spins = falls = 0;
+    cut = false;
     racing = null;
     gambling = false;
     shown = foretold = false;
@@ -1074,6 +1077,12 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
         hud.flash('lim', false);
         hud.note(`+${e.cost.toFixed(1)}`, 'bad');
         rumble(0.5, 200);
+        break;
+      case 'cut':
+        hud.note(`+${e.cost.toFixed(1)}`, 'bad');
+        rumble(0.5, 200);
+        // Said once: from then on the figure beside the clock and the light on the boost are enough.
+        if (!cut) hud.tell('news', T.cut, { tone: 'bad', seen: () => (cut = true) });
         break;
       case 'away':
         hud.unsay('leave');
@@ -1333,10 +1342,10 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       } });
     }
     // Said once for good. From then on the button or the bar itself is lit whenever there is some to spend, until it has been found.
-    if (clock >= nag && !settings.knowsBoost && !settings.sawBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting) {
+    if (clock >= nag && !settings.knowsBoost && !settings.sawBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting && !me.owed) {
       // It may have to wait for something that matters more, and then be out of date: only once it has been up is it said, and otherwise it is said again.
       nag = clock + AGAIN;
-      hud.tell('hint', fill(T.boostReady, { key: keyFor('boost') }), { tone: 'good', so: () => !me.boosting, seen: () => {
+      hud.tell('hint', fill(T.boostReady, { key: keyFor('boost') }), { tone: 'good', so: () => !me.boosting && !me.owed, seen: () => {
         settings.sawBoost = true;
         saveSettings(settings);
         hud.coax(true);
@@ -1412,7 +1421,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const gaps = gapsOf(s);
     const rows = gaps.map(({ car, laps, seconds }, at) => {
       const c = s.cars[car];
-      const value = at === 0 ? lapTime(c.finished || s.time) : laps ? `+${laps === 1 ? T.lapOne : fill(T.lapsN, { n: laps })}` : `+${seconds.toFixed(1)}`;
+      const value = at === 0 ? lapTime(winnerTime(s, c)) : laps ? `+${laps === 1 ? T.lapOne : fill(T.lapsN, { n: laps })}` : `+${seconds.toFixed(1)}`;
       return { id: c.entry.driver.id, team: c.entry.team, value };
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
@@ -1458,7 +1467,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     // Whoever did not win is told who was next and by how little, and anybody that it was their best race here so far. One that ended a lap down was a shorter one, and has no seconds.
     const ahead = place > 1 ? gaps[place - 2] : null;
     const short = ahead && !gaps[place - 1].laps ? { s: gaps[place - 1].seconds - ahead.seconds, name: surname(s.cars[ahead.car].entry) } : null;
-    const better = gaps[place - 1].laps ? null : offerRace(r.id, Boolean(s.track.def.wet), s.laps, s.wear, s.cars[s.player].finished);
+    const better = gaps[place - 1].laps ? null : offerRace(r.id, Boolean(s.track.def.wet), s.laps, s.wear, flagTime(s.cars[s.player]));
     const said = { level, stops, short, better: better && better >= 0.1 ? better : 0, visit: r.visit?.visit ?? null, notes: [spins > 1 && !s.steady && !offers ? T.steadyHint : '', r.tapNews ? T.tapNews : '', worn].filter(Boolean) };
     const films: ((next: () => void) => void)[] = [];
     const first = r.kind === 'season' && place <= POINTS.length && !career!.points[PLAYER.id];

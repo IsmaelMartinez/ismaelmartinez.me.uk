@@ -113,6 +113,7 @@ function tick(): void {
   if (me.pit?.phase !== 'stop' && was === 'stop') left = clock;
   // As game.ts has it.
   const { rig } = stage;
+  rig.lift = me.pit?.phase === 'stop' ? stage.fleet!.views[s.player].root.position.y - me.y : 0;
   const box = me.pit?.phase === 'stop' && rig.view !== 'cockpit';
   if (box ? rig.box(me, 1 - me.pit!.left / me.pit!.total, pitSide(t), t, DT) : filming) stage.cut();
   if (!box) rig.follow(t, me, DT, false);

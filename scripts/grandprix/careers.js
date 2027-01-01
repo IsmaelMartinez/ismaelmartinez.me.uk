@@ -35,9 +35,13 @@ const CHOICES = {
   hands: ['sharp', 'keys', 'thumb', 'tidy', 'learner', 'beginner'], level: ['rookie', 'pro', 'ace'], toll: ['none', 'tyres', 'damage'],
   laps: ['3', '5', '10'], quali: ['no', 'yes'], offers: ['no', 'yes'], single: null, seasons: null, seeds: null, out: null
 };
+/** Those of them that may be several, each driven with every other. */
+const LISTS = ['hands', 'level', 'toll', 'seeds'];
 const given = Object.fromEntries(process.argv.slice(2).map(a => a.split('=')));
 for (const [name, value] of Object.entries(given)) {
   if (!(name in CHOICES)) throw new Error(`no such setting: ${name}. There are ${Object.keys(CHOICES).join(', ')}`);
+  if (name !== 'out' && !LISTS.includes(name) && value?.includes(',')) throw new Error(`${name} takes one value and no list; only ${LISTS.join(', ')} take several`);
+  if (['seasons', 'seeds'].includes(name) && !(name === 'seeds' ? /^\d+(,\d+)*$/ : /^[1-9]\d*$/).test(value)) throw new Error(`${name} is a whole number, not ${value || 'nothing'}`);
   for (const v of (value ?? '').split(',')) if (!v || (CHOICES[name] && !CHOICES[name].includes(v))) throw new Error(`${name} is one of ${CHOICES[name]?.join(', ') ?? 'yours to say'}, not ${v || 'nothing'}`);
 }
 const { hands = 'sharp', level = 'pro', toll = 'none', laps = '3', quali, offers, single = null, seasons = '1', seeds = '11', out } = given;

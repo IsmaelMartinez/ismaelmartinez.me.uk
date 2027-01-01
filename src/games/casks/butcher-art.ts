@@ -509,9 +509,10 @@ const CLEARED: readonly LineKey[] = ['crumb.no', 'crumb.sits', 'crumb.bread', 'c
 export function settling(f: Pick<Frame, 'line' | 'still'>, who: Guest): number {
   if (f.still || f.line?.key !== 'cut.plate') return 1;
   if (who === 'captain') return Math.min(1, f.line.age / 1.6);
-  const [from, to] = [PARTY[who], TEA[who][0]];
-  return Math.min(1, Math.max(0, f.line.age - Object.keys(TEA).indexOf(who) * 0.12) / Math.max(0.35, Math.abs(to - from) / 430));
+  return Math.min(1, Math.max(0, f.line.age - Object.keys(TEA).indexOf(who) * 0.12) / crossing(who));
 }
+/** Seconds each of them takes over it. */
+const crossing = (who: keyof typeof TEA): number => Math.max(0.35, Math.abs(TEA[who][0] - PARTY[who]) / 430);
 
 /** All of them at their tea, on the floor, on one steak. */
 function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
@@ -535,8 +536,8 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
     const come = settling(f, who);
     if (come < 1) {
       const at = PARTY[who] + (x - PARTY[who]) * come;
-      const p: Pose = { face: x > PARTY[who] ? 1 : -1, clock: f.clock + x, // By the road gone, whichever way; and it is a scramble, so never more than three cycles a second.
-        stride: come > 0 ? Math.min(strideOf(LOOKS[who], Math.abs(at - PARTY[who])), age * 6 * Math.PI) : undefined, arms: 'down' };
+      const p: Pose = { face: x > PARTY[who] ? 1 : -1, clock: f.clock + x, // By the road gone, whichever way; and it is a scramble, so never more than three cycles a second from when they set off.
+        stride: come > 0 ? Math.min(strideOf(LOOKS[who], Math.abs(at - PARTY[who])), come * crossing(who) * 6 * Math.PI) : undefined, arms: 'down' };
       // She does not go anywhere without it, and nobody has offered to carry it.
       if (who === 'granny') chair(ctx, at - 22, 292, 1);
       person(ctx, at, RING[who] + (304 - RING[who]) * come, LOOKS[who], p);

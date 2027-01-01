@@ -2,6 +2,8 @@
  * The grid: eight invented teams and sixteen invented drivers in the spirit of
  * the early nineties. No real team, driver or sponsor is named. DOM-free.
  */
+import type { Entry } from './race';
+
 export type TeamId = 'albion' | 'didcot' | 'rossa' | 'verdant' | 'tyrone' | 'azur' | 'emerald' | 'faenza';
 export type Livery = 'chevron' | 'split' | 'plain' | 'flash' | 'band' | 'spear';
 
@@ -71,6 +73,35 @@ export const DRIVERS: readonly Driver[] = [
   { id: 'morbi', name: 'Renzo Lupini', short: 'LUP', nation: 'ITA', number: 33, taste: 24, skill: 0.7, helmet: ['#0e7c86', '#f1efe9'] }
 ];
 
+/** The player as somebody who has said nothing about themselves. Their own name and country go on over this, where the field is put out (`asMe`). */
 export const PLAYER: Driver = {
   id: 'you', name: 'You', short: 'YOU', nation: 'CAT', number: 12, taste: 12, skill: 1, helmet: ['#f4d20f', '#c81e22']
 };
+
+/** Letters a name may have. */
+export const NAME_MOST = 16;
+/**
+ * A name as typed, made fit to paint on a car: letters and figures of any script, and what goes between them in a name. The rest,
+ * emoji and all, is left out, since the lettering keeps only the shape of a thing and a face would come out as a blot. Nothing
+ * left worth the name is no name.
+ */
+export function cleanName(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const kept = v.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '’.·-]|\p{Variation_Selector}|\u20E3/gu, '').replace(/(?<![\p{L}\p{M}])\p{M}+/gu, '').replace(/ +/g, ' ').trim();
+  const cut = [...kept].slice(0, NAME_MOST).join('').trim();
+  return /[\p{L}\p{N}]/u.test(cut) ? cut : '';
+}
+/** Accents aside, so that VÁL does not stand in the tower next to VAL. */
+const bare = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '');
+/** Three letters for the tower, from the surname as the others' are, and nobody else's. */
+export function shortOf(name: string): string {
+  const words = name.split(/[^\p{L}\p{M}\p{N}]+/u).filter(Boolean);
+  const all = [...[words.at(-1) ?? '', ...words.slice(0, -1)].join('').toUpperCase()];
+  const head = all.slice(0, 2).join('');
+  const tries = [all.slice(0, 3).join(''), ...all.slice(3).map(c => head + c), ...[2, 3, 4, 5, 6, 7, 8, 9].map(n => head + n)];
+  return tries.find(t => !DRIVERS.some(d => d.short === bare(t))) ?? head;
+}
+/** The field with the player in it as they call themselves, and from where they say. Their number and their helmet stay what they were. */
+export const asMe = (entries: Entry[], name: string, nation: string): Entry[] => entries.map(e => (e.player
+  ? { ...e, driver: { ...e.driver, name: name || PLAYER.name, short: name ? shortOf(name) : PLAYER.short, nation } }
+  : e));

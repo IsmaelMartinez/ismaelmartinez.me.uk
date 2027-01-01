@@ -325,7 +325,6 @@ export function rideHome(t: Track, me: Racer, joy: Joy, luck: number, nth: numbe
 }
 const FANS: readonly string[] = ['wave', 'point', 'claps', 'arms', 'one'];
 /** Whoever sits in the stands at home: guessed from the language the game is played in, as nobody is asked for more. */
-export const homeOf = (lang: string): string => ({ es: 'ESP', ca: 'ESP', en: 'GBR' }[lang.slice(0, 2).toLowerCase()] ?? '');
 
 // ---- what is remembered of it -------------------------------------------------------------
 

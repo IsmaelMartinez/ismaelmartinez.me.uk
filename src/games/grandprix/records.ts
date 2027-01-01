@@ -9,7 +9,8 @@ import type { Forecast } from './weather';
 import { raised, sane, type Form } from './form';
 import { parseCareer, type Career } from './season';
 import { SEASON } from './circuits';
-import { TEAM_IDS, type TeamId } from './teams';
+import { cleanName, PLAYER, TEAM_IDS, type TeamId } from './teams';
+import { NATION_IDS } from './nations';
 import { freshRungs, REMEMBERED, type Rungs, type Sign } from './rungs';
 import { saveBest } from '../engine/highscores';
 import { markDone } from '../engine/progress';
@@ -191,6 +192,9 @@ export function loadRungs(level: Difficulty): Rungs {
 export const saveRungs = (r: Rungs): void => write(RUNGS, JSON.stringify(r));
 
 export interface Settings {
+  /** What the player goes by, empty until they say, and where from. Kept here and sent nowhere. */
+  name: string;
+  nation: string;
   difficulty: Difficulty;
   /** The car and the circuit of the last single race, which is where the next one begins. */
   car: TeamId;
@@ -239,7 +243,7 @@ export interface Settings {
 export type Help = 'off' | 'wet' | 'on';
 export const helps = (h: Help, wet: boolean): boolean => h === 'on' || (h === 'wet' && wet);
 
-export const DEFAULTS: Settings = { difficulty: 'rookie', car: 'verdant', circuit: 'kyalami', quality: 'auto', view: 'chase', line: true, autoBrake: 'wet', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
+export const DEFAULTS: Settings = { name: '', nation: PLAYER.nation, difficulty: 'rookie', car: 'verdant', circuit: 'kyalami', quality: 'auto', view: 'chase', line: true, autoBrake: 'wet', manual: false, laps: 3, autoGas: false, toll: 'tyres', knowsStops: false, steady: 'wet', rainAsked: false, weather: 'auto', rear: true, apexes: false, shine: true, knowsBoost: false, sawBoost: false, starts: 0, stops: 0, knowsWear: false, tapped: false, aways: 0 };
 
 /** A phone or a tablet: a slower machine, and one that is held in the hand. */
 export const handheld = (): boolean => globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
@@ -282,6 +286,7 @@ export function loadSettings(): Settings {
   const milder = TOLLS[Math.min(TOLLS.indexOf(chosen), TOLLS.indexOf(oneOf(s.seasonToll, TOLLS, chosen)))];
   const toll = Object.keys(s).length ? milder : DEFAULTS.toll;
   return {
+    name: cleanName(s.name), nation: oneOf(s.nation, NATION_IDS, DEFAULTS.nation),
     difficulty: oneOf(s.difficulty, LEVELS, DEFAULTS.difficulty),
     car: oneOf(s.car, TEAM_IDS, DEFAULTS.car), circuit: oneOf(s.circuit, SEASON, DEFAULTS.circuit),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),

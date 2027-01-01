@@ -305,11 +305,18 @@ describe('what goes with a raised arm', () => {
   it('is a shoulder that slopes up to it from the neck, and an armpit that is not pinched', () => {
     const [place, code] = [figure.near.attributes.position, figure.near.attributes.aCode];
     const from = figure.rest['upper.L'].from;
-    const { people: rest } = troupe(build(1));
+    const { people: rest, at: was } = troupe(build(1));
     settle(rest, {});
-    const { people: up } = troupe(build(1));
+    const { people: up, at: is } = troupe(build(1));
     settle(up, { left: [0.12, 2, -0.28], grip: 1 });
     const [before, now] = [skinned(rest, figure.near), skinned(up, figure.near)];
+    // The trunk leans and turns under a raised arm, so what the shoulder does is measured from the chest, carried back to where it stood.
+    const chest = (at: ReturnType<typeof reads>): THREE.Matrix4 => {
+      const [o, x, y, z] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(p => at(0, 'chest', new THREE.Vector3(...(p as P3))));
+      return new THREE.Matrix4().makeBasis(x.sub(o), y.sub(o), z.sub(o)).setPosition(o);
+    };
+    const back = chest(was).multiply(chest(is).invert());
+    for (let k = 0; k < place.count; k++) new THREE.Vector3().fromArray(now, k * 3).applyMatrix4(back).toArray(now, k * 3);
     /** How far the cloth over the shoulder has gone up, so far out from the neck. */
     const rise = (lo: number, hi: number): number => {
       const all: number[] = [];
@@ -1279,5 +1286,65 @@ describe('the garages', () => {
         expect(out.filter(c => Math.abs(c.x) < 6 || c.o < BOX + 1.2).map(c => [c.x, c.o, c.up].map(v => v.toFixed(2)).join()).slice(0, 4), `${id} ${team}`).toEqual([]);
       }
     }
+  });
+});
+
+describe('a driver’s suit', () => {
+  const grey = new THREE.Color(0.2, 0.2, 0.2);
+  const driver = DRIVERS[0];
+  /** What the card is told of one person's clothes, and what was lettered for him. */
+  const dressedAs = (look: Look, wet = false): { dress: Float32Array; lettered: string[] } => {
+    const lettered: string[] = [];
+    const pen = new Proxy({}, { get: (_, k) => (k === 'measureText' ? () => ({ width: 100 }) : k === 'fillText' ? (text: string) => void lettered.push(text) : () => undefined), set: () => true });
+    const was = globalThis.document;
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) });
+    const people = createTroupe({ ...figure, wet }, 1);
+    lettered.length = 0;
+    people.wear(0, grey, grey, grey, 0, look);
+    vi.stubGlobal('document', was);
+    const s = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: '', fragmentShader: '', defines: {} };
+    ((people.mesh.children[0] as THREE.Mesh).material as THREE.Material).onBeforeCompile(s as never, null as never);
+    const dress = (s.uniforms.dress.value.image.data as Float32Array).slice();
+    people.dispose();
+    return { dress, lettered };
+  };
+  /** The last of the twelve things the card is told: a belt’s colour, and which place on the sheet of lettering. */
+  const stitched = (d: Float32Array): number[] => [...d.slice(11 * 4, 12 * 4)];
+
+  it('has his number and his name lettered for it, and a belt off his helmet, and a mechanic has none of them', () => {
+    const his = dressedAs(driverLook(driver));
+    const theirs = dressedAs(lookOf('albion', 1, 'crew'));
+    expect(his.lettered).toEqual([String(driver.number), driver.short]);
+    const belt = stitched(his.dress);
+    expect(belt[3]).toBe(1);
+    const helmet = driver.helmet.map(c => new THREE.Color(c));
+    expect(helmet.some(c => Math.abs(c.r - belt[0]) + Math.abs(c.g - belt[1]) + Math.abs(c.b - belt[2]) < 0.001)).toBe(true);
+    expect(theirs.lettered).toEqual([]);
+    expect(stitched(theirs.dress)).toEqual([0, 0, 0, 0]);
+  });
+  it('is never put under a rain jacket, which would hide it', () => {
+    const coated = (look: Look): number => dressedAs(look, true).dress[6 * 4 + 3];
+    expect(coated({ ...driverLook(driver), helmet: false })).toBe(0);
+    expect(coated({ ...lookOf('albion', 0, 'crew'), helmet: false, tied: false })).toBe(1);
+  });
+});
+
+describe('a forearm', () => {
+  it('tapers to its cuff and is no longer a tube', () => {
+    const [from, to] = figure.facts.bones['fore.L'].map(q => new THREE.Vector3(...(q as P3)));
+    const along = to.clone().sub(from);
+    const { position, aCode } = figure.near.attributes;
+    const round = (a: number, b: number): number => {
+      const by: number[] = [];
+      for (let k = 0; k < position.count; k++) {
+        const p = new THREE.Vector3().fromBufferAttribute(position, k).sub(from);
+        const u = p.dot(along) / along.lengthSq();
+        const r = p.addScaledVector(along, -u).length();
+        if (aCode.getX(k) === 0 && u >= a && u < b && r < 0.12) by.push(r);
+      }
+      return by.reduce((x, y) => x + y, 0) / by.length;
+    };
+    expect(round(0.5, 0.75)).toBeLessThan(0.052);
+    expect(round(0.5, 0.75) / round(0, 0.25)).toBeLessThan(0.75);
   });
 });

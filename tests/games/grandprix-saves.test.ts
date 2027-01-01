@@ -10,7 +10,7 @@ import { buildTrack } from '../../src/games/grandprix/track';
 import { SEASON } from '../../src/games/grandprix/circuits';
 import { lineDriver } from './grandprix-policies';
 
-const seen = vi.hoisted(() => ({ podia: [] as string[], stages: 0, stage: null as { lost: boolean; load: () => Promise<void> } | null, hushed: false, broken: false }));
+const seen = vi.hoisted(() => ({ podia: [] as string[], stages: 0, stage: null as { lost: boolean; [more: string]: unknown } | null, hushed: false, broken: false }));
 vi.mock('../../src/games/grandprix/sound', async real => {
   const all = await real<typeof import('../../src/games/grandprix/sound')>();
   return { ...all, createRaceSound: (...o: Parameters<typeof all.createRaceSound>) => {

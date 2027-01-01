@@ -25,6 +25,8 @@ afterEach(() => localStorage.clear());
 describe('a name', () => {
   it('is trimmed, of sixteen letters at most, in whatever script', () => {
     expect(cleanName('  Marta   Puig ')).toBe('Marta Puig');
+    // A space that was pasted, or typed on a Japanese keyboard, parts two words as well as any other.
+    for (const gap of ['\u00a0', '\u3000', '\u202f ']) expect(cleanName(`Marta${gap}Puig`)).toBe('Marta Puig');
     expect([...cleanName('a'.repeat(40))]).toHaveLength(NAME_MOST);
     // Typed as a letter and then its accent, it is the one letter all the same.
     expect(cleanName('Nu\u0301ria')).toBe('N\u00faria');

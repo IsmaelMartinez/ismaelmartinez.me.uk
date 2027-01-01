@@ -87,7 +87,7 @@ export const NAME_MOST = 16;
  */
 export function cleanName(v: unknown): string {
   if (typeof v !== 'string') return '';
-  const kept = v.normalize('NFC').replace(/[^\p{L}\p{M}\p{N} '’.·-]|\p{Variation_Selector}|\u20E3/gu, '').replace(/(\p{L}\p{M}*)|\p{M}/gu, '$1').replace(/ +/g, ' ').trim();
+  const kept = v.normalize('NFC').replace(/\p{Zs}+/gu, ' ').replace(/[^\p{L}\p{M}\p{N} '’.·-]|\p{Variation_Selector}|\u20E3/gu, '').replace(/(\p{L}\p{M}*)|\p{M}/gu, '$1').replace(/ +/g, ' ').trim();
   const cut = [...kept].slice(0, NAME_MOST).join('').trim();
   return /[\p{L}\p{N}]/u.test(cut) ? cut : '';
 }

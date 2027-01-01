@@ -119,6 +119,31 @@ describe('a career on the device', () => {
     vi.restoreAllMocks();
   });
 
+  it('calls the player what another window has just called them', async () => {
+    await season(newCareer('pro'));
+    expect(root().querySelector('.gp-who small')!.textContent).toBe(T.you);
+    await elsewhere(SETTINGS, { toll: 'none', laps: 3, name: 'Marta Puig', nation: 'SCO' });
+    expect(root().querySelector('.gp-who small')!.textContent).toBe('Marta Puig');
+  });
+
+  it('leaves the name for what is under it at a press of a phone\u2019s Enter, which does not say where the key lies', async () => {
+    // Nothing is laid out here, and what is not laid out cannot be stood on: one under the other, then.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { left: 0, width: 100, top: [...root().querySelectorAll('*')].indexOf(this) * 50, height: 20 } as DOMRect;
+    });
+    await season(newCareer('pro'));
+    root().querySelector<HTMLElement>('.gp-who')!.click();
+    await wait(200);
+    const field = root().querySelector<HTMLInputElement>('.gp-name')!;
+    field.focus();
+    const e = new KeyboardEvent('keydown', { key: 'Enter', code: '', bubbles: true, cancelable: true });
+    field.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(document.activeElement).not.toBe(field);
+    expect(document.activeElement!.className).toContain('gp-nation');
+  });
+
   it('has a race in it from the flag on, whatever is done with the page after that', async () => {
     await season(newCareer('pro'));
     await out(raceFrom);

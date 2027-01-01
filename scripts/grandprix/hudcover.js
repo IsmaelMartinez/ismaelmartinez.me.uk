@@ -3,10 +3,10 @@
  * anything in them is too small to read, cut off or on top of something else. The owner's complaint in December 2026 was
  * that on a phone they left little of the road: they covered some 20 per cent of it, and are at half of that now.
  *
- * Not in CI: it needs a browser. Nothing is drawn, so it takes seconds and no graphics card.
+ * Not in CI: it needs a browser. Nothing is drawn, so it wants no graphics card, and takes about five minutes.
  *
  *   npm i --no-save playwright-core
- *   npx vite --config scripts/grandprix/hudcover/vite.config.mjs --port 5198 &
+ *   node node_modules/vite/bin/vite.js --config scripts/grandprix/hudcover/vite.config.mjs --port 5198 --strictPort &   (npx would leave its server behind)
  *   node scripts/grandprix/hudcover.js http://localhost:5198/ [a folder for pictures]
  *
  * What is added up is the boxes of all that paints something, each square pixel once; the thumbs' own buttons are not in it.

@@ -3,14 +3,14 @@
  * `TEAM_IDS`. To be run again whenever the shape of a car, its paint or a helmet changes. Not in CI: it needs a browser, and a minute or two.
  *
  *   npm i --no-save playwright-core
- *   npx vite --config scripts/grandprix/portraits/vite.config.mjs --port 5198 &
- *   node scripts/grandprix/portraits.js http://localhost:5198/
+ *   node node_modules/vite/bin/vite.js --config scripts/grandprix/portraits/vite.config.mjs --port 5196 --strictPort &   (npx would leave its server behind)
+ *   node scripts/grandprix/portraits.js http://localhost:5196/
  */
 import { chromium } from 'playwright-core';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const [url = 'http://localhost:5198/'] = process.argv.slice(2);
+const [url = 'http://localhost:5196/'] = process.argv.slice(2);
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium',
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']

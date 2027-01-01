@@ -15,7 +15,9 @@ const built: string[] = [];
 let recasts = 0;
 /** The player's driver in the field that was last put on. */
 let out: Driver | null = null;
-const mine = (entries: Entry[]): void => void (out = entries.find(e => e.player)?.driver ?? out);
+/** And how many cars that field had. */
+let cars = 0;
+const mine = (entries: Entry[]): void => (cars = entries.length, void (out = entries.find(e => e.player)?.driver ?? out));
 /** The team of the car that was to be seen in the studio in the last frame, how many were fetched for it, and what of it is still open. */
 let onShow: string | null = null;
 let dressed = 0;
@@ -159,6 +161,19 @@ describe('what is built while the menu is up', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect([out!.short, out!.nation]).toEqual(['PUI', 'JPN']);
     expect(built).toHaveLength(1);
+  });
+
+  it('keeps the whole film going behind the season\u2019s page while the car is painted, however long that takes', async () => {
+    await open(null);
+    press(T.newSeason);
+    await vi.advanceTimersByTimeAsync(500);
+    slow = true;
+    call('Marta Puig', 'Scotland');
+    await vi.advanceTimersByTimeAsync(1000);
+    slow = false;
+    await arrive();
+    await vi.advanceTimersByTimeAsync(500);
+    expect([cars, out!.short]).toEqual([16, 'PUI']);
   });
 
   it('has its name typed without the P of it, or Escape\u2019s neighbours, working the screen', async () => {

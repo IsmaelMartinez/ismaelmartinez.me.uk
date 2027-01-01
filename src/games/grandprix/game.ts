@@ -1635,8 +1635,9 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       called();
       saveSettings(settings);
     }, () => {
-      if (was !== `${settings.name}\n${settings.nation}` && run?.kind === 'demo') void film();
       back();
+      // After the screen has been put up, or what it lays ahead would overtake the film and leave one car stood still behind it. A film still on its way counts too.
+      if (was !== `${settings.name}\n${settings.nation}` && filming === asked) void film();
     }));
   }
   /** Graphics level: the renderer is rebuilt on a fresh canvas, and the circuit with it. */

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 /** Who the player says they are: a name and a nationality, painted, listed and remembered. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { bitsOf } from '../../src/games/grandprix/gl/lettering';
 import { wearOf } from '../../src/games/grandprix/gl/wear';
 import { createHud } from '../../src/games/grandprix/hud';
 import { flagOf, isHome, NATION_IDS, paintFlag, regionOf } from '../../src/games/grandprix/nations';
@@ -15,7 +16,7 @@ import { buildTrack } from '../../src/games/grandprix/track';
 /** A sheet of paint here says only whose it was painted for. */
 vi.mock('../../src/games/grandprix/gl/livery', () => ({ SPONSOR: new Proxy({}, { get: () => [''] }), paintLivery: (o: { driver: { nation: string } }) => ({ from: o.driver.nation, dispose() {} }) }));
 vi.mock('../../src/games/grandprix/gl/helmets', () => ({ helmet: () => ({ dispose() {} }) }));
-vi.mock('../../src/games/grandprix/gl/lettering', () => ({ forgetWords: () => {} }));
+vi.mock('../../src/games/grandprix/gl/lettering', async load => ({ ...(await load<object>()), forgetWords: () => {} }));
 
 const T = STRINGS.en;
 const go = (): void => {};
@@ -143,6 +144,8 @@ describe('the screen that asks', () => {
     expect(field.value).toBe(set.name);
     expect(el.querySelector('img')).toBeNull();
     expect(el.textContent).toContain('PUI');
+    // The field takes no more than will be kept, or it would show a name that is not the one.
+    expect(field.maxLength).toBe(NAME_MOST);
     const names = [...el.querySelectorAll('.gp-nation')].map(b => b.textContent!);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
     const on = (): string[] => [...el.querySelectorAll('.gp-nation[aria-pressed="true"]')].map(b => b.textContent!);
@@ -169,5 +172,13 @@ describe('the screen that asks', () => {
   it('names the player in a table by what they call themselves, still marked out', () => {
     const el = table({ ...T, you: 'Marta' }, [{ id: 'you', team: 'faenza', value: '' }], null);
     expect(el.querySelector('tr.me td:nth-child(2)')!.textContent).toBe('Marta');
+  });
+});
+
+describe('the three letters on the car', () => {
+  it('are set apart only where that does not pull a word to pieces', () => {
+    for (const s of ['PUI', 'MUÑ', 'ΑΝΔ', 'МАР', 'AB2']) expect(bitsOf(s, 0.12), s).toEqual([...s]);
+    // Arabic joins and runs from the right, Hebrew runs from the right, and a Devanagari vowel sign belongs to its letter.
+    for (const s of ['محم', 'דני', 'अनि']) expect(bitsOf(s, 0.12), s).toEqual([s]);
   });
 });

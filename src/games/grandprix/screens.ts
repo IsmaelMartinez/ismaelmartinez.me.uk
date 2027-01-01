@@ -37,7 +37,7 @@ const whoButton = (T: Strings, s: Settings, go: Go): HTMLElement => h('button', 
  * What is typed goes into the page as text and nowhere else.
  */
 export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go): HTMLElement {
-  const field = h('input', { type: 'text', class: 'gp-name', autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', maxlength: NAME_MOST * 2, placeholder: T.unnamed, value: s.name });
+  const field = h('input', { type: 'text', class: 'gp-name', autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', maxlength: NAME_MOST, placeholder: T.unnamed, value: s.name });
   const tower = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   const tell = (): void => {
     tower.replaceChildren(flagIcon(s.nation), fill(T.onTower, { short: s.name ? shortOf(s.name) : T.unnamed }));

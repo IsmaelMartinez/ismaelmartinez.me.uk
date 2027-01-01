@@ -31,6 +31,8 @@ const RUNGS = 'arcade-gp-rungs';
 const VISITS = 'arcade-gp-visits';
 const PARTS = 'arcade-gp-visit-parts';
 const DRILLS = 'arcade-gp-drills';
+/** What another window on the same device may change under this one. */
+export const SHARED = { career: CAREER, settings: SETTINGS };
 
 const read = (key: string): string | null => {
   try {

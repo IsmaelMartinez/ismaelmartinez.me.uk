@@ -33,6 +33,8 @@ export interface Career {
   poles?: number;
   /** The round the last of them was taken in. */
   poleAt?: number;
+  /** The grid qualified for and not yet raced from: driver ids, from pole. */
+  qualified?: { round: number; ids: string[] };
   /** The seasons before this one, added up, and the duels won from the top seat. These too came later than the first careers. */
   past?: Honours;
   defended?: number;
@@ -222,6 +224,7 @@ export function recordRound(c: Career, order: string[]): RoundResult {
     }
   }
   c.round++;
+  delete c.qualified;
   return { points, duel, score, settled, seat, bonus };
 }
 
@@ -277,6 +280,15 @@ export function gridOf(c: Career): Entry[] {
   const grid = all.filter(e => !foe(e));
   grid.splice(startOf(c) - (c.rival ? 2 : 1), 0, ...all.filter(foe), ...entriesOf(c).filter(e => e.player));
   return grid;
+}
+
+/** The grid that was qualified for this round, if there is one and it still makes sense. */
+export function qualifiedGrid(c: Career): Entry[] | null {
+  const ids = c.qualified?.round === c.round ? c.qualified.ids : null;
+  if (!Array.isArray(ids)) return null;
+  const field = [...inForm(c), ...entriesOf(c).filter(e => e.player)];
+  const grid = field.filter(e => ids.includes(e.driver.id)).sort((a, b) => ids.indexOf(a.driver.id) - ids.indexOf(b.driver.id));
+  return grid.length === field.length ? grid : null;
 }
 
 /** Where the player stands in the championship, and against whom: whoever is next above them for as long as they can be caught, and then whoever is behind. */
@@ -356,7 +368,7 @@ export const easier = (d: Difficulty): Difficulty => (d === 'ace' ? 'pro' : 'roo
 export function nextSeason(c: Career): Career {
   const { place, points } = fightOf(c);
   const champion = place === 1;
-  return { ...c, year: (c.year ?? c.titles) + 1, last: [place, points], settled: undefined, began: c.seats[PLAYER.id], round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
+  return { ...c, year: (c.year ?? c.titles) + 1, last: [place, points], settled: undefined, began: c.seats[PLAYER.id], round: 0, points: {}, wins: {}, results: [], poles: 0, poleAt: undefined, qualified: undefined, past: lifetime(c), crowned: champion, titles: c.titles + (champion ? 1 : 0) };
 }
 
 /** A saved career, or null when it is missing or not one this version can read. */

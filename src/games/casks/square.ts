@@ -1238,7 +1238,7 @@ export function puddle(ctx: Ctx, k: number): void {
 /** Drops off a man who is drying: from his hair, his elbows and the hem of his shirt. */
 export function drip(ctx: Ctx, x: number, y: number, t: number): void {
   at(ctx, 0, 0, PIXEL, () => {
-    [[-8, 36, 0], [8, 34, 0.4], [-10, 20, 0.7], [9, 21, 0.15], [0, 14, 0.55]].forEach(([dx, high, off]) => {
+    [[-8, 46, 0], [8, 44, 0.4], [-10, 28, 0.7], [9, 29, 0.15], [0, 22, 0.55]].forEach(([dx, high, off]) => {
       const k = (t * 1.1 + off) % 1;
       const fall = Math.max(0, k - 0.35) / 0.65;
       const [px, py] = [Math.round(x / PIXEL) + dx, Math.round(y / PIXEL - high + fall * fall * high)];

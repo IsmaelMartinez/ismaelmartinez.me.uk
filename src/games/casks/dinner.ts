@@ -735,7 +735,7 @@ export function createManor(): Manor {
       ctx.rect(100, 100, 260, 152);
       ctx.rect(100, 252, 94, 90);
       ctx.clip();
-      drawPaco(ctx, f.paco.x, 276 + Math.round(23 * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
+      drawPaco(ctx, f.paco.x, SAT + Math.round(((CHAIR[1] - SAT) / PIXEL) * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
       ctx.restore();
     }
     once(ctx, 'legs', 196, 260, 424, 64, legs);

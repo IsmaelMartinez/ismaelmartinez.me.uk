@@ -117,7 +117,7 @@ export const ramp = (light: string, dark = light): Ramp => {
 export class Sheet {
   readonly part: Uint8Array;
   readonly color: (Ramp | Paint | null)[];
-  /** Whether whoever is on it has planes to them (`limbs.ts`), and is finished with a hard shadow and a line that knows where the light is. */
+  /** Whether it is an animal or an angel, put together from `planes.ts`, and is finished with a hard shadow and a line that knows where the light is. */
   modelled = false;
   private n = 0;
   /** The parts that `body.ts` painted, which have their own edges. Everything else on the same sheet gets a line all round it. */

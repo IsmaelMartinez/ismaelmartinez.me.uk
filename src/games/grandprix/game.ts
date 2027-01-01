@@ -1360,7 +1360,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (place <= 3 && r.after < SKIPPED) films.push(next => arrive(r, order.slice(0, 3), next));
     // Whoever has won the season with this race has one podium, told in full: this one from its top step, or else the season's own.
     const titled = r.kind === 'season' && gladOf(r) === 3;
-    if (place <= 3 && !(titled && place > 1)) films.push(next => (feasts++, podium(r, order.slice(0, 3), titled, next)));
+    if (place <= 3 && !(titled && place > 1)) films.push(next => podium(r, order.slice(0, 3), titled, next));
     let after: () => void;
     if (r.kind === 'season') {
       const c = career!;
@@ -1421,8 +1421,6 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     if (heard && on.time > (p.place === 1 ? p.stands : p.over)) music.play('podium');
     if (on.time > p.lasts) onward();
   }
-  /** How many of them this visit has had: after the first the cups come sooner. */
-  let feasts = 0;
   let applause: FeastSound | null = null;
   /** On to whatever comes after the scene, once it has been seen. */
   function onward(): void {
@@ -1490,17 +1488,17 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const what = had.home !== as ? 'home' : had.podium !== as && !(crowned && top[0] !== r.s.player) ? 'podium' : null;
     if (!what) return;
     had[what] = as;
-    if (what === 'home') return stage!.rehearse?.(what, r.s.cars, r.s.player, top, '', r.luck, undefined, crowned);
+    if (what === 'home') return stage!.rehearse?.(what, r.s.cars, r.s.player, top, '', r.luck);
     r.told = toldOf(r);
     stage!.rehearse?.(what, r.s.cars, r.s.player, top, ...feastOf(r, crowned));
   }
   /** What is on the board behind them, by which chance it goes, and what it has to tell. */
   const feastOf = (r: Run, crowned: boolean): [title: string, seed: number, told: Partial<Story>] =>
-    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, crowned ? { ...r.told, title: true, brief: false } : r.told!];
+    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, crowned ? { ...r.told, title: true } : r.told!];
   /** The car comes to the board with its place on it, and whoever drove it climbs out. */
   function arrive(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;
-    const on = stage!.arrive?.(cars, player, top, r.luck, r.home!.joy === 3);
+    const on = stage!.arrive?.(cars, player, top, r.luck);
     if (!on) return next();
     roll(on.cars, player, screens.homeCard(T, hands), next, { plan: on.plan });
   }
@@ -1514,7 +1512,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     return {
       rival: top.indexOf(foe), gap: me && it && me.laps === it.laps && Math.abs(me.seconds - it.seconds) < 1 ? 0.5 : 3, duel: foe < 0 ? 0 : Math.sign(cars[foe].position - cars[player].position),
       // The grid is the order they are in.
-      first: mine === 0 && tally().won === 0, gained: player - mine, brief: feasts > 0
+      first: mine === 0 && tally().won === 0, gained: player - mine
     };
   }
   function podium(r: Run, top: number[], crowned: boolean, next: () => void): void {
@@ -1970,7 +1968,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       root.classList.remove('gp-rear');
       if (ears?.state === 'running') {
         const { feast } = stage;
-        sound.stands(stage.uproar, feast?.hush);
+        sound.stands(stage.uproar);
         const bus = feast && audio.effectsBus();
         if (bus) (applause ??= createFeastSound(bus.ctx, bus.out)).update(feast.cues, feast.time, bus.level);
         if (scene.starts) sound.show(scene.starts, scene.time - 1.1);

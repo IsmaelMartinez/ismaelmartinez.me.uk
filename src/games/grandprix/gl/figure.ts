@@ -59,8 +59,6 @@ export interface Shapes {
   mid: { near: THREE.BufferAttribute; shirt: THREE.BufferAttribute; head: THREE.BufferAttribute };
   /** Where each corner of each of the heads is, which way it faces and how far the hair stands off it there. */
   forms: THREE.DataTexture;
-  /** A cap by itself, where it is on a head at rest, for one that is in somebody's hand. */
-  cap: THREE.BufferGeometry;
   rest: Record<Name, { from: THREE.Vector3; long: number; back: THREE.Matrix4 }>;
   facts: Facts;
 }
@@ -232,12 +230,6 @@ export async function loadShapes(url: string): Promise<Shapes> {
   head.setAttribute('aCode', new THREE.BufferAttribute(Float32Array.from(data.codeHead), 1));
   head.setAttribute('aHold', new THREE.BufferAttribute(data.holdHead as Uint8Array, 2, true));
   head.setIndex(new THREE.BufferAttribute(data.indexHead as Uint16Array, 1));
-  const cap = new THREE.BufferGeometry();
-  const cloth: number[] = [];
-  const panels = data.indexHead as Uint16Array;
-  for (let k = 0; k < panels.length; k += 3) if ([0, 1, 2].every(q => data.codeHead[panels[k + q]] > 1.5 && data.codeHead[panels[k + q]] < 3.5)) for (let q = 0; q < 3; q++) for (let i = 0; i < 3; i++) cloth.push(mean[panels[k + q] * 3 + i]);
-  cap.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cloth), 3));
-  cap.computeVertexNormals();
   const rest = {} as Figure['rest'];
   for (const n of NAMES) {
     const [a, b] = facts.bones[n].map(p => new THREE.Vector3(...p));
@@ -250,7 +242,7 @@ export async function loadShapes(url: string): Promise<Shapes> {
   stiffen(near, facts.bones['upper.L'][0][1] - 0.178);
   const [shirt, far] = [shape('Shirt'), shape('Far')];
   for (const g of [near, shirt, far]) settle(g);
-  return { near, shirt, head, far, wee: sparse(far, 0.09), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, cap, rest, facts };
+  return { near, shirt, head, far, wee: sparse(far, 0.09), mid: { near: fewer(''), shirt: fewer('Shirt'), head: fewer('Head') }, forms, rest, facts };
 }
 
 const fx = new THREE.Vector3();
@@ -439,8 +431,6 @@ export interface Troupe {
   fist(i: number, to: THREE.Matrix4): void;
   /** `team` puts that team's backer on the chest and back; -1 leaves the patches plain. Without a look, a closed helmet on the figure as modelled. `flash` is how much of the light beside a photographer's camera falls on him. */
   wear(i: number, suit: THREE.Color, trim: THREE.Color, hat: THREE.Color, team?: number, look?: Look, lit?: boolean, flash?: number): void;
-  /** A cap on, or off: his to put on and to take off while everybody looks on. */
-  capped(i: number, on: boolean): void;
   /** How wet he is with what was sprayed at him, how much foam is on him yet, and how flat his hair lies with sweat, each 0 to 1; only for a troupe made for it. */
   drench(i: number, wet: number, foam: number, damp: number): void;
   /** Sends the poses to the card. With an eye, only those within sight of it are drawn, and the far ones lightly; those under a roof throw nothing into the sun's shadows. */
@@ -613,7 +603,7 @@ const FLESH = /* glsl */ `
 /** What reaches skin from all round has been through it, and through the skin beside it: shade there is warm. For the lamps' share of it and the sky's. */
 const WARM = 'mix(vec3(1.0), vec3(1.12, 0.96, 0.87), fleshy)';
 const ROOF = '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= (1.0 - 0.55 * roofed) * ' + WARM + '; reflectedLight.indirectSpecular *= 1.0 - 0.55 * roofed;';
-const [CAP, EARS, MIKE, BAND, GLASSES, TAIL] = [1, 2, 4, 8, 16, 32];
+const [CAP, EARS, MIKE, BAND, GLASSES, TAIL, OWN] = [1, 2, 4, 8, 16, 32, 64];
 
 /** `mirrored` is for a troupe hung in a group turned inside out, so that what they wear still reads forwards; `sprayed` for one whose clothes and hair can get wet from a bottle (`drench`). */
 export function createTroupe(f: Figure, count: number, shadows = true, mirrored = false, sprayed = false): Troupe {
@@ -792,7 +782,9 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
         }
         // Nobody wears a belt over sleeves he has tied.
         bool lid = who(int(aRow), 2).a > 0.5; float gear = who(int(aRow), 5).b;
-        bool off = aCode > 2.5 && aCode < 4.5 ? !lid : aCode > 12.5 ? who(int(aRow), 7).a < 0.5 : aCode > 11.5 ? lid || !has(gear, ${f1(EARS)}) : aCode > 10.5 ? lid || !has(gear, ${f1(CAP)}) : aCode > 9.5 ? lid : aCode > 8.5 ? who(int(aRow), 5).a < 0.5 : aCode > 0.5 && aCode < 1.5 && position.y > 0.8 && has(who(int(aRow), 9).a, 4.0);`)
+        bool off = aCode > 2.5 && aCode < 4.5 ? !lid || (aCode < 3.5 && has(gear, ${f1(OWN)})) : aCode > 12.5 ? who(int(aRow), 7).a < 0.5 : aCode > 11.5 ? lid || !has(gear, ${f1(EARS)}) : aCode > 10.5 ? lid || !has(gear, ${f1(CAP)}) : aCode > 9.5 ? lid : aCode > 8.5 ? who(int(aRow), 5).a < 0.5 : aCode > 0.5 && aCode < 1.5 && position.y > 0.8 && has(who(int(aRow), 9).a, 4.0);
+        // Under a helmet of his own there is a neck to be seen and no chin, which would hang out of it in front.
+        if (aCode > 3.5 && aCode < 4.5 && has(gear, ${f1(OWN)})) at_.z = min(at_.z, mix(0.2, 0.055, smoothstep(1.49, 1.55, position.y)));`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalize(mat3(bent) * facing_);')
       .replace('#include <begin_vertex>', /* glsl */ `
         // Overalls let down lie round him in a roll, thickest where the sleeves are knotted.
@@ -2324,7 +2316,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const who = faces[look?.face ?? 0];
       const plain: P3 = [0.035, 0.035, 0.035];
       const helmet = !look || Boolean(look.helmet);
-      let gear = look && !helmet ? CAP * Number(Boolean(look.cap)) + EARS * Number(Boolean(look.ears)) + MIKE * Number(look.ears === 1) + BAND * Number(Boolean(look.band)) + GLASSES * Number(Boolean(look.glasses)) + TAIL * Number(who.tail) : 0;
+      let gear = look && !helmet ? CAP * Number(Boolean(look.cap)) + EARS * Number(Boolean(look.ears)) + MIKE * Number(look.ears === 1) + BAND * Number(Boolean(look.band)) + GLASSES * Number(Boolean(look.glasses)) + TAIL * Number(who.tail) : OWN * Number(Boolean(look?.own));
       // In the rain a third of those who work out in it have a jacket over their overalls, and a cap on.
       const coated = Boolean(look?.coat || (f.wet && !lit && look && !look.shirt && !look.tied && (i * 5 + (team < 0 ? 0 : team)) % 3 === 0));
       if (coated && f.wet && !helmet) gear |= CAP;
@@ -2355,13 +2347,6 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       dress.needsUpdate = true;
       Object.assign(people[i], { tall: look?.high ?? 1, wide: look?.wide ?? 1, woman: Boolean(look && who.woman), shirt: Boolean(look?.shirt), helmet, roofed: lit, stands: look?.stands ?? 0 });
       moved = true;
-    },
-    capped(i, on) {
-      const k = (i * PLACES + 5) * 4 + 2;
-      const gear = Math.floor(colours[k] / 2) * 2 + Number(on);
-      if (gear === colours[k]) return;
-      colours[k] = gear;
-      dress.needsUpdate = true;
     },
     drench(i, wet, foam, damp) {
       const k = (i * PLACES + 10) * 4;

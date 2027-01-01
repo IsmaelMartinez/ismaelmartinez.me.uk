@@ -4,8 +4,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, PODS, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place } from '../../src/games/grandprix/arrival';
 import { createTroupe, loadShapes, WIDE, type Figure } from '../../src/games/grandprix/gl/figure';
-import { driverLook, helmeted, lookOf } from '../../src/games/grandprix/gl/looks';
-import { DRIVERS } from '../../src/games/grandprix/teams';
+import { lookOf } from '../../src/games/grandprix/gl/looks';
 
 const BONES = ['hips', 'chest', 'head', 'upper.L', 'fore.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upper.R', 'fore.R', 'hand.R', 'thigh.R', 'shin.R', 'foot.R'];
 const PARTS = ['foot.L', 'foot.R', 'hand.L', 'hand.R', 'head'] as const;
@@ -47,8 +46,8 @@ function played(p: Arrival, say: Said): void {
 }
 const cast: [string, Arrival][] = [];
 for (let k = 0; k < 24; k++) {
-  const [place, crowned] = [[1, false], [2, false], [1, true], [3, false]][k % 4] as [Place, boolean];
-  cast.push([`${k} place ${place}${crowned ? ' crowned' : ''}`, createArrival(k * 7919 + 3, place, crowned, PODS[k % 8])]);
+  const place = [1, 2, 1, 3][k % 4] as Place;
+  cast.push([`${k} place ${place}`, createArrival(k * 7919 + 3, place, PODS[k % 8])]);
 }
 
 describe('the arrival', () => {
@@ -161,26 +160,27 @@ describe('the arrival', () => {
   });
 
   it('is as long as it is worth, and never the same twice', () => {
-    const [win, second, title] = [createArrival(30, 1), createArrival(30, 2), createArrival(30, 1, true)].map(p => p.lasts);
+    const [win, second] = [createArrival(30, 1), createArrival(30, 2)].map(p => p.lasts);
     expect(second).toBeLessThan(6.5);
-    expect(win).toBeGreaterThan(second + 1.5);
-    expect(win).toBeLessThan(9);
-    expect(title).toBeGreaterThan(win + 2);
-    expect(title).toBeLessThan(12.5);
+    expect(win).toBeGreaterThan(second + 0.3);
+    expect(win).toBeLessThan(7.2);
     const told = Array.from({ length: 200 }, (_, k) => {
       const p = createArrival(k * 7919 + 3, 1);
       return [p.up, p.turns, p.before, p.far, ...p.mates.map(m => m.deed)].join();
     });
     expect(new Set(told).size).toBeGreaterThan(110);
-    for (const p of [createArrival(30, 1), createArrival(30, 1, true)]) shotsOf(p).slice(1).forEach((q, k) => expect(q.from - shotsOf(p)[k].from).toBeGreaterThan(0.6));
+    const shots = shotsOf(createArrival(30, 1));
+    shots.slice(1).forEach((q, k) => expect(q.from - shots[k].from).toBeGreaterThan(0.6));
   });
 });
 
 describe('who gets out of the car', () => {
-  it('is the same man under his helmet as takes it off at the podium, whoever won and whoever else is there', () => {
-    for (const d of DRIVERS) expect(helmeted(d, [1, 1, 0])).toEqual({ ...driverLook(d), cap: false, gloves: [1, 1, 0] });
+  it('is the same man as on the podium, in the same helmet, whoever won and whoever else is there', () => {
     // Nobody in that scene is given looks by his number in the crew but the crew.
-    const source = readFileSync(new URL('../../src/games/grandprix/gl/home.ts', import.meta.url), 'utf8');
-    expect(source).toMatch(/wear\(alone, 0, team, helmeted\(field\[mine\]\.entry\.driver/);
+    for (const scene of ['home', 'podium']) {
+      const source = readFileSync(new URL(`../../src/games/grandprix/gl/${scene}.ts`, import.meta.url), 'utf8');
+      expect(source).toMatch(/helmeted\((field\[mine\]\.entry\.)?driver, \[.*\], Boolean\(helmet\)\)/);
+      expect(source).toMatch(/wornOn\(helmet/);
+    }
   });
 });

@@ -1,12 +1,11 @@
 /**
- * What the podium is built of and what each circuit has made of it: the steps with their stairs, the two halves of the wall behind them, the poles, and a
+ * What the podium is built of and what each circuit has made of it: the steps with their stairs, the two halves of the wall behind them, and a
  * dressing of its own for every place. One shape with its colours in it, one sheet of words, and no more draws than that.
  */
 import * as THREE from 'three';
 import type { CircuitId } from '../circuits';
 import { DEEP, STAIRS, STEPS } from '../ceremony';
 import { lot } from '../claps';
-import { POLES } from './feastfilms';
 
 /** What stands about: flowers in boxes, a striped awning over the back, a steel arch with pennants, clipped trees in tubs, a balustrade, straw bales, lanterns on a string. */
 type Prop = 'flowers' | 'awning' | 'arch' | 'tubs' | 'balustrade' | 'bales' | 'lanterns';
@@ -87,15 +86,11 @@ export function buildStage(d: Dressing, lite: boolean, low: (x: number, z: numbe
     rod(V(x1, 0.1, -0.6), V(x1, 0.95, -0.6), 0.02, steel);
     rod(V(x0, h + 0.92, -0.6), V(x1, 0.95, -0.6), 0.022, steel);
   });
-  // ---- what holds the wall up, and the poles for the flags
+  // ---- what holds the wall up
   for (const side of [-1, 1]) for (const q of [WALL.from, WALL.to]) box(0.09, WALL.top + 0.08, 0.09, side * q, WALL.top / 2, WALL.z - 0.06, '#24262b');
   for (const side of [-1, 1]) {
     box(WALL.to - WALL.from + 0.12, 0.07, 0.1, (side * (WALL.from + WALL.to)) / 2, WALL.top + 0.035, WALL.z - 0.044, d.stripe);
     box(WALL.to - WALL.from, WALL.top - 0.7, 0.05, (side * (WALL.from + WALL.to)) / 2, 0.7 + (WALL.top - 0.7) / 2, WALL.z - 0.03, '#24262b');
-  }
-  for (const p of POLES) {
-    rod(V(p.x, 0, -2.75), V(p.x, p.top + 0.12, -2.75), 0.028, '#d6d6d2');
-    put(new THREE.SphereGeometry(0.06, 8, 6).translate(p.x, p.top + 0.16, -2.75), '#c99a2c');
   }
   // ---- and what this place has made of it
   const bush = (x: number, y: number, z: number, r: number, colour: string, seed: number): void => {
@@ -121,7 +116,7 @@ export function buildStage(d: Dressing, lite: boolean, low: (x: number, z: numbe
       }
     },
     awning() {
-      // One over the stairs on either side, for the flags want the sky between them.
+      // One over the stairs on either side, with the sky between them.
       const n = lite ? 4 : 6;
       const [from, to] = [2.95, 5.35];
       const w = (to - from) / n;

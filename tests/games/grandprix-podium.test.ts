@@ -2,16 +2,15 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { wrapHelmet } from '../../src/games/grandprix/gl/helmets';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3 } from '../../src/games/grandprix/gl/figure';
-import { driverLook, type Look } from '../../src/games/grandprix/gl/looks';
-import { celebrates as does, createCeremony, CUPS, hushOf, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
+import { driverLook, helmeted, type Look } from '../../src/games/grandprix/gl/looks';
+import { celebrates as does, createCeremony, CUPS, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
 import { cheers, createFans, homesOf, HOSTS, placesOf } from '../../src/games/grandprix/fans';
 import { between, HEARD, noiseOf } from '../../src/games/grandprix/feastsound';
 import { CAR, picture } from '../../src/games/grandprix/gl/feastfilms';
 import { createShower } from '../../src/games/grandprix/gl/shower';
 import { DRESSINGS } from '../../src/games/grandprix/gl/staging';
-import { createPodium, helmetIn, RIM, shellOf } from '../../src/games/grandprix/gl/podium';
+import { createPodium, helmetIn, wornOn } from '../../src/games/grandprix/gl/podium';
 import type { Racer } from '../../src/games/grandprix/race';
 import { DRIVERS, TEAM_IDS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
@@ -32,10 +31,8 @@ const SEEDS = [1, 2, 3, 6];
 /** Three of the others, a rival beaten by a length, a climb from the back to third, and a title. */
 const TOLD: Partial<Story>[] = [{}, { mine: 0, rival: 1, gap: 0.5, duel: -1 }, { mine: 2, gained: 9 }, { mine: 0, rival: 2, title: true }];
 const PLANS = SEEDS.map((s, k) => createCeremony(s, { ...PLAIN, ...TOLD[k] }));
-/** Whether the winner has an arm up against it. */
-const guards = (t: number, c: Ceremony): boolean => c.parts[0].guards.at(t) > 0.01;
 /** The whole of it, and as much of the rest. */
-const ALL = Array.from({ length: 60 * 92 }, (_, k) => k / 60);
+const ALL = Array.from({ length: 60 * 40 }, (_, k) => k / 60);
 
 describe('what the three of them do', () => {
   it('puts nobody and nothing anywhere else from one picture to the next, the seam included', () => {
@@ -58,23 +55,6 @@ describe('what the three of them do', () => {
       expect(jumps.slice(0, 20)).toEqual([]);
     }
   });
-  it('gives the winner a hand each, both of them in the same place, and nobody a hand that is full', () => {
-    for (const plan of PLANS) {
-      const shaken = [0, 0];
-      for (const t of ALL) for (const n of [1, 2]) {
-        const [a, b] = [does(plan, 0, t), does(plan, n, t)];
-        if (gap(a.pose.right, b.pose.right) > 0.001) continue;
-        // Reached for, while they are still coming.
-        if (Math.abs(a.pose.x - b.pose.x) > 1.4) continue;
-        shaken[n - 1]++;
-        // He has set the big one down for it, and the other's is by the ear in his left.
-        expect(gap(a.pose.right, a.cup.at)).toBeGreaterThan(0.45);
-        expect(gap(b.pose.left, b.cup.at)).toBeLessThan(0.36);
-        expect(Math.hypot(a.pose.x - b.pose.x, a.pose.z - b.pose.z)).toBeLessThan(1.45);
-      }
-      for (const n of shaken) expect(n / 60).toBeGreaterThan(1);
-    }
-  });
   it('hardly ever has the three of them with their arms alike while their cups are up', () => {
     for (const plan of PLANS) {
       let [same, all] = [0, 0];
@@ -88,25 +68,25 @@ describe('what the three of them do', () => {
       expect(same / all).toBeLessThan(0.35);
     }
   });
-  it('opens three bottles, each in the hands of whoever sprays, and not until the hands are shaken', () => {
+  it('opens three bottles, each in the hands of whoever sprays, and not until the cups have been up', () => {
     for (const plan of PLANS) for (const n of [0, 1, 2]) {
       const opens = ALL.filter(t => does(plan, n, t).bottle.open > 0.5);
-      expect(opens[0]).toBeGreaterThan(plan.shakes[1].to);
-      expect(opens.length / 60).toBeGreaterThan(5);
+      expect(opens[0]).toBeGreaterThan(plan.lifts[0] + 3);
+      expect(opens.length / 60).toBeGreaterThan(2);
       for (const t of opens) {
         const { pose, bottle } = does(plan, n, t);
         const neck = bottle.at.map((v, q) => v + bottle.way[q] * 0.31) as P3;
         expect(gap(neck, pose.right)).toBeLessThan(0.02);
-        // His left is under it, unless he has it before his eyes.
-        if (n || !guards(t, plan)) expect(gap(bottle.at, pose.left)).toBeLessThan(0.08);
+        // His left is under it.
+        expect(gap(bottle.at, pose.left)).toBeLessThan(0.08);
       }
     }
   });
-  it('shows each of them by himself on an upright screen, all three at once on a wide one, and no picture for longer than six seconds', () => {
+  it('shows whoever it is about by himself on an upright screen, all three at once on a wide one, and no picture for longer than six seconds', () => {
     for (const plan of PLANS) {
-      const run = (tall: boolean): string[] => Array.from({ length: plan.shakes[1].to * 20 }, (_, k) => shotOf(plan, k / 20, tall) as string).filter((s, k, all) => !k || s !== all[k - 1]);
-      expect(run(true)).toEqual(expect.arrayContaining(['flags', 'given', 'one', 'two', 'three', 'hand2', 'hand3']));
-      expect(run(false)).toEqual(expect.arrayContaining(['flags', 'given', 'over', 'close']));
+      const run = (tall: boolean): string[] => Array.from({ length: Math.floor(plan.from * 20) }, (_, k) => shotOf(plan, k / 20, tall) as string).filter((s, k, all) => !k || s !== all[k - 1]);
+      expect(run(true)).toEqual(expect.arrayContaining(['given', ['one', 'two', 'three'][Math.max(0, plan.story.mine)], 'bottles']));
+      expect(run(false)).toEqual(expect.arrayContaining(['given', 'over', 'close', 'bottles']));
       for (const tall of [false, true]) for (let t = 0; t < plan.until; t += 0.25) {
         const { what, from, to } = shotAt(plan, t, tall);
         expect(to - from, `${what} at ${from}`).toBeLessThanOrEqual(6);
@@ -116,14 +96,17 @@ describe('what the three of them do', () => {
   });
   it('is another ceremony for another race, and the same one for the same', () => {
     const plans = Array.from({ length: 24 }, (_, k) => createCeremony(1000 + k));
-    // What is done, and in which order, in the first minute of it.
+    // What is done, and in which order, in the whole of it.
     expect(new Set(plans.map(p => p.told.slice(0, 7).join())).size).toBeGreaterThan(14);
     for (const [k, p] of plans.entries()) {
       const next = plans[(k + 1) % plans.length];
-      for (const n of [0, 1, 2]) {
-        const apart = ALL.filter((t, q) => q % 30 === 0 && t > 5 && t < 45).map(t => gap(does(p, n, t).pose.right ?? [0, 0, 0], does(next, n, t).pose.right ?? [0, 0, 0]));
-        expect(apart.filter(d => d > 0.1).length / apart.length).toBeGreaterThan(0.3);
-      }
+      // Short as it is, each of the three has a hand somewhere else for a good part of it.
+      const apart = [0, 1, 2].map(n => {
+        const all = ALL.filter((t, q) => q % 30 === 0 && t > p.lifts[0] + 1 && t < p.from);
+        return all.filter(t => (['left', 'right'] as const).some(h => gap(does(p, n, t).pose[h] ?? [0, 0, 0], does(next, n, t).pose[h] ?? [0, 0, 0]) > 0.1)).length / all.length;
+      });
+      expect((apart[0] + apart[1] + apart[2]) / 3, apart.join()).toBeGreaterThan(0.3);
+      expect(Math.min(...apart), apart.join()).toBeGreaterThan(0.12);
       expect(does(createCeremony(1000 + k), 0, 20)).toEqual(does(p, 0, 20));
     }
   });
@@ -139,8 +122,8 @@ describe('what the three of them do', () => {
           return !bottle.open && up < 0.05 && low(p.left) && low(p.right) && p.hip > 0.86 && p.y < STEPS[n].h + 0.05 && (p.run ?? 0) < 0.12 && p.lean < 0.3;
         });
         all++;
-        // For the flags they are meant to.
-        if (idle && t > plan.flags[1]) waited++;
+        // For their cups they are meant to.
+        if (idle && t > plan.lifts[0]) waited++;
         else since = t;
         if (t - since > longest) [longest, when] = [t - since, t];
       }
@@ -154,7 +137,7 @@ describe('what the three of them do', () => {
       // Up for the cup and for the bottles, wherever in this ceremony those come.
       // The winner may kiss his first.
       for (const t of plan.lifts.filter(t => t < plan.until - 5)) expect(Math.max(...[1.5, 2.5, 3.5].map(d => at(t + d))), `cup at ${t}`).toBeGreaterThan(0.9);
-      for (const [from, to] of plan.showers) expect(at((from + to) / 2), `bottle at ${from}`).toBeGreaterThan(0.85);
+      for (const [from, to] of plan.wars) expect(at((from + to) / 2), `bottle at ${from}`).toBeGreaterThan(0.85);
       // Down again between, where nothing is done for them, and never from one picture to the next.
       const all = Array.from({ length: Math.floor(plan.until * 10) }, (_, k) => at(k / 10));
       expect(Math.min(...all.slice(20))).toBeLessThan(0.45);
@@ -163,7 +146,7 @@ describe('what the three of them do', () => {
       expect(quiet).toBeGreaterThan(0.12);
       expect(quiet).toBeLessThan(0.75);
     }
-    const when = (plan: Ceremony): string => Array.from({ length: 60 }, (_, t) => (stirOf(plan, t) > 0.7 ? 1 : 0)).join('');
+    const when = (plan: Ceremony): string => Array.from({ length: 200 }, (_, t) => (stirOf(plan, t / 5) > 0.7 ? 1 : 0)).join('');
     expect(new Set(PLANS.map(when)).size).toBe(PLANS.length);
   });
   it('leaves nobody standing about with nothing to do', () => {
@@ -172,15 +155,14 @@ describe('what the three of them do', () => {
       let was = does(plan, n, 1.5).pose;
       for (const t of ALL) {
         if (t > plan.from) continue;
-        // They stand to attention for the flags.
-        if (t < Math.max(1.5, plan.flags[1])) {
+        // Until then they wait for their cups.
+        if (t < plan.lifts[0]) {
           [since, was] = [t, does(plan, n, t).pose];
           continue;
         }
         const { pose } = does(plan, n, t);
         const moved = Math.max(...(['left', 'right'] as const).map(k => gap(pose[k] ?? [pose.x, 1, 0], was[k] ?? [was.x, 1, 0])), Math.hypot(pose.x - was.x, pose.z - was.z), Math.abs(pose.hip - was.hip) * 2);
-        // With his arms round the other two he has something to do.
-        if (moved > 0.12 || plan.photos.some(([a, b]) => t > a && t < b)) [since, was] = [t, pose];
+        if (moved > 0.12) [since, was] = [t, pose];
         if (t - since > longest) [longest, when] = [t - since, t];
       }
       expect(longest, `${n}, ${when}`).toBeLessThan(6.5);
@@ -189,56 +171,18 @@ describe('what the three of them do', () => {
 });
 
 describe('what a ceremony is made of', () => {
-  const many = Array.from({ length: 12 }, (_, k) => createCeremony(400 + 61 * k, { ...PLAIN, ...TOLD[k % 4], brief: k % 5 === 4 }));
-  it('begins with a helmet that comes off by hand and goes nowhere by itself', () => {
-    for (const plan of many) for (const n of [0, 1, 2]) {
-      let was = does(plan, n, 0);
-      const jumps: string[] = [];
-      let set = 0;
-      for (let t = 1 / 60; t < plan.press + 3; t += 1 / 60) {
-        const now = does(plan, n, t);
-        const { lid, pose } = now;
-        if (lid.off > 0 && was.lid.off > 0 && gap(lid.at, was.lid.at) > 0.09) jumps.push(`${n} at ${t.toFixed(2)}: ${gap(lid.at, was.lid.at).toFixed(2)}`);
-        const s = STEPS[n];
-        const lies = Math.abs(lid.at[1] - s.h) < 0.06 && Math.abs(lid.at[0] - s.x) < s.w / 2 && Math.abs(lid.at[2]) < 0.75;
-        const held = [pose.left, pose.right].filter(h => gap(h, lid.at) < 0.3).length;
-        const worn = lid.off < 0.25;
-        if (n === plan.story.mine ? !worn && !lies && !held : !lies && !held) jumps.push(`${n} alone at ${t.toFixed(2)}: ${lid.off.toFixed(2)}`);
-        if (lies) set++;
-        // Nobody drinks through one, and nobody has a cap on over it.
-        if (worn && n === plan.story.mine) expect(now.cap.on).toBeLessThan(0.5);
-        was = now;
-      }
-      expect(jumps.slice(0, 5)).toEqual([]);
-      expect(set).toBeGreaterThan(120);
-    }
-    // The player's own is on when he comes up, and off well before he has anything to lift.
-    for (const plan of many.filter(p => p.story.mine >= 0)) {
-      const { mine } = plan.story;
-      expect(does(plan, mine, plan.parts[mine].arrives).lid.off).toBeLessThan(0.05);
-      expect(does(plan, mine, plan.lifts[0]).lid.off).toBeGreaterThan(0.95);
-    }
-  });
-  it('has the three flags up before the cups, while they stand still, and everything there is in a minute and a half', () => {
+  const many = Array.from({ length: 12 }, (_, k) => createCeremony(400 + 61 * k, { ...PLAIN, ...TOLD[k % 4] }));
+  it('has the cups up within eight seconds, the bottles open once, and is at rest in little more than twenty', () => {
     for (const plan of many) {
-      expect(plan.lifts[0]).toBeLessThan(plan.story.brief ? 11 : 16.5);
-      expect(plan.from).toBeGreaterThan(50);
-      expect(plan.from).toBeLessThan(95);
-      const [from, to] = plan.flags;
-      if (plan.story.brief) {
-        expect(to).toBe(0);
-        continue;
-      }
-      expect(to - from).toBeGreaterThan(3);
-      expect(plan.lifts[0]).toBeGreaterThan(to);
-      expect(hushOf(plan, (from + to) / 2)).toBeLessThan(0.35);
-      expect(hushOf(plan, plan.lifts[0] + 1)).toBe(1);
-      for (const n of [0, 1, 2]) {
-        const [a, b] = [from + 0.6, to - 0.3].map(t => does(plan, n, t).pose);
-        expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeLessThan(0.05);
-      }
+      expect(plan.lifts).toHaveLength(1);
+      expect(plan.lifts[0]).toBeLessThan(8);
+      expect(plan.wars).toHaveLength(1);
+      expect(plan.from).toBeGreaterThan(18);
+      expect(plan.from).toBeLessThan(23);
+      // After that nothing is sprayed, opened or thrown again, however long somebody looks on.
+      for (let t = plan.from; t < plan.until + 40; t += 0.25) expect([0, 1, 2].some(n => does(plan, n, t).bottle.open > 0)).toBe(false);
+      expect(plan.cues.every(q => q.at < plan.from)).toBe(true);
     }
-    expect(new Set(many.map(p => p.closer.what)).size).toBeGreaterThan(2);
   });
   it('aims the foam at a face, wets the winner and pays the other two back', () => {
     const share: number[] = [];
@@ -352,7 +296,7 @@ describe('those at the foot of it', () => {
       }
     }
   });
-  it('never stand still for longer than a moment, but for whoever films, folds his arms or waits for the flags', () => {
+  it('never stand still for longer than a moment, but for whoever films, folds his arms or waits for the cups', () => {
     for (const { plan, fans, spots } of crews) {
       let [still, all] = [0, 0];
       fans.forEach((f, n) => {
@@ -362,7 +306,7 @@ describe('those at the foot of it', () => {
           const now = cheers(plan, fans, spots, n, t);
           const what = f.turns.filter(q => q.from <= t).at(-1)!.what;
           const moved = Math.max(gap(now.left, was.left) % 9, gap(now.right, was.right) % 9, Math.abs(now.y - was.y), Math.hypot(now.x - was.x, now.z - was.z));
-          if (moved > 0.03 || now.films || what === 'folds' || now.fold || t < plan.flags[1] + 0.5) [since, was] = [t, now];
+          if (moved > 0.03 || now.films || what === 'folds' || now.fold || t < plan.lifts[0]) [since, was] = [t, now];
           all++;
           if (t - since > 1.5) still++;
         }
@@ -416,8 +360,8 @@ describe('those at the foot of it', () => {
       }
     });
     expect(jumps.slice(0, 6)).toEqual([]);
-    for (let t = 2; t < 50; t++) kinds += new Set(fans.map(f => f.turns.filter(q => q.from <= t).at(-1)!.what)).size;
-    expect(kinds / 48).toBeGreaterThan(4);
+    for (let t = 2; t < 40; t++) kinds += new Set(fans.map(f => f.turns.filter(q => q.from <= t).at(-1)!.what)).size;
+    expect(kinds / 38).toBeGreaterThan(4);
   });
 });
 
@@ -446,16 +390,11 @@ describe('on the figures', () => {
     const v = wrist.clone().addScaledVector(along, 0.09).addScaledVector(palm, 0.028);
     return side === 'L' ? v : v.setX(-v.x);
   };
-  it.each([0, 3])('has palm in palm, and every cup and bottle in the hand that is said to have it, %i', k => {
-    let [shaken, off, inside] = [0, 0, 9];
+  it.each([0, 3])('has every cup and bottle in the hand that is said to have it, %i', k => {
+    let off = 0;
     const lost: string[] = [];
     drawn((t, at, w) => {
       const p = [0, 1, 2].map(n => at(n, 'hand.R', palm('R')));
-      for (const n of [1, 2]) if (gap(w[0].pose.right, w[n].pose.right) < 0.001 && p[0].distanceTo(p[n]) < 0.035) {
-        shaken++;
-        // Clear of every cup's bowl, its middle and the hand's own breadth.
-        for (const v of w) if (v.cup.at[1] < p[n].y + 0.1) inside = Math.min(inside, Math.hypot(p[n].x - v.cup.at[0], p[n].z - v.cup.at[2]));
-      }
       w.forEach((v, n) => {
         if (v.bottle.open > 0.6) off = Math.max(off, p[n].distanceTo(new THREE.Vector3(...v.bottle.at).addScaledVector(new THREE.Vector3(...v.bottle.way), 0.31)));
         // Up over the head it is in his outer hand by the ear.
@@ -467,9 +406,7 @@ describe('on the figures', () => {
         }
       });
     }, PLANS[k]);
-    expect(shaken / 60).toBeGreaterThan(1.1);
     expect(off).toBeLessThan(0.06);
-    expect(inside).toBeGreaterThan(0.25);
     expect(lost).toEqual([]);
   });
   it.each([0, 1, 3])('keeps the foot of a cup out of the arm that holds it up, and everybody on the podium, %i', k => {
@@ -482,11 +419,10 @@ describe('on the figures', () => {
         const v = w[n];
         for (const s of ['foot.L', 'foot.R'] as const) {
           const foot = at(n, s, figure.rest[s].from);
-          // On his own step, or for the photograph on the winner's; and while he goes from one to the other he is off the ground.
+          // On his own step.
           const own = n === 0 ? [-0.92, 0.92] : n === 1 ? [-2.9, -0.95] : [0.95, 2.9];
-          const flies = plan.parts[n].leaps.some(l => l.rise && t > l.at - 0.05 && t < l.at + l.long + 0.05);
-          const [from, to] = flies ? [-3, 3] : v.pose.y - STEPS[n].h > 0.2 && n ? [-0.92, 0.92] : own;
-          if (t < Math.max(...plan.parts.map(p => p.arrives)) + 0.5 || t > plan.closer.from) continue;
+          const [from, to] = own;
+          if (t < Math.max(...plan.parts.map(p => p.arrives)) + 0.5) continue;
           if (foot.x < from || foot.x > to || Math.abs(foot.z) > 0.68) off.push(`${n} at ${t.toFixed(2)}: ${foot.x.toFixed(2)} ${foot.z.toFixed(2)}`);
         }
         // Whoever has the player's helmet on is that much wider: sixteen centimetres from the middle of it, bowl and foot alike.
@@ -513,7 +449,7 @@ describe('on the figures', () => {
   });
 });
 
-describe('whose helmets those are', () => {
+describe('the helmet of whoever is the player', () => {
   /** Cars with a helmet in each, as `cars.ts` leaves them: near, and a poorer one for farther off. */
   const cars = [0, 1, 2].map(k => {
     const car = new THREE.Group();
@@ -521,55 +457,47 @@ describe('whose helmets those are', () => {
     const paint = new THREE.MeshStandardMaterial({ name: k === 1 ? 'lid-still' : 'lid', userData: { coat: { of: 'lid' } } });
     const [near, far] = [new THREE.SphereGeometry(0.13), new THREE.SphereGeometry(0.13, 6, 4)].map(g => new THREE.Mesh(g.translate(-0.1, 0.743, 0), paint));
     car.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ name: 'trim' })), new THREE.Group().add(near), far);
-    return { car, near, k };
+    return { car, near };
   });
   const field = (mine: number): Racer[] => [0, 1, 2].map(k => ({ entry: { team: TEAM_IDS[k], driver: k === mine ? { ...DRIVERS[0], id: 'you' } : DRIVERS[k + 1] } })) as unknown as Racer[];
-  const named = (g: THREE.Object3D, name: string): THREE.Mesh[] => g.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.name === name);
 
-  it('stands beside each of them the one out of his own car, and throws none of it away', () => {
+  it('is a closed one in every picture of him, whoever drives', () => {
+    // A figure with a helmet on has no head drawn at all, so there is no face to be seen past it.
+    for (const d of DRIVERS) for (const own of [true, false]) expect(helmeted(d, [1, 1, 0], own)).toMatchObject({ helmet: true, cap: false, own });
+  });
+  it.each([0, 1, 2])('is the one out of his own car, on his head from the stairs to the end, and is given back whole, step %i', step => {
     let gone = 0;
     for (const { near } of cars) for (const o of [near.geometry, near.material as THREE.Material]) (o as THREE.BufferGeometry).addEventListener('dispose', () => void gone++);
-    const top = [2, 0, 1];
-    const podium = createPodium(buildTrack('montmelo'), figure, new THREE.Vector3(0.4, 0.8, 0.3), field(1), 1, top, 'x', 1, {}, k => helmetIn(cars[k].car));
-    const lids = named(podium.group, 'helmet');
-    expect(lids.map(o => o.geometry)).toEqual([cars[2], cars[0]].map(c => c.near.geometry));
-    expect(lids.map(o => o.material)).toEqual([cars[2], cars[0]].map(c => c.near.material));
-    // Carried up by their owners, and set down beside them.
-    for (let k = 0; k < 60 * 20; k++) podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
-    lids.forEach((o, n) => {
-      o.updateMatrixWorld();
-      const low = new THREE.Vector3(...RIM).applyMatrix4(o.matrix);
-      const step = STEPS[n];
-      expect(low.y).toBeCloseTo(step.h + 0.02, 1);
-      expect(Math.abs(low.x - step.x)).toBeLessThan(step.w / 2);
-      expect(Math.abs(low.z)).toBeLessThan(0.7);
-      // Its face is towards whoever is looking.
-      expect(new THREE.Vector3(1, 0, 0).transformDirection(o.matrix).z).toBeGreaterThan(0.6);
-    });
-    // The player's own is one that can be taken off, in the same paint.
-    const [worn] = podium.group.children.filter(o => o.name === 'worn');
-    expect((worn.children[0] as THREE.Mesh).material).toBe(cars[1].near.material);
+    const top = [0, 2];
+    top.splice(step, 0, 1);
+    const podium = createPodium(buildTrack('montmelo'), figure, new THREE.Vector3(0.4, 0.8, 0.3), field(1), 1, top, 'x', 3, {}, helmetIn(cars[1].car));
+    const helmets = podium.group.children.filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && ['worn', 'helmet', 'cap'].includes(o.name));
+    expect(helmets).toHaveLength(1);
+    expect(helmets[0].geometry).toBe(cars[1].near.geometry);
+    expect(helmets[0].material).toBe(cars[1].near.material);
+    const plan = createCeremony(3, { ...PLAIN, mine: step, tall: top.map(k => (k === 1 ? 1 : driverLook(field(1)[k].entry.driver).high!)) as [number, number, number] });
+    const middle = new THREE.Vector3();
+    let furthest = 0;
+    for (let k = 0; k < 60 * 30; k++) {
+      podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
+      expect(helmets[0].visible).toBe(true);
+      const { pose } = does(plan, step, (k + 1) / 60);
+      middle.set(-0.0985, 0.7435, 0).applyMatrix4(helmets[0].matrix);
+      if (k > 30) furthest = Math.max(furthest, Math.hypot(middle.x - pose.x, middle.z - pose.z));
+      expect(middle.y - pose.y).toBeGreaterThan(0.75);
+    }
+    expect(furthest).toBeLessThan(0.75);
     podium.dispose();
     expect(gone).toBe(0);
   });
-
-  it('lays the sheet round the one that is worn as it lies round the one in the car', () => {
-    const [worn, car] = [shellOf(), wrapHelmet(new THREE.SphereGeometry(1, 48, 32))];
-    const at = (g: THREE.BufferGeometry, way: THREE.Vector3): THREE.Vector2 => {
-      g.computeBoundingBox();
-      const mid = new THREE.Vector3(0, 1.665, 0.015).multiplyScalar(g === worn ? 1 : 0);
-      const [p, uv, q] = [g.getAttribute('position'), g.getAttribute('uv'), new THREE.Vector3()];
-      let [best, found] = [-9, 0];
-      for (let i = 0; i < p.count; i++) {
-        const near = q.fromBufferAttribute(p, i).sub(mid).divide(g === worn ? new THREE.Vector3(0.138, 0.146, 0.158) : new THREE.Vector3(1, 1, 1)).dot(way);
-        if (near > best && uv.getY(i) < 0.75) [best, found] = [near, i];
-      }
-      return new THREE.Vector2(uv.getX(found), uv.getY(found));
-    };
-    // The ears, the back of the neck beside the seam, the brow: ahead is x in the car and z on a figure.
-    for (const [x, y, z] of [[0, 0.2, 1], [0, 0.2, -1], [-0.8, 0.1, 0.6], [-0.8, 0.1, -0.6], [0.7, 0.7, 0]]) {
-      const way = new THREE.Vector3(x, y, z).normalize();
-      expect(at(worn, new THREE.Vector3(-way.z, way.y, way.x)).distanceTo(at(car, way)), `${x} ${y} ${z}`).toBeLessThan(0.09);
+  it('faces the way he does, and can be read in a scene that is mirrored', () => {
+    const it = helmetIn(cars[1].car)!;
+    for (const mirrored of [false, true]) {
+      const { mesh, follow } = wornOn(it, mirrored);
+      follow(new THREE.Matrix4());
+      // Ahead is along x in the car and along z on a figure.
+      expect(new THREE.Vector3(1, 0, 0).transformDirection(mesh.matrix).z).toBeCloseTo(1);
+      expect(Math.sign(mesh.matrix.determinant())).toBe(mirrored ? -1 : 1);
     }
   });
 });
@@ -583,7 +511,7 @@ describe('through the cameras', () => {
         const far = Math.hypot(...p.from.map((v, i) => v - p.to[i]));
         // How much of the height of the screen somebody of 1.8 m takes where the picture is looking.
         const high = 1.8 / (2 * far * Math.tan((p.fov * Math.PI) / 360));
-        if (high < 0.28 && !['wide', 'flags'].includes(p.what)) small.push(`${p.what} at ${t}: ${high.toFixed(2)}`);
+        if (high < 0.28 && p.what !== 'wide') small.push(`${p.what} at ${t}: ${high.toFixed(2)}`);
         expect(p.from.every(Number.isFinite) && p.from[1] > 1).toBe(true);
       }
       expect(small.slice(0, 6)).toEqual([]);
@@ -621,18 +549,6 @@ describe('through the cameras', () => {
     expect(longest[12], where).toBeLessThan(9);
     expect(longest[23], where).toBeLessThan(14);
   });
-  it('never has the winner sitting or carried with his back to a picture of his crew', () => {
-    const wrong: string[] = [];
-    let carried = 0;
-    for (let k = 0; k < 40; k++) {
-      const plan = createCeremony(k * 7919 + 13, { ...PLAIN, mine: 0, title: k % 4 === 0 });
-      if (!['sits', 'shoulders'].includes(plan.closer.what)) continue;
-      carried++;
-      for (const tall of [false, true]) for (let t = plan.closer.from; t < plan.until; t += 0.5) if (shotOf(plan, t, tall) === 'crew') wrong.push(`${k} at ${t}`);
-    }
-    expect(carried).toBeGreaterThan(12);
-    expect(wrong).toEqual([]);
-  });
   it.each([[16 / 9, 0], [16 / 9, 1], [16 / 9, 3], [390 / 844, 0], [390 / 844, 2]])('keeps every cup off every face in the close pictures, %f, %i', (aspect, which) => {
     const plan = PLANS[which];
     const t = buildTrack('montmelo');
@@ -646,13 +562,13 @@ describe('through the cameras', () => {
     };
     const hidden: string[] = [];
     let close = 0;
-    for (let k = 0; k < 60 * 70; k++) {
+    for (let k = 0; k < 60 * 30; k++) {
       podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
       podium.view(camera);
       camera.updateMatrixWorld();
       const now = k / 60;
       const shot = shotOf(plan, now, aspect < 1);
-      if (!['one', 'two', 'three', 'close', 'hand2', 'hand3', 'hit', 'photo'].includes(shot)) continue;
+      if (!['one', 'two', 'three', 'close', 'hit'].includes(shot)) continue;
       close++;
       for (const n of [0, 1, 2]) {
         const w = does(plan, n, now + 1 / 60);
@@ -687,7 +603,7 @@ describe('through the cameras', () => {
     const camera = new THREE.PerspectiveCamera(40, aspect);
     const p = new THREE.Vector3();
     let [pictures, side, low] = [0, 0, 9];
-    for (let k = 1; k < 60 * 56; k++) {
+    for (let k = 1; k < 60 * 24; k++) {
       podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
       podium.view(camera);
       camera.updateMatrixWorld();
@@ -710,7 +626,7 @@ describe('through the cameras', () => {
     expect(low).toBeGreaterThan(-0.92);
   });
 
-  it.each([390 / 844, 390 / 660])('does not cut the winner\'s cup with the edge of the picture while hands are shaken on an upright phone, %f, nor the player\'s car before that', aspect => {
+  it.each([390 / 844, 390 / 660])('has the player\'s car whole in the first picture on an upright phone, %f', aspect => {
     const which: number = 1;
     const plan = PLANS[which];
     const field = [0, 1, 2].map(k => ({ entry: { team: TEAM_IDS[k], driver: DRIVERS[k + 1] } })) as unknown as Racer[];
@@ -719,28 +635,22 @@ describe('through the cameras', () => {
     const camera = new THREE.PerspectiveCamera(40, aspect);
     const p = new THREE.Vector3();
     const across = (x: number, y: number, z: number): number => podium.group.localToWorld(p.set(x, y, z)).project(camera).x;
-    let shakes = 0;
-    for (let k = 1; k < 60 * 45; k++) {
+    let pictures = 0;
+    for (let k = 1; k < 60 * 3; k++) {
       podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
       podium.view(camera);
       camera.updateMatrixWorld();
       if ([-0.04, 0, 0.04].some(d => shotOf(plan, k / 60 + d, true) !== shotOf(plan, k / 60, true))) continue;
       const shot = shotOf(plan, k / 60, true);
-      if (shot === 'hand2' || shot === 'hand3') {
-        shakes++;
-        const { at, turn } = does(plan, 0, k / 60).cup;
-        const { ear, up } = CUPS[0];
-        const ends = [ear, -ear].map(r => across(r * Math.cos(turn) + at[0], up + at[1], at[2] - r * Math.sin(turn)));
-        expect(Math.max(...ends) < 0.99 || Math.min(...ends) > 1, `${(k / 60).toFixed(2)}: ${ends}`).toBe(true);
-      }
       // From its nose to its tail, and large enough to be what the picture is about.
       if (shot === 'wide' && k > 60) {
+        pictures++;
         const [nose, tail] = [across(-1.25 - 2.3, 0.3, 3.1), across(-1.25 + 2.3, 0.3, 3.1)];
         expect(Math.max(-nose, tail), `${(k / 60).toFixed(2)}`).toBeLessThan(1.02);
         expect(tail - nose).toBeGreaterThan(1.2);
       }
     }
     podium.dispose();
-    expect(shakes / 60).toBeGreaterThan(1.5);
+    expect(pictures / 60).toBeGreaterThan(0.3);
   });
 });

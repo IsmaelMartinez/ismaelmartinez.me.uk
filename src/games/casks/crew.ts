@@ -554,9 +554,10 @@ export function dolors(m: Moment, bout?: Bout): Picture {
     skirts(sheet, hip);
   }
   const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: HandName) => {
-    const [x, y] = [near ? -9.5 : 9.5, up + 5];
+    // Leaning, they are a little higher, or the bar has the one underneath.
+    const [x, y] = [near ? -9.5 : 9.5, up + (m.sitting && m.arms === 'fold' && !bout ? 3 : 5)];
     const to: Spot = [x + hand[0], y + hand[1]];
-    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: to, sleeve: near ? RED_BLOUSE : FAR_RED, skin: HAM_SKIN, widths: [8, 6.8, 5.4], to: 0.25, grip, flip: grip !== 'hang' && hand[0] < 0, far: !near });
+    body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist: to, sleeve: near ? RED_BLOUSE : FAR_RED, skin: HAM_SKIN, widths: m.arms === 'fold' ? [8, 6, 5] : [8, 6.8, 5.4], to: m.arms === 'fold' ? 0.35 : 0.25, grip, flip: grip !== 'hang' && hand[0] < 0, far: !near });
     return to;
   };
   if (bout) {
@@ -574,18 +575,19 @@ export function dolors(m: Moment, bout?: Bout): Picture {
     return sheet.finish();
   }
   const polishing = m.arms === 'hold';
-  // Both hands on the bar, and leaning over it when it is between the two of them.
-  const leaning = m.sitting && m.arms === 'fold';
-  const planted = leaning || (m.sitting && m.arms === 'down');
-  const scolding = m.talking && !planted && m.arms !== 'up' && m.arms !== 'fold';
-  const [ne, nh, fe, fh] = leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const)
-    : m.arms === 'down' ? hangs(m, [-3.5, 8], [-1, 15], [3.5, 8], [1, 15]) : m.arms === 'fold' ? ([[-2, 11], [12, 11], [3, 8], [-11, 5]] as const) : REACH[m.arms];
-  const held: HandName = planted ? 'flat' : GRIPS[m.arms];
-  // Folded, or planted on the bar, they lie across her.
-  const across = leaning || m.arms === 'fold';
-  if (!polishing && !scolding && !across) arm(false, fe, fh, held);
+  // Arms folded, and leaning over the bar on them when it is between the two of them.
+  const folded = m.arms === 'fold';
+  const leaning = m.sitting && folded;
+  const planted = m.sitting && m.arms === 'down';
+  const scolding = m.talking && !planted && m.arms !== 'up' && !folded;
+  // Folded, the near arm is on top with its hand up on the other one, and the far arm goes under it and out of sight.
+  // The sleeves come further down then and the arms are slimmer, or the two are one patch of skin.
+  const [ne, nh, fe, fh] = leaning ? ([[-3, 9], [15, 7.5], [3, 10], [-17, 11]] as const) : folded ? ([[-3, 8.5], [16, 3.5], [3, 9], [-18, 8]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const)
+    : m.arms === 'down' ? hangs(m, [-3.5, 8], [-1, 15], [3.5, 8], [1, 15]) : REACH[m.arms];
+  const held: HandName = planted || folded ? 'flat' : GRIPS[m.arms];
+  if (!polishing && !scolding && !folded) arm(false, fe, fh, held);
   bodice(sheet, up, hip, leaning ? 1 : 0);
-  const under = across && !polishing ? arm(false, fe, fh, held) : null;
+  if (folded) arm(false, fe, fh);
   let rows = m.mouth ? over(DOLORS, 14, DOLORS_MOUTH[m.mouth]) : DOLORS;
   if (m.blink) rows = over(rows, 10, [rows[10].replace(/[lk]/g, 'S'), rows[11].replace(/[ek]/g, 'l')]);
   sheet.next();
@@ -608,11 +610,6 @@ export function dolors(m: Moment, bout?: Bout): Picture {
     body.hand(sheet, 'fist', [hx, hy], HAM_SKIN);
   } else {
     arm(true, ne, nh, held);
-    // Folded, the other hand comes out over the arm on top.
-    if (under && !leaning) {
-      sheet.piece();
-      body.hand(sheet, 'flat', under, HAM_SKIN);
-    }
   }
   return sheet.finish();
 }

@@ -3,7 +3,7 @@ import { oval, stroke, under, type Ctx } from './brush';
 import type { Act } from './acting';
 import { aloftPicture, type Aloft } from './aloft';
 import { hamish, nuria, piper } from './fiesta';
-import { boots, captain, dolors, fisher, quim } from './crew';
+import { boots, captain, CREW_CYCLE, dolors, fisher, quim } from './crew';
 import { avia, ferran, granny, lawyer } from './elders';
 import { FACES, HATS } from './faces';
 import { figure, headPaint, HELD, type Dressed, type Look, type Moment, type Pose } from './figure';
@@ -29,6 +29,8 @@ export interface PacoPose {
   /** Metres of road, in steps; nought when he stands. */
   stride: number;
   walking: boolean;
+  /** How much of a trot it is, which is how a long way is taken. */
+  run?: number;
   talking: boolean;
   /** 0 standing, 1 sitting on the sand. */
   sitting: boolean;
@@ -119,21 +121,21 @@ const HORNIST = { tall: 0.64, wide: 1.25, trunk: 'chain', top: ['#e0b04c', '#b98
 export const HAMISH = Object.fromEntries((['winds', 'heaves', 'lets', 'looks', 'covers'] as const).map(how => [how, { own: (m: Moment) => hamish(m, how), tall: 0.84, wide: 1.45 }])) as Record<'winds' | 'heaves' | 'lets' | 'looks' | 'covers', Look>;
 
 export const CAST = {
-  dolors: { own: dolors, tall: 0.74, wide: 1.5 },
-  quim: { own: quim, tall: 0.64, wide: 1.15 },
+  dolors: { own: dolors, tall: 0.74, wide: 1.5, step: CREW_CYCLE / 8 },
+  quim: { own: quim, tall: 0.64, wide: 1.15, step: CREW_CYCLE / 8 },
   granny: { own: granny, tall: 0.54, wide: 1.1 },
-  lawyer: { own: lawyer, tall: 0.56 },
+  lawyer: { own: lawyer, tall: 0.56, step: 5 },
   gerald: GERALD.shop,
-  hamish: { own: hamish, tall: 0.84, wide: 1.45 },
-  nuria: { own: nuria, tall: 0.5 },
+  hamish: { own: hamish, tall: 0.84, wide: 1.45, step: 8 },
+  nuria: { own: nuria, tall: 0.5, step: 5 },
   piper: { own: piper, tall: 0.62, wide: 1.1 },
   drummer: { tall: 0.6, trunk: 'tunic', top: ['#d9534a', '#a83a38'], trim: '#3f6a9c', buttons: '#f0c86a', legs: ['#3a3f52', '#2a2e3f'], shoes: '#241d28', hair: '#d9b060', face: 'mop', holds: 'drum' },
   horn: HORNIST,
   brolly: { ...HORNIST, holds: 'brolly' },
   avia: { own: avia, tall: 1.24, wide: 1.2 },
   ferran: { own: ferran, tall: 1.2 },
-  captain: { own: captain, tall: 0.66, wide: 1.35 },
-  fisher: { own: fisher, tall: 0.62, wide: 1.15 }
+  captain: { own: captain, tall: 0.66, wide: 1.35, step: CREW_CYCLE / 8 },
+  fisher: { own: fisher, tall: 0.62, wide: 1.15, step: CREW_CYCLE / 8 }
 } as const satisfies Record<string, Look>;
 
 /** Twelve people with somewhere to be. */

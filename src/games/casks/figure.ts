@@ -62,6 +62,8 @@ export interface Dressed extends Size {
 /** Whoever has a drawing of their own. */
 interface Drawn extends Size {
   own: (m: Moment) => Picture;
+  /** Half a step of their drawing, in pixels, for whoever walks. */
+  step?: number;
 }
 
 export type Look = Dressed | Drawn;
@@ -328,7 +330,7 @@ function lengths({ tall }: Size): { legs: number; back: number; step: number } {
 }
 
 /** How much road two steps cover, in units of a place, so that feet stay where they are put. */
-export const cycleOf = (look: Look): number => (look.own ? 39 : 8 * lengths(look).step);
+export const cycleOf = (look: Look): number => (look.own ? (look.step ? 8 * look.step : 39) : 8 * lengths(look).step);
 /** The stride of somebody who has walked so far. */
 export const strideOf = (look: Look, walked: number): number => (walked / cycleOf(look)) * Math.PI * 2;
 
@@ -340,11 +342,14 @@ export function gripOf(look: Dressed): readonly [number, number] {
 
 export interface Foot { x: number; up: number; as: 'flat' | 'toeup' | 'toedown' }
 
-/** One foot's place in its step: on the ground for one half, going back under them, and through the air for the other. */
-export function stepAt(u: number, step: number, lift: number): Foot {
+/**
+ * One foot's place in its step: on the ground for `on` of it, going back under them, and through the air for the rest.
+ * A walk is on for a half. Less than that is a run, with both feet off the ground in between.
+ */
+export function stepAt(u: number, step: number, lift: number, on = 0.5): Foot {
   const k = u % 1;
-  if (k < 0.5) return { x: step - k * 4 * step, up: 0, as: k < 0.06 ? 'toeup' : k > 0.4 ? 'toedown' : 'flat' };
-  const q = (k - 0.5) * 2;
+  if (k < on) return { x: step - (k / on) * 2 * step, up: 0, as: k < on * 0.12 ? 'toeup' : k > on * 0.8 ? 'toedown' : 'flat' };
+  const q = (k - on) / (1 - on);
   const up = Math.sin(q * Math.PI);
   // It trails a little as it passes the other, so that there are two of them to be seen.
   return { x: -step + q * q * (3 - 2 * q) * 2 * step - up * 3, up: up * lift, as: q < 0.7 ? 'toedown' : q > 0.8 ? 'toeup' : 'flat' };

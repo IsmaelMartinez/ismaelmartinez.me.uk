@@ -1,6 +1,6 @@
 /** What there is of the weekend out of doors: the hatch in the beach, the chair that goes with the wind, and a coat. */
 import { hash01 } from '../engine';
-import { captain } from './crew';
+import { captain, CREW_CYCLE } from './crew';
 import type { Look } from './figure';
 import { deckchair } from './beach';
 import { glow, oval, poly, slab, stroke, type Ctx } from './brush';
@@ -192,7 +192,7 @@ export function drawDug(ctx: Ctx, f: Frame, weatherwise: (draw: (c: Ctx) => void
 }
 
 /** The captain in what she packed: a coat that has not been worn since it was in the window of a shop. */
-export const COATED: Look = { own: m => captain(m, true), tall: 0.66, wide: 1.35 };
+export const COATED: Look = { own: m => captain(m, true), tall: 0.66, wide: 1.35, step: CREW_CYCLE / 8 };
 /** What she has on: that, wherever she is, from when it has been unpacked. */
 export const herLook = (s: Pick<Story, 'flags'>): Look => (s.flags.weekend ? COATED : CAST.captain);
 

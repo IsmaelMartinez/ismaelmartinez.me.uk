@@ -46,8 +46,10 @@ const APRON = body.matOf('#f4efe2', '#c6c9da');
 const STRIPE = body.matOf('#6a8cba', '#45608c');
 const CLOG = body.matOf('#6a443a', '#40282a');
 const WOOD = body.matOf('#96583c', '#6a3a28');
-/* The sole of a clog, as whoever comes in sees it. */
-const SOLE = ['.kkk.', 'klssk', 'klssk', 'klsdk', 'kdsdk', 'kdsdk', 'kdddk', '.kkk.'];
+/* A clog on its heel with its toe up, seen from the side: the leather of it, and the wood it stands on. */
+const UPPER = ['.kkkk', 'kllsk', 'klssk', 'klsdk', '.kksk', '..kdk', '...kk'];
+const SOLE = ['kk.', 'llk', 'lsk', 'lsk', 'lsk', 'ssk', 'kk.'];
+const BEECH = body.matOf('#d9a764', '#a8743f');
 /** Half a step of hers, which is what her skirt allows. */
 const STEP = 5;
 /* What is left of whatever it was dusted off. */
@@ -86,10 +88,12 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
   const far: Foot = walking ? stepAt(u + 0.5, STEP, 3) : { x: 6, up: 0, as: 'flat' };
   const bob = walking ? Math.round(Math.abs(near.x - far.x) / (2 * STEP)) : 0;
   const hip = floor ? -5 : m.sitting ? 1 : -22 + bob;
-  const up = floor ? -20 - m.breath : m.sitting ? -14 - m.breath : hip - 16 - m.breath;
+  const up = floor ? -22 - m.breath : m.sitting ? -14 - m.breath : hip - 16 - m.breath;
+  // Sat down she leans back, to leave the legs their room.
+  const cx = floor ? -5 : 0;
   type By = readonly [number, number];
   const arm = (close: boolean, elbow: By, to: By, grip: body.HandName = 'fist') => {
-    const [x, y] = [close ? -8 : 8, up + 4];
+    const [x, y] = [cx + (close ? -8 : 8), up + 4];
     const wrist = [x + to[0], y + to[1]] as const;
     // Rolled up since six this morning.
     body.arm(sheet, { shoulder: [x, y], elbow: [x + elbow[0], y + elbow[1]], wrist, sleeve: BLOUSE, skin: SKIN, widths: [7.4, 6.8, 5.4], to: 0.2, grip, flip: !close && grip === 'hang', far: !close });
@@ -97,7 +101,7 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
   };
   const planted = m.sitting && (m.arms === 'down' || m.arms === 'hips');
   const speaks = m.talking && !floor && !planted && m.arms === 'down';
-  const [ne, nh, fe, fh, held = 'fist'] = floor ? ([[-5, 7], [2, 11], [5, 6], [3, 10]] as const)
+  const [ne, nh, fe, fh, held = 'fist'] = floor ? ([[-4, 8], [-5, 16], [4, 7], [5, 10], 'flat'] as const)
     : m.arms === 'up' ? ([[-9, -2], [-9, -15], [9, -2], [9, -15], 'open'] as const)
     : planted ? ([[-5, 5], [0, 10], [5, 5], [1, 10], 'flat'] as const)
     : m.arms === 'hips' ? ([[-6, 7], [1, 12], [6, 7], [-1, 12]] as const)
@@ -115,20 +119,23 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
       body.shoe(sheet, f.as, f.x, -Math.round(f.up), CLOG, back);
     }
   }
-  body.neck(sheet, [0, up - 2], SKIN);
-  const trunk: body.Torso = { top: [0, up], hem: [0, floor ? -6 : hip + 1], sh: 10, waist: 8, low: 9 };
+  body.neck(sheet, [cx, up - 2], SKIN);
+  const trunk: body.Torso = { top: [cx, up], hem: [cx, floor ? -6 : hip + 1], sh: 10, waist: 8, low: 9 };
   const blouse = body.torso(sheet, trunk, BLOUSE);
-  body.collar(sheet, [0, up], BLOUSE);
-  const waist = floor ? -9 : m.sitting ? up + 12 : hip - 1;
+  body.collar(sheet, [cx, up], BLOUSE);
+  const waist = floor ? -10 : m.sitting ? up + 12 : hip - 1;
   if (floor) {
-    // Her skirt goes over both knees, and there is a clog at the end of each leg with its sole to whoever comes in.
-    body.shank(sheet, { hip: [8, -8], knee: [18, -11], ankle: [26, -10], cloth: SKIN, far: true });
-    body.stamp(sheet, SOLE, 25, -15, CLOG);
-    body.paint(sheet, body.poly([-9, -8], [9, -9], [17, -13], [19, -7], [13, 1], [-11, 1]), SKIRT, { lying: true });
-    body.shank(sheet, { hip: [9, -2], knee: [15, -3], ankle: [22, -2], cloth: SKIN });
-    body.stamp(sheet, SOLE, 21, -7, CLOG);
-    body.paint(sheet, body.poly([-10, -7], [6, -8], [13, -5], [11, 1], [-11, 1]), SKIRT, { onto: true });
-    body.line(sheet, SKIRT, 1, [2, -5], [9, -1]);
+    // Two legs straight out, one above the other with the floor between them, and her skirt in one piece over the lap.
+    const clog = (x: number, y: number) => {
+      body.stamp(sheet, UPPER, x, y, CLOG);
+      body.stamp(sheet, SOLE, x + 4, y, BEECH);
+    };
+    body.shank(sheet, { hip: [10, -11], knee: [14, -11], ankle: [19, -11], cloth: SKIN, far: true });
+    clog(17, -14);
+    body.paint(sheet, body.poly([-11, -10], [4, -11], [11, -14], [13, -8], [8, -6], [13, -6], [13, 1], [-9, 1], [-13, -3]), SKIRT, { lying: true, onto: true });
+    body.line(sheet, SKIRT, 0, [3, -6], [8, -6]);
+    body.shank(sheet, { hip: [11, -3], knee: [14, -3], ankle: [19, -3], cloth: SKIN });
+    clog(17, -6);
   } else if (!m.sitting) {
     const sway = walking ? Math.round((near.x + far.x) / 4) : 0;
     const skirt = body.paint(sheet, body.poly([-8, waist], [8, waist], [12 + sway, -8], [-12 + sway, -8]), SKIRT, { onto: true, dim: 0.28 });
@@ -136,17 +143,18 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
     body.line(sheet, SKIRT, 0, [-12, -9], [12, -9], skirt);
   }
   // The bib, its two strings, and the rest of it from where she is tied in the middle.
-  for (const [a, b] of [[-5, -2], [6, 3]]) body.line(sheet, STRIPE, 1, [a, up + 5], [b, up + 1], blouse);
-  striped(sheet, body.poly([-5, up + 5], [6, up + 5], [7, waist], [-6, waist]));
+  for (const [a, b] of [[-5, -2], [6, 3]]) body.line(sheet, STRIPE, 1, [cx + a, up + 5], [cx + b, up + 1], blouse);
+  striped(sheet, body.poly([cx - 5, up + 5], [cx + 6, up + 5], [cx + 7, waist], [cx - 6, waist]));
   if (!floor && !m.sitting) striped(sheet, body.poly([-7, waist], [8, waist], [10, -12], [-9, -12]));
-  body.paint(sheet, body.poly([-8, waist - 1], [9, waist - 1], [9, waist + 1], [-8, waist + 1]), STRIPE, { flat: 1, patch: true });
+  body.paint(sheet, body.poly([cx - 8, waist - 1], [cx + 9, waist - 1], [cx + 9, waist + 1], [cx - 8, waist + 1]), STRIPE, { flat: 1, patch: true });
+  if (floor) striped(sheet, body.poly([cx - 5, waist], [cx + 7, waist], [cx + 9, -5], [cx - 4, -4]));
   {
     // Her elevenses, out of the top of the pocket.
     const y = waist + (m.sitting || floor ? -6 : 1);
     sheet.piece();
-    for (const [x, dy] of [[3, 0], [5, 0], [4, 1]]) for (const j of [0, 1]) sheet.dot(x, y + dy + j, rgb('#5fae52'));
-    sheet.box(3, y + 3, 3, 2, rgb('#f0893c'));
-    sheet.box(4, y + 5, 1, 2, rgb('#b9552c'));
+    for (const [x, dy] of [[3, 0], [5, 0], [4, 1]]) for (const j of [0, 1]) sheet.dot(cx + x, y + dy + j, rgb('#5fae52'));
+    sheet.box(cx + 3, y + 3, 3, 2, rgb('#f0893c'));
+    sheet.box(cx + 4, y + 5, 1, 2, rgb('#b9552c'));
     if (!floor && !m.sitting) body.line(sheet, APRON, 0, [0, y + 4], [7, y + 4]);
   }
   const rows = [...HEAD];
@@ -155,7 +163,7 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
   if (m.blink) rows.splice(8, 1, CLOSED[0]);
   if (m.blink && !peg) rows.splice(9, 1, CLOSED[1]);
   sheet.next();
-  draw(sheet, FACE, rows, -8, up - 13);
+  draw(sheet, FACE, rows, cx - 8, up - 13);
   if (peg) {
     sheet.next();
     sheet.box(5, up - 5, 6, 2, PAINT.y);
@@ -176,7 +184,7 @@ export function carme(m: Moment, { peg, duster, floor }: How = {}): Picture {
   return sheet.finish();
 }
 
-const made = (how: How, tall: number, wide = 1.2): Look => ({ own: m => carme(m, how), tall, wide });
+const made = (how: How, tall: number, wide = 1.2): Look => ({ own: m => carme(m, how), tall, wide, step: STEP });
 export const CARME = { stands: made({}, 0.62), floor: made({ floor: true }, 0.4, 1.6), opens: made({ peg: true, duster: true }, 0.62), pegged: made({ peg: true }, 0.62) } as const;
 /** For the test. */
 export const CARMES: readonly Drawing[] = [...drawings(FACE, HEAD, PEGGED, CLOSED, ...MOUTHS), ...drawings(DUSTER_PAINT, DUSTER)];

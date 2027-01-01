@@ -186,6 +186,8 @@ const LAWYER_PAINT = paints({
   K: '#6d7593', c: '#434a63', C: '#2e3349', j: '#22253a', W: '#f8f4ea', v: '#c9c2cf', R: '#c4485a', r: '#8a2f42'
 });
 const SUIT = mat('#161a2e #282c46 #434a66 #6d7593');
+/* The same cloth, sat in for longer, so that his legs are not lost under his jacket. */
+const TROUSERS = mat('#1b1f36 #3b4262 #5c6588 #8a93b4');
 const OXFORD = mat('#0e0a12 #1c1524 #33283e #5a4a64');
 const TIE = mat('#4a1826 #8a2f42 #c4485a #e07080');
 
@@ -208,35 +210,39 @@ export function lawyer(m: Moment): Picture {
       body.arm(sheet, { shoulder: [x, up + 3], elbow: [x + elbow[0], up + elbow[1]], wrist: [x + wrist[0], up + wrist[1]], sleeve: SUIT, skin: OLD_SKIN, widths: [5.4, 4.6, 4], cuff: body.WHITE, grip, far: side > 0 });
     if (m.sitting && side > 0) {
       sheet.next();
-      sheet.box(x + 8, up - 2, 4, 5, rgb('#d98f3c'));
-      sheet.box(x + 8, up - 3, 1, 5, rgb('#ffffff'));
-      sheet.box(x + 11, up - 3, 1, 5, rgb('#a8bcc4'));
-      sheet.box(x + 9, up - 1, 1, 3, rgb('#f3c06a'));
-      at([3, 8], [8, 3], 'fist');
+      sheet.box(x + 9, up - 5, 4, 5, rgb('#d98f3c'));
+      sheet.box(x + 9, up - 6, 1, 6, rgb('#ffffff'));
+      sheet.box(x + 12, up - 6, 1, 6, rgb('#a8bcc4'));
+      sheet.box(x + 10, up - 4, 1, 3, rgb('#f3c06a'));
+      at([5, 7], [9, 0], 'fist');
     } else if (m.arms === 'up') at([side * 6, 1], [side * 6, -8], 'open');
     else if (down) at([side * 1.5 - side * swing * 2 - 1, 10], [side * 0.5 - side * swing * 6, 17], 'hang');
     else if (side < 0 && m.talking) at(m.sitting ? [3, 8] : [4, 10], m.sitting ? [16, 7 - m.lift] : [15, 3 - m.lift], m.sitting ? 'palm' : 'finger');
     else if (side < 0) at(m.sitting ? [-1, 8] : [-2, 10], m.sitting ? [7, 7] : [8, 9], 'flat');
     else at([4, 9], [8, 7], 'fist');
   };
-  // Behind him, unless it is held out in front.
-  const behind = down || m.arms === 'up';
+  // Behind him, unless it is held out in front. On the floor it is behind the knee that his drink is on.
+  const behind = down || m.arms === 'up' || m.sitting;
   if (behind) both(1);
   if (m.sitting) {
     // The far knee up, for his drink to stand on.
-    body.leg(sheet, { hip: [2, hip], knee: [11, hip - 7], ankle: [14, -3], cloth: SUIT, widths: [5.6, 4.8, 4] });
+    body.leg(sheet, { hip: [4, hip - 1], knee: [14.5, hip - 7], ankle: [18.5, -3], cloth: TROUSERS, widths: [5.6, 5.4, 4] });
     sheet.piece();
-    sheet.box(13, -3, 3, 1, TIE[2]);
-    body.shoe(sheet, 'flat', 14, 0, OXFORD);
+    sheet.box(17, -4, 4, 2, TIE[2]);
+    body.shoe(sheet, 'flat', 19, 0, OXFORD);
+    // His fingers round the glass.
+    sheet.next();
+    sheet.box(15, up - 2, 5, 3, OLD_SKIN[3]);
+    sheet.box(15, up, 5, 1, OLD_SKIN[2]);
   } else {
     body.neck(sheet, [0, up - 2], OLD_SKIN);
     for (const [hx, f, dark] of [[2.5, far, true], [-2.5, near, false]] as const) {
       const ankle: Spot = [f.x, -2 - f.up];
-      body.leg(sheet, { hip: [hx, hip], knee: [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2], ankle, cloth: SUIT, widths: [6, 5, 4], far: dark });
+      body.leg(sheet, { hip: [hx, hip], knee: [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2], ankle, cloth: TROUSERS, widths: [6, 5, 4], far: dark });
       body.shoe(sheet, f.as, f.x, -Math.round(f.up), OXFORD, dark);
     }
   }
-  const t: body.Torso = { top: [0, up], hem: [0, m.sitting ? 0 : hip + 2], sh: 7.4, waist: 5.4, low: 6.4 };
+  const t: body.Torso = { top: [0, up], hem: [0, m.sitting ? -4 : hip + 2], sh: 7.4, waist: 5.4, low: 6.4 };
   const coat = body.torso(sheet, t, SUIT);
   body.front(sheet, coat, t, body.WHITE, { fx: 1, top: 2.6, low: 0.5, bottom: up + 9, lapel: SUIT });
   body.paint(sheet, body.poly([0, up + 1], [2, up + 1], [2.4, up + 8], [1, up + 9], [-0.4, up + 8]), TIE, { patch: true, flat: 2 });
@@ -250,11 +256,14 @@ export function lawyer(m: Moment): Picture {
   // He keeps his head down, in both senses.
   draw(sheet, LAWYER_PAINT, rows, m.sitting ? -5 : -6, up - rows.length + (m.sitting ? 4 : 2));
   if (m.sitting) {
-    // The near leg folded in front, with a document on it.
-    const folded = body.paint(sheet, body.poly([-6, -5], [5, -5], [12, -2], [12, 1], [-4, 1], [-7, -2]), SUIT, { lying: true, onto: true });
-    body.line(sheet, SUIT, 3, [-4, -4], [6, -4], folded);
-    body.line(sheet, SUIT, 0, [-2, -2], [10, -1], folded);
-    body.shoe(sheet, 'flat', -5, 1, OXFORD);
+    // The near leg folded in front, knee out and foot tucked across, with a document on it.
+    const folded = body.paint(sheet, body.poly([-11, -2], [-8, -5], [-5, -5], [0, -2], [8, -2], [8, 2], [-9, 2]), TROUSERS, { lying: true, onto: true });
+    // Where the shin lies across the thigh.
+    body.line(sheet, TROUSERS, 0, [-8, -2], [-2, -1], folded);
+    body.line(sheet, TROUSERS, 0, [-2, -1], [7, -1], folded);
+    sheet.piece();
+    sheet.box(8, -1, 2, 2, TIE[2]);
+    body.shoe(sheet, 'flat', 11, 1, OXFORD);
     sheet.next();
     sheet.box(-1, hip - 2, 8, 2, body.WHITE[3]);
     sheet.box(0, hip - 1, 6, 1, body.WHITE[1]);

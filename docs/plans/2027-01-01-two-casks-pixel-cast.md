@@ -17,6 +17,7 @@ The first attempt squared every outline, cut the heads down and forced the colou
 5. Hands and shoes are small drawings, by the name of what they do.
 6. The line is dark all round, in the colour of what it goes round. The colours are muted, as the places are.
 7. People differ below the neck too: broad, narrow, bent, with a belly.
+8. A planted foot stays where it is put: whoever walks says how long their half step is (`step` on a `Look`), and the road a cycle covers comes from it. Paco's walk grows into a trot by grades (`cycleFor`, `footFor` in `paco.ts`) as he hurries, a grade at a time and only as a foot comes down. On tiptoe at night, and where somebody scrambles, feet still slide a little rather than whirr.
 
 ## The work
 

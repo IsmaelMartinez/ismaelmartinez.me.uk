@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { seededRng } from '../../src/games/engine/math';
 import { CALLERS, HAM_SAYS, detained } from '../../src/games/casks/butcher';
 import { hint, step } from '../../src/games/casks/hints';
-import { HEADS, INDOORS, PLACES, type Spot } from '../../src/games/casks/places';
+import { headIn, HEADS, INDOORS, PLACES, spotIn, type Spot } from '../../src/games/casks/places';
 import { SPITE, act, choices, choose, restore, run, visible, type Flag, type Item, type Story, type Weather } from '../../src/games/casks/story';
 import { butchers, follow, goTo, join, moanUntil, pick, play, said, staged, wander } from './casks-play';
 
@@ -11,6 +11,19 @@ const WASHED: Flag[] = ['cowGone', 'quest', 'bill', 'hat', 'pancetta', 'down', '
 const ashore = (): Story => staged('harbour', 'sun', WASHED, ['full', 'boot', 'table', 'tenner']);
 
 describe('Two Casks: the one against', () => {
+  it('is pressed and spoken to where those two sit once they have been fed', () => {
+    const [standing, sitting] = [staged('butcher', 'sun', [...WASHED, 'aired'], []), staged('butcher', 'sun', [...WASHED, 'aired', 'vegFed'], [])];
+    for (const who of ['nuria', 'carme'] as const) {
+      const [[x, y], [left, top, wide, high]] = [headIn(sitting, who)!, spotIn(sitting, who).box];
+      expect(y).toBeGreaterThan(headIn(standing, who)![1]);
+      expect(Math.abs(x - left - wide / 2)).toBeLessThan(wide / 3);
+      expect(y).toBeGreaterThanOrEqual(top);
+      expect(y).toBeLessThan(top + high / 4);
+    }
+    const [a, b] = [spotIn(sitting, 'nuria').box, spotIn(sitting, 'carme').box];
+    expect(a[0] + a[2]).toBeLessThanOrEqual(b[0]);
+  });
+
   it('plays from the tide that is not in to the last slice', () => {
     const s = ashore();
     expect(play(s, 'talk', 'captain')).toEqual(['tide.ten', 'tide.made', 'tide.stall']);

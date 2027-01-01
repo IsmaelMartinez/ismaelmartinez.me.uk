@@ -332,6 +332,9 @@ export const RAISED: Moved = {
 /** Where the troll stands off his bridge: his head hangs well in front of that. */
 export const BANK = 440;
 
+/** The tops of their heads once those two have sat down on the floor of the shop. */
+export const FED = { nuria: [108, 238], carme: [190, 230] } as const;
+
 /** Whatever is somewhere else once the story has got so far, the last of them first. */
 const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
   hill: [
@@ -356,6 +359,8 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     { when: late, spots: { carme: { box: [652, 126, 52, 88], stand: [576, 324] } }, heads: { carme: [678, 128] } },
     // One day a week, and hers.
     { when: 'against', spots: { carme: { box: [652, 126, 52, 88], stand: [620, 318] } }, heads: { carme: [678, 128] } },
+    // With half a sandwich each they are on the floor, and that is where they stay.
+    { when: 'vegFed', spots: { nuria: { box: [84, 236, 46, 76], stand: [52, 324] }, carme: { box: [132, 230, 76, 80], stand: [52, 324] } }, heads: FED },
     // Out in the square, with his nose on the glass.
     { when: s => s.weather === 'sun' && !s.flags.aired, spots: {}, heads: { hamish: [164, 112] } },
     // With everybody in, he moans at the window from beside it: in front of it he had his back to three of them.

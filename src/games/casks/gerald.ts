@@ -210,7 +210,7 @@ export function gerald(m: Moment, job: Job): Picture {
 
 const JOBS: readonly Job[] = ['shop', 'write', 'sharpen', 'show', 'fold', 'shoe', 'white', 'soup', 'wave', 'watch', 'push0', 'push1', 'push2'];
 /** One of him for each thing he does, since whoever is drawn is known by their look. */
-export const GERALD = Object.fromEntries(JOBS.map(job => [job, { own: (m: Moment) => gerald(m, job), tall: 0.6, wide: 0.9 }])) as Record<Job, Look>;
+export const GERALD = Object.fromEntries(JOBS.map(job => [job, { own: (m: Moment) => gerald(m, job), tall: 0.6, wide: 0.9, step: STEP }])) as Record<Job, Look>;
 
 /** For the test. */
 export const KEEPER: readonly Drawing[] = [...drawings(PAINT, GERALD_HEAD, OPEN[1], OPEN[2], SMILE), [SHOE, SHOE_PAINT]];

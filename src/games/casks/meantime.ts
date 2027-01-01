@@ -191,7 +191,7 @@ function seen(ctx: Ctx, f: Frame, t: number, hill: boolean): void {
       slab(c, '#d8c6a4', -60, 34, 120, 30);
       slab(c, '#efe0bc', -60, 34, 120, 3);
     }
-    drawPaco(c, 4, 48, { ...f.paco, face: hill ? 1 : -1, walking: hill && !f.still, stride: t * 9, talking: false, sitting: false, act: 'rest', was: 'rest', into: 3, held: null, clock: t });
+    drawPaco(c, 4, 48, { ...f.paco, face: hill ? 1 : -1, walking: hill && !f.still, run: 0, stride: t * 9, talking: false, sitting: false, act: 'rest', was: 'rest', into: 3, held: null, clock: t });
   });
 }
 

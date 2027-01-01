@@ -19,6 +19,8 @@ interface PacoLook {
   face: 1 | -1;
   /** Sixteenths of two steps, or null when he stands. */
   phase: number | null;
+  /** How much of a trot those steps are: 0 a walk, `TROT` the whole of it. */
+  run: number;
   /** 0 shut, 1 half open, 2 wide open. */
   mouth: 0 | 1 | 2;
   hat: boolean;
@@ -299,6 +301,12 @@ const HIP = -24;
 const STEP = 12;
 /** How much road two steps of his cover, in units of a place, so that his feet stay where he puts them. */
 export const CYCLE = 4 * STEP * 2;
+/** A walk grows into a trot by this many grades, so that his legs never jump from the one to the other. */
+export const TROT = 4;
+/** For how much of a cycle each foot is down: a half at a walk, and the less of it the more he runs. */
+const onFor = (run: number): number => 0.5 - (run / TROT) * 0.2;
+/** The same as `CYCLE` for any grade: the less a foot is down, the farther the same stride carries him. */
+export const cycleFor = (run: number): number => (2 * STEP * 2) / onFor(run);
 /** From his hips to the top of his shoulders. */
 const TRUNK_LONG = 13;
 /** Where his shoulders hang from, on the near side and the far one, beside the middle of his collar. */
@@ -383,19 +391,25 @@ function buildPaco(p: PacoLook): Picture {
   const turn = p.phase === null ? 0 : p.phase / 16;
   const pose = posture(p.was, p.act, p.into, sand);
   const feet = pose.feet ?? STANCE;
-  const near: Foot = walking ? stepAt(turn, STEP, 4.6) : { x: feet[0], up: 0, as: 'flat' };
-  const far: Foot = walking ? stepAt(turn + 0.5, STEP, 4.6) : { x: feet[1], up: 0, as: 'flat' };
+  const g = p.run / TROT;
+  const stepping = (u: number): Foot => footFor(u, p.run, p.casks > 0 || p.boot);
+  const near: Foot = walking ? stepping(turn) : { x: feet[0], up: 0, as: 'flat' };
+  const far: Foot = walking ? stepping(turn + 0.5) : { x: feet[1], up: 0, as: 'flat' };
   const dip = Math.round(pose.dip ?? 0);
-  // Lowest with his legs apart, and highest going over the one he stands on.
-  const bob = walking ? Math.round((Math.abs(near.x - far.x) / (2 * STEP)) * 2.4) : dip;
+  // Walking, lowest with his legs apart and highest going over the one he stands on. At a trot it is the other
+  // way about: he gives as he lands, and rises while neither foot is down.
+  const half = (turn * 2) % 1;
+  const landed = onFor(p.run) * 2;
+  const rise = half < landed ? Math.sin((half / landed) * Math.PI) * 1.5 : -Math.sin(((half - landed) / (1 - landed)) * Math.PI) * 2;
+  const bob = !walking ? dip : Math.round(between((Math.abs(near.x - far.x) / (2 * STEP)) * 2.4, rise, g));
   const hip = sand ? -4 : HIP + bob;
   const windy = p.sky === 'wind' && p.pose === 'stand';
-  const lean = (walking ? 1 : 0) - (windy ? p.face : 0);
+  const lean = (walking ? 1 + Math.round(g) : 0) - (windy ? p.face : 0);
   const over = Math.round(pose.lean ?? 0);
   const up = hip - TRUNK_LONG - p.breath;
-  const neck = 1 + over + lean - (sand ? 2 : 0);
+  const neck = 1 + over + lean - (sand ? 2 : 0) + Math.round(g * 2);
   const trunk: body.Torso = walking
-    ? { top: [neck + 0.5, up], hem: [0, hip + 1], sh: 5.8, waist: 5, low: 5.6 }
+    ? { top: [neck + 0.5, up], hem: [Math.round(g), hip + 1], sh: 5.8, waist: 5, low: 5.6 }
     : { top: [neck, up], hem: [lean, hip + 1], sh: 7.4, waist: 5.8, low: 6.6 };
 
   const leg = (side: 'near' | 'far', hx: number, f: Foot) => {
@@ -405,6 +419,8 @@ function buildPaco(p: PacoLook): Picture {
     body.leg(sheet, { hip: [hx, hip], knee, ankle, cloth: DENIM, widths: [6.6, 5.4, 4.4], far: side === 'far' });
     foot(sheet, p, side, f);
   };
+  /** Where the cask down a leg has got to. */
+  const slung = (f: Foot, by: number): Spot => [Math.round(f.x * 0.45 + by), hip + 10 - Math.round(f.up * 0.3)];
 
   const arm = (side: 'near' | 'far', [ax, ay, bx, by, kind = 'relaxed']: Reach) => {
     const dark = side === 'far';
@@ -430,8 +446,9 @@ function buildPaco(p: PacoLook): Picture {
   };
   /** An arm that swings with his step, the other way from the leg under it. */
   const swung = (ahead: number): Reach => {
-    const at = ahead * 0.6;
-    const bend = at + 0.15 + Math.max(0, at) * 0.9;
+    // At a trot his elbows are bent, and he uses them.
+    const at = ahead * between(0.6, 0.8, g);
+    const bend = at + between(0.15 + Math.max(0, at) * 0.9, 1.5, g);
     const [ex, ey] = [Math.sin(at) * 7, Math.cos(at) * 7];
     return [ex, ey, ex + Math.sin(bend) * 7, ey + Math.cos(bend) * 7];
   };
@@ -453,10 +470,11 @@ function buildPaco(p: PacoLook): Picture {
     body.leg(sheet, { hip: [2, -3], knee: [15, -3], ankle: [28, -2], cloth: DENIM, widths: [6, 4.6, 4], far: true });
     body.stamp(sheet, BAREUP, 28, -7, body.SKIN);
   } else {
-    leg('far', (walking ? 1.5 : 3) + lean, far);
-    if (p.casks) cask(sheet, Math.round(far.x * 0.45 + 2), hip + 10 - Math.round(far.up * 0.3), true);
-    leg('near', (walking ? -1.5 : -3) + lean, near);
-    if (p.casks > 1) cask(sheet, Math.round(near.x * 0.45 - 3), hip + 10 - Math.round(near.up * 0.3), false);
+    const [fx, nx] = [(walking ? 1.5 : 3) + lean, (walking ? -1.5 : -3) + lean];
+    leg('far', fx, far);
+    if (p.casks) cask(sheet, ...slung(far, 2), true);
+    leg('near', nx, near);
+    if (p.casks > 1) cask(sheet, ...slung(near, -3), false);
   }
   // The side of his jacket that is not done up is blown back, and shows its lining.
   if (windy) {
@@ -508,6 +526,15 @@ function buildPaco(p: PacoLook): Picture {
   return sheet.finish();
 }
 
+/** A foot of his: the more he runs, the higher it is kicked up behind him, though not with a cask down that leg. */
+export function footFor(u: number, run: number, laden = false): Foot {
+  const on = onFor(run);
+  const g = run / TROT;
+  const f = stepAt(u, STEP, 1, on);
+  // At a trot it is high early in the swing, and low and reaching late in it.
+  return f.up ? { ...f, up: Math.sin(Math.PI * (((u % 1) - on) / (1 - on)) ** between(1, 0.7, g)) * between(4.6, laden ? 6 : 10, g) } : f;
+}
+
 const kept = new Map<string, Picture>();
 
 /** How he is to be drawn. `was` and `into` say what he did before and how many thirds of the way he has come from it. */
@@ -515,6 +542,7 @@ interface Now {
   face: 1 | -1;
   stride: number;
   walking: boolean;
+  run?: number;
   talking: boolean;
   casks: number;
   boot: boolean;
@@ -534,7 +562,7 @@ export function paco(p: Now, pose: PacoLook['pose'], wet = false, sky: Sky | nul
   const into = phase === null && p.was && p.was !== act ? Math.min(3, p.into ?? 3) : 3;
   const waves = !!POSTURES[act].waves && (p.talking || act === 'triumph' || act === 'shakeFist' || act === 'scratchHead' || act === 'dandles');
   const look: PacoLook = {
-    face: p.face, phase, pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, shod: !!p.shod, talking: p.talking,
+    face: p.face, phase, run: phase === null ? 0 : (p.run ?? 0), pose, wet, sky, beat: sky === 'rain' ? Math.floor(p.clock * 5) % 9 % 4 : sky === 'wind' ? Math.floor(p.clock * 7) % 2 : 0, casks: p.casks, boot: p.boot, shod: !!p.shod, talking: p.talking,
     mouth: pose === 'thrown' ? 2 : mouthAt(p), hat: !!p.hat,
     lift: waves ? Math.round(Math.sin(p.clock * (act === 'talk' || act === 'explain' ? 5 : 9)) * 1.5) : 0,
     blink: pose === 'sand' ? !p.talking && act === 'rest' : pose === 'stand' && Math.sin(p.clock * 1.6) > 0.985,

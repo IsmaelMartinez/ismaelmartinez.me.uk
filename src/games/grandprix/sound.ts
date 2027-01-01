@@ -70,6 +70,9 @@ export function tuneOf(p: { phase: string; drawn?: boolean; gone?: number } | nu
   return UNDER + (1 - UNDER) * q * q * (3 - 2 * q);
 }
 
+/** What is taken out of the engines and out of everything else, dB round 1100 Hz, while the crew say "Go!": the word lives there. */
+export const WORD_ROOM = -14;
+
 /**
  * One loop of a synthesised engine, which stands in until the recordings are
  * there, or if they never come: every cylinder's exhaust pulse, a ringing decay, laid
@@ -137,7 +140,8 @@ export interface RaceSound {
   hush(on: boolean): void;
   beep(high: boolean): void;
   hit(force: number, wall: boolean): void;
-  chime(good: boolean): void;
+  /** `wait` is seconds from now, for what would otherwise be rung over the crew's "Go!". */
+  chime(good: boolean, wait?: number): void;
   cheer(level: number): void;
   tick(): void;
   /** Through standing water. */
@@ -175,6 +179,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let master: GainNode | null = null;
   /** The engines have a desk of their own: the limiter that holds the bangs would flatten them. */
   let motor: GainNode | null = null;
+  /** The crew's word has one of its own, and both of the others are hollowed out for it. */
+  let word: GainNode | null = null;
+  let hollow: BiquadFilterNode[] = [];
   let engines: Engines | null = null;
   let bark: ReturnType<typeof createBarks> | null = null;
   const loops = new Map<number, AudioBuffer>();
@@ -222,7 +229,19 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     const squash = ctx.createDynamicsCompressor();
     squash.threshold.value = -16;
     squash.ratio.value = 5;
-    master.connect(squash).connect(out);
+    word = ctx.createGain();
+    word.gain.value = 1;
+    word.connect(out);
+    hollow = [0, 1].map(() => {
+      const f = ctx.createBiquadFilter();
+      f.type = 'peaking';
+      f.frequency.value = 1100;
+      f.Q.value = 0.6;
+      f.gain.value = 0;
+      f.connect(out);
+      return f;
+    });
+    master.connect(squash).connect(hollow[0]);
     motor = ctx.createGain();
     motor.gain.value = 1;
     const hold = ctx.createDynamicsCompressor();
@@ -230,9 +249,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     hold.ratio.value = 2.5;
     hold.attack.value = 0.01;
     hold.release.value = 0.15;
-    motor.connect(hold).connect(out);
+    motor.connect(hold).connect(hollow[1]);
     bark = createBarks(ctx, motor);
-    box = createPitSound(ctx, master);
+    box = createPitSound(ctx, master, word, load);
     engines = createEngines(ctx, load);
     for (const file of [8, 10, 12, 'barks'] as const) engines.get(file);
     noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -627,6 +646,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       to(beds.rain.gain.gain, wet ? B * 0.1 : 0, 0.3);
       if (uproar) people().update(uproar, L, othersLeft, Boolean(me.pit) || box!.radio(), s.track.def.country);
       if (!hushed) box!.update(s, dt, inside, L);
+      // After them, so that the room is there in the frame the word begins.
+      const said = box!.saying();
+      for (const f of hollow) to(f.gain, said ? WORD_ROOM : 0, said ? 0.01 : 0.08);
     },
     stands(uproar) {
       if (ready()) people().update(uproar, bus!.level);
@@ -653,7 +675,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     },
     hush(on) {
       hushed = on;
-      if (bus) for (const desk of [master!, motor!]) to(desk.gain, on ? 0 : 1, 0.06);
+      if (bus) for (const desk of [master!, motor!, word!]) to(desk.gain, on ? 0 : 1, 0.06);
     },
     beep(high) {
       tone(high ? 1320 : 660, high ? 0.7 : 0.2, (bus?.level ?? 0.2) * 0.55);
@@ -670,9 +692,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       if (force > 0.25) burst('bandpass', 2600, 0.16, L * force * 1.4, 0.6);
       tone(90, 0.18, L * force, 'sine', 0, 0.5);
     },
-    chime(good) {
+    chime(good, wait = 0) {
       const L = (bus?.level ?? 0.2) * 0.3;
-      (good ? [1047, 1568, 2093] : [1047, 1319]).forEach((hz, k) => tone(hz, 0.13, L, 'triangle', k * 0.055));
+      (good ? [1047, 1568, 2093] : [1047, 1319]).forEach((hz, k) => tone(hz, 0.13, L, 'triangle', wait + k * 0.055));
     },
     cheer(level) {
       if (ready() && !hushed) people().cheer(level, bus!.level);
@@ -731,6 +753,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     stop() {
       if (mine) drop(mine);
       box?.cut();
+      // Cut short in the middle of the "Go!", nobody would be back to fill the hollow, and every scene after would be heard through it.
+      for (const f of hollow) to(f.gain, 0, 0.02);
       crowd?.stop();
       others.forEach(drop);
       field?.forEach(drop);

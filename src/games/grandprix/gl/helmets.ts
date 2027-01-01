@@ -132,18 +132,18 @@ export function helmet(d: Pick<Driver, 'id' | 'helmet'>, name: string, wide: num
   const pale = (s: string): number => 0.3 * parseInt(s.slice(1, 3), 16) + 0.59 * parseInt(s.slice(3, 5), 16) + 0.11 * parseInt(s.slice(5, 7), 16);
   const [ground, ink] = pale(shell) < pale(second) ? [shell, second] : [second, shell];
   c.fillStyle = ground;
-  c.fillRect(0, top, wide, high * 0.34);
+  c.fillRect(0, top, wide, high * 0.42);
   c.fillStyle = ink;
   c.font = `800 ${wide * 0.07}px "Barlow Condensed", "Arial Narrow", Impact, sans-serif`;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.save();
-  c.translate(wide / 2, top + high * 0.18);
+  c.translate(wide / 2, top + high * 0.265); // Clear of the seal, which hides the top of the strip.
   c.scale(1.05, 0.5);
   c.fillText(name, 0, 0);
   c.restore();
   c.fillStyle = '#c9cdd2';
-  c.fillRect(wide * 0.10, top + high * 0.50, wide * 0.022, high * 0.2);
+  c.fillRect(wide * 0.10, top + high * 0.54, wide * 0.022, high * 0.2);
   const t = painted(new THREE.CanvasTexture(canvas));
   t.flipY = false;
   t.wrapS = THREE.RepeatWrapping;

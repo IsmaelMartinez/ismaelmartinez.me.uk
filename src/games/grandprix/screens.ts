@@ -38,7 +38,7 @@ const whoButton = (T: Strings, s: Settings, go: Go): HTMLElement => h('button', 
  * Who is driving: a name, which nobody has to give, and a flag. Each is kept as it is chosen, so the only way on from here is back.
  * What is typed goes into the page as text and nowhere else.
  */
-export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go): HTMLElement {
+export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go, typing = false): HTMLElement {
   const field = h('input', { type: 'text', class: 'gp-name', autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', maxlength: NAME_MOST, placeholder: T.unnamed, value: s.name });
   const tower = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   const tell = (): void => {
@@ -59,6 +59,10 @@ export function who(T: Strings, s: Settings, lang: string, change: () => void, b
     tell();
   } }, flagIcon(id), name));
   tell();
+  const chosen = buttons[all.findIndex(([id]) => id === s.nation)];
+  // A keyboard has the name to type; a pad or a thumb has only the flag to choose, and a thumb is not to be met by a keyboard of its own.
+  (typing ? field : chosen)?.setAttribute('data-first', '');
+  requestAnimationFrame(() => chosen?.scrollIntoView?.({ block: 'nearest' }));
   return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.whoTitle),
     h('label', { class: 'gp-naming' }, h('span', {}, T.yourName), field), h('p', { class: 'gp-note' }, fill(T.nameNote, { n: NAME_MOST })), tower,
     h('h3', {}, T.nationality), h('div', { class: 'gp-nations', role: 'group', 'aria-label': T.nationality }, buttons),
@@ -72,6 +76,8 @@ export const button = (label: string, go: Go, cls = '', note = ''): HTMLButtonEl
   h('button', { type: 'button', class: `gp-btn ${cls}`, onclick: go }, label, note ? h('small', {}, note) : null);
 
 const screen = (cls: string, ...kids: Child[]): HTMLElement => h('section', { class: `gp-screen ${cls}` }, kids);
+/** One that stops whatever was going on to ask or tell something, which a screen reader calls by that name. */
+const dialog = (role: 'dialog' | 'alertdialog', el: HTMLElement): HTMLElement => (el.setAttribute('role', role), el);
 const chip = (team: TeamId): HTMLElement => h('span', { class: 'gp-chip', style: `background:linear-gradient(90deg, ${TEAMS[team].base} 60%, ${TEAMS[team].second} 60%)` });
 
 /** Where the sound and full-screen buttons go on a screen that carries them. */
@@ -129,7 +135,7 @@ export function loading(title: string): { el: HTMLElement; set(f: number): void;
 
 /** A circuit that could not be fetched: another go, or the way out. */
 export function lost(T: Strings, retry: Go | null, quit: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), foot(button(T.toMenu, quit, retry ? 'back' : 'main back'), [], retry && button(T.tryAgain, retry, 'main'))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), foot(button(T.toMenu, quit, retry ? 'back' : 'main back'), [], retry && button(T.tryAgain, retry, 'main')))));
 }
 
 export interface Actions {
@@ -143,7 +149,7 @@ export interface Actions {
 }
 /** The game itself could not be fetched. */
 export function unfetched(T: Strings, retry: Go, arcade?: string): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.gameFailed), button(T.tryAgain, retry, 'main'), wayOut(T, arcade)));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px' }, h('h2', { style: 'font-size:40px' }, T.gameFailed), button(T.tryAgain, retry, 'main'), wayOut(T, arcade))));
 }
 
 /** The way back to the site the game stands on, when it stands on one. */
@@ -159,21 +165,24 @@ export function title(T: Strings, career: Career | null, level: Difficulty, tall
   const of = SEASON.length;
   const all = career && lifetime(career);
   const record: Fact[] = career && all ? ([[T.titles, career.titles], [T.wins, all.wins], [T.podiums, all.podiums], [T.poles, all.poles]] as [string, number][]).filter(([, v]) => v).map(([k, v]) => [k, String(v)]) : [];
-  return screen('gp-title gp-shade', corner(),
+  const el = screen('gp-title gp-shade', corner(),
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), record.length ? h('div', { class: 'gp-record' }, facts(record)) : h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' }, button(T.trial, a.trial, '', tally.medals ? fill(T.medalsN, { n: tally.medals, of }) : ''), button(T.single, a.single, '', tally.won ? fill(T.winsN, { n: tally.won, of }) : '')),
     foot(null, [button(T.how, a.how), button(T.options, a.options), button(T.drillGo, a.drill), career ? button(T.newSeason, a.fresh) : null],
       !career ? button(T.newSeason, a.fresh, 'main') : seasonOver(career) ? button(T.seasonEnded, a.season, 'main') : button(T.carryOn, a.season, 'main', `${career.round + 1}/${of} \u00b7 ${T[level]}`)));
+  // The logo is two words in two pieces, which would be read as one.
+  el.setAttribute('aria-label', 'Super Paddock');
+  return el;
 }
 
 /** For a race that another window has left behind: there is nothing to do but go and see where the season has got to. */
 export function moved(T: Strings, go: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back'))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back')))));
 }
 
 /** The safe answer is the way back, and the one the keyboard stands on. */
 export function ask(text: string, yes: string, no: string, onYes: Go, onNo: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, text), foot(button(no, onNo, 'back'), [], button(yes, onYes))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, text), foot(button(no, onNo, 'back'), [], button(yes, onYes)))));
 }
 
 const head = (big: Child, small: Child | Child[] = '', right: Child = null): HTMLElement => h('header', { class: 'gp-head' }, h('div', {}, h('h2', {}, big), small ? h('p', {}, small) : null), right);
@@ -470,7 +479,7 @@ const scene = (T: Strings, hands: Hands, cls: string, ...kids: Child[]): HTMLEle
   h('section', { class: `gp-screen gp-scene ${cls}` }, h('div', { class: 'gp-lower' }, kids), h('button', { type: 'button', class: 'gp-on' }, { touch: T.tap, pad: T.anyButton, keys: T.anyKey }[hands]));
 
 /** Over the car as it comes to its board: nothing but the way on, since all there is to say has been said. */
-export const homeCard = (T: Strings, hands: Hands): HTMLElement => scene(T, hands, 'gp-home');
+export const homeCard = (T: Strings, hands: Hands): HTMLElement => scene(T, hands, 'gp-home', h('h2', { class: 'gp-said' }, T.wayHome));
 
 /** The first three, in the order they stand on the steps. */
 export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team: TeamId }[], hands: Hands): HTMLElement {
@@ -769,6 +778,8 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
   const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));
+  // The keyboard begins at the first setting, not at the button for the next song. From a race it begins at the way back to it.
+  if (!resume) race.querySelector('[aria-pressed=true]')?.setAttribute('data-first', '');
   return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(), who ? whoButton(T, s, who) : null,
     h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]),
     foot(button(T.back, back, 'back'), [], resume && button(T.resume, resume, 'main'))));
@@ -832,8 +843,8 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
 }
 
 export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go): HTMLElement {
-  return screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
-    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
+  return dialog('dialog', screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
+    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main')))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
 export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void; set(fov: number): void } {
@@ -844,7 +855,7 @@ export function photo(T: Strings, fov: number, [least, most]: readonly [number, 
   const set = (v: number): void => void (slide.value = String(least + most - v));
   set(fov);
   return {
-    el: screen('gp-photo', view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
+    el: screen('gp-photo', h('h2', { class: 'gp-said' }, T.photo), view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
     set,
     saved() {
       save.textContent = T.photoSaved;

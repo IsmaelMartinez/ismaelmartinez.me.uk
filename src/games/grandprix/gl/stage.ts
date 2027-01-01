@@ -825,7 +825,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     },
     film(cars, who, dt, look) {
       filmed += dt;
-      if (steps) void (steps.view(rig.camera) && post.cut());
+      if (steps) void (steps.view(rig.camera, rig.calm) && post.cut());
       else {
         if (look) rig.pose(cars[who], look, pitSide(track!));
         else if (rig.garage(cars[who], filmed, pitSide(track!))) post.cut();

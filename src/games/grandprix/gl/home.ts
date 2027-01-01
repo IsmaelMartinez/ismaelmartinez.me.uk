@@ -169,8 +169,8 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
       folk.flush(group.worldToLocal(here.copy(eye)));
     },
     stir: () => stirsAt(plan, time),
-    view(camera) {
-      const now = viewAt(plan, shots, time, camera.aspect);
+    view(camera, calm) {
+      const now = viewAt(plan, shots, time, camera.aspect, calm);
       const cut = now.shot !== shot || fresh;
       shot = now.shot;
       fresh = false;

@@ -5,6 +5,7 @@
  */
 import { createTouch } from './touch';
 import { createThumbs } from './thumbs';
+import { createTrail } from './trail';
 import { createWayBack } from './wayback';
 import './ui.css';
 import { listenUntilSwap } from '../engine/listen';
@@ -173,6 +174,9 @@ const NAP = 120000;
 const INTRO = 5.5;
 
 /** `pilot` drives in place of the keyboard, for tests that play through the real screens. */
+/** What is left of the blur of speed for whoever has asked their system for less motion. */
+const CALM_BLUR = 0.25;
+
 export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Session) => DriveInput): void {
   if (root.dataset.gameWired) return;
   root.dataset.gameWired = 'true';
@@ -644,17 +648,22 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
 
   /** When the screen that is up came up by itself, with the player's hands still on the controls. */
   let landed = -Infinity;
+  /** The control last pressed. Not every browser gives a button the keyboard when a mouse presses it. */
+  let pressedOn: Element | null = null;
+  const trail = createTrail();
   holder.addEventListener('click', e => {
-    if (performance.now() - landed >= HANDS_OFF) return;
+    if (performance.now() - landed >= HANDS_OFF) return void (pressedOn = (e.target as Element).closest('button, summary, .gp-out'));
     e.stopPropagation();
     e.preventDefault();
   }, true);
   /** Puts up a screen that nobody has asked for just now: it comes at the end of the driving. */
   function land(el: HTMLElement): void {
-    show(el);
+    show(el, true);
     landed = performance.now();
   }
-  function show(el: HTMLElement | null): void {
+  function show(el: HTMLElement | null, anew = false): void {
+    const found = trail(holder.firstElementChild, pressedOn ?? document.activeElement, el, anew);
+    pressedOn = null;
     if (parlour) {
       parlour = null;
       arrived();
@@ -686,7 +695,20 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       (document.activeElement as HTMLElement | null)?.blur?.();
       return;
     }
-    (el.querySelector<HTMLElement>('.gp-btn.main') ?? el.querySelector<HTMLElement>('.gp-btn') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+    name(el);
+    // Put there before the focus moves in, so that a screen reader says where that is. Back where one came from, if one did.
+    const back = found();
+    back?.focus({ preventScroll: true });
+    // One that is tucked away will not take it.
+    if (!back || document.activeElement !== back) (el.querySelector<HTMLElement>('[data-first]') ?? el.querySelector<HTMLElement>('.gp-btn.main') ?? el.querySelector<HTMLElement>('.gp-btn') ?? el.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+    else back.scrollIntoView?.({ block: 'nearest' });
+  }
+  /** Every screen is a thing with a name, its heading, unless it has said otherwise. */
+  function name(el: HTMLElement): void {
+    if (!el.hasAttribute('role')) el.setAttribute('role', 'group');
+    const words = [...el.querySelectorAll('.gp-head h2, .gp-head p')];
+    const said = (words.length ? words : [el.querySelector('h1, h2')]).map(e => e?.textContent).filter(Boolean).join(', ');
+    if (!el.hasAttribute('aria-label') && said) el.setAttribute('aria-label', said);
   }
   const nextPaint = (): Promise<void> => new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
 
@@ -1110,7 +1132,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
         rumble(felt.force, felt.ms, true);
         buzz(felt.buzz);
         // The water snatches at the car: one small swing of the picture, and no words.
-        if (!calm.matches) stage!.rig.kick(e.force * 0.4);
+        stage!.rig.kick(e.force * 0.4);
         break;
       }
       case 'missedPit':
@@ -1741,7 +1763,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       back();
       // After the screen has been put up, or what it lays ahead would overtake the film and leave one car stood still behind it. A film still on its way counts too.
       if (was !== `${settings.name}\n${settings.nation}` && filming === asked) void film();
-    }));
+    }, hands === 'keys'));
   }
   /** Graphics level: the renderer is rebuilt on a fresh canvas, and the circuit with it. */
   function remake(): void {
@@ -2100,6 +2122,9 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   function picture(now: number): void {
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
+    // Asked every frame, so that the setting counts from the moment it is changed.
+    const still = calm.matches;
+    if (stage) stage.rig.calm = still;
     const pad = readPad();
     padLine(dt);
     const held = mend(dt);
@@ -2114,7 +2139,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       fade = Math.min(1, fade + dt * 2.5);
       flash = Math.max(0, flash - dt * 1.6);
       stage.film(scene.cars, scene.who, dt);
-      stage.frame(scene.cars, scene.who, dt, { aid: false, rush: 0, flash, fade, blur: 0.3, shine: settings.shine });
+      stage.frame(scene.cars, scene.who, dt, { aid: false, rush: 0, flash: still ? 0 : flash, fade, blur: still ? 0.3 * CALM_BLUR : 0.3, shine: settings.shine });
       root.classList.remove('gp-rear');
       if (ears?.state === 'running') {
         const { feast } = stage;
@@ -2211,7 +2236,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     // At the box the gauge hangs where the mirror does.
     const called = Boolean(brakeFor(s));
     const mirror = settings.rear && me.pit?.phase !== 'stop' && !called && !run.over && !holder.firstElementChild;
-    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done' && !opens(run), rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine, laps: s.mode === 'race' && !demoing && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });
+    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done' && !opens(run), rush: still ? 0 : clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash: still ? 0 : flash, fade, blur: still ? blur * CALM_BLUR : blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine, laps: s.mode === 'race' && !demoing && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });
     root.classList.toggle('gp-rear', mirror && !hud.el.hidden && rig.view !== 'cockpit');
     root.classList.toggle('gp-served', me.pit?.phase === 'stop');
     root.classList.toggle('gp-crew', me.pit?.phase === 'stop' && me.pit.left > HOME);

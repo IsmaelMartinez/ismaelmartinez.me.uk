@@ -93,23 +93,23 @@ export function drawTin(ctx: Ctx, x: number, y: number): void {
  */
 const GULL = `
   ..WWWWWWWllg...........
-  .WWWWWWWllGGGgg........
-  WWWWWWWllGGGGGGGgg.....
-  WWWWWWwlGGGGGGGGGGgg...
-  WWWWWWwlGGGGggGGGGGgKK.
+  .WWWWWWWllGGGGg........
+  WWWWWWWllGGGGGGGggg....
+  WWWWWWwlGGGGGGGGGGggg..
+  WWWWWWwlGGGGggGGGGGgKKK
   WWWWWWWwGGggllGGGGggKKK
-  .WWWWWWWwwgglGGGggKKwKK
-  ..WWWWWWWWWwwgggggKKKK.
-  ...wWWWWWWWWwwwsss.....
+  WWWWWWWWwwgglGGGggKKwKK
+  ..WWWWWWWWWWwwgggggKKK.
+  ..wwWWWWWWWWwwwsss.....
   .....swwwwwsss.........`;
 const GULL_HEAD = `
-  .....WWWWW..
-  ....WWWWWWWs
-  ..WbbbWWWWWs
+  ....WWWWWWW.
+  ...WWWWWWWWs
+  ..bbbbWWWWWs
   ..WWKEbWWWWs
-  .YYWEEbWWWWs
-  YYYYWWWWWWWs
-  yyyRyWWWWWss
+  YYYWEEbWWWWs
+  YYYYWWWWWWss
+  yyyRyWWWWWs.
   .y..WWWWWWs.
   ....sWWWWWs.`;
 const GULL_LAUGH = `
@@ -181,23 +181,23 @@ export function drawGullFull(ctx: Ctx, x: number, y: number, clock: number): voi
 
 /* R r e  his shell, light to dark    W K  his eyes    m  his mouth    p  his cheeks */
 const CRAB = `
-  .....LLLRRRRRr.....
-  ...LLLRRRRRRRRRr...
-  ..LLRRRRrRRRrRRRr..
-  .LLRRRRRRRRRRRRRrr.
+  ...LLLLLRRRRRRr....
+  ...LLLRRRRRRRRr....
+  LLRRRRRRrRRRrRRRr..
+  LLRRRRRRRRRRRRRRr..
   LRRRRRRRRRRRRRRRRre
   RRRppRmRRRRmRppRrre
-  .RRRRRRmmmmRRRRrre.
+  RRRRRRRmmmmRRRRrrre
   ..rrRRRRRRRRRrrre..
-  ....eeeeeeeeeee....`;
+  ..eeeeeeeeeeeeeee..`;
 const EYES = `
-  .WW...WW.
+  WWWW.WWWW
   WWWW.WWWW
   WWKK.WWKK
   WWKK.WWKK
-  .Wd...Wd.`;
+  .dd...dd.`;
 const EYES_SHUT = `
-  .RR...RR.
+  RRRR.RRRR
   RRRR.RRRR
   RRRR.RRRR
   eeee.eeee
@@ -308,11 +308,11 @@ const CAT = `
   .GL...Gg...........
   .GpGGGpg...........
   .LGgGgGGg..........
-  LGGGGGGGgLLLGGG....
-  LkkGGkkGgGgLGgGGg..
-  LYkGGYkGgGgGGgGGgg.
-  WWWnnWWGgGGgGGgGGge
-  WWWmmWWwgGGgGGgGGge
+  LGGGGGGGgLLLLLL....
+  LkkGGkkGgGGLGGGGGg.
+  LYkGGYkGgGGGGgGGGg.
+  WWWnnWWGGGGGGgGGGge
+  WWWmmWWwGGGGGgGGGge
   .WmWWmwgGGGGGGGGgge
   ..WWWWWWWGGGGGgggee
   ...WWWWW.WWWggeee..`;
@@ -455,17 +455,17 @@ export function drawPancetta(ctx: Ctx, clock: number): void {
 
 /* L B b e  felt, light to dark, and the dark under its brim     R r  its band     P p q  U u v  a red feather and a blue one     Y y z  a cushion */
 const HAT = `
-  .......LLL..LBb......
-  ......LBBBbLBBbb.....
-  ......LBBBBBBBbb.....
-  .....LBBBBBBBBbbb....
-  .....LBBBBBBBBbbb....
-  .....RRRRRRRRRrrr....
-  .....RRRRRRRRRrrr....
-  .LL..rrRRRRRRrrrr.bb.
-  LLLLLeeeeeeeeeeebbbbe
-  .LBBBBBBBBBBBBBBbbbe.
-  ...bbbbbbbbbbbbbee...`;
+  ....LLL...Lbb......
+  ....LBBBbbBBbb.....
+  ....LBBBBBBBbb.....
+  ....LBBBBBBBbb.....
+  ....LBBBBBBBbb.....
+  ....RRRRRRRRrr.....
+  ....RRRRRRRRrr.....
+  LL..rrRRRRRRrr..bb.
+  LLLLeeeeeeeeeebbbbe
+  .LBBBBBBBBBBBBbbbe.
+  ...bbbbbbbbbbbee...`;
 /** The same with somebody sitting on it. */
 const HAT_SAT_ON = `
   .....bbbbbbbbbbbb......
@@ -480,23 +480,23 @@ const HAT_SAT_ON = `
   ....bbbbbbbbbbbbbbee...`;
 const FEATHERS = [`
   .PPP........
-  PPppP.......
-  PpqppP......
-  .pqpppP.....
-  .ppqpppP....
-  ..ppqppP....
-  ..ppqpppP...
-  ...ppqppp...
-  ....pqppp...
-  ....qpqppp..
-  .....qqqpp..
+  PPPPPP......
+  PPPqppP.....
+  .PPqpppP....
+  .pppqpppP...
+  ..pppqppp...
+  ...ppppqpp..
+  ....pppqppp.
+  .....pppqpp.
+  ......ppqpp.
+  .......qqqp.
   .......qqqp.`, `
   ..UUUU......
-  UUuuuuUU....
-  UuvvuuuuUU..
+  UUUUUUUUU...
+  UUvvuuuuUU..
   .uuuvvuuuuU.
   ..uuuuvvuuuu
-  ....vvuuvvuu
+  ....uuuuvvuu
   .......vvvvv`];
 /** The feathers when they have to come out sideways from under a seagull. */
 const FLATTENED = [`
@@ -537,9 +537,9 @@ export function hatOn(sheet: Sheet, x: number, y: number, flip = false, over = f
     const rows = over ? [...all].reverse() : all;
     draw(sheet, HAT_PAINT, flip ? rows.map(r => [...r].reverse().join('')) : rows, x + (flip ? 1 - left - rows[0].length : left), y + (over ? 1 - top - rows.length : top));
   };
-  lay(rowsOf(FEATHERS[0]), -14, -14);
-  lay(rowsOf(FEATHERS[1]), -15, -8);
-  lay(rowsOf(HAT), -10, -9);
+  lay(rowsOf(FEATHERS[0]), -13, -14);
+  lay(rowsOf(FEATHERS[1]), -14, -8);
+  lay(rowsOf(HAT), -9, -9);
 }
 
 /** What he sat on, left on the ledge at the foot of the steeple. */

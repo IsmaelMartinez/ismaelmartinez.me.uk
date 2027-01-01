@@ -17,40 +17,40 @@ type Mouth = 0 | 1 | 2;
  */
 const COW = `
   ........LG..GL.........
-  .....LLGGLLGGGLGg......
-  ...LLGGgLLGgLGGGgGg....
-  ..LLGGgLLGGgLLGGggGGg..
-  ..LGGgLLGGgLLGGgLGgGgg.
-  .LLGgLLGGggLGGggLGGgGg.
-  .LGGgLGGggLLGGgLLGGggge
-  .LGgLLGGgLLGGggLGGgGGge
-  .GGgLGGggLGGggLLGgGGgge
+  ....LLLLLLLLGGGGGG.....
+  ..LLLLLLLGGGGGGGGGGGg..
+  ..LLLLLGGGGGGGGGGGGGg..
+  .LLLGGGgGGGGgGGGGgGGGg.
+  .LLGGGGgGGGGgGGGGgGGGg.
+  .LLGGGggGGGggGGGggGGGge
+  .LGGGGgGGGGgGGGGgGGGGge
+  .GGGGGgGGGGgGGGGgGGGGge
   .GgXXGgXXLGgXXXGgXXGgge
   .gXXxXXXXLGgXXxXXXXXgge
   .gXxXXXXXGgeXxXXXXXXge.
   ..gXXXXXXPPPXXXXXXXgge.
-  ..egXXXXPPPPpXXXXXggee.
-  ...eGLPPPPPPPPpppGgge..
-  ....PPPPPPPPPPPppqge...
-  ...PPnnPPPPPPnnpppqe...
-  ...PPnnPPPPPPnnpppq....
-  ...PPPPPPPPPPPppppq....`;
+  ..egXXXXPPPPPXXXXXggee.
+  ..eGGPPPPPPPPPPPPPgge..
+  ...PPPPPPPPPPPPPPPqqe..
+  ...PPnnPPPPPPPnnPPqqe..
+  ...PPnnPPPPPPPnnPpqqe..
+  ...PPPPPPPPPPPPPPpqqe..`;
 const JAW: Record<Mouth, string> = {
   0: `
-  ....PmmmmmmmmmmmppqL...
-  ....pPPPPPPPPPpppqg....
-  ......ppppppppqqgg.....`,
+  ...PPmmmmmmmmmmmPpqqe..
+  ...pPPPPPPPPPPPPppqqe..
+  .....ppppppppppqqq.....`,
   1: `
-  ....PmMMMMMMMMmmppqL...
-  ....pmTTTTTTTmpppqg....
-  .....pPPPPPPpppqqgg....
-  .......pppppqqq........`,
+  ...PPmMMMMMMMMmmPpqqe..
+  ...PPmTTTTTTTTmPppqqe..
+  ....pPPPPPPPPPpppqqg...
+  ......ppppppppqqq......`,
   2: `
-  ....PmMMMMMMMMmmppqL...
-  ....pMMMMMMMMMmpppqg...
-  .....mTTTTTTTmpppqqg...
-  .....pPPPPPPpppqqgg....
-  .......pppppqqq........`
+  ...PPmMMMMMMMMMmPpqqe..
+  ...PPMMMMMMMMMMmPpqqe..
+  ....PmTTTTTTTTmPppqqg..
+  ....pPPPPPPPPPPpppqgg..
+  ......ppppppppqqq......`
 };
 const COW_PAINT: Letters = {
   L: rgb('#ec9a50'), G: rgb('#bd6230'), g: rgb('#963f27'), e: rgb('#672a27'), P: rgb('#f8cdb0'), p: rgb('#e0a08c'), q: rgb('#b46d6e'), n: rgb('#6d3340'),
@@ -124,9 +124,9 @@ function trunk(sheet: Sheet, lay: Lay, size: number, floor = 99): void {
     }
   };
   // The under coat, whose ends are what one sees of a hem; then what hangs from her back over it.
-  hair([HAIR[2], HAIR[3], HAIR[3], HAIR[4], HAIR[4]], [[-15, -16, 6, -1, 8], [-8, -16, 6, 1, 6], [-1, -17, 6, -1, 8], [6, -18, 6, 1, 7], [13, -19, 6, -1, 6], [19, -20, 6, 1, 7]]);
-  hair(HAIR, [[-14, -31, 6, -2, 13], [-6, -29, 7, -1, 12], [2, -28, 7, -2, 10], [10, -29, 7, 0, 11], [18, -30, 6, 1, 12], [24, -31, 6, 2, 13]]);
-  hair([HAIR[0], HAIR[1], HAIR[1], HAIR[2], HAIR[3]], [[-9, -40, 7, -3, 12], [0, -40, 8, -2, 13], [9, -38, 7, 0, 11], [17, -40, 8, 2, 13]]);
+  hair([HAIR[2], HAIR[3], HAIR[3], HAIR[4], HAIR[4]], [[-15, -16, 8, -1, 8], [-6, -16, 9, 1, 7], [4, -18, 9, -1, 8], [14, -19, 9, 1, 7]]);
+  hair(HAIR, [[-14, -30, 10, -2, 13], [-1, -28, 10, -1, 11], [12, -29, 10, 0, 12], [22, -31, 9, 2, 13]]);
+  hair([HAIR[0], HAIR[1], HAIR[1], HAIR[2], HAIR[3]], [[-9, -40, 10, -3, 12], [6, -39, 11, 1, 12]]);
 }
 
 /** One leg of hers: hair to the knee or the hock, a short bone under that, and a hoof in two halves. */

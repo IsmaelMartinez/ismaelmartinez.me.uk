@@ -20,18 +20,18 @@ type At = readonly [number, number];
  */
 export const DONKEY = `
   ..........NNNNMM......
-  ........NNNNNNNMMM....
-  .......NNWWNNWWWMMMM..
-  ......NNWNNNWNNNWMMM..
+  .......NNNNNNNMMMM....
+  .......NNWWWNNWWWMMM..
+  .....NNNWNNWNNWNNWMMM.
   .....NNNlllNllllWMMMD.
-  ....NNNNWKENWKKEWMMMD.
-  ...NNNNNWKWNWKKWMMMMD.
-  .WWWNNNNNNNNNNNMMMMMD.
+  .....NNNWKENWKKEWMMMD.
+  .....NNNWKWNWKKWMMMMD.
+  WWWWWWNNNNNNNNNMMMMMD.
   WWWWWWNNNNNNNNMMMMMDD.
   WWWWWWWWNNNNNMMMMMDD..
-  WoWWWoWWWNNNMMMMMDD...
-  WoWWWoWWWWNNMMMMDD....
-  WWWWWWWWWWwMMMDDD.....`;
+  WooWWWooWNNNNMMMMMDD..
+  WooWWWooWWNNNMMMMDD...
+  WWWWWWWWWWwwMMMDDD....`;
 export const DONKEY_JAW: Record<Mouth, string> = {
   0: `
   wmWWWWWmmwwMMDD.......
@@ -50,9 +50,9 @@ export const DONKEY_JAW: Record<Mouth, string> = {
   ...wwwwwwwDD..........`
 };
 /** His coat, his far side, and the hair that is nearly black. */
-export const COAT = tones('#cbc1c1', '#968ea0', '#756b85', '#544b6c', '#3c3453');
-export const FAR = tones('#7d758c', '#655d7c', '#575070', '#474060', '#352e4c');
-export const MANE = tones('#6f6580', '#4c4460', '#40394f', '#332c46', '#282139');
+export const COAT = tones('#b6b6b6', '#929292', '#6d6d92', '#49496d', '#242449');
+export const FAR = tones('#6d6d92', '#6d6d6d', '#49496d', '#494949', '#242449');
+export const MANE = tones('#6d6d6d', '#49496d', '#494949', '#242449', '#242424');
 const PALE = tones('#f7f0ea', '#dccfd2', '#c6b7c2', '#a294ab', '#80738f');
 export const DONKEY_PAINT: Letters = {
   N: COAT[0], M: COAT[1], D: COAT[3], W: rgb('#f7f0ea'), w: rgb('#c9bcc4'), l: rgb('#544a62'), E: [255, 253, 246], K: [38, 26, 46],

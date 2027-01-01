@@ -59,28 +59,31 @@ const cutter = (sheet: Sheet, x: number, y: number) => (tone: Paint, ...pts: num
 
 /* 1 2 3 her cap; G g the braid; P p the peak and the shine on it; W w x her hair; b a brow. */
 export const CAPTAIN = rowsOf(`
+
   ....111122222.....
-  ..1112222222222...
-  .11222222222GG23..
-  .1222222222GGgg3..
-  ..33333333332333..
-  .WxgGGGGGGGGGGgPP.
-  WWwxdddddPPPPPPppP
-  WwWwdSbbbSSSbbb...
-  WWWwdSSllkSSllk...
-  WWwxdSSekSSSekS...
-  WwWxsrrSSSSSSSnn..
-  WWwxgrrSSSSSDSnn..
-  wWwxddSSSSmmmSSs..
-  .wxxdDSSSmSSSmSd..
-  .....ddSSSSSss....`);
+  ...11222222222....
+  ...1222222GG23....
+  ...1222222Gg23....
+  ...3333333333233..
+  ...WgGGGGGGGGgPPP.
+  ..WWxdddddPPPPPPp.
+  ..WWxdSbbbSSbbb...
+  ..WWxdSllkSSllk...
+  ..WWxdSSekSSSek...
+  ..WWxsrrSSSSSSSn..
+  ..WWxsrrSSSSSSnn..
+  ..WWxdSSSSmmmSS...
+  ..wwxxdSSmSSSmd...
+  ..................`);
 export const CAPTAIN_MOUTH = [[], rowsOf(`
-  wWwxddSSSmmmmSSs..
-  .wxxdDSSSmMMMmSd..
-  .....ddSSSmmmss...`), rowsOf(`
-  wWwxddSSmEEEEmSs..
-  .wxxdDSSmMMMMmSd..
-  .....ddSSmTTmss...`)];
+
+  ..WWxdSSSmmmmSS...
+  ..wwxxdSSmMMmSd...
+  ..................`), rowsOf(`
+
+  ..WWxdSSmEEEEmS...
+  ..wwxxdSSmMMmSd...
+  ........dmTTmd....`)];
 /** What the wind has not had of her hair, tied with a bit of the rigging. */
 const PLAIT = rowsOf(`
   .WWw.
@@ -94,19 +97,19 @@ const PLAIT = rowsOf(`
   .Wwx.
   .Wx..`);
 export const CAPTAIN_PAINT: Paints = {
-  ...flesh('#f4bfa0', '#e0a184', '#bd7a62', '#e08470'),
-  m: rgb('#a8404a'), 1: rgb('#4d74a4'), 2: rgb('#2f4c74'), 3: rgb('#20314f'), G: rgb('#f6cd5c'), g: rgb('#c08a2c'), P: rgb('#1d1a2c'), p: rgb('#5d6684'),
-  W: rgb('#f8f4ea'), w: rgb('#d9d3cb'), x: rgb('#a59cab'), b: rgb('#c9c0c0'),
-  Y: rgb('#ffde72'), y: rgb('#f2c23c'), o: rgb('#cc8f22'), O: rgb('#a5661f'), V: rgb('#48618c'), v: rgb('#2f4c74'), K: rgb('#7c5a10')
+  ...flesh('#ffdbb6', '#ffb692', '#b66d49', '#ff9292'),
+  m: rgb('#b62449'), 1: rgb('#496db6'), 2: rgb('#244992'), 3: rgb('#00246d'), G: rgb('#ffdb49'), g: rgb('#db9200'), P: rgb('#242424'), p: rgb('#6d6d92'),
+  W: rgb('#ffffff'), w: rgb('#dbdbdb'), x: rgb('#9292b6'), b: rgb('#b6b6b6'),
+  Y: rgb('#ffde72'), y: rgb('#f2c23c'), o: rgb('#cc8f22'), O: rgb('#a5661f'), V: rgb('#496db6'), v: rgb('#244992'), K: rgb('#7c5a10')
 };
-export const OIL: Ramp = [rgb('#ffe27c'), rgb('#f0b936'), rgb('#bd7a2a')];
-export const FAR_OIL: Ramp = [rgb('#e4ab38'), rgb('#cc8c2a'), rgb('#9c5e2c')];
-export const RUBBER: Ramp = [rgb('#6d6884'), rgb('#403c52'), rgb('#26213a')];
+export const OIL: Ramp = [rgb('#ffff6d'), rgb('#ffdb00'), rgb('#db9200')];
+export const FAR_OIL: Ramp = [rgb('#ffb600'), rgb('#db9200'), rgb('#924900')];
+export const RUBBER: Ramp = [rgb('#6d6d92'), rgb('#49496d'), rgb('#242449')];
 export const MUG = ramp('#e9eef0', '#b9c6d0');
-export const HARD_SKIN: Ramp = [rgb('#fbd0b2'), rgb('#e6a586'), rgb('#a8624e')];
-export const FAR_HARD: Ramp = [rgb('#e6ac8c'), rgb('#c98a70'), rgb('#8c4e48')];
+export const HARD_SKIN: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#b66d49')];
+export const FAR_HARD: Ramp = [rgb('#ffb692'), rgb('#db926d'), rgb('#924924')];
 /* A jersey that comes up to her chin. */
-const NECK = rowsOf('.VVvvvvv. VVvvvvvvv VvVvvvvvv');
+const NECK = rowsOf('VVVvvvv VVVvvvv vvvvvvv VVVvvvv VVVvvvv');
 
 /* F f a collar as wide as the year it is from; T t the ticket, which nobody has taken off. */
 const COLLAR = rowsOf(`
@@ -118,17 +121,19 @@ const COLLAR = rowsOf(`
   .......fFFfFFf......`);
 export const COAT_PAINT: Paints = { ...CAPTAIN_PAINT, Y: rgb('#f2a05c'), y: rgb('#d9703a'), o: rgb('#a8472e'), O: rgb('#6d2c30'), K: rgb('#fff3d6'), G: rgb('#d8c3a4'), F: rgb('#fff3d6'), f: rgb('#d8c3a4') };
 export const COAT: readonly string[] = COLLAR;
-export const [SUEDE, FAR_SUEDE]: [Ramp, Ramp] = [[rgb('#f0a064'), rgb('#d4693a'), rgb('#933c34')], [rgb('#b85836'), rgb('#9c4432'), rgb('#6a2a34')]];
+export const [SUEDE, FAR_SUEDE]: [Ramp, Ramp] = [[rgb('#ff9249'), rgb('#db6d24'), rgb('#922424')], [rgb('#b64924'), rgb('#922424'), rgb('#6d2424')]];
 
 /** What she has on, from her shoulders to where it stops: a flap down the front of it, a cape across the back, and a hem that stands out behind. */
 export function oilskin(sheet: Sheet, c: Tones, up: number, n: number, swing: number, back = false): void {
   sheet.next();
   const f = cutter(sheet, 0, up);
-  // A foot of it at the bottom, as it was cut for a bigger man.
+  // A foot of it at the bottom, as it was cut for a bigger man. Square at the shoulder, in at the middle, out again below.
   const hem = (x: number) => x + Math.round((swing * n) / 21);
-  f(c[1], -6, 1, 6, 1, 10, 4, 12, 11, hem(12), n - 2, hem(14), n, hem(-14), n, hem(-12), n - 4, -11, 11, -11, 4);
-  f(c[0], -6, 1, -2, 1, -6, 9, hem(-9), n, hem(-14), n, hem(-12), n - 4, -11, 11, -11, 4);
-  f(c[3], 7, 2, 10, 4, 12, 11, hem(12), n - 2, hem(14), n, hem(8), n, 9, 9);
+  // Seen from behind there is no jersey to show, and it comes up to meet her hair.
+  const top = back ? 1 : 3;
+  f(c[1], -10, top, 10, top, 10, 10, 8, 10, 8, 13, hem(11), n - 2, hem(11), n, hem(-11), n, hem(-11), n - 2, -8, 13, -8, 10, -10, 10);
+  f(c[0], -10, top, -4, top, -4, 10, -4, 13, hem(-7), n, hem(-11), n, hem(-11), n - 2, -8, 13, -8, 10, -10, 10);
+  f(c[3], 7, top, 10, top, 10, 10, 8, 10, 8, 13, hem(11), n - 2, hem(11), n, hem(6), n, 5, 13, 6, 10);
   if (back) {
     // It hangs over itself once, for the rain, and opens at the bottom, for the legs.
     crease(sheet, c[3], -11, up + 9, 11, up + 9);
@@ -138,7 +143,7 @@ export function oilskin(sheet: Sheet, c: Tones, up: number, n: number, swing: nu
     return;
   }
   // Under her chin, which has a say in this too.
-  f(c[2], -4, 1, 7, 1, 8, 3, -2, 3);
+  f(c[2], -4, 3, 5, 3, 5, 5, -2, 5);
   // The flap, one side over the other.
   crease(sheet, c[3], 2, up + 3, hem(2), up + n - 1);
   crease(sheet, c[0], 1, up + 3, hem(1), up + n - 1);
@@ -154,16 +159,16 @@ export function captain(m: Moment, coat = false): Picture {
   const sheet = new Sheet(m.face);
   const [paint, near, back] = coat ? [COAT_PAINT, SUEDE, FAR_SUEDE] : [CAPTAIN_PAINT, OIL, FAR_OIL];
   const hem = m.sitting ? 13 : 0;
-  if (!m.sitting) legs(sheet, m, { hip: -10, gap: 5, w: 7, hem: 6, cloth: RUBBER }, (n, x, y, tip) => clog(sheet, n ? RUBBER : farOf(RUBBER), rgb('#17131f'), x, y, { shaft: tip ? 0 : 3, tip }));
+  if (!m.sitting) legs(sheet, m, { hip: -10, gap: 6, w: 5, hem: 5, cloth: RUBBER }, (n, x, y, tip) => clog(sheet, n ? RUBBER : farOf(RUBBER), rgb('#17131f'), x, y, { shaft: tip ? 0 : 3, tip }));
   const up = -29 + hem - m.breath;
   // The mug stays where it is while she writes somebody down.
   const pencil = m.arms === 'fold';
   const mug = m.arms === 'hold' || pencil;
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-4, 7], [0, 14], [4, 7], [5, 14]) : REACH[m.arms];
+  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-4, 7], [-4, 14], [4, 7], [5, 14]) : REACH[m.arms];
   const arm = (side: 1 | -1, elbow: Spot, hand: Spot, grip?: Grip, trim?: Paint) => {
     const [x, y] = [side > 0 ? 7 : -8, up + 5];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: side > 0 ? back : near, skin: side > 0 ? FAR_HARD : HARD_SKIN, w: 7, grip, trim });
+    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: side > 0 ? back : near, skin: side > 0 ? FAR_HARD : HARD_SKIN, w: 5, grip, trim });
     return to;
   };
   const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
@@ -179,7 +184,7 @@ export function captain(m: Moment, coat = false): Picture {
     palmed(sheet, FAR_HARD, 17, up + 1 - m.lift, 'fist');
   } else if (mug) arm(1, [8, 6], [2, 12], 'fist');
   else arm(1, fe, fh, held);
-  draw(sheet, paint, NECK, -5, up - 1);
+  draw(sheet, paint, NECK, -3, up - 1);
   const stride = m.phase === null ? 0 : Math.sin((m.phase / 16) * Math.PI * 2);
   oilskin(sheet, tonesOf(near), up, m.sitting ? 16 : 21, Math.round(stride));
   // A clasp is one that shuts with gloves on.
@@ -218,114 +223,122 @@ export function captain(m: Moment, coat = false): Picture {
 
 /* O o a bobble; R r q a red hat, light to dark; C c its stripe; B W w x eyebrows and beard, light to dark. */
 const FISHER = rowsOf(`
+
   .....OOo..........
   ....OOooo.........
-  .....oooRr........
-  .....RRrrrrq......
-  ...RRrrrrrrrqq....
-  ..RRrrrrrrrrrrq...
-  ..CCCCCCCCCCccc...
-  .RrqRrqRrqRrqrq...
-  .RrqRrqRrqRrqrq...
-  ..xwdSSSSSSSSd....
-  .sswWBBWSSSWBBW...
-  .sdwwWwdSSSdwWws..
-  .ssWdSekSSSekSns..
-  ..WWwDSSSSSSDSnns.
-  ..WWwrrSSSSSrssnnn
-  ..WWwWWWWWWWDssssr
-  ..wWWWBBWWWBBWDrd.`);
+  .....RRrrr........
+  ....RRrrrrrqq.....
+  ...RRrrrrrrrrqq...
+  ...CCCCCCCCCccc...
+  ...RRqRRqRRqrqq...
+  ...RRqRRqRRqrqq...
+  ...wxdSSSSSSSSd...
+  ..sswBBBSSSBBBd...
+  ..sswdekSSSekSSn..
+  ..ssWdSSSSSSSSnnn.
+  ...WWrrSSSSSSSssr.
+  ...wWWWWWWWWWWdd..
+  ...wWWWBBWWWBBW...`);
 const FISHER_MOUTH = [rowsOf(`
-  .wWWWWWwxxxwWWWWw.`), rowsOf(`
-  .wWWWWwMMMMMwWWWw.`), rowsOf(`
-  .wWWWWMMMMMMMWWWw.
-  .wWWWWwTTTTTwWWWw.`)];
+
+  ..wWWWWxxxxWWWw...`), rowsOf(`
+
+  ..wWWWwMMMMwWWw...`), rowsOf(`
+
+  ..wWWWMMMMMMWWw...
+  ..wWWWwTTTTwWWw...`)];
 /** The last rows of his face, the near half of them pink. */
 const SHAVEN = rowsOf(`
-  ..WWwrrSSSSSrssnnn
-  ..WWwWWWWWSSSSSSsr
-  ..wWWWBBWWWSSSSrd.`);
+
+  ...WWrrSSSSSSSssr.
+  ...wWWWWWWSSSSdd..
+  ...wWWWBBWWSSSd...`);
 const BEARD = rowsOf(`
-  .wWWWWWWWWWWWWWWw.
-  .wWWwWWWBWWWwWWWw.
-  .xWWwWWWBWWWwWWwx.
-  ..wWWwWWWWWwWWWw..
-  ..xWWwWWBWWwWWwx..
-  ...wWWwWBWwWWWw...
-  ...xwWwWWWwWWwx...
-  ....xWWwWWwWwx....
-  .....wWWwWWwx.....
+
+  ..wWWWWWWWWWWWw...
+  ..wWWwWWBBWWwWw...
+  ..xWWwWWBBWWwWx...
+  ..xWWwWWBBWWwWx...
+  ....wWWwBWwWWw....
+  ....wWWwWWwWWw....
+  ....xWwWWWwWwx....
+  ......wWwWww......
   ......xWwWwx......
-  .......xwWx.......
-  ........wx........`);
+  ........wWw.......
+  ........xwx.......`);
 /** What is under the hat once there is somebody to take it off for: combed, with water, and a parting. */
 const COMBED = rowsOf(`
+
   ..................
-  .....BBBWWWWw.....
-  ...BBWWWwWWWWWw...
-  ..BWWWWwBBWWWwww..
-  .BWWWwBBWWWWwwwww.
-  .WWWwBWWWWWwwddwx.
-  .WWwBWWwwddSSSSd..
-  .wwBwwxdSSSSSSSS..
-  .wwwxdSSSSSSSSSd..`);
+  .....BBBWWWW......
+  ....BBWWwWWWWw....
+  ...BWWWWBBWWwww...
+  ...BWWwBBWWWWwww..
+  ...WWwBWWWwwddwx..
+  ...WwBWwwddSSSSd..
+  ...wwBwxdSSSSSSS..
+  ...wwxdSSSSSSSSd..`);
 /** Half a shave: the half towards the booth. */
 const HALF_MOUTH = [rowsOf(`
-  .wWWWWWwmmmmSSSs..`), rowsOf(`
-  .wWWWWwMMMMMSSSs..`), rowsOf(`
-  .wWWWWMMMMMMMSSs..
-  .wWWWWwTTTTSSSd...`)];
+
+  ..wWWWWmmmmSSSs...`), rowsOf(`
+
+  ..wWWWwMMMMSSSs...`), rowsOf(`
+
+  ..wWWWMMMMMMSSs...
+  ..wWWWwTTTSSSd....`)];
 const HALF_BEARD = rowsOf(`
-  .wWWWWWWWWSSSSSs..
-  .wWWwWWWBxsSPSd...
-  .xWWwWWWWxdddd....
-  ..wWWwWWWx........
-  ..xWWwWWBx........
-  ...wWWwWWx........
-  ...xwWwWWx........
-  ....xWWwWx........
-  .....wWWwx........
-  ......xWwx........
-  .......xwx........
-  ........wx........`);
+
+  ..wWWWWWWWSSSSs...
+  ..wWWwWWBxsSPSd...
+  ..xWWwWWBxdddd....
+  ..xWWwWWx.........
+  ....wWWwx.........
+  ....wWWwx.........
+  ....xWwWx.........
+  ......wWx.........
+  ......xWx.........
+  ........x.........`);
 /* A wellington, 1 to 4 from the light to the dark, wider at the top than whatever goes into it, and its sole. */
 const WELLY = rowsOf(`
-  .1112224.
-  .1122334.
-  .1122334.
-  .1222334.
-  .1222334.
-  .11222234
-  .11222233
-  .12222334
-  .SSS.SSSS`);
+
+  .1112244
+  ..11234.
+  ..11234.
+  ..11234.
+  ..11234.
+  ..11234.
+  ..112233
+  ..122334
+  ..SS.SSS`);
 const TIPPED_WELLY = rowsOf(`
-  .1112....
-  1112234..
-  .1122334.
-  .4122334.
-  ..1122334
-  ..S122334
-  ..SS11234
-  ....S1233
-  .....SSSS`);
+
+  .112....
+  1112234.
+  .112234.
+  ..11234.
+  ..112234
+  ..S11234
+  ..SS1234
+  ....S123
+  .....SSS`);
 const FISHER_PAINT: Paints = {
-  ...flesh('#e2ab88', '#cb8c68', '#a56a4c', '#d9775c'),
-  O: rgb('#fbf0d8'), o: rgb('#d3bfa6'), R: rgb('#e8705c'), r: rgb('#c9483f'), q: rgb('#8f2d3b'), C: rgb('#f0e2c4'), c: rgb('#c9ad94'),
-  P: rgb('#e0504a'), B: rgb('#fffdf5'), W: rgb('#ece6dc'), w: rgb('#cbc2c4'), x: rgb('#9c91a4'),
+  ...flesh('#ffb692', '#db926d', '#b66d49', '#ff6d49'),
+  O: rgb('#ffffdb'), o: rgb('#dbb692'), R: rgb('#ff6d49'), r: rgb('#db2424'), q: rgb('#920024'), C: rgb('#ffffdb'), c: rgb('#dbb692'),
+  P: rgb('#ff4949'), B: rgb('#ffffff'), W: rgb('#dbdbdb'), w: rgb('#b6b6b6'), x: rgb('#929292'),
   A: rgb('#5f9db4'), a: rgb('#3f7a94'), z: rgb('#2b5268'), H: rgb('#e6eeea'), h: rgb('#a9bcc6'), K: rgb('#2a3338')
 };
 /* His jersey three times over, since the hoops go round the sleeves one way and round him another. */
-const WOOL: Ramp = [rgb('#6aa8bc'), rgb('#3f7a94'), rgb('#2a4a6a')];
-const SLEEVE: Ramp = [rgb('#6ba9bd'), rgb('#407b95'), rgb('#2b4b6b')];
-const FAR_WOOL: Ramp = [rgb('#3c7490'), rgb('#305c78'), rgb('#233a58')];
-const HOOP: Ramp = [rgb('#fbf8ec'), rgb('#e2e4e2'), rgb('#b2bacc')];
-const FAR_HOOP: Ramp = [rgb('#c0c8d0'), rgb('#a4aec0'), rgb('#8088a4')];
-const OLD_SKIN: Ramp = [rgb('#efbd98'), rgb('#d2946f'), rgb('#94593f')];
-const FAR_OLD: Ramp = [rgb('#d49a76'), rgb('#b57a58'), rgb('#7c4a3c')];
-const SEA_TROUSERS: Ramp = [rgb('#748088'), rgb('#4a565e'), rgb('#2c323e')];
-const WELLIES: Ramp = [rgb('#8ccc78'), rgb('#4a9c5a'), rgb('#256048')];
-const FAR_WELLIES: Ramp = [rgb('#4c9458'), rgb('#33784a'), rgb('#1c4a3e')];
+const WOOL: Ramp = [rgb('#6db6db'), rgb('#246d92'), rgb('#00496d')];
+const SLEEVE: Ramp = [rgb('#6db6da'), rgb('#256e93'), rgb('#014a6e')];
+const FAR_WOOL: Ramp = [rgb('#246d91'), rgb('#00496d'), rgb('#002449')];
+const HOOP: Ramp = [rgb('#ffffff'), rgb('#dbdbdb'), rgb('#9292b6')];
+const FAR_HOOP: Ramp = [rgb('#b6b6db'), rgb('#9292b6'), rgb('#6d6d92')];
+const OLD_SKIN: Ramp = [rgb('#ffb692'), rgb('#db926d'), rgb('#924924')];
+const FAR_OLD: Ramp = [rgb('#db926d'), rgb('#b66d49'), rgb('#6d2424')];
+const SEA_TROUSERS: Ramp = [rgb('#6d6d92'), rgb('#494949'), rgb('#242449')];
+const WELLIES: Ramp = [rgb('#92db6d'), rgb('#499249'), rgb('#006d49')];
+const FAR_WELLIES: Ramp = [rgb('#499249'), rgb('#246d49'), rgb('#004949')];
 /** How wide his sheet is, for finding the rows of it. */
 const WIDE = 72;
 /** How high the barrel is that he sits on, in pixels. */
@@ -358,12 +371,12 @@ function welly(sheet: Sheet, near: boolean, x: number, y: number, tip = false): 
 function lap(sheet: Sheet, cloth: Ramp, x: number, y: number, knee: number): void {
   const c = tonesOf(cloth);
   sheet.next();
-  facet(sheet, c[1], x, y, knee, y, knee, y + 5, knee - 1, y + 9, knee - 6, y + 9, knee - 7, y + 5, x, y + 5);
+  facet(sheet, c[1], x, y, knee, y, knee, y + 5, knee - 1, y + 9, knee - 5, y + 9, knee - 5, y + 5, x, y + 5);
   facet(sheet, c[0], x + 2, y - 1, knee - 1, y - 1, knee, y, knee, y + 1, x, y + 1);
-  facet(sheet, c[3], x, y + 4, knee - 7, y + 4, knee - 7, y + 6, x, y + 6);
-  facet(sheet, c[3], knee - 7, y + 4, knee - 6, y + 4, knee - 5, y + 9, knee - 7, y + 9);
+  facet(sheet, c[3], x, y + 4, knee - 5, y + 4, knee - 5, y + 6, x, y + 6);
+  facet(sheet, c[3], knee - 5, y + 4, knee - 4, y + 4, knee - 4, y + 9, knee - 5, y + 9);
   sheet.box(knee - 2, y - 1, 2, 1, towards(c[0], [255, 250, 232], 0.45));
-  crease(sheet, c[2], knee - 5, y + 3, knee - 3, y + 2);
+  crease(sheet, c[2], knee - 4, y + 3, knee - 2, y + 2);
 }
 
 /** The hoops go round whatever is in it: `where` says how far along that is, and whether there is one there. */
@@ -401,19 +414,19 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
     lap(sheet, SEA_TROUSERS, -5, hip - 1, 13);
     welly(sheet, true, 11, 0);
   }
-  const walks = () => legs(sheet, m, { hip, gap: 3.4, w: 6, hem: 5, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
+  const walks = () => legs(sheet, m, { hip, gap: 4.6, w: 5, hem: 4, cloth: SEA_TROUSERS }, (near, x, y, tip) => welly(sheet, near, x, y, tip));
   if (!m.sitting) walks();
   const up = hip - 13 - m.breath;
   const hush = m.sitting && m.arms === 'hips';
   const rod = m.arms === 'hold' || hush || (m.sitting && m.arms === 'fold');
   const shows = m.talking && m.arms === 'hold';
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-3, 7], [0, 14], [4, 6], [3, 13]) : REACH[m.arms];
+  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-4, 7], [-4, 14], [5, 6], [5, 13]) : REACH[m.arms];
   const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
   const along: Partial<Record<'near' | 'far', (x: number, y: number) => number>> = {};
   const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
     const from: Spot = [near ? -5 : 4, up + 4];
     const [e, to]: [Spot, Spot] = [[from[0] + elbow[0], from[1] + elbow[1]], [from[0] + hand[0], from[1] + hand[1]]];
-    sleeved(sheet, { from, elbow: e, hand: to, sleeve: near ? SLEEVE : FAR_WOOL, skin: near ? OLD_SKIN : FAR_OLD, w: 6, trim: near ? rgb('#5c98ae') : rgb('#346a86'), grip });
+    sleeved(sheet, { from, elbow: e, hand: to, sleeve: near ? SLEEVE : FAR_WOOL, skin: near ? OLD_SKIN : FAR_OLD, w: 5, trim: near ? rgb('#4992b6') : rgb('#246d92'), grip });
     along[near ? 'near' : 'far'] = downArm(from, e, to);
   };
   // The far one comes out from behind him either way, and with a rod in it goes on up to that.
@@ -427,9 +440,9 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
   sheet.next();
   f(tonesOf(SEA_TROUSERS)[3], -6, 11, 6, 11, 6, 14, -6, 14);
   sheet.next();
-  f(c[1], -5, 0, 4, 0, 7, 3, 8, 11, 6, 13, -6, 13, -9, 10, -9, 3);
-  f(c[0], -5, 0, -2, 0, -5, 6, -6, 13, -9, 10, -9, 3);
-  f(c[3], 5, 1, 7, 3, 8, 11, 6, 13, 3, 13, 5, 7);
+  f(c[1], -6, 0, 6, 0, 8, 2, 8, 6, 5, 8, 6, 13, -6, 13, -5, 8, -8, 6, -8, 2);
+  f(c[0], -6, 0, -2, 0, -3, 8, -3, 13, -6, 13, -5, 8, -8, 6, -8, 2);
+  f(c[3], 4, 0, 6, 0, 8, 2, 8, 6, 5, 8, 6, 13, 3, 13, 3, 7);
   crease(sheet, c[4], -5, up + 11, -2, up + 10);
   crease(sheet, c[3], 1, up + 11, 4, up + 9);
   // His head sinks into his shoulders until there is something to hold it up for.
@@ -437,12 +450,12 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
   // His arm goes in under the beard, as everything does.
   const beard = () => {
     draw(sheet, FISHER_PAINT, face, -8, chin - 15);
-    draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin + 2);
+    draw(sheet, FISHER_PAINT, [...mouth, ...(combed ? HALF_BEARD : BEARD).slice(mouth.length - 1)], -7, chin);
   };
   const mouth = (combed ? HALF_MOUTH : FISHER_MOUTH)[hurrah ? 2 : m.mouth];
-  const bald = combed ? [...(capped ? FISHER.slice(0, 9) : COMBED), ...FISHER.slice(9, 14), ...SHAVEN] : FISHER;
-  const bare = glances ? over(bald, 12, [bald[12].replace(/Sek/g, 'ekS')]) : bald;
-  const face = m.blink && !hurrah ? over(bare, 12, [bare[12].replace(/[ek]/g, 'D')]) : bare;
+  const bald = combed ? [...(capped ? FISHER.slice(0, 8) : COMBED.slice(0, 8)), ...FISHER.slice(8, 12), ...SHAVEN] : FISHER;
+  const bare = glances ? over(bald, 10, [bald[10].replace(/Sek|dek/g, 'ekS')]) : bald;
+  const face = m.blink && !hurrah ? over(bare, 10, [bare[10].replace(/[ek]/g, 'D')]) : bare;
   if (rod && !shows && !hush && !hurrah) arm(true, [-2, 7], [8, 8]);
   beard();
   if (rod) {
@@ -468,70 +481,75 @@ export function fisher(m: Moment, { straight, combed, hurrah, stuck, capped, gla
 
 /* H h x red hair, light to dark; j a pin; b brows; o an earring; R lips. */
 export const DOLORS = rowsOf(`
+
   .....HHHhx.j......
   ....HHhhhhxjj.....
-  ....Hhhhhhxj......
-  ...HxxxxxxHHhx....
-  ..HHHHHHhhhhhhx...
-  .HHHHhhhhhhhhhhx..
-  .HHhhhhxxxxxhhhx..
-  .HhhxdSSSSSSSxhx..
-  .hhxdSbbSSSSSbxx..
-  .xhxdSSbbbSbbbS...
-  ..xddSSlkSSSlkS...
-  ..sdsSSekSSSekSn..
-  ..ddsSSSSSSSSSnnn.
-  ..oDsrrSSSSSSrnn..
-  ...oddrSSRRRRRSs..
-  ....dDsSSSrrrSd...
-  .....ddddSSSSd....`);
+  ....HHhhhhxj......
+  ....HxxxxxxHH.....
+  ...HHHHHhhhhhx....
+  ..HHHhhhhhhhhhx...
+  ..HHhhhxxxxxhhx...
+  ..HhhxdSSSSSSSx...
+  ..HhxxdbbSSSSSb...
+  ..xhxdSSbbbSbbb...
+  ..xhxdSSlkSSSlk...
+  ..xxsdSSekSSSekn..
+  ...sddSSSSSSSSnn..
+  ...odsrrSSSSSrn...
+  ...oddrSSRRRRSS...
+  ....dDSSSrrrSSd...
+  ......ddddSSd.....`);
 export const DOLORS_MOUTH = [[], rowsOf(`
-  ...oddrSRMMMMRSs..
-  .....dDSSRRRRSd...`), rowsOf(`
-  ...oddrSREEEERSs..
-  .....dDSRMMMMRd...
-  ......dddRRRRd....`)];
+
+  ...oddrSRMMMRSS...
+  ....dDSSSRRRRSd...`), rowsOf(`
+
+  ...oddrSREEERSS...
+  ....dDSSRMMMRSd...
+  ......dddRRRd.....`)];
 /* Q q u her blouse; A a c her apron. */
 export const BLOUSE = rowsOf(`
+
   .......DddSSs...........
-  ....QQQQDdsSSQQqu.......
-  ..QQQqqqQDdsSQqqqquu....
-  .QQqqqqqqQDdQqqqqqquu...
-  .QqqqqqAAAAAAAAaqqqqu...
-  QQqqqAAAAAAAAAAAaaqquu..
-  QqqqAAAAAAAAAAAAAaaqquu.
-  QqqAAAAAAAAAAAAAAaaaquu.
-  QqqAAAAAAAAAAAAAAAaacuu.
-  uqqAAAAAAAAAAAAAAAaaccu.
-  .uqaAAAAAAAaAAAAAaaacu..
-  .uuqaaAAAaaaaaAAaaaccu..
-  ..uuccccccccccccccccu...
-  ..uQCCCCCCCCCCCCCCaau...
-  ..qccccccccccccccccccu..
-  .qAAAAAacAAAAAacAAaacu..
-  .qAAAAAacAAAAAacAAaacu..
-  .AAAAAaacAAAAaacAaaccc..`);
+  ..QQQQQQDdsSSQQqqqqu....
+  ..QQqqqqQDdsSQqqqquu....
+  ..QQqqqqqQDdQqqqqquu....
+  ..QQqqqAAAAAAAAaqquu....
+  ..QQqqAAAAAAAAAAaaqu....
+  ...QqqAAAAAAAAAAaaqu....
+  ....qqAAAAAAAAAAaaq.....
+  ....qqAAAAAAAAAAaaq.....
+  ....qqAAAAAAAAAAaac.....
+  ....uqAAAAAAAAAAaac.....
+  ....uuAAAAAAAAAAacc.....
+  ....cccccccccccccccc....
+  ...uQCCCCCCCCCCCCCaau...
+  ...qccccccccccccccccu...
+  ..qAAAAAacAAAAAacAAaacu.
+  ..qAAAAAacAAAAAacAAaacu.
+  ..AAAAAaacAAAAaacAaaccc.`);
 /** Her face when an answer has gone home. */
 const DOLORS_HIT = rowsOf(`
-  .hhhxdbbSSSSbbhhx.
-  .hhxdSSSSSSSSSxx..
-  .xhxdSSeeSSSeeS...
-  ..xddSSekSSSekS...
-  ..sdsSSekSSSekSn..
-  ..ddsSSSSSSSSSnnn.
-  ..oDsrrSSSSSSrnn..
-  ...oddrSSSRRSSSs..
-  .....dDSSRMMRSd...
-  ......ddSSRRSd....`);
+
+  ..HhhxdbbSSSSbbx..
+  ..HhxxdSSSSSSSx...
+  ..xhxdSSeeSSSee...
+  ..xhxdSSekSSSek...
+  ..xxsdSSekSSSekn..
+  ...sddSSSSSSSSnn..
+  ...odsrrSSSSSrn...
+  ...oddrSSSRRSSS...
+  ....dDSSSRMMRSd...
+  ......ddSSRRd.....`);
 export const DOLORS_PAINT: Paints = {
-  ...flesh('#f8ccb0', '#e2a68c', '#bd7a6a', '#ea8f80'),
-  H: rgb('#d8663a'), h: rgb('#a8402a'), x: rgb('#6e2430'), j: rgb('#f0c04c'), b: rgb('#6e2430'), o: rgb('#f0c04c'), R: rgb('#c8283c'),
-  Q: rgb('#d9667a'), q: rgb('#b8455a'), u: rgb('#7c2c46'), A: rgb('#fbf8ee'), a: rgb('#d9d2d4'), c: rgb('#aca0b4'), C: rgb('#e6dfe0')
+  ...flesh('#ffdbb6', '#ffb692', '#b66d49', '#ff9292'),
+  H: rgb('#ff6d24'), h: rgb('#b64900'), x: rgb('#6d2424'), j: rgb('#ffdb49'), b: rgb('#6d2424'), o: rgb('#ffdb49'), R: rgb('#db0024'),
+  Q: rgb('#db496d'), q: rgb('#b62449'), u: rgb('#6d0049'), A: rgb('#ffffff'), a: rgb('#dbdbdb'), c: rgb('#9292b6'), C: rgb('#ffffff')
 };
-export const BLOUSE_SLEEVE = ramp('#b8455a', '#8a2f42');
-export const FAR_BLOUSE: Ramp = [rgb('#a03c54'), rgb('#842c44'), rgb('#5c1f3a')];
-export const HAM: Ramp = [rgb('#fbd3b8'), rgb('#eab094'), rgb('#b06a5c')];
-export const FAR_HAM: Ramp = [rgb('#ecb89c'), rgb('#d29680'), rgb('#96584e')];
+export const BLOUSE_SLEEVE: Ramp = [rgb('#db496d'), rgb('#b62449'), rgb('#6d0049')];
+export const FAR_BLOUSE: Ramp = [rgb('#922449'), rgb('#6d0049'), rgb('#490049')];
+export const HAM: Ramp = [rgb('#ffdbb6'), rgb('#ffb692'), rgb('#b66d49')];
+export const FAR_HAM: Ramp = [rgb('#ffb692'), rgb('#db926d'), rgb('#924924')];
 const CLOTH = ramp('#e4ecee', '#a4b4c8');
 const APRON = ramp('#fbf8ee', '#c9c0c8');
 const DOLORS_SHOE = ramp('#5a4038');
@@ -571,14 +589,14 @@ export function dolors(m: Moment, bout?: Bout): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -15;
   if (!m.sitting) {
-    legs(sheet, m, { hip: -12, gap: 4, w: 6, cloth: ramp('#4a3a4a', '#33283a') }, (near, x, y, tip) => clog(sheet, near ? DOLORS_SHOE : farOf(DOLORS_SHOE), rgb('#1d1722'), x - 1, y, { tip }));
+    legs(sheet, m, { hip: -12, gap: 4.5, w: 5, cloth: ramp('#4a3a4a', '#33283a') }, (near, x, y, tip) => clog(sheet, near ? DOLORS_SHOE : farOf(DOLORS_SHOE), rgb('#1d1722'), x - 1, y, { tip }));
     skirts(sheet, hip);
   }
   const up = hip - 18 - m.breath;
   const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
     const [x, y] = [near ? -9 : 9, up + 5];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? BLOUSE_SLEEVE : FAR_BLOUSE, skin: near ? HAM : FAR_HAM, w: 8, bare: 6, ends: 'rolled', size: 2, grip });
+    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? BLOUSE_SLEEVE : FAR_BLOUSE, skin: near ? HAM : FAR_HAM, w: 6, bare: 5, ends: 'rolled', size: 2, grip });
     return to;
   };
   if (bout) {
@@ -599,7 +617,7 @@ export function dolors(m: Moment, bout?: Bout): Picture {
   const leaning = m.sitting && m.arms === 'fold';
   const planted = leaning || (m.sitting && m.arms === 'down');
   const scolding = m.talking && !planted && m.arms !== 'up' && m.arms !== 'fold';
-  const [ne, nh, fe, fh] = leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const) : REACH[m.arms];
+  const [ne, nh, fe, fh] = m.arms === 'down' && !m.sitting ? ([[-5, 6], [-3, 13], [5, 6], [3, 13]] as const) : leaning ? ([[-1, 7], [6, 12], [4, 6], [7, 11]] as const) : planted ? ([[-4, 5], [-1, 11], [4, 5], [2, 11]] as const) : REACH[m.arms];
   const held: Grip = planted ? 'flat' : m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
   if (!polishing && !scolding) arm(false, fe, fh, held);
   draw(sheet, DOLORS_PAINT, BLOUSE, leaning ? -11 : -12, up);
@@ -630,39 +648,42 @@ export function dolors(m: Moment, bout?: Bout): Picture {
 
 /* 1 2 3 a flat cap; G its button; H h x grey hair and moustache; r R his nose; b brows. */
 const QUIM = rowsOf(`
-  .....1112222......
-  ...111222222222...
-  ..11222232222222..
-  .1222222232222222.
-  .2233333333333333p
-  ..hxdSSSSSSSp333..
-  ..hxdSSSSSSbbb....
-  .sshdSbbbSSSSSb...
-  .sdxdSllSSSSllS...
-  .ssddSekSSSSekrr..
-  ..sdsrrSSSSSSrRRr.
-  ...dsrrSSHHSSrrrr.
-  ...dHsSHHHHHSSHrq.
-  ...dhHHhhHHhhHHh..
-  ....dxhmhhhmhhxs..
-  .....ddSmmmSss....`);
+
+  .....111222.......
+  ...11112222222....
+  ..11222222222222..
+  ..2233333333333p..
+  ...hxdSSSSSSp333..
+  ...hxdSSSSSbbbb...
+  ..shxdSbbbSSSSb...
+  ..sxxdSllSSSllS...
+  ..ssddSekSSSekrr..
+  ..sddsSSSSSSSrRRr.
+  ...dsrrSSHHSSrrr..
+  ...dHsSHHHHHSSHq..
+  ...dhHHhhHHhhHH...
+  ...ddxhmmmmmhxd...
+  .....ddSSSSSdd....
+  ........ddd.......`);
 const QUIM_MOUTH = [[], rowsOf(`
-  ....dxhMMMMMhhxs..
-  .....ddSTTTSss....`), rowsOf(`
-  ....dxhMEEEMhhxs..
-  .....ddMMTTMss....
-  ......ddSSSs......`)];
+
+  ...ddxhMMMMMhxd...
+  .....ddSTTTSdd....`), rowsOf(`
+
+  ...ddxhMEEEMhxd...
+  .....ddMMTTMdd....
+  .......ddSSd......`)];
 const QUIM_PAINT: Paints = {
-  ...flesh('#f2b892', '#dc9670', '#b06c50', '#e0705c'),
-  1: rgb('#a08c6c'), 2: rgb('#786450'), 3: rgb('#4a3a3c'), p: rgb('#4a3a3c'), H: rgb('#cfc8cc'), h: rgb('#a49ca8'), x: rgb('#6e6478'), b: rgb('#8a8290'), R: rgb('#ff9a86'), q: rgb('#a83444'),
-  J: rgb('#9cae70'), j: rgb('#7a8a5a'), v: rgb('#4c5a40'), W: rgb('#f4ead2'), w: rgb('#d3c3b4'), u: rgb('#a8968e'), C: rgb('#d9544a'), c: rgb('#983244'), K: rgb('#43302a'), G: rgb('#f0c04c'), B: rgb('#8a5a3a')
+  ...flesh('#ffb692', '#db926d', '#924924', '#ff6d49'),
+  1: rgb('#b69249'), 2: rgb('#926d49'), 3: rgb('#492424'), p: rgb('#492424'), H: rgb('#dbdbdb'), h: rgb('#b6b6b6'), x: rgb('#6d6d6d'), b: rgb('#929292'), R: rgb('#ff926d'), q: rgb('#b62449'),
+  J: rgb('#9cae70'), j: rgb('#7a8a5a'), v: rgb('#4c5a40'), W: rgb('#ffffdb'), w: rgb('#dbdbb6'), u: rgb('#b69292'), C: rgb('#db4949'), c: rgb('#922449'), K: rgb('#43302a'), G: rgb('#f0c04c'), B: rgb('#8a5a3a')
 };
-const TWEED: Ramp = [rgb('#a9b87c'), rgb('#76875a'), rgb('#445046')];
-const FAR_TWEED: Ramp = [rgb('#74835a'), rgb('#5c6a48'), rgb('#3e4a42')];
-const CORDS: Ramp = [rgb('#9c8260'), rgb('#705a48'), rgb('#46343a')];
-const PINK: Ramp = [rgb('#fbcaa8'), rgb('#e8a180'), rgb('#a85c4c')];
-const FAR_PINK: Ramp = [rgb('#e2a484'), rgb('#c98568'), rgb('#8c4c44')];
-const BROGUES: Ramp = [rgb('#a8643c'), rgb('#74402a'), rgb('#422428')];
+const TWEED: Ramp = [rgb('#92b66d'), rgb('#6d9249'), rgb('#244924')];
+const FAR_TWEED: Ramp = [rgb('#6d9249'), rgb('#496d24'), rgb('#242424')];
+const CORDS: Ramp = [rgb('#b69249'), rgb('#6d4924'), rgb('#492424')];
+const PINK: Ramp = [rgb('#ffb692'), rgb('#db926d'), rgb('#924924')];
+const FAR_PINK: Ramp = [rgb('#db926d'), rgb('#b66d49'), rgb('#6d2424')];
+const BROGUES: Ramp = [rgb('#b66d24'), rgb('#6d4924'), rgb('#492424')];
 
 /** A jacket that has not met in the middle since 1988, and what has come between the two halves of it. */
 function belly(sheet: Sheet, x: number, up: number): void {
@@ -670,28 +691,29 @@ function belly(sheet: Sheet, x: number, up: number): void {
   const f = cutter(sheet, x, up);
   sheet.next();
   // The far half, which is mostly behind him.
-  f(tonesOf(FAR_TWEED)[1], 4, 0, 7, 0, 11, 4, 10, 15, 5, 15);
+  f(tonesOf(FAR_TWEED)[1], 3, 0, 7, 0, 9, 2, 9, 15, 5, 15);
   sheet.next();
-  f(w[0], -2, 1, 5, 1, 8, 3, 11, 8, 11, 11, 8, 13, -2, 13);
-  f(w[1], 11, 8, 11, 11, 8, 13, -2, 13, -2, 12, 6, 11, 9, 8);
+  // What he has in front of him is a box, and it has corners.
+  f(w[0], -2, 1, 6, 1, 7, 3, 10, 3, 10, 12, 8, 13, -2, 13);
+  f(w[1], 8, 3, 10, 3, 10, 12, 8, 13, -2, 13, -2, 11, 8, 11);
   // It pulls at the buttons that are left.
   crease(sheet, w[1], x + 3, up + 5, x + 4, up + 5);
   crease(sheet, w[2], x + 3, up + 9, x + 5, up + 8);
   sheet.box(x + 6, up + 5, 1, 1, QUIM_PAINT.B);
   sheet.box(x + 7, up + 9, 1, 1, QUIM_PAINT.B);
   sheet.next();
-  f(QUIM_PAINT.K, -3, 13, 9, 13, 8, 15, -3, 15);
+  f(QUIM_PAINT.K, -3, 13, 8, 13, 7, 15, -3, 15);
   f(QUIM_PAINT.G, 4, 13, 6, 13, 6, 15, 4, 15);
   sheet.next();
-  f(j[1], -6, 1, -1, 0, 2, 3, 0, 8, 1, 14, -1, 15, -10, 15, -9, 9, -9, 4);
-  f(j[0], -6, 1, -4, 1, -5, 8, -7, 15, -10, 15, -9, 9, -9, 4);
+  f(j[1], -7, 0, -1, 0, 2, 3, 0, 8, 1, 14, -1, 15, -8, 15, -7, 10, -9, 8, -9, 2);
+  f(j[0], -7, 0, -5, 0, -5, 15, -8, 15, -7, 10, -9, 8, -9, 2);
   f(j[3], 0, 5, 1, 5, 0, 8, 1, 14, -1, 15, -3, 15, -2, 9);
   // A lapel with a corner to it.
   f(j[0], -2, 1, 0, 1, 2, 4, 0, 6, -1, 5, -2, 6);
   crease(sheet, j[3], x - 2, up + 6, x, up + 7);
   // A pocket, with the flap out.
-  f(j[0], -8, 10, -4, 10, -4, 12, -8, 12);
-  crease(sheet, j[3], x - 8, up + 12, x - 4, up + 12);
+  f(j[0], -7, 10, -3, 10, -3, 12, -7, 12);
+  crease(sheet, j[3], x - 7, up + 12, x - 3, up + 12);
   sheet.next();
   f(QUIM_PAINT.C, -2, -1, 5, -1, 5, 1, 3, 2, 2, 5, 0, 2);
   f(QUIM_PAINT.c, 2, 1, 5, 0, 5, 1, 3, 2, 2, 5, 1, 3);
@@ -701,33 +723,34 @@ const STOOL = 21;
 
 /** What his cap comes off, and stays in the air for. */
 const QUIM_HIT = rowsOf(`
-  ....dSSSSSSSd.....
-  ...dSSSSSSSSSd....
-  ..hdSSSSSSSSSSd...
-  ..hxSbbbSSSbbbd...
-  .sshdSSSSSSSSSb...
-  .sdxdSeeSSSSeeS...
-  .ssddSekSSSSekrr..`);
+
+  .....dSSSSSd......
+  ...ddSSSSSSSdd....
+  ..hxdSSSSSSSSSd...
+  ..hxSSbbbSSSbbb...
+  ..shxdSSSSSSSSb...
+  ..sxxdSeeSSSeeS...
+  ..ssddSekSSSekrr..`);
 
 /** `dry` is wherever nobody has given him anything: he holds up the hand that it ought to be in, and looks at that. */
 export function quim(m: Moment, bout?: Bout, dry = false): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? -STOOL : -14;
   if (m.sitting) {
-    leg(sheet, { hip: [1, hip - 3], knee: [12, hip - 3], foot: [14, hip + 8], cloth: farOf(CORDS), w: 6 });
+    leg(sheet, { hip: [1, hip - 3], knee: [12, hip - 3], foot: [14, hip + 8], cloth: farOf(CORDS), w: 5 });
     clog(sheet, farOf(BROGUES), rgb('#241d28'), 15, hip + 11);
-    leg(sheet, { hip: [-4, hip - 2], knee: [8, hip - 2], foot: [5, hip + 10], cloth: CORDS, w: 7, hem: 6 });
+    leg(sheet, { hip: [-4, hip - 2], knee: [8, hip - 2], foot: [5, hip + 10], cloth: CORDS, w: 6, hem: 5 });
     clog(sheet, BROGUES, rgb('#241d28'), 6, hip + 13);
   }
-  const walks = () => legs(sheet, m, { hip, gap: 3.6, w: 7, hem: 6, cloth: CORDS }, (near, x, y, tip) => clog(sheet, near ? BROGUES : farOf(BROGUES), rgb('#241d28'), x, y, { tip }));
+  const walks = () => legs(sheet, m, { hip, gap: 5.4, w: 5, hem: 5, cloth: CORDS }, (near, x, y, tip) => clog(sheet, near ? BROGUES : farOf(BROGUES), rgb('#241d28'), x, y, { tip }));
   if (!m.sitting) walks();
   const up = hip - 13 - m.breath;
-  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-3, 7], [0, 14], [4, 6], [4, 13]) : REACH[m.arms];
+  const [ne, nh, fe, fh] = m.arms === 'down' ? hangs(m, [-5, 7], [-5, 14], [6, 6], [6, 13]) : REACH[m.arms];
   const held: Grip = m.arms === 'up' ? 'open' : m.arms === 'wide' ? 'palm' : m.arms === 'down' ? 'loose' : 'fist';
   const arm = (near: boolean, elbow: Spot, hand: Spot, grip?: Grip) => {
     const [x, y] = [near ? -6 : 5, up + 4];
     const to: Spot = [x + hand[0], y + hand[1]];
-    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? TWEED : FAR_TWEED, skin: near ? PINK : FAR_PINK, w: 6, grip });
+    sleeved(sheet, { from: [x, y], elbow: [x + elbow[0], y + elbow[1]], hand: to, sleeve: near ? TWEED : FAR_TWEED, skin: near ? PINK : FAR_PINK, w: 5, grip });
     return to;
   };
   const pint = (x: number, y: number) => {
@@ -741,9 +764,9 @@ export function quim(m: Moment, bout?: Bout, dry = false): Picture {
     const by = hit ? -2 : 2;
     arm(false, hit ? [6, -3] : [7, 2], hit ? [10, -12 - m.lift] : [15, 0 - m.lift], hit ? 'open' : 'point');
     belly(sheet, by, up);
-    const mouth = m.mouth || hit ? QUIM_MOUTH[m.mouth || 1] : QUIM.slice(14, 16);
-    draw(sheet, QUIM_PAINT, hit ? [...QUIM_HIT, ...QUIM.slice(10, 14), ...mouth] : over(QUIM, 14, mouth), by * 2 - 9, up - (hit ? 11 : 12));
-    if (hit) draw(sheet, QUIM_PAINT, QUIM.slice(0, 5), -17, up - 22);
+    const mouth = m.mouth || hit ? QUIM_MOUTH[m.mouth || 1] : QUIM.slice(13, 15);
+    draw(sheet, QUIM_PAINT, hit ? [...QUIM_HIT, ...QUIM.slice(9, 13), ...mouth] : over(QUIM, 13, mouth), by * 2 - 9, up - (hit ? 11 : 13));
+    if (hit) draw(sheet, QUIM_PAINT, QUIM.slice(0, 4), -17, up - 22);
     const [hx, hy] = arm(true, hit ? [0, 8] : [-1, 8], hit ? [12, 6] : [11, 8]);
     pint(hx + 1, hy);
     // Some of it has not stopped yet.
@@ -761,8 +784,8 @@ export function quim(m: Moment, bout?: Bout, dry = false): Picture {
   }
   else if (m.talking) arm(false, [7, 4], [12, -3 + m.lift], 'open');
   belly(sheet, 0, up);
-  let rows = m.mouth ? over(QUIM, 14, QUIM_MOUTH[m.mouth]) : QUIM;
-  if (m.blink) rows = over(rows, 8, [rows[8].replace(/l/g, 'S'), rows[9].replace(/[ek]/g, 'l')]);
+  let rows = m.mouth ? over(QUIM, 13, QUIM_MOUTH[m.mouth]) : QUIM;
+  if (m.blink) rows = over(rows, 7, [rows[7].replace(/l/g, 'S'), rows[8].replace(/[ek]/g, 'l')]);
   draw(sheet, QUIM_PAINT, rows, -9, up - 14);
   if (drinking && dry) arm(true, [-1, 8], [14, 3], 'palm');
   else if (drinking) {

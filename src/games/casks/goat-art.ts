@@ -48,11 +48,11 @@ export const GOAT = {
     .WWWWWWWWWWWBBBBBBBBBBbbWwwwwwww.
     .WWWWWwwwwWWWBBBBBBBBbbbwwwwwwww.
     .WWWWwwwwwwwwBbbbBBBbbbbwwwwwwwww
-    WWWWwwvwwwwwwwbbbbbbbbbwwwwwwwwww
-    wWWWwwvvwwwwwwwbbbbbbbwwwwwwwwwww
-    wwWwwwwvvwwwwwwwwbbbbwwwwwwwwwwww
-    .wwwwwwwwwvwwwwwwwvvvvwwwwwwwwwww
-    .vvvvwwwwwwvvvvvvvvvvvvvwwwwwwww.
+    WWWWwwwwwwwwwwbbbbbbbbbwwwwwwwwww
+    wWWWwwwwwwwwwwwbbbbbbbwwwwwwwwwww
+    wwWwwwwwwwwwwwwwwbbbbwwwwwwwwwwww
+    .wwwwwwwwwwwwwwwwwvvvvwwwwwwwwwww
+    .vvvvwwwwwwwvvvvvvvvvvvvwwwwwwww.
     .vvvvvvvvvvvvvvvvvvvvvvvwwwwwww..
     ..vvvvvvvvvvvvvvvvvvvvvwwwwwwww..
     ...wvvvvvvvwvvvvvvvvvv....wwww...
@@ -78,15 +78,15 @@ export const GOAT = {
     WWWWWWwwwwwwvvvvv.
     WWWWWWwwwwwwvvvvv.
     WWWWWWwwwwwwvvvvv.
-    WWWWWWwwvwwwvvvvvv
-    WWWWWWwwvvwwwvvvvv
-    WWWWWWwwwvvwwvvvv.
-    .WWWWWWwwwvwwvvvv.
+    WWWWWWwwwwwwvvvvvv
+    WWWWWWwwwwwwwvvvvv
+    WWWWWWwwwwwwwvvvv.
+    .WWWWWWwwwwwwvvvv.
     .WWWWWWwwwwwwvvvv.
     .WWWWWWwwwwwwvvv..
-    .WWWWWWvwwwwwvvv..
-    ..WWWwWvvwwwvvvv..
-    ..WWwwvwvwwwvvv...
+    .WWWWWWwwwwwwvvv..
+    ..WWWwWwwwwwvvvv..
+    ..WWwwvwwwwwvvv...
     ...WWwwvwwwwvv....
     ...Wwwvvwwwwv.....
     ....Wwvwwwww......

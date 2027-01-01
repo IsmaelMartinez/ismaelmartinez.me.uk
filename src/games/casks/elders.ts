@@ -62,56 +62,55 @@ export function gown(sheet: Sheet, c: Ramp, phase: number | null, hip: number, w
  * V v q Q the shawl    P r      the dress under it     G e    a pin, an earring
  */
 const GRANNY_HEAD = `
-  ....HHhh.........
-  ...HhhhhD........
-  ...HhDDhD........
-  ....DhhDDh.......
-  ..HHHhhhhhhhh....
-  .HHhhhhhhhhhhhh..
-  .HhhhDDDhhhhhhhD.
-  HhhDDhhhDDDDhhhD.
-  hhDhggggDhggggDD.
-  hDhgLwwwgswwwwg..
-  hDhgwwkkgSwwkkg..
-  .DhgwwkkggwwkkgS.
-  .eSsgwwwgSswwwgSn
-  ..dSSgggSSSgggSnn
-  ..dSpppSdSSSSSnnn
-  ...dSppSSSmmmmSd.
-  ....dsSSdSSSSs...
-  .....ddsssSSs....`;
+  ....HHHh......
+  ...HHhhhDD....
+  ...HhhDDhD....
+  ..HHHhhhhhhD..
+  .HHhhhhhhhhhD.
+  .HhhDDhhhDDDD.
+  HhhDsSSSSSSSD.
+  hhDggggsgggggs
+  hDsgwwgggwwggs
+  .DsgwkgSgwkgSn
+  .eSggggSggggnn
+  ..dSppSSSSSSn.
+  ..dSSSmmmmSd..
+  ..ddsssssSd...
+  ....dSSd......`;
 const GRANNY_OPEN: Record<1 | 2, string> = {
   1: `
-  ...dSppSSmMMMmSd.
-  ....dsSSdsTTs....
-  .....ddsssSSs....`,
+  ..dSSmMMMMmd..
+  ..ddsssTTsd...
+  ....dSSd......`,
   2: `
-  ...dSppSSmEEMmSd.
-  ....dsSSdMMMMs...
-  .....ddsssTTs....`
+  ..dSSmEEEEmd..
+  ..ddsmMMMMm...
+  ....dsTT......`
 };
 const GRANNY_TRUNK = `
-  .....VVVvvddd....
-  ...VVVVVvvvfdvv..
-  ..VVVVvvvvvqGqvv.
-  .VVVvvvvvvqPqqvvq
-  .VVvvvvvvqqPPrqvq
-  VVvvvvqqqvPPPrqvq
-  VVvvqqVVvqPPPrrqq
-  VvqqVVvvqPPPPrrqQ
-  VVVVvvvqqPPPPrrQQ
-  VVvvvvqqPPPPPrrrQ
-  vvvqqqqPPPPPPrrr.
-  q.q.q.QPPPPPPrrr.
-  Q.Q.Q.PPPPPPPrrr.`;
+  .......sSSs.......
+  ....VVVVVvvfdvv...
+  ..VVVVVvvvvfdvvqq.
+  ..VVVvvvvvvqGqqvq.
+  ..VVvvvvvvqPPqqvq.
+  ..VVvvvvqqPPPrqvq.
+  ..VVvvqqVvqPPrqqq.
+  ..VVqqVVvvqPPrrqq.
+  ...qqVVvvqPPPrrQ..
+  ....VVvvqqPPPrrQ..
+  ....Vvvvq.PPPrr...
+  ....q.q.q.PPPrr...
+  ....Q.Q.Q.PPPrr...
+  ....PPPPPPPPPrr...
+  ....PPPPPPPPPrr...`;
 const GRANNY_PAINT = paints({
-  H: '#fffdf4', h: '#dcd5d6', D: '#a397ad', S: '#f6d3b6', s: '#e6b797', d: '#c48f7a', f: '#9d6a66', n: '#ffe6cc', p: '#eba896', g: '#3a2b46', w: '#fffdf6', k: '#241a30', L: '#cfe6ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
-  V: '#a893c9', v: '#7f69a6', q: '#5a4783', Q: '#42335f', P: '#54436f', r: '#3c2f54', G: '#f0c45a', e: '#f0c45a'
+  H: '#ffffff', h: '#dbdbdb', D: '#9292b6', S: '#ffdbb6', s: '#ffb692', d: '#b66d6d', f: '#924949', n: '#ffdbdb', p: '#ff9292', g: '#3a2b46', w: '#fffdf6', k: '#241a30', L: '#cfe6ee', m: '#8d4a4c', M: '#5c1828', T: '#d66262', E: '#faf4e8',
+  V: '#b692db', v: '#926db6', q: '#6d4992', Q: '#492449', P: '#49496d', r: '#242449', G: '#f0c45a', e: '#f0c45a'
 });
-const GRANNY_SLEEVE = toned('#8674aa', '#5f4e82', '#3a2c56');
+const GRANNY_SLEEVE = toned('#926db6', '#6d4992', '#492449');
 const FAR_GRANNY_SLEEVE = farOf(GRANNY_SLEEVE);
-const GRANNY_SKIRT = toned('#6e5f8c', '#463960', '#2c2240');
-const OLD_SKIN = toned('#f8d8bc', '#e6b596', '#ab6f60');
+const GRANNY_SKIRT = toned('#6d6d92', '#49496d', '#242449');
+const OLD_SKIN = toned('#ffdbb6', '#ffb692', '#b66d49');
 const FAR_OLD_SKIN = farOf(OLD_SKIN);
 const BOOT = ramp('#4c3c54', '#2a2034');
 
@@ -129,21 +128,23 @@ export function granny(m: Moment, baton?: Spot, button = false): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -14;
   if (!m.sitting) gown(sheet, GRANNY_SKIRT, m.phase, hip - 2, 6, 9, BOOT);
-  const up = hip - 12;
+  // Her shoulders and hands go by where they have always been, which is below the top of her shawl.
+  const up = hip - 15;
+  const o = up + 3;
   const down = !m.sitting && !m.talking && m.arms === 'down';
   const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -4 : 5, up + 4], elbow, hand: to, sleeve: near ? GRANNY_SLEEVE : FAR_GRANNY_SLEEVE, skin: near ? OLD_SKIN : FAR_OLD_SKIN, w: 5, grip });
+    arm(sheet, { from: [near ? -4 : 5, o + 4], elbow, hand: to, sleeve: near ? GRANNY_SLEEVE : FAR_GRANNY_SLEEVE, skin: near ? OLD_SKIN : FAR_OLD_SKIN, w: 4, grip });
   // The far hand keeps her tiles where nobody can see them.
-  if (m.arms === 'up') reach(false, [11, up - 1], [12, up - 10], 'open');
-  else if (!down) reach(false, [8, up + 9], [13, up + 7], 'fist');
+  if (m.arms === 'up') reach(false, [11, o - 1], [12, o - 10], 'open');
+  else if (!down) reach(false, [8, o + 9], [13, o + 7], 'fist');
   draw(sheet, GRANNY_PAINT, rowsOf(GRANNY_TRUNK), -9, up - m.breath);
   const rows = rowsOf(GRANNY_HEAD);
   if (m.mouth) rows.splice(-3, 3, ...rowsOf(GRANNY_OPEN[m.mouth]));
-  if (m.blink) for (const j of [9, 10, 11, 12]) rows[j] = rows[j].replace(/[wkL]/g, j === 11 ? 'd' : 'S');
+  if (m.blink) for (const j of [8, 9]) rows[j] = rows[j].replace(/[wkL]/g, j === 9 ? 'd' : 'S');
   draw(sheet, GRANNY_PAINT, rows, -6, up - rows.length + 2 - m.breath);
   if (baton) {
-    const [x, y] = [baton[0], up + baton[1]];
-    reach(true, y < up - 5 ? [Math.min(11, x - 1), up + 7] : [0, up + 10], [x + 1, y + 2]);
+    const [x, y] = [baton[0], o + baton[1]];
+    reach(true, y < o - 5 ? [Math.min(11, x - 1), o + 7] : [0, o + 10], [x + 1, y + 2]);
     sheet.next();
     if (button) draw(sheet, BUTTON_PAINT, rowsOf(BUTTON), x - 1, y - 6);
     else {
@@ -153,10 +154,10 @@ export function granny(m: Moment, baton?: Spot, button = false): Picture {
       for (const [dx, dy] of [[0, -5], [2, -3], [0, -1], [2, 1]]) sheet.dot(x + dx, y + dy, rgb('#3a2b34'));
     }
     hand(sheet, OLD_SKIN, x + 1, y + 2, 'fist');
-  } else if (m.arms === 'up') reach(true, [-11, up], [-10, up - 10], 'open');
-  else if (m.talking) reach(true, [2, up + 10], [14, up + 4 - m.lift], 'finger');
-  else if (down) reach(true, [-5, up + 10], [2, up + 11], 'flat');
-  else reach(true, [-3, up + 10], [7, up + 8], 'flat');
+  } else if (m.arms === 'up') reach(true, [-11, o], [-10, o - 10], 'open');
+  else if (m.talking) reach(true, [2, o + 10], [14, o + 4 - m.lift], 'finger');
+  else if (down) reach(true, [-5, o + 10], [2, o + 11], 'flat');
+  else reach(true, [-3, o + 10], [7, o + 8], 'flat');
   return sheet.finish();
 }
 
@@ -166,66 +167,66 @@ export function granny(m: Moment, baton?: Spot, button = false): Picture {
  * K c C j his suit            W v    his shirt R r      his tie
  */
 const LAWYER_HEAD = `
-  ....hhhhhh......
-  ..hhHHHhshh.....
-  .hhHHhhDsDhD....
-  .hhhhhhDSSDhD...
-  hhDDDhDSSSSDD...
-  hDdSDDSSSSSS....
-  .dSSbbbSSbbS....
-  .dSbSSSSSSSSb...
-  SdgggggggggggS..
-  dSSgwkgSSgwkgn..
-  .dSgwkgSSgwkgnn.
-  .dSSggSSSSggSnnn
-  .dSSSSdSSSSSSnnn
-  ..dSSdSSSSSS.nd.
-  ..dsSSSmmmmS....
-  ...dsSSSSSs.....
-  ....dsSSSs......
-  .....dssd.......`;
+  ..hhhhhhh.....
+  .hHHHhhshhhD..
+  .hhhhhhhDsDD..
+  hhDDDDSSSDDD..
+  hDdSSbbSSbbD..
+  .dSSSSSSSSSS..
+  SdSggggSgggg..
+  dSSgwkgggwkgn.
+  .dSSggSSSggSnn
+  .dSSSSSSSSSnnn
+  ..dSSSSSSSSnd.
+  ..dsSSmmmmS...
+  ...dsSSSSSs...
+  ....dssd......`;
 const LAWYER_OPEN: Record<1 | 2, string> = {
   1: `
-  ..dsSSMMMMMS....
-  ...dsSSTTTs.....
-  ....dsSSSs......
-  .....dssd.......`,
+  ..dSSMMMMMSnd.
+  ..dsSSSTTTs...
+  ...dsSSSSs....
+  ....dssd......`,
   2: `
-  ..dsSSEEEEES....
-  ...dsSMMMMM.....
-  ....dsMTTMs.....
-  .....dssd.......`
+  ..dSSEEEEESnd.
+  ..dsSMMMMMS...
+  ...dsMTTMSs...
+  ....dssd......`
 };
 const LAWYER_TRUNK = `
   .....ddSs.....
   ....WddsSW....
-  ..KKWWdsWWcc..
-  .KKKCWWRWWCcC.
-  .KccCcWRvcCccC
+  .KKKWWdsWWccC.
+  KKKCCWWRWWCcCC
+  KKcccCWRvcCccC
   KKccCCcRrcCccC
-  KccccCCRrCcccj
-  KccccccRrCcCCj
-  KcccccccrccCCj
-  jcccccccCccCjj
-  CcccccccCvcCjj
-  KccccccCccccCj
-  KccccccCcccCCj
-  KcccccC.CccCj.`;
+  KKcccCCRrCccCj
+  .KccccCRrCccj.
+  .KcccccRrcccj.
+  .KccccccrCccj.
+  .KccccccCccCj.
+  ..KcccccCccj..
+  ..KccccccCcj..
+  ..KccccCcccj..
+  ..KccccCcccj..
+  ..KccccCccCj..`;
 const LAWYER_PAINT = paints({
-  H: '#6f6a86', h: '#33283a', D: '#1c1524', S: '#f0cdb2', s: '#dcae92', d: '#b98474', n: '#ffe3cb', b: '#2a1f30', g: '#4a4358', w: '#fffdf6', k: '#241a30', m: '#8a5250', M: '#5c1828', T: '#d06a68', E: '#faf4e8',
-  K: '#6d7593', c: '#434a63', C: '#2e3349', j: '#22253a', W: '#f8f4ea', v: '#c9c2cf', R: '#c4485a', r: '#8a2f42'
+  H: '#6d6d92', h: '#242449', D: '#240024', S: '#ffdbb6', s: '#ffb692', d: '#b66d49', n: '#ffdbdb', b: '#2a1f30', g: '#242449', w: '#fffdf6', k: '#241a30', m: '#8a5250', M: '#5c1828', T: '#d06a68', E: '#faf4e8',
+  K: '#6d6d92', c: '#49496d', C: '#242449', j: '#242424', W: '#f8f4ea', v: '#c9c2cf', R: '#c4485a', r: '#8a2f42'
 });
-const SUIT = toned('#7c86a8', '#4a5270', '#282c46');
+const SUIT = toned('#6d6d92', '#49496d', '#242449');
 const SUIT_FAR = farOf(SUIT);
 const OXFORD = ramp('#4a3a48', '#241c2a');
 const CUFF = rgb('#f8f4ea');
 
 export function lawyer(m: Moment): Picture {
   const sheet = new Sheet(m.face);
-  const hip = m.sitting ? -2 : legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 17, 5);
+  const hip = m.sitting ? -2 : legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 19, 5);
   // On the floor there is no height for the whole of him, so his jacket has ridden up as he sat down.
-  const trunk = m.sitting ? rowsOf(LAWYER_TRUNK).slice(0, 10) : rowsOf(LAWYER_TRUNK);
+  const trunk = m.sitting ? rowsOf(LAWYER_TRUNK).slice(0, 14) : rowsOf(LAWYER_TRUNK);
   const up = hip + 1 - trunk.length;
+  // Where his hands and what is in them go by.
+  const o = up + 4;
   if (m.sitting) {
     // The far knee up, for his drink to stand on.
     leg(sheet, { hip: [2, hip], knee: [9, hip - 5], foot: [12, -4], cloth: SUIT_FAR, w: 5, hem: 4 });
@@ -239,13 +240,13 @@ export function lawyer(m: Moment): Picture {
     const x = side > 0 ? 5 : -5;
     const at = (elbow: Spot, to: Spot, grip: Grip) =>
       // An inch of cuff, no more.
-      arm(sheet, { from: [x, up + 5], elbow: [x + elbow[0], up + elbow[1]], hand: [x + to[0], up + to[1]], sleeve: side > 0 ? SUIT_FAR : SUIT, skin: side > 0 ? FAR_OLD_SKIN : OLD_SKIN, w: 5, trim: CUFF, grip });
+      arm(sheet, { from: [x, o + 2], elbow: [x + elbow[0], o + elbow[1]], hand: [x + to[0], o + to[1]], sleeve: side > 0 ? SUIT_FAR : SUIT, skin: side > 0 ? FAR_OLD_SKIN : OLD_SKIN, w: 4, trim: CUFF, grip });
     if (m.sitting && side > 0) {
       sheet.next();
-      sheet.box(x + 8, up - 2, 4, 5, rgb('#d98f3c'));
-      sheet.box(x + 8, up - 3, 1, 5, rgb('#ffffff'));
-      sheet.box(x + 11, up - 3, 1, 5, rgb('#a8bcc4'));
-      sheet.box(x + 9, up - 1, 1, 3, rgb('#f3c06a'));
+      sheet.box(x + 8, o - 2, 4, 5, rgb('#d98f3c'));
+      sheet.box(x + 8, o - 3, 1, 5, rgb('#ffffff'));
+      sheet.box(x + 11, o - 3, 1, 5, rgb('#a8bcc4'));
+      sheet.box(x + 9, o - 1, 1, 3, rgb('#f3c06a'));
       at([4, 9], [9, 3], 'fist');
     } else if (m.arms === 'up') at([side * 6, 2], [side * 6, -7], 'open');
     else if (down) at([side * 1.5 - side * swing * 2 - 1, 10], [side * 0.5 - side * swing * 6, 15], 'loose');
@@ -255,11 +256,11 @@ export function lawyer(m: Moment): Picture {
   };
   both(1);
   // On its way back his far hand goes by behind him, or it would meet the near one in front.
-  if (down && m.phase !== null) legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 17, 5);
+  if (down && m.phase !== null) legs(sheet, SUIT, SUIT_FAR, OXFORD, m.phase, 19, 5);
   draw(sheet, LAWYER_PAINT, trunk, -7, up);
   const rows = rowsOf(LAWYER_HEAD);
   if (m.mouth) rows.splice(-4, 4, ...rowsOf(LAWYER_OPEN[m.mouth]));
-  if (m.blink) for (const j of [9, 10]) rows[j] = rows[j].replace(/[wk]/g, j === 10 ? 'd' : 'S');
+  if (m.blink) rows[7] = rows[7].replace(/[wk]/g, 'd');
   // He keeps his head down, in both senses.
   draw(sheet, LAWYER_PAINT, rows, m.sitting ? -5 : -6, up - rows.length + (m.sitting ? 4 : 2) - (m.sitting ? 0 : m.breath));
   if (m.sitting) {
@@ -287,86 +288,85 @@ export function lawyer(m: Moment): Picture {
  * K q Q j  her dress           W w v    its lace       G R  the brooch
  */
 const AVIA_HEAD = `
-  ..c.c.c.....HHHHHHh.........
-  .cCcCcCc..HHHHhhhhhhD.......
-  cCCCCCCCcHHhhDDDhhhhhD......
-  cC.C.C.CcHhDhhhhDDhhhD......
-  .cCCCCCChHDhHHHhhhDhhhD.....
-  .cC.C.CcHhDhHhhDhhDhhhD.....
-  ..cCCCCcHhDhhDDhhhDhhDE.....
-  ..cC.CCcHhhDhhhhhDhhhDE.....
-  ...cCCCcHhhhDDDDDhhhDE......
-  ...HHHHHhhhhhhhhhhDDDhhh....
-  .HHhhhhhDDDDhhhhhhhhhhhhhD..
-  .HhhhDDDhhhhDDDDhhhDDDhhhhD.
-  HhhDDhhhhDDDSSSSSDDSSSDDhhD.
-  HhDhhhDDdSSSSSSSSSSSSSSSDhE.
-  hhDhhDddSSSSSSSSSSSSSSSSdhE.
-  hDhhDdsSSbbbSSSSSSSSbbbSdE..
-  hDhDdssSSSbbbbSSSSbbbbSSs...
-  .DhDdssSSSSSSbSSSSbSSSSSs...
-  .EhddssSSgggggggSSggggggs...
-  ..hfdssSgLlllllgSSgllllLgn..
-  ..EddssSgwwwkkwgggwwkkwgnn..
-  ...PdssSSgwwkkgSSSgwkkwgnnn.
-  ...PddssSSgggggSSSSggggSnnnn
-  ....fddsssSSffSSSSdSSfSSnnnn
-  ....fdddssSSSSSSSdSSSSSSnnnd
-  .....fddsssSSSSSdSSSSddddd..
-  .....fdddssSSSSdSSSSSSSSSd..
-  ......fddsssSSSdSmmmmmmmd...
-  ......ffdddsssSSmdSSSSSSm...
-  .......ffddsssSSSSdddddS....
-  ........ffddsssSSSSSSSs.....
-  .........fffdddsssssssd.....
-  ..........dfffddddddd.......`;
+  ..........HHHHHHH...........
+  ..c.c.c.HHHHhhhhDD..........
+  .cCcCcCcHHhhhhhhhD..........
+  cCCCCCCCcHhhDDDDhhD.........
+  cC.C.C.CcHhDhhhhDhD.........
+  cCCCCCCCcHhDhHHhDhD.........
+  .cC.C.C.cHhDhhhhDhD.........
+  ..cCCCCCcHhhDDDDhhD.........
+  ....HHHHHHHHHHHHHHhhhh......
+  ..HHHhhhhhhhhhhhhhhhhhhD....
+  .HHhhhhhhhhhhhhhhhhhhhhDD...
+  .HhhhhhhhhhhhhhhhhhhhhhDD...
+  .HhhDDDDDDDDDDDDDDDDDDDDD...
+  .HhDDdSSSSSSSSSSSSSSSSSDE...
+  .hhDddSSbbbbSSSSSbbbbSSd....
+  .hDDddSSSSbbbSSSSbbbSSSS....
+  .hDDdsSggggggggSSgggggggg...
+  .hfDdsSgLLllllgSSgLlllLgn...
+  ..EfdsSgwwwkkwgggwwkkwwgnn..
+  ..EPdsSggggggggSSggggggnnnn.
+  ...PdssSSSSSffSSSdSSSSSnnnn.
+  ....fdssSSSSSSSSdSSSSSSnndd.
+  ....fddsSSSSSSSdddSSSSSS....
+  ....fddsSSSmmmmmmmmmSSSS....
+  ....fddsSSSSSSSSSSSSSSSS....
+  ....fddssssssssssssssss.....
+  .........fdddddddd..........
+  .......PPfddssssdPPP........`;
 const AVIA_OPEN: Record<1 | 2, string> = {
   1: `
-  ......fddsssSSSdSmmmmmmmd...
-  ......ffdddsssSSmMMMMMMm....
-  .......ffddsssSSSmTTTmSS....
-  ........ffddsssSSSSSSSs.....
-  .........fffdddsssssssd.....
-  ..........dfffddddddd.......`,
+  ....fddsSSSmmmmmmmmmSSSS..
+  ....fddsSSSmMMMMMMMmSSSS..
+  ....fddssssssmTTTmsssss...
+  .........fdddddddd........
+  .......PPfddssssdPPP......`,
   2: `
-  ......fddsssSSSdmmmmmmmmd...
-  ......ffdddsssSSmttttttm....
-  .......ffddsssSSmMMMMMMm....
-  ........ffddsssSSmTTTTmS....
-  .........fffdddsssmmmssd....
-  ..........dfffddddddd.......`
+  ....fddsSSSmmmmmmmmmSSSS..
+  ....fddsSSSmttttttmSSSSS..
+  ....fddsssssmMMMMMmssss...
+  .........fdmTTTTmd........
+  .......PPfddssssdPPP......`
 };
 const AVIA_TRUNK = `
-  ..............vvvvvvvv............
-  .............QvWvWvWvvQ...........
-  ...........KqQvvvvvvvvQQ..........
-  ........KKKqqWWWWGGWWWvQqq........
-  ......KKKqqqqWWWGRRGWWvQqqqqQ.....
-  .....KKKqqqqqqWGRRRRGWvQqqqqqQQ...
-  ....KKKqqqqqqqWWGRRGWWvQqqqqqqQQ..
-  ...KKKqqqqqqqqWWWGGWWvQqqqqqqqQQ..
-  ...KKqqqqqqKKKqWWWWWWvQqKKqqqqQQQ.
-  ...KKqqqqqKKqqqWWvWWvQqKKqqqqqQQQ.
-  ...KKqqqqqKKqqqqWWWvQqqKqqqqqqQQj.
-  ....KqqqqqKqqqqqqWvQqqqqqqqqqQQQj.
-  ....KQqqqqqqqqqqqqQqqqqqqqqqQQQj..
-  ....KQQQqqqqqqqqQQqqqqqqqqQQQQj...
-  .....KqQQQQQQQQQQqGqQQQQQQQQjj....
-  .....KKqqqQqqQQqqqqqqqQQqqQQj.....
+  ............vvvvvvvvvv............
+  ...........QvWvWvWvWvQ............
+  ...........QvvvvvvvvvQ............
+  ...KKKKKKKKqqWWWGGWWvQqqqqqqqQQ...
+  ..KKKKKqqqqqqWWGRRGWWvQqqqqqqQQQ..
+  .KKKqqqqqqqqqWGRRRRGWvQqqqqqqqQQQ.
+  .KKqqqqqqqqqqWWGRRGWWvQqqqqqqqqQQ.
+  .KKqqqqqqqqqqWWWGGWWWvQqqqqqqqqQQ.
+  .KKqqqqqqqqKKqWWWWWWvQqKKqqqqqqQQ.
+  .KKqqqqqqqKKqqqWWvWWvQqKKqqqqqqQj.
+  .KKqqqqqqqKKqqqqWWWvQqqKqqqqqqqQj.
+  ..KqqqqqqqKqqqqqqWvQqqqqqqqqqqQQj.
+  ..KQqqqqqqqqqqqqqqQqqqqqqqqqqQQj..
+  ...KQQQqqqqqqqqqQQqqqqqqqqqQQQj...
+  ....KKqqQQQQQQQQQGqQQQQQQQQqqj....
+  .....KKqqqQqqQQqqqqqqqQQqqqQj.....
+  .....KKqqqQqqqQqqqGqqqQqqqqQj.....
+  .....KKqqqQqqqQqqqqqqqQqqqQQj.....
   .....KKqqqQqqqQqqqGqqqQqqqQQj.....
   .....KKqqqqQqqQqqqqqqqQqqQQQj.....
+  .....KKqqqqQqqQqqqGqqqQqqQQQj.....
+  .....KKqqqqQqqQqqqqqqqQqqQQQj.....
   .....KKqqqqQqqqQqqGqqQqqqQQQj.....
-  .....KKqqqqQqqqQqqqqqQqqQQQQj.....
+  .....KKqqqqQqqqQqqqqqQqqqQQQj.....
   .....KKqqqqqQqqQqqGqqQqqQQQQj.....
-  .....KKqqqqqQqqQqqqqqQqqQQQQj.....`;
+  .....KKqqqqqQqqQqqqqqQqqQQQQj.....
+  ....KKqqqqqqQqqQqqqqqQqqQQQQQj....
+  ....KKqqqqqqQqqQqqqqqQqqQQQQQj....`;
 export const AVIA_PAINT = paints({
-  H: '#fffcf2', h: '#ded6dc', D: '#ab9fb8', E: '#7a6c8c', S: '#f3ceb2', s: '#e2b195', d: '#c48c7c', f: '#94626a', n: '#ffe2c8', b: '#6f5f80', l: '#c79684', g: '#d9a83e', L: '#fff6d8', w: '#fdfaf0', k: '#2a1c36', m: '#9c3a48', M: '#54142a', T: '#cf6068', t: '#f6efe2', P: '#fff8ea',
-  c: '#5c2a26', C: '#a4553a', K: '#7d678f', q: '#4b3d5d', Q: '#30253f', j: '#1f172b', W: '#fbf6fb', v: '#a494b8', G: '#f0c45a', R: '#d8455a'
+  H: '#ffffff', h: '#dbdbdb', D: '#b6b6db', E: '#6d6d92', S: '#ffdbb6', s: '#ffb692', d: '#db9249', f: '#b66d49', n: '#ffdbdb', b: '#6d4992', l: '#db9249', g: '#dbb600', L: '#ffffb6', w: '#fdfaf0', k: '#2a1c36', m: '#9c3a48', M: '#54142a', T: '#cf6068', t: '#f6efe2', P: '#fff8ea',
+  c: '#5c2a26', C: '#a4553a', K: '#926db6', q: '#49496d', Q: '#242449', j: '#240024', W: '#ffffff', v: '#b692db', G: '#f0c45a', R: '#d8455a'
 });
-export const GOWN = toned('#7d678f', '#4b3d5d', '#2c213a');
+export const GOWN = toned('#926db6', '#49496d', '#242449');
 export const GOWN_FAR = farOf(GOWN);
 export const LACE = rgb('#e6dcec');
-export const MORAG_SKIN = toned('#f8d8bc', '#e2b195', '#a5685c');
+export const MORAG_SKIN = toned('#ffdbb6', '#ffb692', '#b66d49');
 export const MORAG_FAR = farOf(MORAG_SKIN);
 const SILVER = ramp('#c4cdd3', '#7f8a96');
 const BROTH = [rgb('#ffb45c'), rgb('#e08230')] as const;
@@ -374,16 +374,18 @@ const BROTH = [rgb('#ffb45c'), rgb('#e08230')] as const;
 export function avia(m: Moment): Picture {
   const sheet = new Sheet(m.face, 132, 104);
   const hip = m.sitting ? 0 : -26;
-  if (!m.sitting) gown(sheet, GOWN, m.phase, hip - 1, 13, 19, OXFORD);
-  const up = hip - 21 - m.breath;
-  const y = up + 4 - m.lift;
+  if (!m.sitting) gown(sheet, GOWN, m.phase, hip - 1, 11, 19, OXFORD);
+  const up = hip - 27 - m.breath;
+  // Her hands and the ladle go by a line across her chest, below the top of her collar.
+  const o = up + 6;
+  const y = o + 4 - m.lift;
   const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -11 : 12, up + 8], elbow, hand: to, sleeve: near ? GOWN : GOWN_FAR, skin: near ? MORAG_SKIN : MORAG_FAR, w: near ? 9 : 8, trim: LACE, grip, size: 2 });
-  if (m.arms === 'up') reach(false, [21, up + 2], [20, up - 14], 'fist');
+    arm(sheet, { from: [near ? -11 : 12, up + 10], elbow, hand: to, sleeve: near ? GOWN : GOWN_FAR, skin: near ? MORAG_SKIN : MORAG_FAR, w: near ? 7 : 6, trim: LACE, grip, size: 2 });
+  if (m.arms === 'up') reach(false, [21, o + 2], [20, o - 14], 'fist');
   else if (m.arms === 'hold' || m.talking) {
     // The ladle, which points at whoever has not finished.
     const [silver, , , dull] = tonesOf(SILVER);
-    reach(false, [17, up + 16], [25, y + 3]);
+    reach(false, [17, o + 16], [25, y + 3]);
     sheet.next();
     // A hook to hang it by, a handle to one edge of the bowl, and what is in it.
     crease(sheet, dull, 21, y + 11, 23, y + 9);
@@ -399,14 +401,14 @@ export function avia(m: Moment): Picture {
     sheet.box(33, y - 16, 14, 1, BROTH[1]);
     sheet.box(43, y - 15, 2, 3, BROTH[1]);
     hand(sheet, MORAG_FAR, 25, y + 3, 'fist', 2);
-  } else reach(false, [16, up + 16], [14, up + 23], 'fist');
+  } else reach(false, [16, o + 16], [14, o + 23], 'fist');
   draw(sheet, AVIA_PAINT, rowsOf(AVIA_TRUNK), -17, up);
   const rows = rowsOf(AVIA_HEAD);
-  if (m.mouth) rows.splice(-6, 6, ...rowsOf(AVIA_OPEN[m.mouth]));
-  if (m.blink) for (const j of [20, 21]) rows[j] = rows[j].replace(/[wk]/g, j === 20 ? 'l' : 'S');
+  if (m.mouth) rows.splice(-5, 5, ...rowsOf(AVIA_OPEN[m.mouth]));
+  if (m.blink) rows[18] = rows[18].replace(/[wk]/g, 'l');
   draw(sheet, AVIA_PAINT, rows, -11, up - rows.length + 3);
-  if (m.arms === 'up') reach(true, [-22, up + 2], [-20, up - 14], 'fist');
-  else reach(true, [-14, up + 17], [4, up + 17], 'fist');
+  if (m.arms === 'up') reach(true, [-22, o + 2], [-20, o - 14], 'fist');
+  else reach(true, [-14, o + 17], [4, o + 17], 'fist');
   return sheet.finish();
 }
 
@@ -416,74 +418,74 @@ export function avia(m: Moment): Picture {
  * K c C j his coat          V v q    his waistcoat                    W w  his shirt and cravat    G  a watch chain
  */
 const FERRAN_HEAD = `
-  .......HHHHHhh...........
-  .....HHHHhhhhhhhh........
-  ...HHHhhhhDDDDhhhhh......
-  ..HHhhhDDDhhhhDDhhhD.....
-  ..HhhDDhhhhhDDSSDDhhD....
-  .HhhDhhhhDDDSSSSSSDhhD...
-  .HhDhhhDDsSSSSSSSSSDhD...
-  .hhDhhDssSSSSSSSSSSSDD...
-  .hDhhDdsSSSSSSSSSSSSs....
-  .hDhhDdsSSSSSbbSSbbSs....
-  .DhhDddsSSbbbSSSSSSbbs...
-  ..hhDdssSbSSSSSSSSSSSs...
-  ..hDDdsSSffffSSSSSffffs..
-  ..DhDdsSfwwkkfSSSfwkkfS..
-  ...hDdsSSwwkkSSSSSwkkSSS.
-  ...hhddssfffSSSSSSfffSSS.
-  ...DhddssfssssdssssfssnnN
-  ...hhDdddsssssdSSSSSSSnnn
-  ...hhDdddfsssdsSSSSdddnn.
-  ...DhhDdffssHHHHsdHHHHs..
-  ....hhDddfHHHhhhHHhhhhhH.
-  ....hhhDdHHhhhDDhhhDDhhhH
-  ....DhhDhHhhDhmmmmmmmDhhH
-  ....DhhhhhhDhhhHHHHhhDhhh
-  .....hhDhhhDhhHHHhhhDhhhD
-  .....DhhDhhhDhHhhhhDhhhD.
-  ......DhhDhhDhHhhhDhhhD..
-  .......DhhDhDhHhhDhhhD...
-  ........DDhhDhhhhDhhD....
-  ..........DhhhhhhhhD.....
-  ...........DDhhhhDD......
-  .............DDDD........`;
+  .....HHHHHHHHHHHHH.......
+  .....HHhhhhhhhhhhD.......
+  ..HHHHhhhhhhhhhhhhDDD....
+  ..HHhhhhhhhhhhhhhhhhD....
+  ..HhhhhhhhhhhDDDDDDDD....
+  ..HhhhDhhDDSSSSSSSSDD....
+  ..HhDhhhDsSSSSSSSSSDD....
+  ..hhDhhDsSSSSSSSSSSDD....
+  ..hhDhhDsSSSSSSSSSSSs....
+  ..hhDhhDsSSSSSbbSSbbs....
+  ..hhDhDdsSSbbbSSSSSSbbs..
+  ..hhhDdsSSSSSSSSSSSSSSs..
+  ..hhhDdsSSffffSSSSSffffs.
+  ..hhhDdsSfwwkkfSSSfwkkfS.
+  ..hhhDdsSSwwkkSSSSSdnnSSS
+  ..hhhDdsSSffffSSSSSdnnnSS
+  ..hhhDdsSSSSSsdSSSSdnnnnn
+  ..hhhDdddsSSSsdSSSSdnnnnn
+  ..hhhDddHHHHHHHHsdHffffff
+  ..DhhDHHHhhhhhhHHhhhhhhHH
+  ..DhhDhhhDDDDDDDDDDDDDhhH
+  ..DhhDhhhhhhhmmmmmmmhhhhH
+  ..DhhDhhhhhhhHHHHHHHDDDDH
+  ..DhhDhhhhhhhhhhhhhhDDDDH
+  ..DhhDhhDhhhhhhhhhhhDDDDH
+  ..DhhDhhDhhhhhDhhhhhDDDDH
+  ..DhhDhhDhhhhhDhhhhhDDDDD
+  ..DhhDhhDhhhhhDhhhhhDDDDD
+  ...DDDhhDhhhhhDhhhhhDhDD.
+  .....DDDDhhhhhDhhhhhDD...
+  .........DDhhhhhhDD......
+  ...........DDDDDD........`;
 const FERRAN_OPEN: Record<1 | 2, string> = {
   1: `
-  ....DhhDhHhhDhMMMMMMMDhhH
-  ....DhhhhhhDhhhMMMMhhDhhh`,
+  ..DhhDhhhhhhhMMMMMMMhhhhH
+  ..DhhDhhhhhhhHMMMMMHhhhhH`,
   2: `
-  ....DhhDhHhhDMMMMMMMMDhhH
-  ....DhhhhhhDhhMMMMMMhDhhh
-  .....hhDhhhDhhHMMMhhDhhhD`
+  ..DhhDhhhhhhMMMMMMMMMhhhH
+  ..DhhDhhhhhhhMMMMMMMhhhhH
+  ..DhhDhhhhhhhhMMMMMhhhhhH`
 };
 const FERRAN_TRUNK = `
   .........qqvvvvvvqq.......
-  .......KKqWvvvvvvqcC......
-  .....KKKcqWWWWWWvqcCCC....
-  ....KKcccKqWWwWvqqccCCC...
-  ...KKccccKKqWWvqqvKcCCCC..
-  ...KccccKKVVqvqvvqKcccCCj.
-  ...KcccKKVVVVvvvvqKKccCCj.
-  ...KccccKVVVVGvvvqcKccCCj.
-  ...KccccKVVVvvvvqqcKccCCj.
-  ...KccccKVVVvGvvqqcKccCCj.
-  ...KccccKVVVvvvvqCcKccCCj.
-  ...KcccccKVVvGvvqCccKcCCj.
-  ...KccccGKVVvvvvqCccKcCCj.
-  ...KcccccGGVvGvqCcccKcCCj.
-  ...KccccccKGGGvqCcccKcCCj.
-  ...KcccccccKVvGqCccccCCCj.
-  ....KccccccKVvvqCccccCCj..
-  ....KccccCccKVqCcccCcCCj..
-  ....KcccCcccKVqCccCccCCj..
-  ....KcccCccccKqCcCcccCCj..`;
+  ..KKKKKKKqWvvvvvvvqcCCCC..
+  .KKKKKcqqqWWWWWWvqccCCCCC.
+  .KKcccccKqWWwWvqqcKcCCCCC.
+  .KKccccKKqqWWvqqvKcccCCCj.
+  .KKcccKKVVqvqvqvKcccCCCj..
+  ..KcccKKVVVVvvvvqKKccCCj..
+  ..KccccKVVVVGvvvqcKccCCj..
+  ..KccccKVVVvvvvqqcKccCCj..
+  ..KccccKVVVvGvvqqcKccCCj..
+  ..KccccKVVVvvvvvqCcKccCj..
+  ..KcccccKVVvGvvqCccKcCCj..
+  ..KccccGKVVvvvvqCccKcCCj..
+  ..KcccccGGVvGvqCcccKcCCj..
+  ..KccccccKGGGvqCcccKcCCj..
+  ..KcccccccKVvGqCccccCCCj..
+  ..KccccccCKVvvqCccccCCCj..
+  ..KccccCccKVqCcccCccCCCj..
+  ..KcccCcccKVqCccCccCcCCj..
+  ..KcccCccccKqCcCcccCcCCj..`;
 export const FERRAN_PAINT = paints({
-  H: '#ffffff', h: '#dcf3f5', D: '#96c4d2', S: '#b9dde4', s: '#98c6d4', d: '#78a9be', f: '#5a88a8', n: '#dcf5f5', N: '#8fbccc', b: '#3f6c92', w: '#ffffff', k: '#22406a', m: '#4a7898', M: '#33587a',
-  K: '#c8e6ea', c: '#8ebccb', C: '#74a5b8', j: '#5a8aa4', V: '#e4f7f5', v: '#b9dfe0', q: '#8dbcc6', W: '#ffffff', G: '#f3f8d8'
+  H: '#ffffff', h: '#dbffff', D: '#92b6db', S: '#b6dbdb', s: '#92b6db', d: '#6d92b6', f: '#4992b6', n: '#dbffff', N: '#92b6b6', b: '#496d92', w: '#ffffff', k: '#244973', m: '#496d92', M: '#24496d',
+  K: '#dbffff', c: '#92b6db', C: '#6d92b6', j: '#496d92', V: '#dbffff', v: '#b6dbdb', q: '#92b6b6', W: '#ffffff', G: '#ffffdb'
 });
-export const COAT: Ramp = [rgb('#d4eef0'), rgb('#94c1cf'), rgb('#6290ab')];
-export const COAT_FAR: Ramp = [rgb('#94c1cf'), rgb('#74a5b8'), rgb('#52809c')];
+export const COAT: Ramp = [rgb('#dbffff'), rgb('#92b6db'), rgb('#6d92b6')];
+export const COAT_FAR: Ramp = [rgb('#92b6db'), rgb('#6d92b6'), rgb('#496d92')];
 export const PEWTER: Ramp = [rgb('#ffffff'), rgb('#d3edf0'), rgb('#86b4c6')];
 export const PEWTER_FAR: Ramp = [rgb('#dcf3f5'), rgb('#aed6df'), rgb('#719fb4')];
 const COLD: Paint = [58, 104, 142];
@@ -496,7 +498,7 @@ export function ferran(m: Moment): Picture {
   const raised = m.arms === 'hold' || m.talking;
   const y = up + 9 - m.lift;
   const reach = (near: boolean, elbow: Spot, to: Spot, grip?: Grip) =>
-    arm(sheet, { from: [near ? -8 : 9, up + 6], elbow, hand: to, sleeve: near ? COAT : COAT_FAR, skin: near ? PEWTER : PEWTER_FAR, w: 7, trim: PEWTER[0], grip, size: 2 });
+    arm(sheet, { from: [near ? -8 : 9, up + 6], elbow, hand: to, sleeve: near ? COAT : COAT_FAR, skin: near ? PEWTER : PEWTER_FAR, w: 6, trim: PEWTER[0], grip, size: 2 });
   if (raised) {
     // A spoon, held ready these hundred years.
     reach(false, [14, up + 15], [21, y + 1]);

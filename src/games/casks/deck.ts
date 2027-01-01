@@ -258,53 +258,51 @@ function shipAt(hour: number): HTMLCanvasElement {
 
 /* The back of his head, which nobody has had to look at till now. */
 const NAPE = rowsOf(`
-  ....HHhhhh....
-  ..HHhhhHhhhD..
-  .HHhDhhhhhDhD.
-  .HhhhhHhhhhhD.
-  HhhDhhhhDhhhDD
-  HhhhhhhhhhhDhD
-  hhhhDhhhhhhhhD
-  .hhhhhhDhhhDD.
-  shhDhhhhhhhDDs
-  sdhhhhhDhhhDDs
-  .dhhDhhhhDhDd.
-  ..hDhhDhhDDD..
-  ...sSSSSsdd...
-  ....sSSssd....`);
+  ..HHHHHHHHD..
+  .HHHHHhhhhhDD
+  .HHHhhhhhhhDD
+  .HHhhhhhhhhDD
+  .HHhhhhhhhhDD
+  .HhhhhhhhhDDD
+  SShhhhhhhhDDs
+  sdhhhhhhhhDds
+  .hhhhhhhDDDD.
+  .dhhhhhhDDDd.
+  ...sSSSSsdd..
+  ....sSSssd...`);
 const SHIRT_BACK = rowsOf(`
-  ....oOOOOOOOq....
-  ..ooOOOOOOOOOqq..
-  .oooOOOOOOOOOOqq.
-  .ooOOOOOOOOOOOqq.
-  .oOOOOOOqOOOOOqQ.
+  ...ooooOOOOOqq...
+  .oOOOOOOOOOOOOqq.
+  .oOOOOOOOOOOOOqq.
+  .oOOOOOOqOOOOOqq.
   .oOOOOOOqOOOOOqQ.
   .oOOOOOOqOOOOOqQ.
   ..oOOOOOqOOOOqQ..
   ..oOOOOOqOOOOqQ..
-  ..oOOOOOOqOOOqQ..
-  ..oOOOOOOqOOOqQ..
+  ..oOOOOOqOOOOqQ..
+  ..oOOOOOqOOOOqQ..
+  ..oOOOOOqOOOOqQ..
   ..KKKKKKKKKKKKK..
   ..oOOOOKKKKKKKK..
   ..oOOOq..........`);
 /** And of hers: a cap, what hair there is under it drawn over to one side for the plait, the nape it leaves bare, and a collar. */
 const CAP_BACK = rowsOf(`
-  .....11222222....
-  ..111222222222...
-  .1112222222222233
-  .1122222222222233
-  .1222222222222233
-  ..33333333333333.
-  ..gGGGGGGGGGGGgg.
-  ..33333333333333.
-  .sWWWWwWWWwwwxds.
-  .sWWWwWWWwwxxdds.
-  ..WWwWWwwxxsddd..
-  ..WwWwwxxsssdd...
-  ..wwwxsssssddd...
-  ..YYYYYYYYyyyoo..
-  .YYyyyyyyyyyyooO.
-  .OOooooooooooOOO.`);
+  ....111122222.....
+  ...11222222222....
+  ...11222222233....
+  ...11222222233....
+  ...12222222233....
+  ...3333333333.....
+  ...gGGGGGGGGgg....
+  ...3333333333.....
+  ...sWWWWwWWwxds...
+  ...sWWWwWWwxxds...
+  ....WWwWWwxxsd....
+  ....WwWwwxxssd....
+  .....wwxsssdd.....
+  ...YYYYYYYyyoo....
+  ..YYyyyyyyyyyyoO..
+  ..OOooooooooooOO..`);
 const TRESS = rowsOf(`
   .WWw.
   WWwwx
@@ -347,7 +345,7 @@ const once = (name: string, of: Behind, face: 1 | -1, build: (s: Sheet) => void)
 const pacoBehind = (of: Behind): Picture => once('paco', of, 1, s => {
   const up = -29 - of.breath;
   for (const side of [-1, 1] as const) {
-    s.limb(6, side < 0 ? JEANS : ramp('#435a8c'), side * 3, -16, side * 4 - 0.5, -4);
+    s.limb(5, side < 0 ? JEANS : ramp('#435a8c'), side * 3, -16, side * 4 - 0.5, -4);
     s.next();
     const c = side < 0 && !of.shod ? (of.boot ? GREEN : SKIN) : side < 0 ? ramp('#9a5a30', '#74401f') : FAR_LEATHER;
     const x = side * 4 - 3;
@@ -355,18 +353,18 @@ const pacoBehind = (of: Behind): Picture => once('paco', of, 1, s => {
     s.box(x, -3, 6, 3, c);
     s.box(x, 0, 6, 1, rgb('#3d2417'));
   }
-  s.limb(5, SHIRT, -6, up + 4, -11, up + 8);
+  s.limb(4, SHIRT, -6, up + 4, -11, up + 8);
   s.limb(3, SKIN, -11, up + 8, -11, up + 3);
   // The other hand is on the cask.
-  s.limb(5, ramp('#bd6f2c'), 6, up + 4, 12, up + 9);
+  s.limb(4, ramp('#bd6f2c'), 6, up + 4, 12, up + 9);
   s.limb(3, SKIN, 12, up + 9, 19, up + 10);
   s.box(18, up + 9, 5, 3, SKIN);
   draw(s, PAINT, SHIRT_BACK, -8, up);
   if (of.round) {
     const rows = rowsOf(HEAD);
     if (of.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[of.mouth]));
-    draw(s, PAINT, rows, -6, up - 13);
-  } else draw(s, PAINT, NAPE, -7, up - 12);
+    draw(s, PAINT, rows, -5, up - 12);
+  } else draw(s, PAINT, NAPE, -6, up - 12);
 });
 
 const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1 : 1, s => {
@@ -374,7 +372,7 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
   const way = of.round ? -1 : 1;
   for (const side of [1, -1]) {
     const c = side < 0 ? RUBBER : farOf(RUBBER);
-    leg(s, { hip: [side * 5, -10], knee: [side * 5 + 0.4, -7], foot: [side * 5, -4], cloth: c, w: 7, hem: 6 });
+    leg(s, { hip: [side * 5, -10], knee: [side * 5 + 0.4, -7], foot: [side * 5, -4], cloth: c, w: 5, hem: 5 });
     shoe(s, c, rgb('#17131f'), side * 5, 0, { shaft: 3 });
   }
   const [near, far] = of.coat ? [SUEDE, FAR_SUEDE] : [OIL, FAR_OIL];
@@ -382,7 +380,7 @@ const captainBehind = (of: Behind): Picture => once('captain', of, of.round ? -1
   const reach = (side: number, tea: boolean) => {
     const by = side < 0;
     const [hx, hy] = tea && of.sip ? [side * 10, up - 1] : [side * 15, up + 2];
-    arm(s, { from: [side * 8, up + 5], elbow: [side * 16, up + 11], hand: [hx, hy], sleeve: by ? near : far, skin: by ? HARD_SKIN : FAR_HARD, w: 7, grip: tea ? undefined : 'fist' });
+    arm(s, { from: [side * 8, up + 5], elbow: [side * 16, up + 11], hand: [hx, hy], sleeve: by ? near : far, skin: by ? HARD_SKIN : FAR_HARD, w: 5, grip: tea ? undefined : 'fist' });
     if (!tea) return;
     s.next();
     s.box(hx - 3, hy - 7, 6, 7, MUG);

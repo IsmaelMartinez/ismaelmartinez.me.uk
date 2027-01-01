@@ -12,23 +12,23 @@ const S = { a: SAND[0], b: SAND[1], c: SAND[2], d: SAND[3], e: SAND[4] };
 
 /* a b c d e  sand, light to dark; the rest is what the tide had to offer. */
 const UNCLE = rowsOf(`
-  ..abc..
+  .abbcc.
   .abbbc.
   .aebec.
   .bbbcd.
-  aabbbcd
+  aaaabbc
   abbbccd
   abbbccd
   bbbbccd`);
 const GIRL = rowsOf(`
   a.yyo.c
   a.yyo.c
-  bayyoc.
+  byyyooc
   .aebed.
   .bbbcd.
   ..abc..
-  ..abc..
-  ..bbd..`);
+  .aabcd.
+  .abbcd.`);
 /** Ten people and a girl with a limpet on her head, by somebody with a bucket and a good memory. */
 function sandTower(ctx: Ctx): void {
   oval(ctx, S.d, 2, -1, 30, 4);

@@ -7,23 +7,23 @@ import type { Story } from './beats';
 import { picture } from './tones';
 
 const SNAIL = rowsOf(`
-  ...aabb.....
+  ..aaabbb....
   ..aabbbc....
-  .aabddbc.p.p
-  .abdccdbcs.s
-  .abdcdbbcss.
-  .bbbddbcSsss
-  .SbbbbcSssss
+  aaabddbc.p.p
+  aabdccdbcs.s
+  aabdcdbbcss.
+  bbbddbbcSsss
+  SSbbbbccSsss
   SSSSSSSSSSs.`);
 /** The light is on the left whichever way he goes. */
 const TURNED = rowsOf(`
-  .....aabb...
+  ....aaabbb..
   ....aabbbc..
-  p.p.aabddbc.
-  s.sabdccdbc.
-  .ssabdcdbbc.
-  sssSabddbbc.
-  ssssSbbbbcS.
+  p.paaabddbc.
+  s.saabdccdbc
+  .ssaabdcdbbc
+  sssSbbbddbbc
+  sssSSSbbbbcc
   .sSSSSSSSSSS`);
 const PAINT = { a: '#f4b09a', b: '#d0606c', c: '#8e3850', d: '#5e2742', s: '#e6cfa2', S: '#b0936c', p: '#33283c' };
 /** For the test: the drawings, with their colours. */

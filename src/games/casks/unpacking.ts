@@ -7,6 +7,7 @@ import { hash01 } from '../engine';
 import { jaume, montserrat, type Face } from './booth-faces';
 import { dot, oval, poly, slab, stroke, type Ctx } from './brush';
 import { him } from './butcher-close';
+import { banded, block } from './closer';
 import { mouthAt } from './figure';
 import { once } from './inside';
 import { letters, wideOf } from './letters';
@@ -204,12 +205,12 @@ function behind(c: Ctx): void {
   slab(c, '#a8705c', -20, 20, 42, 22);
   slab(c, '#d09070', 8, 20, 14, 20);
   for (const x of [-46, 46]) {
-    oval(c, '#8a5a50', x, 6, 9, 13);
-    oval(c, x > 0 ? '#e0a076' : '#a8705c', x, 5, 7, 11);
+    block(c, '#8a5a50', x, 6, 9, 13);
+    block(c, x > 0 ? '#e0a076' : '#a8705c', x, 5, 7, 11);
   }
   const curls: readonly (readonly [number, number, number])[] = [[-30, 6, 17], [-10, 14, 17], [12, 14, 17], [30, 4, 17], [-36, -14, 17], [36, -16, 17], [-24, -32, 18], [0, -40, 18], [22, -34, 18], [-8, -12, 20], [14, -12, 20]];
-  for (const [x, y, r] of curls) oval(c, '#1e1420', x + 1, y + 1, r + 1);
-  for (const [x, y, r] of curls) oval(c, '#38262c', x - 1, y - 1, r - 1);
+  for (const [x, y, r] of curls) block(c, '#1e1420', x + 1, y + 1, r + 1);
+  for (const [x, y, r] of curls) block(c, '#38262c', x - 1, y - 1, r - 1);
   for (const [x, y, r] of curls) {
     stroke(c, x > 4 ? '#a06a44' : '#58403e', 3, x - r * 0.5, y - r * 0.3, x, y - r * 0.6, x + r * 0.5, y - r * 0.3);
     stroke(c, '#1e1420', 2, x - r * 0.2, y + r * 0.4, x + r * 0.4, y + r * 0.2);
@@ -272,17 +273,17 @@ function both(ctx: Ctx, f: Frame, t: number, line: LineKey, age: number): void {
   const steals = line === 'case.both' && age > 1.2;
   const melts = (line === 'case.pity' && age > 1) || line === 'case.you';
   const key = Object.keys(LOOKS).indexOf(line) * 10;
-  inked(ctx, 'booth jaume', key + m + (blink(0) ? 4 : 0), 186, 150, [94, 76, 92, 194], c => jaume(c, { ...his, mouth: m, shut: blink(0) }));
-  inked(ctx, 'booth captain', key + n + (blink(2) ? 4 : 0) + (melts ? 5 : 0) + (steals ? 200 : 0), 458, 150, [94, 78, 98, 194], c => montserrat(c, { ...her(hers, melts, steals), mouth: n, shut: blink(2) }));
+  inked(ctx, 'booth jaume', key + m + (blink(0) ? 4 : 0), 186, 150, [94, 76, 92, 194], banded(c => jaume(c, { ...his, mouth: m, shut: blink(0) })));
+  inked(ctx, 'booth captain', key + n + (blink(2) ? 4 : 0) + (melts ? 5 : 0) + (steals ? 200 : 0), 458, 150, [94, 78, 98, 194], banded(c => montserrat(c, { ...her(hers, melts, steals), mouth: n, shut: blink(2) })));
   counterOf(ctx, line, t);
   once(ctx, 'booth front', 0, 0, W, H, booth);
   // What the window puts on the wet boards under it.
   poly(ctx, 'rgba(255,206,120,0.2)', 60, 300, 580, 300, 620, H, 20, H);
   const hat = hatted(f.story);
-  inked(ctx, 'booth paco', hat ? 1 : 0, 92, 284, [100, 62, 100, 82], c => {
+  inked(ctx, 'booth paco', hat ? 1 : 0, 92, 284, [100, 62, 100, 82], banded(c => {
     behind(c);
     if (hat) felt(c, 0, -20, false);
-  });
+  }));
   if (!f.still) for (let i = 0; i < 6; i++) {
     const k = (t * 1.6 + hash01(i, 41)) % 1;
     slab(ctx, '#dcecf2', 50 + i * 17 + (k > 0.3 ? (i % 2 ? 6 : -6) * k : 0), (i % 5 ? 236 : 246) - Math.sin(k * Math.PI) * 10, 2, 2);
@@ -350,11 +351,11 @@ function hand(c: Ctx, tones: readonly string[], x: number, y: number, way: 1 | -
   poly(c, s, x - 30 * way, y - 2, x + 18 * way, y - 4, x + 20 * way, y + 18, x - 12 * way, y + 25, x - 33 * way, y + 20);
   for (let i = 0; i < 4; i++) {
     const fx = x + (-14 + i * 11) * way - 6;
-    slab(c, D, fx, y - 18, 13, 26, 5);
-    slab(c, i % 2 ? s : S, fx + 1, y - 17, 10, 22, 4);
+    slab(c, D, fx, y - 18, 13, 26, 4);
+    slab(c, i % 2 ? s : S, fx + 1, y - 17, 10, 22, 3);
     slab(c, S, fx + 1, y - 17, 5, 15);
     slab(c, d, fx + 2, y - 5, 8, 2);
-    slab(c, mix(S, '#ffffff', 0.4), fx + 3, y - 16, 5, 5);
+    slab(c, mix(S, '#ffffff', 0.4), fx + 3, y - 16, 4, 3);
   }
 }
 /** The cuff that goes with it. */
@@ -490,12 +491,12 @@ function open(ctx: Ctx, age: number): void {
     lid(c, up);
   });
   // Her hands, at either end of it, not quite touching.
-  inked(ctx, 'booth hands', 0, 0, 0, [0, 0, W, H], c => {
+  inked(ctx, 'booth hands', 0, 0, 0, [0, 0, W, H], banded(c => {
     cuff(c, 96, 296, 1, OIL);
     hand(c, HERS, 102, 300, 1);
     cuff(c, 544, 296, -1, OIL);
     hand(c, HERS, 538, 300, -1);
-  });
+  }));
 }
 
 /** One, and very flat: it has had a suitcase on it for fifty years. */
@@ -527,10 +528,10 @@ function ticket(ctx: Ctx, age: number): void {
   const near = Math.min(1, Math.max(0, age - 0.9) / 0.8);
   const back = Math.min(1, Math.max(0, age - 2.4) / 0.8);
   const x = 640 - Math.round(near * 32 - back * 14) * 2;
-  inked(ctx, 'booth finger', 0, x, 282, [70, 30, 180, 90], c => {
+  inked(ctx, 'booth finger', 0, x, 282, [70, 30, 180, 90], banded(c => {
     cuff(c, 34, 0, -1, OIL);
     hand(c, HERS, 18, 6, -1);
-  });
+  }));
 }
 
 /** Round and round, in a cup that has had nothing in it since they came in. */
@@ -571,7 +572,7 @@ function stirs(ctx: Ctx, f: Frame, age: number): void {
   oval(ctx, '#8a97a2', sx + 1, sy + 1, 9, 5);
   stroke(ctx, '#dfe8ea', 5, sx + 4, sy - 5, hx, hy);
   slab(ctx, '#ffffff', sx - 8, sy - 6, 4, 2);
-  inked(ctx, 'booth stir', 0, hx, hy, [60, 70, 260, 110], c => {
+  inked(ctx, 'booth stir', 0, hx, hy, [60, 70, 260, 110], banded(c => {
     cuff(c, 22, -4, -1, WOOL);
     for (const k of [66, 116, 166, 216]) {
       const [y0, y1] = [-9 + (k - 28) * 0.21, 25 + (k - 28) * 0.46];
@@ -582,7 +583,7 @@ function stirs(ctx: Ctx, f: Frame, age: number): void {
     // His thumb, which has the other side of it.
     poly(c, HIS[3], -26, 18, -16, 4, 14, 6, 18, 22, -8, 28);
     poly(c, HIS[0], -24, 17, -15, 6, 12, 8, 14, 18, -8, 24);
-  });
+  }));
 }
 
 /** Down, once, as she has done to everybody else's. */
@@ -605,7 +606,7 @@ function stamp(ctx: Ctx, f: Frame, age: number): void {
   }
   const lift = age < DOWN - 0.15 ? 60 : !hit ? 28 : age < LIFTS ? 0 : Math.min(120, Math.floor((age - LIFTS) * 200 / 4) * 4);
   const aside = age < LIFTS ? 0 : lift * 1.9;
-  inked(ctx, 'booth stamper', 0, 326 + aside, 228 - lift, [120, 150, 330, 100], c => {
+  inked(ctx, 'booth stamper', 0, 326 + aside, 228 - lift, [120, 150, 330, 100], banded(c => {
     // Rubber, wood, and a handle worn to the shape of her.
     slab(c, INK, -116, 14, 232, 34, 6);
     slab(c, '#a02c40', -114, 38, 228, 8);
@@ -618,7 +619,7 @@ function stamp(ctx: Ctx, f: Frame, age: number): void {
     hand(c, HERS, 10, -52, -1);
     poly(c, HERS[3], -28, -34, -20, -50, 8, -46, 14, -30, -8, -22);
     poly(c, HERS[0], -26, -34, -19, -47, 6, -43, 10, -32, -8, -25);
-  });
+  }));
   ctx.restore();
   if (hit && age < DOWN + 0.3) for (const [x, y] of [[186, 212], [446, 208], [190, 272], [446, 270]]) slab(ctx, '#fff6dc', x + (x < 320 ? -1 : 1) * Math.floor((age - DOWN) * 40) * 2, y, 8, 4);
 }
@@ -688,10 +689,10 @@ function kettle(ctx: Ctx, f: Frame, t: number, age: number): void {
     inked(ctx, `booth out ${i}`, 0, x, y, [50, 70, 60, 10], c => cup(c, which, 0, 0, 1.7, true));
     // Still holding it, until it is quite sure.
     const lets = age - PUTS[i];
-    if (lets < 0.6) inked(ctx, 'booth puts', 0, x + (lets > 0.25 ? 34 + Math.round((lets - 0.25) * 130) * 2 : 24), y - 24 - (lets > 0.25 ? Math.round((lets - 0.25) * 60) * 2 : 0), [60, 40, 400, 200], c => {
+    if (lets < 0.6) inked(ctx, 'booth puts', 0, x + (lets > 0.25 ? 34 + Math.round((lets - 0.25) * 130) * 2 : 24), y - 24 - (lets > 0.25 ? Math.round((lets - 0.25) * 60) * 2 : 0), [60, 40, 400, 200], banded(c => {
       cuff(c, 24, 0, -1, OIL);
       hand(c, HERS, 12, 4, -1);
-    });
+    }));
   });
 }
 
@@ -728,7 +729,7 @@ function way(ctx: Ctx, f: Frame, t: number, age: number): void {
   // Up with the hands, down with them, and then there is nothing else to say.
   const up = f.still ? 0 : age < 0.35 ? 0 : age < 1.9 ? 2 : age < 2.15 ? 1 : 0;
   const hat = hatted(f.story);
-  inked(ctx, 'booth alone', talks + up * 10 + (hat ? 100 : 0), 320, 172 - (up === 2 ? 4 : up === 1 ? 2 : 0), [170, 122, 170, 188], c => {
+  inked(ctx, 'booth alone', talks + up * 10 + (hat ? 100 : 0), 320, 172 - (up === 2 ? 4 : up === 1 ? 2 : 0), [170, 122, 170, 188], banded(c => {
     him(c, 'offers', 0, false, talks);
     if (hat) felt(c, -2, -26, true);
     if (!up) return;
@@ -741,7 +742,7 @@ function way(ctx: Ctx, f: Frame, t: number, age: number): void {
       p('#f8c49a', 123, 93, 119, 71, 108, 61, 111, 58, 127, 65, 134, 48, 138, 48, 139, 64, 157, 50, 160, 53, 150, 69, 165, 68, 165, 71, 149, 84, 147, 102);
       p('#e0a076', 128, 92, 128, 76, 146, 74, 146, 84, 144, 100);
     }
-  });
+  }));
   // It has got as far as his nose.
   const falls = (t * 0.7) % 1;
   slab(ctx, '#dcecf2', 262, 186 + (falls > 0.5 ? ((falls - 0.5) * 2) ** 2 * 80 : 0), 3, falls > 0.5 ? 7 : 4);
@@ -827,7 +828,7 @@ function hinge(ctx: Ctx, f: Frame, line: LineKey, age: number): void {
   const push = Math.floor(far * 6) / 6;
   const x = 520 - Math.round(push * 106) * 2 + gap * 8;
   // Behind the knuckles, as far as the gills, which is what makes him the man for it.
-  within(ctx, 266 + gap * 8, 0, W, H, () => inked(ctx, 'hinge four', opens ? 1 : 0, x, 182, [60, 44, 190, 60], c => four(c, opens)));
+  within(ctx, 266 + gap * 8, 0, W, H, () => inked(ctx, 'hinge four', opens ? 1 : 0, x, 182, [60, 44, 190, 60], banded(c => four(c, opens))));
   // Oil goes everywhere that he does.
   if (far === 1) for (const [dx, y0, h] of [[0, 214, 46], [16, 220, 26], [-14, 216, 30], [30, 214, 60]]) {
     const run = f.still || opens ? h : Math.min(h, Math.max(0, (age - 1.2) * 22));

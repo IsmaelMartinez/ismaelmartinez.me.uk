@@ -1,8 +1,8 @@
 /** Sheep, some of which have come by air. */
-import { bones, mass, on, round, show, tones } from './beast';
+import { bones, mass, round, show, tones } from './beast';
 import { figure, rgb, Sheet, type Look, type Moment, type Paint, type Picture } from './figure';
 import { slab, under, words, type Ctx } from './brush';
-import { facet, type Tones } from './limbs';
+import type { Tones } from './limbs';
 import { stamp } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 
@@ -36,20 +36,16 @@ function head(sheet: Sheet, x: number, y: number, eye: Eye, mouth: 0 | 1 | 2): v
 }
 
 /**
- * The wool, `y` lower than usual: an outline with corners, a light side and an
- * underside, and on that the locks it is made of.
+ * The wool, `y` lower than usual: an outline in square steps, with a light top,
+ * a shaded belly and the dark under it.
  */
 function wool(sheet: Sheet, y: number): void {
   const p = (...pts: number[]) => pts.map((v, i) => (i % 2 ? v + y : v));
-  mass(sheet, WOOL[1], p(-13, -6, -15, -9, -13, -12, -14, -15, -10, -17, -8, -20, -4, -19, -1, -21, 3, -19, 7, -20, 10, -17, 12, -13, 11, -9, 12, -6, 8, -4, 6, -2, 3, -4, 0, -2, -3, -4, -6, -2, -9, -4),
-    [WOOL[0], ...p(-15, -9, -13, -12, -15, -15, -10, -18, -8, -21, -4, -20, -1, -22, 3, -20, 7, -21, 10, -18, 6, -17, 2, -15, -3, -16, -7, -13, -11, -12)],
-    [WOOL[2], ...p(-13, -5, -9, -8, -4, -7, 1, -9, 6, -9, 9, -13, 13, -14, 13, -4, 6, -1, -9, -1)],
-    [WOOL[3], ...p(-11, -3, -6, -5, -1, -5, 4, -6, 9, -8, 13, -9, 13, -4, 6, -1, -9, -1)]);
-  // Laid like slates, from the bottom up: each lock has a light top and its own edge underneath.
-  for (const [x, at, c] of [[-9, -5, 2], [-2, -5, 2], [5, -6, 2], [-13, -9, 1], [-6, -9, 1], [1, -9, 1], [7, -11, 2], [-10, -14, 0], [-3, -14, 0], [4, -15, 1]] as const) {
-    facet(on(sheet), WOOL[c + 1], ...p(x, at - 2, x + 7, at - 2, x + 7, at + 1, x + 5, at + 3, x + 2, at + 3, x, at + 1));
-    facet(on(sheet), WOOL[c], ...p(x, at - 2, x + 2, at - 4, x + 5, at - 4, x + 7, at - 2, x + 6, at, x + 4, at + 1, x + 1, at + 1, x, at));
-  }
+  // Steps of two and three, up one side of it and down the other.
+  mass(sheet, WOOL[1], p(-12, -5, -14, -5, -14, -15, -11, -15, -11, -18, -7, -18, -7, -21, 0, -21, 0, -19, 3, -19, 3, -21, 8, -21, 8, -18, 11, -18, 11, -14, 13, -14, 13, -6, 10, -6, 10, -3, 5, -3, 5, -5, 2, -5, 2, -3, -4, -3, -4, -5, -7, -5, -7, -3, -12, -3),
+    [WOOL[0], ...p(-15, -9, -15, -15, -11, -15, -11, -18, -7, -18, -7, -22, 0, -22, 0, -19, 3, -19, 3, -22, 8, -22, 8, -18, 10, -18, 10, -16, 5, -16, 5, -14, -3, -14, -3, -12, -10, -12, -10, -9)],
+    [WOOL[2], ...p(-15, -7, -8, -7, -8, -9, 4, -9, 4, -11, 9, -11, 9, -14, 14, -14, 14, -1, -15, -1)],
+    [WOOL[3], ...p(-15, -4, -4, -4, -4, -6, 7, -6, 7, -8, 14, -8, 14, -1, -15, -1)]);
 }
 /** A thin leg with a knee or a hock in it, and a hoof one could lose. */
 function shin(sheet: Sheet, c: Tones, x: number, hind: boolean, out: number, up = 0, y = 0): void {

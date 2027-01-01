@@ -74,7 +74,7 @@ export function tuft(sheet: Sheet, c: Tones, x: number, y: number, wide: number,
   if (!begun) sheet.next();
   facet(sheet, c[1], x, y, x + wide, y, x + dx + 1, y + dy, x + dx, y + dy);
   if (wide > 2) facet(on(sheet), c[3], x + wide * 0.6, y, x + wide, y, x + dx + 1, y + dy);
-  if (wide > 3) facet(on(sheet), c[0], x, y, x + 1.4, y, x + dx * 0.6 + 0.6, y + dy * 0.6, x + dx * 0.6, y + dy * 0.6);
+  if (wide > 5) facet(on(sheet), c[0], x, y, x + wide * 0.4, y, x + dx * 0.6 + 1, y + dy * 0.6, x + dx * 0.6, y + dy * 0.6);
 }
 
 type At = readonly [number, number];

@@ -49,18 +49,18 @@ interface PacoLook {
  * t      stubble    m  his mouth
  */
 export const HEAD = `
-  ...HHHhhhh...
-  ..HHhhhhhhhD.
-  .HHhhhhhhhhD.
-  .HhhhDhhDDDD.
-  .hhDSSSSSSSD.
+  ....HHhhhh...
+  ..HHHhhhhhhhh
+  .HHhhhhhhhhDD
+  .HhhhDDhDSDD.
+  .hhDSSSSSSSS.
   .hDsbbSSSbb..
   .dSsSwkSSwk..
   .dSsSSSSSSnn.
   ..dsSSSSSSnn.
   ..dttmmmmt...
   ..dttttttt...
-  ..ddtttt.....`;
+  ..ddttttt....`;
 /** His hair with a fountain in it. */
 const WET = rowsOf(`
   .............
@@ -108,7 +108,7 @@ export const OPEN: Record<1 | 2, string> = {
   1: `
   ..dttMMMMt...
   ..dtttTTtt...
-  ..ddtttt.....`,
+  ..ddttttt....`,
   2: `
   ..dttEEEEt...
   ..dttMMMMt...
@@ -310,8 +310,8 @@ function posture(was: Act, act: Act, into: number, sand: boolean): Posture {
 /** Where his feet are when he stands. */
 const STANCE = [3.5, -4.5] as const;
 
-const THIGH = 7.2;
-const SHIN = 7.1;
+const THIGH = 6.7;
+const SHIN = 6.6;
 /*
  * A cask down a trouser leg, in denim: 0 what lies over a hoop, 1 to 3 from the light to the dark,
  * 4 what is under a hoop and in a fold, 5 the seam down the outside of it.
@@ -403,14 +403,14 @@ function buildPaco(p: PacoLook): Picture {
   };
   if (sand) {
     // One leg out along the sand, and one knee up to lean on.
-    sheet.limb(6, FAR_JEANS, 1, -3, 11, -4);
-    sheet.limb(5, FAR_JEANS, 11, -4, 19, -3);
+    sheet.limb(5, FAR_JEANS, 1, -3, 11, -4);
+    sheet.limb(4, FAR_JEANS, 11, -4, 19, -3);
     sheet.join();
     sheet.next();
     sheet.box(21, -5, 3, 5, FAR_SKIN);
     sheet.box(22, -8, 3, 4, FAR_SKIN);
-    sheet.limb(6, JEANS, 1, -4, 9, -12);
-    sheet.limb(5, JEANS, 9, -11, 13, -4);
+    sheet.limb(5, JEANS, 1, -4, 9, -12);
+    sheet.limb(4, JEANS, 9, -11, 13, -4);
     sheet.join();
     shoe(sheet, true, false, 14, 0, false);
   } else {

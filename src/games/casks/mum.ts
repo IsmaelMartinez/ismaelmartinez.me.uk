@@ -27,67 +27,67 @@ export const inTheBox = (s: Story, line: LineKey | null, cue: string | null = nu
 
 /* H h x her hair, with the grey in it g; S s d l skin; b brows; e k an eye; r her cheeks; n her nose; o a pearl; R m M T E a mouth. */
 const HEAD = rowsOf(`
-  .........hHHHh..........
-  ......hHHhHHHHhHHh......
-  ....hHHHHhHHHhHHHHgg....
-  ...hHHhhxHHhxHHhhggHx...
-  ..hHHhxhHHhxhHHhxhgghx..
-  .hHhhxhHHhhxhhhxhhhghhx.
-  .HHhxhHHhxhhHhxhhHhxhhx.
-  hHhxhhHhhxxxxxxxxhhhxhx.
-  hhhxhHhhxdSSSSSSSxxhhxx.
-  HHhhxhhxdSSSSSSSSSSxxx..
-  hHhxhhhxdSbbbSSSSbbSx...
-  hhhxhhxsdbSSSSSSSSSb....
-  xhhhxhxssdSkkkSSSkkS....
-  xHHhxxssSdSekkSSSekSn...
-  hHhxhxdsSdSekkSSSekSnn..
-  hhxhxxddsSSSSSSSSSSSnnn.
-  .hhxxxooSrrrSSSSSSrnnn..
-  .xhhx.oosrrrSSSSSSrrd...
-  ..xx....dsSSSSSSSSSS....
-  ........dsSSSSRRRRSs....
-  .........dsSSSSrrSSd....
-  .........dddsSSSssd.....
-  ...........dddddd.......`);
+  ....hhhhhhhhhhhhhh......
+  ....HHHHhhhhhhhhhh......
+  .HHHHHHhhhhhhhhhhhxxx...
+  .HHHhhhhhhhhhhhhgggxx...
+  .HHHhhhhhhhhhhhhhggxx...
+  HHHhhhhhhhhhhhhhhhhggxxx
+  HHHhhhhhhhhhhhhhhhhhhxxx
+  HHHhhhxxxxxxxxxxxhhhhxxx
+  HHhhhxxxxdSSSSSSSxxhhxxx
+  HHhhhxxxdSSSSSSSSSSxxx..
+  HHhhhxxxdSbbbSSSSbbSx...
+  HHhhhxxsdbSSSSSSSSSb....
+  .HhhxxssdSkkkSSSkkS.....
+  .HhhxxssSdSekkSSSekSn...
+  .HhhxxdsSdSekkSSSekSnn..
+  .hhxxxddsSSSSSSSSSSSnnn.
+  .hxxxxoodSrrrSSSSSrnnn..
+  .xxxxxoodSSSSSRRRRSd....
+  ........dsSSSSSrrSSd....
+  ........dddddddddddd....
+  ........................
+  ........................
+  ........................`);
 const OPEN = [[], rowsOf(`
-  ........dsSSSRMMMMRs....
-  .........dsSSSRTTRSd....`), rowsOf(`
-  ........dsSSRMEEEMRs....
-  .........dsSRMMMMMRd....
-  .........dddsRTTTRd.....
-  ...........dddddd.......`)];
+  .xxxxxoodSSSSRMMMMRd....
+  ........dsSSSSRTTRSd....`), rowsOf(`
+  .xxxxxoodSSSRMEEEMRd....
+  ........dsSSRMMMMMRd....
+  ........dsSSSRTTTRSd....
+  ........dddddddddddd....`)];
 const BROWS_UP = rowsOf(`
-  HHhhxhhxdSbSSSSSSSbxxx..
-  hHhxhhhxdSSbbSSSbbSSx...
-  hhhxhhxsdSSSSbSSbSSS....`);
+  HHhhhxxxdSbSSSSSSSbxxx..
+  HHhhhxxxdSSbbSSSbbSSx...
+  HHhhhxxsdSSSSbSSbSSS....`);
 const EYES_SHUT = rowsOf(`
-  xhhhxhxssdSSSSSSSSSS....
-  xHHhxxssSdlSSSlSlSSln...
-  hHhxhxdsSdSlllSSSllSnn..`);
+  .HhhxxssdSSSSSSSSSS.....
+  .HhhxxssSdlSSSlSlSSln...
+  .HhhxxdsSdSlllSSSllSnn..`);
 /* Q q u her housecoat with its flowers f; W its collar; A a c C R a gingham apron with a red edge. */
 const COAT = rowsOf(`
   .........ddsSSs.........
-  ......QQWddddsWWqq......
-  ....QQQqqWWddWWqqqqu....
-  ...QQQqRqqWWWWqqRqquuu..
-  ..QQQqqRAAAWWAaaRqqquuu.
-  ..QQqqqRAAcAAcAaRqqquuu.
-  .QQQqffRAAcAAcAaRqffquuu
-  .QQqqffRccccccCCRqffquuu
-  .QQqqqqRAAcAAcaaRqqqquuu
-  .QQqqqqRAAcAAcaaRqqqquuu
-  .QQffqqRccccccCCRqqqffuu
-  ..QffqqRaaCaaCaaRqqqffu.
-  ..uRRRRRRRRRRRRRRRRRRuu.
-  ..QQRaaCaaCaaCaaCaaRquu.
-  .QQqRccccccccccccCCRqquu
-  .QffRAAcAAcAAcAAcaaRqffu
-  .QffRAAcRRRRRRRRcaaRqffu
-  QQqqRcccRccccCCRCCCRqquu
-  QQqqRAAcRAAcAAcRcaaRqquu
-  QffqRAAcRAAcAAcRcaaRffuu
-  QffqRcccRRRRRRRRCCCRffuu`);
+  .......QQWddddsWWqq.....
+  ..QQQQQQQqWWddWWqqquuuu.
+  ..QQQQqqqqWWWWqqqqquuuu.
+  ..QQQQqqRAAAWWAaaRqquuu.
+  ..QQQqqqRAAAAAaaaRqquuu.
+  ..QQffqqRAAAAAaaaRqqffu.
+  ..QQffqqRccccccCCRqqffu.
+  ...QQqqqRAAAAAaaaRqquu..
+  ...QQqqqRAAAAAaaaRqquu..
+  ....QqqqRccccccCCRqqu...
+  ....QqqqRaaaaaaaaRqqu...
+  ...RRRRRRRRRRRRRRRRRR...
+  ...QQRAAAAAccAAAaaRqu...
+  ...QQRAAAAAccAAAaaRqu...
+  ..QQfRAAAAAAAAAAaaRfuu..
+  ..QQfRcccccccccccCRfuu..
+  ..QQqRAAARRRRRRAaaRquu..
+  ..QQqRAAARAAAaRaaaRquu..
+  ..QQqRAAARAAAaRaaaRquu..
+  ..QffRcccRRRRRRCCCRffu..`);
 const PAINT: Readonly<Record<string, Paint>> = {
   H: rgb('#8a5a48'), h: rgb('#613a38'), x: rgb('#3f2630'), g: rgb('#c9bcb8'), S: rgb('#f4c4a0'), s: rgb('#dc9f80'), d: rgb('#b4745f'), l: rgb('#8a4c48'), b: rgb('#4a2a30'),
   e: [255, 253, 246], k: [34, 24, 40], r: rgb('#ee9484'), n: rgb('#ffd9b8'), o: rgb('#fffaf0'), R: rgb('#c9364a'), M: [88, 24, 38], T: [218, 98, 96], E: [250, 244, 232],
@@ -130,7 +130,7 @@ export function motherAs(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: num
   const by = mood === 'stir' || mood === 'heart' || mood === 'oven' ? 0 : lift;
   const round = mood === 'stir' ? lift : 0;
   const arm = (x: number, sleeve: Ramp, skin: Ramp, e: At, h: At, rise: number, grip?: Grip) =>
-    sleeved(sheet, { from: [x, up + 6], elbow: [e[0], up + e[1]], hand: [h[0], up + h[1] - rise], sleeve, skin, w: 7, bare: 5, ends: 'rolled', grip, size: 2 });
+    sleeved(sheet, { from: [x, up + 6], elbow: [e[0], up + e[1]], hand: [h[0], up + h[1] - rise], sleeve, skin, w: 6, bare: 4, ends: 'rolled', grip, size: 2 });
   const spoon = () => {
     if (!tip) return;
     const [x, y] = [tip[0] + round, up + tip[1] - by];
@@ -164,7 +164,7 @@ export function motherAs(mood: Mood, mouth: 0 | 1 | 2, lift: number, breath: num
   let rows = HEAD;
   if (mood === 'up' || mood === 'point') rows = [...rows.slice(0, 9), ...BROWS_UP, ...rows.slice(12)];
   if (shut || mood === 'heart' || mood === 'away') rows = [...rows.slice(0, 12), ...EYES_SHUT, ...rows.slice(15)];
-  if (mouth) rows = [...rows.slice(0, 19), ...OPEN[mouth], ...(mouth === 1 ? rows.slice(21) : [])];
+  if (mouth) rows = [...rows.slice(0, 17), ...OPEN[mouth], ...rows.slice(17 + OPEN[mouth].length)];
   // To the receiver's face, or to the oven, and either is on the other side.
   const turned = mood === 'point' || bent;
   if (turned) rows = rows.map(r => [...r].reverse().join(''));
@@ -304,17 +304,17 @@ function cord(ctx: Ctx, [x1, y1]: At, clock: number): void {
 
 /** Two of the relatives, who have heard their name, or somebody's. */
 const EARS = `
-  ....................gggg...
-  ...................gggggg..
-  ....hhhhhh.........gGGGgg..
-  ..hhHHhhhhhh....ggggGGgggg.
-  .hhHhhhhhhhhh..gggGGgggggGg
-  .hHhhhhhhhhhh.gggGggggggggG
-  hhhhhhhhhhhhhhggGgggggggggG
-  hhhhhhhhhhhhhhggggggggggggG
-  hhhhhhhhhhhhshgggggggggggsG
-  hhhhhhhhhhhhsSgggggggggggsS
-  .hhhhhhhhhhhhs.gggggggggggs
+  ....................GGGG...
+  ....................gGGG...
+  ...HHHHhhhhh.....gggggggg..
+  .HHHHHhhhhhhh..gggggggggGG.
+  .HHHhhhhhhhhh..gggggggggGG.
+  HHHhhhhhhhhhhh.ggggggggggGG
+  HHhhhhhhhhhhhhhggggggggggGG
+  HHhhhhhhhhhhhhhggggggggggGG
+  HHhhhhhhhhhhhsSgggggggggssS
+  HHhhhhhhhhhhhsSgggggggggssS
+  .hhhhhhhhhhhhh.ggggggggggg.
   .hhhhhhhhhhhhh.ggggggggggg.`;
 const EARS_PAINT: Readonly<Record<string, Paint>> = { h: rgb('#5a3a3e'), H: rgb('#8a5a50'), g: rgb('#d3c8d2'), G: rgb('#a094b2'), s: rgb('#dc9f80'), S: rgb('#b4745f') };
 
@@ -379,20 +379,17 @@ type Caller = { talking: boolean; casks: number; boot: boolean; shod?: boolean; 
 function squeezed(p: Omit<Caller, 'clock'> & { mouth: 0 | 1 | 2; loud: boolean; blink: boolean }): Picture {
   const sheet = new Sheet(1, 48, 64);
   // One leg in, bent, with a cask against the glass.
-  sheet.limb(6, FAR_JEANS, -2, -14, -4, -9);
-  sheet.limb(5, FAR_JEANS, -4, -8, -3, -4);
+  sheet.limb(5, FAR_JEANS, -2, -14, -4, -9);
+  sheet.limb(4, FAR_JEANS, -4, -8, -3, -4);
   if (p.casks) bulge(sheet, -4, -9, FAR_JEANS);
   shoe(sheet, false, p.boot, -3, -1, false, p.shod);
   sheet.next();
-  sheet.box(-6, -17, 12, 4, JEANS);
-  draw(sheet, BODY, rowsOf(TRUNK).slice(0, 12), -8, -27);
+  sheet.box(-5, -17, 10, 4, JEANS);
+  draw(sheet, BODY, rowsOf(TRUNK).slice(0, 13), -7, -28);
   const rows = rowsOf(FACE);
   if (p.mouth) rows.splice(-3, 3, ...rowsOf(SAYS[p.mouth]));
-  if (p.loud || p.blink) {
-    rows[8] = rows[8].replace(/l/g, 'S');
-    rows[9] = rows[9].replace(/[wk]/g, 'l');
-  }
-  draw(sheet, BODY, rows, -6 + (p.loud ? 1 : 0), -40);
+  if (p.loud || p.blink) rows[6] = rows[6].replace(/[wk]/g, 'l');
+  draw(sheet, BODY, rows, -5 + (p.loud ? 1 : 0), -39);
   // The receiver, at his ear, or a little way off it when that will do.
   const x = p.loud ? -8 : -6;
   sheet.next();
@@ -401,15 +398,15 @@ function squeezed(p: Omit<Caller, 'clock'> & { mouth: 0 | 1 | 2; loud: boolean; 
   sheet.box(x, -27, 5, 3, BAKELITE);
   sheet.limb(3, SKIN_OF, -6, -19, x + 1, -29);
   sheet.box(x - 1, -32, 4, 4, SKIN_OF);
-  sheet.limb(5, SHIRT, -5, -23, -5, -18);
+  sheet.limb(4, SHIRT, -4, -23, -5, -18);
   return sheet.finish();
 }
 
 /** The leg that will not go in, with what is down it. */
 function outside(casks: number): Picture {
   const sheet = new Sheet(1, 48, 64);
-  sheet.limb(6, JEANS, 2, -14, 11, -12);
-  sheet.limb(5, JEANS, 13, -8, 14, -3);
+  sheet.limb(5, JEANS, 2, -14, 11, -12);
+  sheet.limb(4, JEANS, 13, -8, 14, -3);
   sheet.join();
   if (casks > 1) bulge(sheet, 13, -9, JEANS);
   sheet.next();

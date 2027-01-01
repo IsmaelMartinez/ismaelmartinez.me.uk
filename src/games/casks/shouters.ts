@@ -3,6 +3,7 @@
  * hands and faces: each is drawn here for that, in planes, round the middle of
  * the glass, whose rim is some 86 units off.
  */
+import { banded } from './closer';
 import { once } from './inside';
 import { letters } from './letters';
 import { inked, poly, slab, stroke, type Ctx } from './pixels';
@@ -98,8 +99,8 @@ function bishop(c: Ctx, wide: boolean): void {
   }
   // It has gone long: there is a great deal of mouth in it.
   const jaw = wide ? 44 : 38;
-  poly(c, D, -42, -30, -30, -44, 12, -44, 26, -28, 28, 8, 20, jaw - 8, 4, jaw + 4, -20, jaw + 4, -36, jaw - 8, -44, 8);
-  poly(c, s, -40, -28, -30, -42, 12, -42, 24, -28, 26, 8, 18, jaw - 8, 4, jaw + 2, -20, jaw + 2, -34, jaw - 8, -42, 8);
+  poly(c, D, -42, -30, -32, -44, 16, -44, 26, -34, 28, jaw - 12, 16, jaw + 4, -32, jaw + 4, -44, jaw - 12);
+  poly(c, s, -40, -28, -30, -42, 14, -42, 24, -32, 26, jaw - 13, 15, jaw + 2, -31, jaw + 2, -42, jaw - 13);
   poly(c, S, -40, -28, -30, -42, 4, -42, 8, -20, 6, 4, -36, 16, -42, 8);
   poly(c, d, 24, -28, 26, 8, 18, jaw - 8, 4, jaw + 2, 0, jaw - 4, 14, 24, 16, 0, 12, -26);
   for (const [x, w] of [[-46, 12], [18, 14]] as const) {
@@ -107,9 +108,9 @@ function bishop(c: Ctx, wide: boolean): void {
     poly(c, '#fffaf0', x, -24, x + 6, -38, x + w - 4, -34, x + w - 6, -18, x + 4, -14);
   }
   // As small as they are allowed to be, and on the back foot.
-  poly(c, '#4a2a62', -38, -40, -34, -58, -18, -68, 6, -68, 18, -58, 22, -40, 4, -46, -20, -46);
-  poly(c, '#7d4a98', -34, -44, -30, -57, -16, -66, 6, -66, 14, -58, 18, -44, 4, -48, -20, -48);
-  poly(c, '#b888cc', -30, -48, -28, -56, -16, -64, -4, -64, -14, -56, -18, -50);
+  poly(c, '#4a2a62', -38, -40, -36, -64, -28, -70, 12, -70, 20, -62, 22, -40, 4, -46, -20, -46);
+  poly(c, '#7d4a98', -34, -44, -32, -63, -26, -68, 10, -68, 16, -61, 18, -44, 4, -48, -20, -48);
+  poly(c, '#b888cc', -30, -48, -29, -62, -24, -65, -4, -65, -14, -58, -18, -50);
   slab(c, '#4a2a62', -10, -72, 6, 6);
   // Brows up, where they go when one shouts.
   for (const x of [-32, 0]) {
@@ -184,7 +185,7 @@ function leansOut(c: Ctx): void {
 /** What was wrong with the form, which he has filled in and they have stamped. */
 function refusal(c: Ctx, t: number): void {
   const [S, s, d, D] = FAIR;
-  once(c, 'shout arm', -90, -90, 180, 180, leansOut);
+  once(c, 'shout arm', -90, -90, 180, 180, banded(leansOut));
   // Yellow, in the wind, and the one line of it that there was anything to put on.
   const w = (x: number) => Math.round(Math.sin(t * 5 + x * 0.05) * 1.4) * 2;
   const form = (color: string, by: number) => poly(c, color, -68 + by, -58 + by + w(0), 0, -64 + by + w(40), 62 - by, -58 + by + w(90), 60 - by, 34 - by + w(90), 0, 32 - by + w(40), -66 + by, 36 - by + w(0));
@@ -216,8 +217,8 @@ export function drawBishop(c: Ctx, t: number, says: boolean, form: boolean): voi
   if (form) return refusal(c, t);
   belfry(c, t);
   const wide = says && Math.sin(t * 9) > -0.4;
-  inked(c, 'shout bishop', +wide, -10, 4, ALL, k => bishop(k, wide));
-  inked(c, 'shout hailer', 0, Math.sin(t * 9) > 0 ? 0 : 2, 6, ALL, loudhailer);
+  inked(c, 'shout bishop', +wide, -10, 4, ALL, banded(k => bishop(k, wide)));
+  inked(c, 'shout hailer', 0, Math.sin(t * 9) > 0 ? 0 : 2, 6, ALL, banded(loudhailer));
 }
 
 // ------------------------------------------------------------------ one hand of anybody's
@@ -256,7 +257,7 @@ function toast(c: Ctx, x: number, y: number, lean: number): void {
 export function drawQuim(c: Ctx, t: number, says: boolean): void {
   const wide = says && Math.sin(t * 8) > -0.2;
   const up = Math.round(Math.sin(t * 3)) * 2;
-  inked(c, 'shout quim', +wide, -14, 10, ALL, k => {
+  inked(c, 'shout quim', +wide, -14, 10, ALL, banded(k => {
     const [S, s, d, D] = FAIR;
     // Tweed, and the shirt it no longer meets over.
     poly(k, '#33402e', -88, 92, -80, 58, -56, 42, 10, 42, 36, 56, 44, 92);
@@ -272,8 +273,8 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
     poly(k, D, -64, -10, -54, -16, -44, -10, -44, 14, -54, 18, -62, 8);
     poly(k, S, -62, -8, -54, -14, -46, -8, -46, 12, -54, 14, -60, 6);
     poly(k, d, -56, -6, -50, -6, -50, 8, -54, 8);
-    poly(k, D, -48, -26, 22, -26, 26, 4, 22, 30, 4, 44, -26, 44, -44, 28, -50, 0);
-    poly(k, s, -46, -26, 20, -26, 24, 4, 20, 28, 4, 42, -26, 42, -42, 26, -48, 0);
+    poly(k, D, -48, -26, 22, -26, 26, 4, 24, 32, 12, 44, -36, 44, -48, 30, -50, 0);
+    poly(k, s, -46, -26, 20, -26, 24, 4, 22, 31, 11, 42, -35, 42, -46, 29, -48, 0);
     poly(k, S, -46, -26, -2, -26, 2, 4, -8, 20, -38, 24, -46, 2);
     poly(k, d, 14, -26, 20, -26, 24, 4, 20, 28, 8, 40, 10, 20, 16, 4);
     for (const [x, w] of [[-34, 16], [4, 14]] as const) {
@@ -302,9 +303,9 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
     poly(k, '#f2eef0', -35, 29, -26, 22, -10, 20, -4, 25, -24, 31);
     poly(k, '#c8c2cc', 0, 20, 16, 24, 21, 29, 10, 30, -2, 26);
     // The cap.
-    poly(k, '#33261e', -58, -20, -56, -40, -38, -56, -4, -60, 22, -48, 34, -34, 34, -24, 4, -28, -44, -24);
-    poly(k, '#6c5640', -54, -22, -52, -39, -36, -53, -4, -57, 20, -46, 30, -34, 4, -34, -44, -28);
-    poly(k, '#a08a66', -52, -30, -50, -39, -36, -51, -10, -55, -24, -44, -42, -36);
+    poly(k, '#33261e', -58, -20, -58, -46, -46, -58, 20, -58, 34, -42, 34, -24, 4, -28, -44, -24);
+    poly(k, '#6c5640', -54, -22, -54, -45, -45, -55, 18, -55, 30, -40, 30, -34, 4, -34, -44, -28);
+    poly(k, '#a08a66', -52, -30, -52, -44, -44, -53, -10, -53, -24, -44, -42, -36);
     poly(k, '#4c3a30', 4, -34, 30, -34, 30, -28, 4, -30, -44, -26, -44, -30);
     slab(k, '#a08a66', 10, -36, 14, 2);
     // His other hand where his wallet is, which comes to the same as his heart.
@@ -319,8 +320,8 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
     }
     poly(k, s, -42, 66, -30, 60, -26, 84, -38, 81);
     poly(k, S, -42, 66, -30, 60, -28, 72, -40, 76);
-  });
-  inked(c, 'shout toast', 0, 38, 24 + up, ALL, k => {
+  }));
+  inked(c, 'shout toast', 0, 38, 24 + up, ALL, banded(k => {
     // The sleeve, a cuff, and between his fingers three feet of glass.
     poly(k, '#33402e', -8, 72, -14, 20, 16, 16, 24, 72);
     poly(k, '#6f8a50', -4, 72, -10, 24, 12, 20, 20, 72);
@@ -329,7 +330,7 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
     poly(k, '#fff6e6', -14, 20, 14, 16, 16, 24, -12, 28);
     toast(k, 0, -20, 0);
     fist(k, FAIR, 0, 0);
-  });
+  }));
 }
 
 // ------------------------------------------------------------------ Dolors, with the bar shut
@@ -337,7 +338,7 @@ export function drawQuim(c: Ctx, t: number, says: boolean): void {
 export function drawDolors(c: Ctx, t: number, says: boolean): void {
   const wide = says && Math.sin(t * 8) > 0;
   const sob = Math.round(Math.sin(t * 5)) * 2;
-  inked(c, 'shout dolors', +wide, 0, 10 + sob, ALL, k => {
+  inked(c, 'shout dolors', +wide, 0, 10 + sob, ALL, banded(k => {
     const [S, s, d, D] = FAIR;
     const [plum, lit, deep] = ['#a83c54', '#d8687a', '#6a2440'];
     poly(k, '#3e1428', -90, 92, -84, 56, -58, 40, 48, 40, 74, 56, 82, 92);
@@ -351,21 +352,21 @@ export function drawDolors(c: Ctx, t: number, says: boolean): void {
     poly(k, s, -22, 28, 14, 28, 16, 46, -4, 56, -25, 46);
     poly(k, d, -20, 34, 14, 34, 10, 42, -12, 44);
     // Red, up, and coming down.
-    poly(k, '#4c1c20', -52, 6, -56, -24, -44, -50, -14, -62, 20, -60, 42, -44, 50, -18, 44, 8, 34, 0, -42, 4);
-    poly(k, '#a83c28', -49, 4, -52, -24, -41, -47, -14, -58, 19, -56, 39, -42, 46, -18, 41, 2, 30, -20, -40, -14);
-    poly(k, '#de6c3c', -49, -6, -51, -24, -41, -46, -16, -56, -4, -54, -28, -38, -40, -16);
-    poly(k, '#4c1c20', -26, -56, -30, -70, -16, -82, 8, -84, 24, -74, 24, -60, 4, -52);
-    poly(k, '#a83c28', -23, -57, -26, -69, -14, -79, 8, -80, 20, -72, 20, -61, 4, -56);
-    poly(k, '#de6c3c', -23, -60, -26, -69, -14, -79, 2, -79, -10, -70, -14, -60);
+    poly(k, '#4c1c20', -52, 6, -56, -46, -40, -62, 32, -62, 48, -46, 50, -18, 44, 8, 34, 0, -42, 4);
+    poly(k, '#a83c28', -49, 4, -52, -45, -38, -59, 30, -59, 45, -44, 46, -18, 41, 2, 30, -20, -40, -14);
+    poly(k, '#de6c3c', -49, -6, -51, -44, -38, -58, -4, -58, -28, -40, -40, -16);
+    poly(k, '#4c1c20', -26, -56, -30, -76, -22, -84, 16, -84, 24, -76, 24, -60, 4, -52);
+    poly(k, '#a83c28', -23, -57, -26, -74, -20, -80, 13, -80, 20, -74, 20, -61, 4, -56);
+    poly(k, '#de6c3c', -23, -60, -26, -74, -20, -79, 2, -79, -10, -70, -14, -60);
     poly(k, '#ffd766', 18, -78, 26, -84, 28, -66, 22, -60);
     for (const [x, tone] of [[-50, S], [40, d]] as const) {
       poly(k, D, x - 2, -8, x + 4, -12, x + 10, -8, x + 10, 8, x + 4, 12, x - 2, 4);
       poly(k, tone, x, -6, x + 4, -10, x + 8, -6, x + 8, 6, x + 4, 9, x, 2);
       poly(k, '#ffd766', x + 2, 12, x + 8, 12, x + 10, 20, x + 5, 24, x, 20);
     }
-    poly(k, D, -42, -24, 34, -26, 42, -8, 40, 14, 26, 34, 4, 44, -14, 44, -36, 34, -46, 14, -46, -8);
-    poly(k, s, -40, -24, 32, -26, 40, -8, 38, 13, 24, 33, 4, 42, -14, 42, -34, 32, -44, 13, -44, -8);
-    poly(k, S, -40, -24, 8, -25, 14, -4, 8, 16, -34, 24, -44, 12, -44, -8);
+    poly(k, D, -42, -24, 34, -26, 42, -8, 42, 28, 24, 44, -32, 44, -46, 30, -46, -8);
+    poly(k, s, -40, -24, 32, -26, 40, -8, 40, 27, 23, 42, -31, 42, -44, 29, -44, -8);
+    poly(k, S, -40, -24, 8, -25, 14, -4, 8, 16, -34, 30, -44, 24, -44, -8);
     poly(k, d, 32, -26, 40, -8, 38, 13, 24, 33, 4, 42, 0, 38, 20, 24, 28, 4, 24, -26);
     // Up in the middle, as far as they go.
     poly(k, '#6a2a24', -42, -10, -36, -18, -10, -28, -8, -22, -34, -10);
@@ -387,7 +388,7 @@ export function drawDolors(c: Ctx, t: number, says: boolean): void {
     poly(k, '#8a1c34', -18, 30, -8, 27, 6, 27, 14, 30, 8, 38, -10, 38);
     poly(k, '#d9344a', -14, 31, -7, 29, 5, 29, 10, 31, 6, 36, -8, 36);
     slab(k, '#ff8c90', -8, 30, 8, 2);
-  });
+  }));
   // It starts at her eyelids, as water does, and gives up on the way.
   const run = Math.floor(t * 10);
   for (const [x, way] of [[-22, -1], [20, 1]] as const) {
@@ -405,14 +406,14 @@ export function drawDolors(c: Ctx, t: number, says: boolean): void {
     slab(c, '#a8e4f8', x - way * 4, y + 4 + ((run % 6) * 4), 2, 4);
   }
   // A corner of her apron, for later.
-  inked(c, 'shout apron', 0, 34, 68 + sob, ALL, k => {
+  inked(c, 'shout apron', 0, 34, 68 + sob, ALL, banded(k => {
     poly(k, '#3e1428', 20, 40, 30, 0, 56, -4, 60, 40);
     poly(k, '#a83c54', 24, 40, 33, 4, 52, 0, 56, 40);
     poly(k, '#aca0b4', -16, 40, -22, 12, -34, -22, -14, -14, -6, -26, 6, -10, 14, 12, 10, 40);
     poly(k, '#fffaf0', -13, 40, -18, 10, -28, -16, -13, -9, -6, -20, 2, -8, 4, 40);
     poly(k, '#d9d2d4', 2, 40, -2, 14, 2, -6, 10, 12, 8, 40);
     fist(k, FAIR, 12, 6);
-  });
+  }));
 }
 
 // ------------------------------------------------------------------ what the plumber has with him, and Jaume
@@ -420,7 +421,7 @@ export function drawDolors(c: Ctx, t: number, says: boolean): void {
 /** The only thing he has that nobody could take for anything else, waved from below by a hand at `x`, `y`; and his cloth over the shoulder nearer to us. */
 export function drawPlunger(c: Ctx, t: number, x: number, y: number): void {
   const swing = Math.round(Math.sin(t * 7) * 2) * 2;
-  inked(c, 'shout plunger', swing, x, y, ALL, k => {
+  inked(c, 'shout plunger', swing, x, y, ALL, banded(k => {
     const tip = swing + 6;
     stroke(k, '#6a3f2c', 6, -4, 34, tip, -18);
     stroke(k, '#d09a5c', 4, -4, 34, tip, -18);
@@ -431,23 +432,23 @@ export function drawPlunger(c: Ctx, t: number, x: number, y: number): void {
     poly(k, '#8c2832', tip + 6, -28, tip + 20, -33, tip + 22, -43, tip + 12, -43);
     slab(k, '#3a1420', tip - 24, -48, 48, 4);
     fist(k, FAIR, 0, 0);
-  });
+  }));
 }
 export function drawCloth(c: Ctx, x: number, y: number): void {
-  inked(c, 'shout cloth', 0, x, y, ALL, k => {
+  inked(c, 'shout cloth', 0, x, y, ALL, banded(k => {
     poly(k, '#fff8ea', -12, -8, 2, -14, 14, -8, 16, 8, 14, 44, -14, 48, -16, 10);
     poly(k, '#d2c6c0', 6, -12, 14, -8, 16, 8, 14, 44, 4, 46, 8, 10);
     poly(k, '#ffffff', -10, -6, 0, -11, 4, -4, -6, 6);
     for (const dy of [-2, 26, 34]) poly(k, '#d9443f', -15, dy + 3, 14, dy, 14, dy + 4, -15, dy + 7);
     for (let i = 0; i < 5; i++) slab(k, i % 2 ? '#d2c6c0' : '#fff8ea', -14 + i * 6, 46 - (i > 2 ? 2 : 0), 2, 6);
     stroke(k, '#d2c6c0', 1, -4, 0, -6, 22);
-  });
+  }));
 }
 
 /** The other one of a pair, sole towards us, with a thumb before it and four fingers round the back, and some of the sea still in it. */
 export function drawWelly(c: Ctx, t: number, x: number, y: number): void {
   const shake = Math.round(Math.sin(t * 6)) * 2;
-  inked(c, 'shout welly', shake, x, y, ALL, k => {
+  inked(c, 'shout welly', shake, x, y, ALL, banded(k => {
     const [S, s, d, D] = TAN;
     const q = shake;
     for (let i = 0; i < 4; i++) finger(k, TAN, -26, -14 + i * 9, 14, 6);
@@ -473,7 +474,7 @@ export function drawWelly(c: Ctx, t: number, x: number, y: number): void {
     poly(k, S, 8, 12, 6, -5, 0, -15, 4, -19, 7, -14, 11, 0);
     poly(k, '#ffe6cc', 2, -15, 5, -17, 9, -11, 6, -8);
     slab(k, d, 8, 0, 8, 2);
-  });
+  }));
   const k = (t * 0.8) % 1;
   const [dx, dy] = [x + 34 + shake, y - 44 + k * k * 90];
   poly(c, '#3f86b8', dx, dy - 5, dx + 4, dy + 1, dx + 2, dy + 5, dx - 2, dy + 5, dx - 4, dy + 1);

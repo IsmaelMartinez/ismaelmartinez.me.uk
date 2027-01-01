@@ -19,8 +19,8 @@ export type Goat = 'chews' | 'laughs' | 'bleats' | 'prays' | 'limp' | 'stares' |
 const PALETTE: Palette = {
   tones: ['WwvV', 'Bbc', 'Rrq', 'HhKk', 'Ss', 'Yy', 'pP', 'Tt', 'nN'],
   paint: Object.fromEntries(Object.entries({
-    W: '#fffaec', w: '#e6d8cf', v: '#b3a0b2', V: '#7d6b8a', B: '#d1884a', b: '#9c5c3c', c: '#6a3c3e', R: '#d9c193', r: '#a1836c', q: '#63505a', H: '#7a6270', h: '#54404e', K: '#352634', k: '#241a30',
-    n: '#e59a94', N: '#a86a78', Y: '#ffd35c', y: '#c9952f', m: '#6a4450', M: '#5c1c34', T: '#e2817f', t: '#a84c5c', E: '#fff4d8', p: '#eba59c', P: '#b8707c', S: '#6a90c4', s: '#41639c'
+    W: '#ffffdb', w: '#dbdbdb', v: '#b692b6', V: '#926d92', B: '#db9249', b: '#b66d49', c: '#6d2449', R: '#dbb692', r: '#b6926d', q: '#6d496d', H: '#926d6d', h: '#6d4949', K: '#242424', k: '#240024',
+    n: '#ff9292', N: '#b66d92', Y: '#ffdb49', y: '#db9224', m: '#6d4949', M: '#6d2424', T: '#ff9292', t: '#b64949', E: '#ffffdb', p: '#ffb6b6', P: '#b66d6d', S: '#6d92db', s: '#496db6'
   }).map(([k, v]) => [k, rgb(v)]))
 };
 type Part = keyof typeof GOAT;

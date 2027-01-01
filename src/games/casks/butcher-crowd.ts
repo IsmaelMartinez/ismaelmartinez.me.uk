@@ -14,33 +14,33 @@ const WIDE = WIDTH.butcher / PIXEL;
  */
 /** Close to, and three rows back. Looking to the right, all of them, until they are turned round. */
 const MID = rowsOf(`
-  ....hhhhh...
-  ..hhHHhhhh..
-  .hhHHhhhhhh.
+  ...hhhhhhh..
+  ..hHHHhhhhh.
+  .hHHhhhhhhh.
   .hhhhhhhhhh.
-  .hhDhsSSSSs.
+  .hhDhsSSSSS.
   .hDdSSSSSSS.
   .hDsSkSSkSS.
-  ..ddSSSSSSnn
-  ..dsSSSSSSn.
-  ..ddsSmmmS..
-  ...ddSSSSs..
-  ....ddsss...
-  .CCCcwwwccc.
+  .hdsSSSSSSnn
+  ..dsSSSSSSS.
+  ..dsSSmmmSS.
+  ..ddSSSSSSS.
+  ....ddss....
+  CCCCcwwwccce
   CCCCcwwccccc
   CcCCCcccCcce
   CcCCCcccCcce
   CcCCcccccCce
   CccCccecccee`);
 const FAR = rowsOf(`
-  ...hhhh..
-  ..hHHhhh.
+  ..hhhhhh.
+  .hHHhhhh.
   .hhhhhhhh
-  .hhsSSSs.
+  .hhsSSSS.
   .hdSkSkS.
   .hdSSSSnn
   ..dsSmmS.
-  ..ddSSSs.
+  ..ddSSSS.
   ...dss...
   CCccwccce
   CcCcecCce
@@ -51,8 +51,8 @@ const TOPS: readonly (readonly [close: string, far: string])[] = [
   ['............', '.........'],
   // Next to nothing.
   [`____________
-    ____sSSs____
-    ..sSSSSSSs..
+    ___sSSSSSs__
+    ..sSSSSSSSs.
     .sSSnnSSSSs.
     .hsSnSSSSSs.
     .hdSSSSSSSS.`, `_________
@@ -61,12 +61,12 @@ const TOPS: readonly (readonly [close: string, far: string])[] = [
     .hsSSSSs.`],
   // A cap.
   [`____________
-    ...11222....
-    ..1122222...
+    ..11222222..
+    ..122222222.
     .1122222222.
     .2222222233.
     ..DDdd333333`, `_________
-    ..1222..
+    .122222.
     .1122222.
     .22333333`],
   // A tammy with a bobble.
@@ -110,8 +110,8 @@ const TOPS: readonly (readonly [close: string, far: string])[] = [
     ..22SmmS.
     ..22333..`],
   // Long, and never yet tied up in her life.
-  [`....hhhhh...
-    ..hHHHHhhh..
+  [`...hhhhhhh..
+    ..hHHHHhhhh.
     .hHHHhhhhhh.
     .hHhhhhhhhh.
     hhHhhhSSSSh.
@@ -207,9 +207,10 @@ const CHINS: readonly (readonly [close: string, far: string])[] = [
     ....DDD.DDD.`, '']
 ];
 
-const HAIRS = [['#8a5a3c', '#5a3a30', '#3a2630'], ['#e8c06c', '#c08c44', '#80582f'], ['#d97a40', '#a84c2c', '#6e2c2c'], ['#d9d4d6', '#aaa4b0', '#746e84'], ['#4a4250', '#332c3c', '#221c2c'], ['#b0784c', '#7e5034', '#523230']] as const;
-const SKINS = [['#f8d0b0', '#e2a886', '#b87c68'], ['#efba94', '#d09470', '#a06a58'], ['#c48a64', '#9c6448', '#704238'], ['#f4c4a8', '#d89a80', '#a86c60']] as const;
-const COATS = [['#6f9ab8', '#4a7494', '#33506e'], ['#d9705f', '#ac4844', '#743038'], ['#7fae74', '#568454', '#385c44'], ['#e6bc5c', '#b98a3c', '#7e5a34'], ['#9a7cb4', '#6e5488', '#4a3a62'], ['#ece2cc', '#c2b29a', '#8c7c78'], ['#c89464', '#98683f', '#66442f'], ['#6a7088', '#4a4f68', '#33364c']] as const;
+// Off the same ladder as everybody who is drawn by name: a light, its own and a dark, well apart.
+const HAIRS = [['#926d49', '#6d4924', '#492424'], ['#ffdb6d', '#db9249', '#924924'], ['#ff9249', '#b64924', '#6d2424'], ['#dbdbdb', '#b6b6b6', '#6d6d92'], ['#49496d', '#242449', '#242424'], ['#b66d49', '#924924', '#492424']] as const;
+const SKINS = [['#ffdbb6', '#ffb692', '#b66d49'], ['#ffb692', '#db926d', '#924949'], ['#db9249', '#b66d49', '#6d4924'], ['#ffdbb6', '#db9292', '#b66d6d']] as const;
+const COATS = [['#6d92b6', '#496d92', '#24496d'], ['#db6d49', '#b64949', '#6d2449'], ['#6db66d', '#499249', '#246d49'], ['#ffb649', '#b69249', '#6d4924'], ['#9292b6', '#6d4992', '#492449'], ['#ffffdb', '#dbb692', '#92926d'], ['#db9249', '#926d49', '#6d4924'], ['#6d6d92', '#49496d', '#242449']] as const;
 
 type Way = 'left' | 'right' | 'about' | 'him' | 'chair';
 /** What all of them do at once: which way they look, and what with. */

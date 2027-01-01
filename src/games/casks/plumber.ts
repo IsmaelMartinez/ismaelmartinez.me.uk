@@ -16,115 +16,110 @@ export type Job = 'peeks' | 'stands' | 'turns' | 'wet' | 'washes' | 'coat' | 'wa
  * M m u  a moustache that has been left to itself    h j  hair    p  a nose with a life of its own    t T  the mouth under all that
  */
 export const PLUMBER_HEAD = `
-  ....CCCCCCC.....
-  ..CCCCccccccc...
-  .CCcccccccccccc.
-  .Ccccckcccccccck
-  .ccccccccccckkkk
-  .hhjKKKKKKKKKKKK
-  .hjddddddddddKK.
-  .hjdsbbbssdbbd..
-  hhjssdwksssdwk..
-  hSjssdwkSSndwk..
-  SdSssdddSSnpdd..
-  sdSssSSdSSnnpp..
-  .dssSnSSdSnnpppp
-  ..dssSSsMMppppd.
-  ..ddssMMMMMMMMMm
-  ..dddMMMuuumMMMm
-  ...dddmmdSSSumm.
-  ...dddssssSSsu..
-  ....dddsssSSs...
-  .....dddddss....`;
+  ...CCCCCCC....
+  .CCccccccccc..
+  .Cccccccccccc.
+  .cccccccckkkkk
+  .hjKKKKKKKKKK.
+  hhjdsbbbsbbd..
+  hSjsdwksdwk...
+  SdSsdwksdwknp.
+  sdsssdSSsnnppp
+  .dsnSSSSsnpppp
+  .dsSMMMMMMMMm.
+  ..ddMMMuuMMMm.
+  ..ddSSSSSSSm..
+  ....ddSSS.....
+  ....ddsSS.....`;
 const OPEN: Record<1 | 2, string> = {
   1: `
-  ...dddmttttttmm.
-  ...dddssdttSsu..
-  ....dddsssSSs...
-  .....dddddss....`,
+  ..ddMtttttMm..
+  ..ddSSstttS...`,
   2: `
-  ...dddmttttttmm.
-  ...dddsdtTTTtu..
-  ....dddssttts...
-  .....dddddss....`
+  ..ddMttttttm..
+  ..ddStTTTTtS..`
 };
 /*
  * W w v  shirt    B b D  the bib and its braces    y  what they are done up with    r R  a rule in his pocket    q  a cloth
  */
 const TRUNK = `
-  ....WWwvWWw....
-  ..WWBwwvvwBbw..
-  .WWWBWwwwwBbwv.
+  ...WWWwvWWw....
+  WWWWBwwvvwBbwwv
+  WWWWBWwwwwBbwvv
   .WWWBWWwwwBbwv.
   .WWwyBbbbbybwv.
-  .WWwBBbbbbbbDv.
-  .WwwBrbbbbbbDv.
-  .WwvBrRbDDDbDv.
-  ..wvBrRbbbbbDv.
-  ..vBBBbbbbbbDv.
-  ..vBBbbbbbbbDD.
-  ..BBBbDbbbbbDD.
-  ..BBbbDbbbbbDD.
-  ..BBbbDDbbbbDD.
-  ..BBbbbbDbbbDD.
-  ...Bbbb..bbbD..`;
+  .WwwBBbbbbbbDv.
+  ..wvBrbbbbbbD..
+  ..wvBrRbDDDbD..
+  ..vvBrRbbbbbD..
+  ..vBBBbbbbbbD..
+  ..vBBbbbbbbDD..
+  ..BBBbDbbbbDD..
+  ..BBbbDbbbbDD..
+  ..BBbbDDbbbDD..
+  ..BBbbbbDbbDD..
+  ...Bbbb..bbD...`;
 /*
  * G g e  a coat that has hung behind plates    y  its buttons    W v  the shirt    r  a scarf
  */
 const COAT = `
   ....rrrRRrr....
-  ..GGrRRrrrRgg..
-  .GGGgWrrRvggge.
-  .GGGggWrRvggee.
-  .GGgggrRvggyee.
-  .GGggggrgggggee
-  .GGggggregyggee
-  .Ggggggregggeee
-  .GGggggegggyeee
-  .GGgeeeegggggee
-  .GGgeggegeeeeee
-  .GGggggegyggeee
-  .GGgggggeggggee
-  .GGgggggegggeee
-  .GGGgggegggggee
-  .GGggggegggggee
-  .GGggggeggggeee
+  GGGrRRrrrRggeee
+  GGGgWrrRvgggeee
+  .GGggWrRvggee..
+  .GGgggrRvggye..
+  .GGgggrgggggee.
+  .GGggggregyge..
+  ..Gggggregge...
+  ..GGggggggye...
+  ..GGgeeeeggg...
+  ..GGgeggegee...
+  .GGggggegygee..
+  .GGgggggegggee.
+  .GGgggggegggee.
+  .GGGgggegggeee.
+  .GGggggegggeee.
+  .GGggggeggggee.
   .GGgggee.gggge.
   ..Ggge....gge..`;
 const PAINT: Record<string, Paint> = Object.fromEntries(Object.entries({
-  C: '#9fae8a', c: '#6f8068', k: '#241a30', K: '#46544c', S: '#f3cfb2', s: '#d8a68c', d: '#a0706a', n: '#ffe8cf', b: '#8a7f7c', w: '#fffdf6', M: '#efe6d8', m: '#c4b5a8', u: '#8f7f80', h: '#d2c6bb', j: '#9a8b8a', p: '#e88f7a', t: '#5c1828', T: '#d66262',
-  W: '#fffaf0', v: '#a9a3b8', B: '#7ea6cf', D: '#2f4b78', y: '#ffd95c', r: '#e6503c', R: '#a83040', G: '#a5825c', g: '#7a5a44', e: '#4e3638'
+  C: '#92b692', c: '#6d926d', k: '#241a30', K: '#496d49', S: '#ffdbb6', s: '#db926d', d: '#92496d', n: '#ffdbb6', b: '#8a7f7c', w: '#fffdf6', M: '#efe6d8', m: '#c4b5a8', u: '#8f7f80', h: '#d2c6bb', j: '#9a8b8a', p: '#e88f7a', t: '#5c1828', T: '#d66262',
+  W: '#fffaf0', v: '#a9a3b8', B: '#7ea6cf', D: '#2f4b78', y: '#ffd95c', r: '#e6503c', R: '#a83040', G: '#b6926d', g: '#926d49', e: '#494924'
 }).map(([q, v]) => [q, rgb(v)]));
 const SUIT: Record<string, Paint> = { ...PAINT, b: rgb('#4f78ab'), w: rgb('#ddd6da'), r: rgb('#ffd27a'), R: rgb('#b9803a') };
 
 const SHIRT: Ramp = [rgb('#fffaf0'), rgb('#ddd6da'), rgb('#a39ab2')];
-const TWEED: Ramp = [rgb('#a5825c'), rgb('#7a5a44'), rgb('#4e3638')];
-const SKIN: Ramp = [rgb('#f3cfb2'), rgb('#d8a68c'), rgb('#a0706a')];
+const TWEED: Ramp = [rgb('#b6926d'), rgb('#926d49'), rgb('#494924')];
+const SKIN: Ramp = [rgb('#ffdbb6'), rgb('#db926d'), rgb('#92496d')];
 const TROUSERS: Ramp = [rgb('#7ea6cf'), rgb('#4f78ab'), rgb('#2f4b78')];
 const LEATHER = ramp('#5a4a52', '#352a38');
 const [STEEL, DULL, INK, DROP, PLATE, DISH] = ['#eef3f4', '#93a5b2', '#33283c', '#8ed8ec', '#d5e2ea', '#8fb4d0'].map(rgb);
 
+/** Where his legs begin, and where his hands and whatever is in them are measured from, which is not as high. */
+const HIP = -23;
+const BENCH = -20;
+
 function legs(sheet: Sheet, phase: number | null): void {
   const turn = phase === null ? 0 : (phase / 16) * Math.PI * 2;
   for (const side of [1, -1] as const) {
-    const x = phase === null ? side * 3.6 - 1 : Math.sin(turn) * side * 6.5;
+    const x = phase === null ? side * 4 - 1 : Math.sin(turn) * side * 6.5;
     const up = phase === null ? 0 : Math.max(0, Math.cos(turn) * side) * 3;
-    const [kx, ky] = joint(side * 1.8, -20, x, -3 - up, 9.2, 9, 1);
-    leg(sheet, { hip: [side * 1.8, -20], knee: phase === null ? [x + 1, -12] : [kx, ky], foot: [x, -3 - up], cloth: side > 0 ? farOf(TROUSERS) : TROUSERS, w: 6, hem: 5 });
+    const [kx, ky] = joint(side * 1.8, HIP, x, -3 - up, 10.7, 10.5, 1);
+    leg(sheet, { hip: [side * 1.8, HIP], knee: phase === null ? [x + 1, -13] : [kx, ky], foot: [x, -3 - up], cloth: side > 0 ? farOf(TROUSERS) : TROUSERS, w: 5, hem: 5 });
     shoe(sheet, side > 0 ? farOf(LEATHER) : LEATHER, rgb('#1f1522'), x, -up, { small: true, tip: phase !== null && Math.sin(turn) * side < -0.5 && up > 0 });
   }
 }
 
 export function plumber(m: Moment, job: Job): Picture {
   const sheet = new Sheet(m.face);
-  const hip = -20;
+  const hip = BENCH;
   legs(sheet, m.phase);
-  const up = hip - 15;
+  const up = HIP - 16;
   const coated = job === 'coat';
   const reach = (side: 'far' | 'near', elbow: Spot, to: Spot, grip: Grip) => {
-    const from: Spot = side === 'far' ? [5, up + 4] : [-3, up + 5];
+    const from: Spot = side === 'far' ? [4, up + 4] : [-3, up + 4];
     const c = coated ? TWEED : SHIRT;
-    arm(sheet, { from, elbow: [from[0] + elbow[0], from[1] + elbow[1]], hand: [to[0], hip + to[1]], sleeve: side === 'far' ? farOf(c) : c, skin: SKIN, w: 5, ends: coated ? 'cuff' : 'rolled', grip });
+    arm(sheet, { from, elbow: [from[0] + elbow[0], from[1] + elbow[1] + 2], hand: [to[0], hip + to[1]], sleeve: side === 'far' ? farOf(c) : c, skin: SKIN, w: 4, ends: coated ? 'cuff' : 'rolled', grip });
   };
 
   // What the far arm does goes on behind him.
@@ -144,12 +139,12 @@ export function plumber(m: Moment, job: Job): Picture {
   else if (job === 'turns') reach('far', [6, 4], [15, -18], 'flat');
   else reach('far', [2, 8], [7, 1], 'loose');
 
-  draw(sheet, coated ? PAINT : SUIT, rowsOf(coated ? COAT : TRUNK), -7, up - 1);
+  draw(sheet, coated ? PAINT : SUIT, rowsOf(coated ? COAT : TRUNK), -7, up);
   const rows = rowsOf(PLUMBER_HEAD);
-  if (m.mouth) rows.splice(-4, 4, ...rowsOf(OPEN[m.mouth as 1 | 2]));
-  if (m.blink || job === 'turns') for (const j of [8, 9]) rows[j] = rows[j].replace(/[wk]/g, j === 9 ? 'd' : 's');
+  if (m.mouth) rows.splice(11, 2, ...rowsOf(OPEN[m.mouth as 1 | 2]));
+  if (m.blink || job === 'turns') for (const j of [6, 7]) rows[j] = rows[j].replace(/[wk]/g, j === 7 ? 'd' : 's');
   const nod = job === 'washes' ? 1 : 0;
-  draw(sheet, PAINT, rows, -8 + nod, up - rows.length + 1 + nod - m.breath);
+  draw(sheet, PAINT, rows, -7 + nod, up - rows.length + 1 + nod - m.breath);
 
   if (job === 'turns') {
     // The one spanner, which has been in his back pocket all along.

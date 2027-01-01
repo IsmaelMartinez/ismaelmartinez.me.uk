@@ -54,6 +54,8 @@ export const newLimits = (): Limits => ({ time: new Float64Array(RING), due: new
 export function forget(l: Limits): void {
   l.head = NaN;
   l.from = NaN;
+  // Nor is the speed they came in with: what the lane takes from them is no payment.
+  l.free = 0;
 }
 
 /** Another car touched this one: leaving the road just after is not held against them. What was already cut still is, or a tap on the way back would wipe it away. */
@@ -111,9 +113,9 @@ export function watch(l: Limits, dist: number, at: number, off: boolean, now: nu
   return !off && i >= l.till ? judge(l, now) : 0;
 }
 
-/** What holding the power back has cost in this step, s: measured against the car that was not held, which gets all the throttle asked for. */
-export function held(l: Limits, spec: CarSpec, v: number, at: number, throttle: number, brake: number, dt: number): number {
+/** What holding the power back has cost in this step, s: measured against the car that was not held, which gets all the throttle asked for, and no more than this one where the engine has nothing to push with (`pulling`). */
+export function held(l: Limits, spec: CarSpec, v: number, at: number, throttle: number, brake: number, pulling: boolean, dt: number): number {
   // Off the throttle or on the brake, both would be slowing alike.
-  l.free = brake > 0.1 || throttle <= HOLD ? v : clamp(l.free + (driveForce(spec, l.free) - spec.drag * l.free * l.free) * throttle * dt, v, Math.max(v, at));
+  l.free = brake > 0.1 || throttle <= HOLD ? v : clamp(l.free + ((pulling ? driveForce(spec, l.free) * throttle : 0) - spec.drag * l.free * l.free) * dt, v, Math.max(v, at));
   return (dt * (l.free - v)) / Math.max(20, l.free);
 }

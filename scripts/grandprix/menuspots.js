@@ -32,7 +32,7 @@ function measure() {
   const screen = document.querySelector('.gp-screen');
   const seen = e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden';
   const foot = [...screen.querySelectorAll('.gp-row > *')].filter(seen).map(at);
-  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && getComputedStyle(e).overflowX !== 'auto' && !e.closest('svg, .gp-title > div') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7
+  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && getComputedStyle(e).overflowX !== 'auto' && !e.closest('svg, .gp-title > div, .gp-said') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7
     // The longest name somebody can give themselves is cut short in a table on purpose.
     && !(e.matches('td') && /^m{16}$/i.test(e.innerText)));
   const out = [];

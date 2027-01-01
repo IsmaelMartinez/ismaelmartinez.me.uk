@@ -244,6 +244,9 @@ function change(b: Body, up: boolean, v: number): void {
 const holdOf = ({ grip, float }: Footing, w: 0 | 1 | 2 | 3, lift: number): number => grip[w] * (1 - 0.5 * float[w] * lift);
 const ease = (at: number, to: number, k: number, dt: number): number => at + (to - at) * Math.min(1, dt * k);
 
+/** Whether the engine has hold of the wheels at all: not between two gears, nor beyond the end of one. */
+export const pulls = (b: { shift: number; gear: number }, v: number): boolean => !b.shift && v / GEARS[b.gear - 1] <= 1.03;
+
 /** Runs for every step of every frame, so it makes nothing that has to be cleared away: no closures, no lists. */
 export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, manual: boolean, dt: number): void {
   const v = Math.max(0, b.vx);
@@ -274,7 +277,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const goal = clamp(IDLE + (REDLINE - IDLE) * Math.max(ratio * 1.02 - 0.02 + b.spin * 0.35 * b.gas, launch), IDLE, REDLINE * 1.03);
   b.rpm += (goal - b.rpm) * Math.min(1, dt * REVS);
   // The engine pulls hardest near the top of a gear, so short-shifting costs.
-  const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
+  const pull = !pulls(b, v) ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
   // The road's bend takes from the car's weight or adds to it. Over a sharp brow the share of all that holds the car down, wings and all, takes far
   // more than the profile says: Estoril's first took four times that, and braking where the profile says put the car off on every lap. So a brow takes

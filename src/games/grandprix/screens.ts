@@ -133,7 +133,7 @@ export const trackLength = (id: CircuitId): number => {
 };
 
 /** A figure and what it is; one with `least` is the first to go where there is no room for them all. */
-type Fact = [string, Child | Child[], ('least' | 'place')?];
+type Fact = [string, Child | Child[], ('least' | 'place' | 'sky')?];
 const facts = (list: Fact[]): HTMLElement => h('dl', { class: 'gp-facts' }, list.map(([k, v, least]) => h('div', least ? { class: least } : {}, h('dt', {}, k), h('dd', {}, v))));
 
 /** Whether there is news of stops to give: there are some, and nobody has gone out to a race that has them yet. */
@@ -579,8 +579,8 @@ export interface Shelf {
   /** And at which level, so that a circuit won on one still has something left on the next. */
   places?: Partial<Record<CircuitId, Places>>;
   won: Partial<Record<CircuitId, Medal>>;
-  /** The chance of rain with the weather that has been asked for. */
-  rain(id: CircuitId): number;
+  /** Where a race is on offer, whether it will be a wet one there: the dice are thrown as a circuit is looked at. */
+  wet?(id: CircuitId): boolean;
   /** Medal times, for time attack: worked out when a circuit is first looked at. */
   times: ((id: CircuitId) => Promise<Record<Medal, number>>) | null;
   /** It is the pit stop that is driven for them and not the lap: what there is to say of it. */
@@ -612,7 +612,8 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     const at = finish[id];
     info.replaceChildren(facts([
       [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`, 'least'],
-      ...(times ? [] : [[T.rainChance, `${Math.round(shelf.rain(id) * 100)}%`, 'least'], ...(at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] : [])] as Fact[]),
+      ...(shelf.wet ? [[T.weather, shelf.wet(id) ? T.wet : T.dry, 'sky']] as Fact[] : []),
+      ...(!times && at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] as Fact[] : []),
       // A record there is none of yet is only worth a line where it is what one has come for.
       ...(best[id] || times ? [[T.yourBest, best[id] ? put_(best[id]) : '\u2013']] as Fact[] : []),
       ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));

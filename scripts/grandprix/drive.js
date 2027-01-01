@@ -30,7 +30,8 @@ try {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: dpr, ...(touch && kind !== 'firefox' ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   page.on('pageerror', e => wrong.push(`error: ${e.stack ?? e}`));
-  page.on('console', m => ['error', 'warning'].includes(m.type()) && wrong.push(`${m.type()}: ${m.text()}`));
+  page.on('response', r => r.status() >= 400 && !r.url().endsWith('favicon.ico') && wrong.push(`${r.status()}: ${r.url()}`));
+  page.on('console', m => ['error', 'warning'].includes(m.type()) && !m.text().startsWith('Failed to load resource') && wrong.push(`${m.type()}: ${m.text()}`));
   await page.addInitScript(s => localStorage.getItem('arcade-gp-settings') ?? localStorage.setItem('arcade-gp-settings', s), JSON.stringify({ circuit: 'monza', weather: 'dry', knowsBoost: true, knowsStops: true, rainAsked: true, starts: 9, ...settings, graphics: settings.quality ?? 'auto' }));
   const shot = name => page.screenshot({ path: join(out, `${kind}-${name}.png`) });
   const press = (words, n = 0) => page.evaluate(([k, i]) => [...document.querySelectorAll('#grandprix button')].filter(b => b.textContent.includes(window.words[k]))[i].click(), [words, n]);

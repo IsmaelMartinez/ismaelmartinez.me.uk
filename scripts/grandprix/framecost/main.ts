@@ -1,4 +1,4 @@
-/** Puts the game into three moments and counts what its frames take: the page that `scripts/grandprix/framecost.js` opens. */
+/** Puts the game into four moments and counts what its frames take: the page that `scripts/grandprix/framecost.js` opens. */
 import { onCard, painting } from './card';
 import type { CircuitId } from '../../../src/games/grandprix/circuits';
 import { effectsOf, jobs, stopTime } from '../../../src/games/grandprix/damage';
@@ -10,7 +10,7 @@ import { entriesOf, newCareer } from '../../../src/games/grandprix/season';
 import { TEAMS } from '../../../src/games/grandprix/teams';
 import { buildTrack, DS, type Track } from '../../../src/games/grandprix/track';
 
-type Moment = 'grid' | 'speed' | 'stop';
+type Moment = 'grid' | 'speed' | 'stop' | 'podium';
 
 // The same dice for everybody, and again for every run.
 let dice = 7;
@@ -81,6 +81,18 @@ const MOMENTS: Record<Moment, () => Generator<void>> = {
       draw(dt);
       yield;
     }
+  },
+  // Won by the player; a picture of it every quarter of a second, for a minute.
+  *podium() {
+    s.cars.forEach((c, n) => put(c, n * -14, n % 2 ? 2.5 : -2.5, 0));
+    const cars = stage.podium(s.cars, s.player, [s.player, 0, 1], 'Podium', 7);
+    for (let k = 0; k < 240; k++) {
+      beat();
+      stage.film(cars, s.player, 1 / 4);
+      stage.frame(cars, s.player, 1 / 4, { aid: false, shine: true, rear: false, rush: 0, flash: 0, fade: 1, laps: 0, blur: 0.3 });
+      yield;
+    }
+    stage.strike();
   }
 };
 

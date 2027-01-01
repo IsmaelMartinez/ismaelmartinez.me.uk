@@ -28,10 +28,10 @@ import { gapsOf } from './gaps';
 import { composeInput, KEYS, type Pad, type Touch } from './input';
 import { pitRadio, pitWindow, stopPays } from './stops';
 import { createContest, forecast } from './forecast';
-import { loadAssets, type Assets } from './gl/assets';
+import type { Assets } from './gl/assets';
 import { loadLand } from './gl/land';
-import { createStage, type Stage } from './gl/stage';
-import { OPENING, VIEWS } from './gl/camera';
+import type { Stage } from './gl/stage';
+import { OPENING, VIEWS } from './views';
 import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
 import { arrange, insetsOf } from './layout';
@@ -734,7 +734,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       site = null;
       filming = -1;
       // The film can be done without; a session cannot.
-      if (kind !== 'demo') show(screens.lost(T, o.again, home));
+      if (kind !== 'demo') show(screens.lost(T, () => afresh(o.again), home));
       return true;
     }
     at.fresh = at.bare = false;
@@ -1671,13 +1671,16 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const stock = async (sky: Sky): Promise<Assets> => {
     const first = assets;
     assets = null;
-    return first ?? loadAssets(() => {}, sky);
+    return first ?? drawing!.loadAssets(() => {}, sky);
   };
   let fetching: Promise<void> | null = null;
+  /** What draws, once it is there. The title does not wait for it. */
+  let drawing: typeof import('./gl/picture') | null = null;
   /** Everything there is to fetch, once. One that failed is tried again by whoever asks next. */
   function furnish(): Promise<void> {
     if (fetching) return fetching;
-    const all = leads(RANK.circuit, loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total)), site ? (site.wet ? 'rain' : CIRCUITS[site.id].sky) : undefined));
+    const sky = site ? (site.wet ? 'rain' : CIRCUITS[site.id].sky) : undefined;
+    const all = leads(RANK.circuit, import('./gl/picture').then(p => (drawing = p).loadAssets((done, total) => haul.style.setProperty('--far', String((0.6 * done) / total)), sky)));
     return (fetching = Promise.all([all, sound.prepare()]).then(([got]) => {
       assets = got;
       haul.classList.add('creep');
@@ -1686,6 +1689,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       throw error;
     }));
   }
+  /** Another try. Chromium keeps in mind that a script did not come and never asks for it again, so a page without the one that draws is loaded anew. */
+  const afresh = (retry: () => void): void => drawing ? retry() : location.reload();
   /** A fresh renderer on a fresh canvas, with nothing on it yet. */
   function raise(): void {
     down = true;
@@ -1693,7 +1698,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const fresh = h('canvas', { tabindex: '-1', 'aria-hidden': 'true' });
     canvas.replaceWith(fresh);
     canvas = fresh;
-    stage = createStage(canvas, stock, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
+    stage = drawing!.createStage(canvas, stock, settings.quality === 'auto' ? usualLevel() : settings.quality, { hold: T.boardHold, go: T.boardGo });
     down = false;
     fit();
   }
@@ -1802,6 +1807,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         // The first circuit brings a stage along, but not before a good deal more has been fetched than a car needs.
         // One that lost its card for good before there was a circuit is made anew here, once, since no circuit does it.
         const dead = down && !asleep && !site?.track;
+        if (!drawing) return null;
         if ((!stage || (dead && !mended)) && !unfit) {
           mended ||= Boolean(stage);
           try {
@@ -1834,6 +1840,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     let mended = false;
     show(room.el);
     parlour = room;
+    furnish().catch(() => {});
     void leads(RANK.car, new Promise<void>(r => (arrived = r)));
     root.classList.add('gp-studio');
     asked++;
@@ -2118,7 +2125,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const mine = asked + 1;
     home();
     furnish().catch(() => {
-      if (!gone && asked === mine) show(screens.unfetched(T, start, root.dataset.arcade));
+      if (!gone && asked === mine) show(screens.unfetched(T, () => afresh(start), root.dataset.arcade));
     });
   }
   // Asked before anything is fetched, or it would be megabytes for nothing.

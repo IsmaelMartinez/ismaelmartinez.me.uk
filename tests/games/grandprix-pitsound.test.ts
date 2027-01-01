@@ -4,9 +4,10 @@ import { mendsAt } from '../../src/games/grandprix/story';
 import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
-import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, LETS, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { bake, bakeAll, createFollower, createPitSound, GO_CREDIT, RATE, STEPS, WORDS, cues, spell, due, goneOf, LETS, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
 import { browser, type Node, type Param, type Played } from './grandprix-speaker';
-import { besideGo, createRaceSound, goOf, tuneOf } from '../../src/games/grandprix/sound';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { besideGo, createRaceSound, goOf, tuneOf, WORD_ROOM } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
 
@@ -168,9 +169,9 @@ describe('what is heard of a stop', () => {
       const drop = Math.max(...list.filter(c => c.noise === 'drop').map(c => c.at));
       for (const c of list) if (['loosen', 'hub', 'tighten', 'ratchet', 'seat', 'latch'].includes(c.noise)) expect(c.at).toBeLessThan(drop);
       // And then there is nothing but what they have to say about it.
-      const done = list.filter(c => !['clap', 'gogo'].includes(c.noise));
+      const done = list.filter(c => !['clap', 'shout', 'gogo', 'call'].includes(c.noise));
       expect(done[done.length - 1]).toMatchObject({ noise: 'board', at: T - LETS });
-      expect(Math.min(...list.filter(c => !done.includes(c)).map(c => c.at))).toBeGreaterThan(T);
+      expect(Math.min(...list.filter(c => !done.includes(c)).map(c => c.at))).toBeGreaterThanOrEqual(T);
     }
   });
 
@@ -692,7 +693,8 @@ describe.each([0, 1, 2, 3])('the count to the go, whichever corner is the quick 
       expect(calls).toHaveLength(4);
       calls.forEach((q, k) => {
         expect(q.at).toBeCloseTo(T - 0.28 * (4 - k), 5);
-        if (k) expect(q.rate).toBeGreaterThan(calls[k - 1].rate * 1.08);
+        // Another recording for each, and none of them played faster than it was made.
+        expect([q.take, q.rate]).toEqual([k, 1]);
         // Kept as it was written, whatever is done to the other recordings.
         for (const seed of [1, 7, 99]) expect(played(q, seed)).toEqual({ rate: q.rate, level: q.level, late: 0 });
       });
@@ -828,4 +830,204 @@ it('makes room in the engine for each call and for the car coming down, and for 
   expect(at(T - 0.25)).toBe(1);
   p.held = false;
   expect(at(2)).toBe(1);
+});
+
+/** The pitch of a made voice, Hz: the fundamental whose first harmonics, and those of `chord` times it, hold the most of the sound. */
+function pitchOf(d: Float32Array, rate: number, chord = [1]): number {
+  const at = (hz: number): number => {
+    let [re, im] = [0, 0];
+    for (let i = 0; i < d.length; i += 2) {
+      const w = (2 * Math.PI * hz * i) / rate;
+      re += d[i] * Math.cos(w);
+      im += d[i] * Math.sin(w);
+    }
+    return Math.hypot(re, im);
+  };
+  let [best, most] = [0, 0];
+  for (let f = 100; f < 420; f += 2) {
+    let sum = 0;
+    for (const times of chord) for (let h = 1; h <= 10; h++) sum += at(f * times * h);
+    if (sum > most) [best, most] = [f, sum];
+  }
+  return best;
+}
+
+/** The pitch a made voice is heard to sing at, Hz: in the middle of all its short stretches, the shortest while after which each is like itself again. */
+function sung(d: Float32Array, rate: number): number {
+  const size = 1024;
+  const hits: number[] = [];
+  const usual = d.reduce((a, v) => a + v * v, 0) / d.length;
+  for (let i = 0; i + size < d.length; i += size / 2) {
+    if (d.subarray(i, i + size).reduce((a, v) => a + v * v, 0) < usual * size * 0.5) continue;
+    const r: number[] = [];
+    let most = 0;
+    for (let lag = 48; lag < 240; lag++) {
+      let sum = 0;
+      for (let j = 0; j < size - lag; j++) sum += d[i + j] * d[i + j + lag];
+      r[lag] = sum / (size - lag);
+      most = Math.max(most, r[lag]);
+    }
+    for (let l = 49; l < 239; l++) if (r[l] > 0.75 * most && r[l] >= r[l - 1] && r[l] >= r[l + 1]) {
+      hits.push(rate / l);
+      break;
+    }
+  }
+  return hits.sort((a, b) => a - b)[hits.length >> 1];
+}
+
+describe('the go', () => {
+  const T = stopTime(jobs(WORK.tyres));
+  const SAYS = ['shout', 'gogo', 'call'] as const;
+
+  it('is said the moment the car may go, by as many as make of the stop what it was, and never quicker than it was said', () => {
+    const word = (mood: Stop['mood']) => cues(stopOf(WORK.tyres, 0, mood)).filter(q => (SAYS as readonly string[]).includes(q.noise));
+    const all = (['perfect', 'good', 'poor', 'held'] as const).map(m => word(m));
+    for (const w of all) expect(w.map(q => [q.at, q.rate])).toEqual([[T, 1]]);
+    expect(all.map(([q]) => `${q.noise}${q.take ?? 0}`)).toEqual(['shout0', 'gogo0', 'call0', 'call1']);
+    for (const [q] of all) for (const seed of [1, 7, 99]) expect(played(q, seed)).toEqual({ rate: 1, level: q.level, late: 0 });
+  });
+
+  it('is counted up to, and stood in for, by throats no higher than a grown man\'s, each call above the last', () => {
+    // Two of them to a call, a third or so apart.
+    const counted = [0, 1, 2, 3].map(k => pitchOf(bake('clear', RATE, k), RATE, [1, 172 / 140]));
+    counted.slice(1).forEach((hz, k) => expect(hz, `${counted}`).toBeGreaterThan(counted[k] * 1.05));
+    for (const hz of counted) expect(hz).toBeLessThan(270);
+    expect(STEPS[3]).toBeGreaterThan(STEPS[0]);
+    for (const n of SAYS) for (const take of [0, 1]) expect(sung(bake(n, RATE, take), RATE), `${n} ${take}`).toBeLessThan(310);
+    // Where a small speaker has something to say and the engine leaves room for it.
+    for (const n of SAYS) expect(strength(bake(n), RATE, 0, 9, 400) / strength(bake(n), RATE), n).toBeGreaterThan(0.5);
+  });
+
+  it('is there to be fetched, small, and credited in the game, beside the files and in the notices', () => {
+    for (const url of Object.values(WORDS).flat()) {
+      const file = `.${url.split('?')[0]}`;
+      expect(existsSync(file), file).toBe(true);
+      expect(statSync(file).size).toBeLessThan(20000);
+    }
+    for (const f of ['CREDITS.md', 'NOTICES.txt']) {
+      const text = readFileSync(`src/games/grandprix/${f}`, 'utf8');
+      for (const owed of [GO_CREDIT.text, GO_CREDIT.source, GO_CREDIT.licence]) expect(text, `${f}: ${owed}`).toContain(owed);
+    }
+    expect(readFileSync('src/games/grandprix/screens.ts', 'utf8')).toMatch(/GO_CREDIT\.text[\s\S]*voiceCut/);
+  });
+
+  /** A stop run to its end, with the recordings as they come or not at all, and what said the word. */
+  async function say(load?: (url: string) => Promise<ArrayBuffer>, inside = true) {
+    const b = browser();
+    const out = b.node('out');
+    const said = { length: 22050, sampleRate: 22050, duration: 1, getChannelData: () => { const d = new Float32Array(22050); d.fill(0.5, 2205); return d; } };
+    Object.assign(b.ctx, { decodeAudioData: () => Promise.resolve(said) });
+    const starts: { at: number; from: number; node: Node }[] = [];
+    const make = b.ctx.createBufferSource;
+    b.ctx.createBufferSource = () => {
+      const src = make();
+      const start = src.start as (at?: number) => void;
+      src.start = (at = 0, from = 0) => {
+        if (src.buffer === said) starts.push({ at: at as number, from: from as number, node: src });
+        start(at as number);
+      };
+      return src;
+    };
+    const air = b.node('air');
+    const sound = createPitSound(b.ctx as unknown as BaseAudioContext, out as unknown as AudioNode, air as unknown as AudioNode, load);
+    await new Promise(r => setTimeout(r, 0));
+    const p = pitOf(WORK.tyres, 0, 0);
+    const car = { x: 0, z: 0, a: 0, lap: 1, pit: p, health: WORK.tyres };
+    const s = { pits: true, cars: [car], player: 0, track: { def: {} } } as unknown as Session;
+    const heard: boolean[] = [];
+    const tick = (): void => {
+      sound.update(s, DT, inside, 1);
+      heard.push(sound.saying());
+      b.ctx.currentTime += DT;
+    };
+    while (p.left > 0) {
+      tick();
+      p.left -= DT;
+    }
+    p.phase = 'out';
+    const go = b.ctx.currentTime;
+    for (let n = 0; n < 150; n++) tick();
+    /** What was started into the air, by whatever means. */
+    const aired = b.nodes.filter(n => n.kind === 'source' && [...n.to].some(g => [...(g as Node).to].some(q => (q as Node).to.has(air))));
+    return { starts, aired, go, heard, sound, b };
+  }
+
+  it('is the man\'s recording, at the moment, past the helmet, from where the word begins in the file', async () => {
+    const asked: string[] = [];
+    const { starts, aired, go, heard } = await say(async url => (asked.push(url), new ArrayBuffer(8)));
+    expect(asked.sort()).toEqual(Object.values(WORDS).flat().sort());
+    expect(starts).toHaveLength(1);
+    expect(starts[0].at - go).toBeLessThan(0.05);
+    expect(starts[0].from).toBeCloseTo(0.1, 3);
+    expect(aired).toEqual([starts[0].node]);
+    // And it is said to be being said for as long as it lasts: nine tenths of a second, and no longer.
+    const frames = heard.filter(Boolean).length * DT;
+    expect(frames).toBeGreaterThan(0.85);
+    expect(frames).toBeLessThan(0.95);
+  });
+
+  it('is stood in for by the made one where the recording never comes, through the same door', async () => {
+    const { starts, aired, heard } = await say(() => Promise.reject(new Error('gone')));
+    expect(starts).toHaveLength(0);
+    expect(aired).toHaveLength(1);
+    expect((aired[0].buffer as { rate: number }).rate).toBe(RATE);
+    expect(heard.some(Boolean)).toBe(true);
+  });
+
+  it('is not said at anybody else\'s box, where it could be taken for one\'s own', () => {
+    const b = browser();
+    const air = b.node('air');
+    const sound = createPitSound(b.ctx as unknown as BaseAudioContext, b.node('out') as unknown as AudioNode, air as unknown as AudioNode);
+    const p = pitOf(WORK.tyres, 0, 0);
+    const s = { pits: true, cars: [{ x: 0, z: 0, a: 0, lap: 1, pit: null, health: WORK.tyres }, { x: 6, z: 0, a: 0, lap: 1, pit: p, health: WORK.tyres }], player: 0, track: { def: {} } } as unknown as Session;
+    const tick = (): void => {
+      sound.update(s, DT, false, 1);
+      b.ctx.currentTime += DT;
+      expect(sound.saying()).toBe(false);
+    };
+    while (p.left > 0) {
+      tick();
+      p.left -= DT;
+    }
+    p.phase = 'out';
+    for (let n = 0; n < 60; n++) tick();
+    expect(b.made.length).toBeGreaterThan(4);
+    expect(b.nodes.filter(n => [...n.to].includes(air))).toEqual([]);
+  });
+
+  it('has room made for it in the engines and in all else while it lasts, and chimes wait for it', () => {
+    const b = browser();
+    const out = b.node('out');
+    const tones: number[] = [];
+    const make = b.ctx.createOscillator;
+    b.ctx.createOscillator = () => Object.assign(make(), { start: (at: number) => void tones.push(at) });
+    const sound = createRaceSound({ effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio, () => Promise.reject(new Error('none')));
+    sound.chime(true, 1.2);
+    expect(Math.min(...tones)).toBeCloseTo(1.2, 5);
+    const pit = { ...pitOf(WORK.tyres, 0, 0), left: 0.3 };
+    const me = { x: 0, z: 0, a: 0, lap: 1, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: 0, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;
+    const rooms = (): number[] => b.nodes.filter(n => n.kind === 'filter' && n.type === 'peaking').map(n => (n.gain as Param).value);
+    const seen: string[] = [];
+    for (let n = 0; n < 150; n++) {
+      if (pit.phase === 'stop' && (pit.left -= 1 / 60) <= 0) Object.assign(pit, { phase: 'out', gone: 0 });
+      else if (pit.phase === 'out') pit.gone! += 1 / 60;
+      sound.update(s, 1 / 60, false);
+      b.ctx.currentTime += 1 / 60;
+      const now = `${pit.left > 1e-6 ? 'before' : 'gone'} ${rooms().join()}`;
+      if (seen.at(-1) !== now) seen.push(now);
+    }
+    // None before it, both desks down from the frame it begins in, and both back when it is over.
+    expect(seen).toEqual(['before 0,0', `gone ${WORD_ROOM},${WORD_ROOM}`, 'gone 0,0']);
+    expect(WORD_ROOM).toBeLessThan(-6);
+    // Both desks go through them, and the word through neither, and is hushed with the rest.
+    const through = b.nodes.filter(n => n.kind === 'filter' && n.type === 'peaking');
+    for (const f of through) {
+      expect(b.nodes.filter(n => n.kind === 'squash' && n.to.has(f))).toHaveLength(1);
+      expect([...f.to]).toEqual([out]);
+    }
+    const word = b.nodes.find(n => n.kind === 'gain' && n.to.has(out))!;
+    sound.hush(true);
+    expect((word.gain as Param).value).toBe(0);
+  });
 });

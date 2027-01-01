@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { boneOf, createFingers, FINGERS, LAID } from './fingers';
 import { painted } from './slim';
-import type { GladPose } from '../glad';
+import { ELBOW, jointsOf, SHOULDER, WRIST, type ArmPose, type GladPose } from '../glad';
 import { TEAMS, type Team, type TeamId } from '../teams';
 import type { Taste } from './makes';
 import type { Racer } from '../race';
@@ -45,8 +45,8 @@ export function strung(sleeves: THREE.BufferGeometry): THREE.BufferGeometry {
 
 /**
  * The steering wheel, and the driver's arms on it. The hands are part of the wheel: they never slip on it or leave it. The
- * wrist goes where the hand takes it, the elbow finds its own place, and what the hand turns is shared out along the
- * forearm. The joints are those of `scripts/grandprix/arms.py`, for the arm on the car's left.
+ * wrist goes where the hand takes it, the elbow goes where `glad.ts` says, and what the hand turns is shared out along the
+ * forearm.
  */
 export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wheel: THREE.BufferGeometry, sleeves: THREE.BufferGeometry, material: THREE.Material, bending: THREE.Material): { group: THREE.Group; arms: THREE.Object3D; turn(steer: number, glad?: GladPose | null): void } {
   const HUB = new THREE.Vector3(0.335, 0.535, 0);
@@ -76,22 +76,18 @@ export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wh
   group.add(mesh);
 
   const arms = [-1, 1].map((side, k) => {
-    const shoulder = new THREE.Vector3(-0.135, 0.545, 0.178 * side);
+    const shoulder = new THREE.Vector3(SHOULDER[0], SHOULDER[1], SHOULDER[2] * side);
     const elbow = new THREE.Vector3(ELBOW[0], ELBOW[1], ELBOW[2] * side);
     const wrist = new THREE.Vector3(WRIST[0], WRIST[1], WRIST[2] * side);
-    const way = wrist.clone().sub(shoulder).normalize();
-    const pole = elbow.clone().sub(shoulder);
-    pole.addScaledVector(way, -pole.dot(way)).normalize();
     const [along, thumb, palm] = [LAID.along, LAID.thumb, LAID.palm].map(p => new THREE.Vector3(p[0], p[1], p[2] * side));
     return {
       side, laid: new THREE.Matrix4().makeBasis(along, thumb, palm).transpose(), fingers: createFingers(side as -1 | 1), tips: bones.slice(8 + k * FINGERS, 8 + (k + 1) * FINGERS),
-      shoulder, elbow, wrist, pole, bones: bones.slice(k * 4, k * 4 + 4), long: [shoulder.distanceTo(elbow), elbow.distanceTo(wrist)]
+      shoulder, elbow, wrist, bones: bones.slice(k * 4, k * 4 + 4)
     };
   });
   const wrist = new THREE.Vector3();
   const elbow = new THREE.Vector3();
   const way = new THREE.Vector3();
-  const pole = new THREE.Vector3();
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
   const swing = new THREE.Quaternion();
@@ -106,6 +102,9 @@ export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wh
   };
   let was = NaN;
   let rested = false;
+  /** On the wheel, and nothing asked of the arm. */
+  const held: ArmPose = { off: 0, x: 0, y: 0, z: 0, px: 0, py: 0, pz: 0, ex: 0, ey: 0, ez: 0, flex: 0, side: 0, open: 0, point: 0, lift: 0 };
+  const own: [number, number, number] = [0, 0, 0];
   const [free, root] = [new THREE.Quaternion(), new THREE.Vector3()];
   const [along, thumb, palm] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   const [axes, spun] = [new THREE.Matrix4(), new THREE.Matrix4()];
@@ -122,23 +121,13 @@ export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wh
         const up = glad?.arms[n];
         const off = up?.off ?? 0;
         wrist.copy(arm.wrist).sub(HUB).applyQuaternion(pivot.quaternion).add(HUB);
-        root.copy(arm.shoulder);
-        if (up && off) {
-          wrist.lerp(from.set(up.x, up.y, up.z * arm.side), off);
-          // Half of an arm in the air is the shoulder's doing: up, forward, and in towards the neck.
-          root.add(from.set(0.055, 0.06, -0.018 * arm.side).multiplyScalar(up.lift * off));
-        }
-        const [a, b] = arm.long;
-        way.subVectors(wrist, root);
-        const far = Math.min(way.length(), (a + b) * 0.999);
-        way.normalize();
-        // Out of reach is out of reach.
-        wrist.copy(root).addScaledVector(way, far);
-        const run = (a * a - b * b + far * far) / (2 * far);
-        pole.copy(arm.pole);
-        if (up && off) pole.lerp(from.set(up.ex, up.ey, up.ez * arm.side), off);
-        pole.addScaledVector(way, -pole.dot(way)).normalize();
-        elbow.copy(root).addScaledVector(way, run).addScaledVector(pole, Math.sqrt(Math.max(0, a * a - run * run)));
+        own[0] = wrist.x;
+        own[1] = wrist.y;
+        own[2] = wrist.z * arm.side;
+        const joints = jointsOf(up ?? held, own, glad?.clear ?? false);
+        root.set(joints.root[0], joints.root[1], joints.root[2] * arm.side);
+        elbow.set(joints.elbow[0], joints.elbow[1], joints.elbow[2] * arm.side);
+        wrist.set(joints.hand[0], joints.hand[1], joints.hand[2] * arm.side);
         swing.setFromUnitVectors(from.subVectors(arm.elbow, arm.shoulder).normalize(), to.subVectors(elbow, root).normalize());
         set(arm.bones[0], swing, arm.shoulder, root);
         way.subVectors(wrist, elbow).normalize();
@@ -168,10 +157,6 @@ export function createHands(keep: <T extends { dispose(): void }>(o: T) => T, wh
     }
   };
 }
-/** Where the joints are with the wheel straight, printed by arms.py: forward, up, and out from the middle. */
-const ELBOW = [0.0698, 0.3838, 0.2044];
-const WRIST = [0.2765, 0.5428, 0.1795];
-
 /** The instruments as a picture, laid across their glass as the driver sees them. */
 export function dashUv(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const p = g.getAttribute('position');

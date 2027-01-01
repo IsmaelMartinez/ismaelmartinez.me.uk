@@ -3,8 +3,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { boneOf, createFingers } from '../../src/games/grandprix/gl/fingers';
-import { createGlad, jointsOf, type GladPose, type Joy } from '../../src/games/grandprix/glad';
+import { createHands } from '../../src/games/grandprix/gl/cockpit';
+import { createGlad, ELBOW, jointsOf, WRIST, type GladPose, type Joy } from '../../src/games/grandprix/glad';
 import { answer, createLine, dice } from '../../src/games/grandprix/keys';
+import { createShifts, LEVER } from '../../src/games/grandprix/shifts';
 import { TEAM_IDS } from '../../src/games/grandprix/teams';
 import { carFile } from './grandprix-model';
 
@@ -121,7 +123,8 @@ describe('a driver who is glad', () => {
         }
       }
     }
-    expect(least).toBeLessThan(2);
+    // And the measure is not an idle one: a fist drawn back comes up before the visor.
+    expect(least).toBeLessThan(2.7);
   });
   it('puts no arm through the side of the cockpit: over the rim or behind it, on any team\'s car', async () => {
     const { scene } = await new GLTFLoader().parseAsync(carFile(), '');
@@ -143,9 +146,9 @@ describe('a driver who is glad', () => {
       const was: (number[] | null)[] = [null, null];
       for (const t of ALL) g.at(t, 1).arms.forEach((a, h) => {
         const { root, elbow, hand } = jointsOf(a);
-        // Nor does the elbow jump there: nine metres a second is what the hardest of them asks of it.
+        // Nor does the elbow jump there: three metres a second is what the hardest of them asks of it.
         const last = was[h];
-        if (last) expect(Math.hypot(...elbow.map((v, k) => v - last[k])) / DT, `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(10);
+        if (last) expect(Math.hypot(...elbow.map((v, k) => v - last[k])) / DT, `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(4);
         was[h] = [...elbow];
         if (a.off < 0.3) return;
         all++;
@@ -173,16 +176,65 @@ describe('a driver who is glad', () => {
     }
     expect(both).toBeGreaterThan(300);
   });
-  it('has both hands on the wheel, and never claps or holds his head with one, where the car has to be steered', () => {
-    let seen = 0;
-    for (const joy of JOYS) for (let seed = 0; seed < 30; seed++) {
-      const g = createGlad(seed * 7919, joy, seed);
-      for (const a of g.acts) if (a.what === 'claps' || a.what === 'hold') for (let t = a.at; t < a.to; t += 0.1) {
-        seen++;
-        for (const arm of g.at(t, 0).arms) expect(arm.off).toBe(0);
+  it('bends a raised arm at the elbow, and never stands there with the two alike', () => {
+    const apartAt = (a: number[], b: number[]): number => Math.hypot(...a.map((v, k) => v - b[k]));
+    let [raised, longest] = [0, 0];
+    let widest = 0;
+    for (const joy of JOYS) for (const seed of [3, 11, 20, 41]) {
+      const g = createGlad(seed, joy, seed);
+      let run = 0;
+      for (const t of ALL) {
+        const both = g.at(t, 1).arms.map(a => {
+          const { root, elbow, hand } = jointsOf(a);
+          return { off: a.off, root: [...root], elbow: [...elbow], hand: [...hand] };
+        });
+        for (const { root, elbow, hand } of both) if (hand[1] > 0.85) {
+          raised++;
+          const [upper, fore, across] = [apartAt(root, elbow), apartAt(elbow, hand), apartAt(root, hand)];
+          widest = Math.max(widest, (Math.acos((upper ** 2 + fore ** 2 - across ** 2) / (2 * upper * fore)) * 180) / Math.PI);
+        }
+        const [a, b] = both;
+        // Each in its own terms of out from the middle, so the same numbers are a mirror image.
+        run = a.off > 0.9 && b.off > 0.9 && a.hand[1] > 0.85 && b.hand[1] > 0.85 && apartAt(a.hand, b.hand) < 0.05 ? run + DT : 0;
+        longest = Math.max(longest, run);
       }
     }
-    expect(seen).toBeGreaterThan(300);
+    expect(raised).toBeGreaterThan(1000);
+    // It was 175: a drainpipe.
+    expect(widest).toBeLessThan(151);
+    // It was over three seconds.
+    expect(longest).toBeLessThan(0.5);
+  });
+  it('moves no elbow much faster than its hand', () => {
+    for (const seed of [3, 11]) for (const joy of [1, 3] as Joy[]) {
+      const g = createGlad(seed, joy, seed);
+      let was: number[][] | null = null;
+      for (const t of ALL) {
+        const now = g.at(t, 1).arms.map(a => {
+          const { elbow, hand } = jointsOf(a);
+          return [...elbow, ...hand];
+        });
+        now.forEach((q, h) => {
+          if (!was) return;
+          const [elbow, hand] = [0, 3].map(n => Math.hypot(q[n] - was![h][n], q[n + 1] - was![h][n + 1], q[n + 2] - was![h][n + 2]) / DT);
+          // The elbow that snapped did nine metres a second to its hand's one.
+          expect(elbow > 3 && elbow > 2.5 * hand, `${joy} ${seed} hand ${h} at ${t.toFixed(2)}: ${elbow.toFixed(1)} to ${hand.toFixed(1)}`).toBe(false);
+        });
+        was = now;
+      }
+    }
+  });
+  it('keeps a hand on the wheel where the car has to be steered, and still has an arm up', () => {
+    let seen = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const g = createGlad(seed * 7919, 3, seed);
+      for (const a of g.acts) if (a.what === 'arms') for (let t = a.at; t < a.to; t += 0.1) {
+        const [left, right] = g.at(t, 0).arms.map(arm => arm.off);
+        expect(left).toBe(0);
+        if (right > 0.95) seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
   });
   it('rests in between, for a moment and no longer', () => {
     for (const joy of JOYS) for (let seed = 0; seed < 30; seed++) {
@@ -193,6 +245,46 @@ describe('a driver who is glad', () => {
         expect(r).toBeLessThan(1.5);
       }
     }
+  });
+});
+
+describe('the arms that are drawn', () => {
+  const none = new THREE.MeshBasicMaterial();
+  const hands = createHands(o => o, new THREE.BoxGeometry(), new THREE.BoxGeometry(), none, none);
+  const { bones } = (hands.arms as THREE.SkinnedMesh).skeleton;
+  /** Where the elbow of that arm has got to, out from the middle on its own side. */
+  const drawn = (h: number): number[] => {
+    const side = h ? 1 : -1;
+    const at = new THREE.Vector3(ELBOW[0], ELBOW[1], ELBOW[2] * side).applyMatrix4(bones[h * 4].matrixWorld);
+    return [at.x, at.y, at.z * side];
+  };
+  const same = (a: number[], b: number[]): void => a.forEach((v, k) => expect(v).toBeCloseTo(b[k], 4));
+
+  it('have their elbows where they were modelled with the hands on the wheel', () => {
+    hands.turn(0);
+    for (const h of [0, 1]) same(drawn(h), ELBOW);
+  });
+  it('have them where a glad driver\'s are said to be', () => {
+    const g = createGlad(3, 3, 3);
+    for (const t of [1, 5, 13.6, 20]) {
+      const pose = g.at(t, 1);
+      hands.turn(0, pose);
+      for (const h of [0, 1]) same(drawn(h), [...jointsOf(pose.arms[h]).elbow]);
+    }
+  });
+  it('leave the hand on the gear lever as it was laid, with nothing drawn in', () => {
+    const shifts = createShifts(false);
+    const car = { gear: 2, shift: 0, throttle: 0, brake: 0, vx: 40, ax: 0, steer: 0, pit: null };
+    shifts(car, 0.1);
+    let pose = null;
+    for (let k = 0; k < 4; k++) pose = shifts({ ...car, gear: 3, shift: 0.1 }, 0.03);
+    expect(pose!.arms[1].off).toBeGreaterThan(0.9);
+    expect(Math.abs(pose!.arms[1].x - LEVER.x)).toBeLessThan(0.1);
+    hands.turn(0, pose);
+    same(drawn(1), [...jointsOf(pose!.arms[1], WRIST, false).elbow]);
+    expect(Math.hypot(...drawn(1).map((v, k) => v - jointsOf(pose!.arms[1]).elbow[k]))).toBeGreaterThan(0.02);
+    // The other hand has not left the wheel.
+    same(drawn(0), ELBOW);
   });
 });
 

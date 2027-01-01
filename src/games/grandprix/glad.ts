@@ -28,8 +28,8 @@ const FREE: ArmPose = { off: 0, x: 0.22, y: 0.74, z: 0.22, px: 0.2, py: -0.2, pz
 const PARTS = Object.keys(FREE) as (keyof ArmPose)[];
 /** How fast each of them answers and how firmly: an arm is heavy, a hand comes after it, and nothing goes past the wheel it is put back on. */
 const WEIGHT: Record<keyof ArmPose, [number, number]> = {
-  off: [15, 1], x: [15, 0.7], y: [15, 0.62], z: [14, 0.66], px: [13, 0.9], py: [13, 0.9], pz: [13, 0.9], ex: [11, 1], ey: [11, 1], ez: [11, 1],
-  flex: [15, 0.42], side: [13, 0.38], open: [17, 0.95], point: [17, 0.95], lift: [11, 0.75]
+  off: [15, 1], x: [14, 0.85], y: [14, 0.82], z: [13, 0.85], px: [13, 0.9], py: [13, 0.9], pz: [13, 0.9], ex: [11, 1], ey: [11, 1], ez: [11, 1],
+  flex: [13, 0.75], side: [12, 0.75], open: [17, 0.95], point: [17, 0.95], lift: [11, 0.85]
 };
 
 export interface GladPose {
@@ -38,6 +38,8 @@ export interface GladPose {
   turn: number; nod: number; tip: number;
   /** The first two fingers of each hand off the rim while the hand stays on it, 0 to 1. */
   flick?: [number, number];
+  /** An elbow that would go into the car's side is drawn in. For what is written here: the hand on the gear lever was laid on the model as it is. */
+  clear?: boolean;
 }
 export interface Glad {
   /** What was drawn for this race, in order: what it is, from when to when, and with which hand (2 for both). */
@@ -48,7 +50,7 @@ export interface Glad {
   pose: GladPose;
 }
 
-export type Act = 'pump' | 'punch' | 'wave' | 'one' | 'lid' | 'side' | 'shake' | 'arms' | 'claps' | 'hold' | 'point' | 'thanks' | 'shakes' | 'nods';
+export type Act = 'pump' | 'punch' | 'wave' | 'one' | 'arms' | 'point' | 'thanks' | 'shakes' | 'nods';
 
 type Go = Partial<Record<keyof ArmPose, number>>;
 interface Pen {
@@ -61,13 +63,13 @@ interface Pen {
   size: number; pace: number;
 }
 
-/** How a fist is turned, an open hand to the people beside the road, and one that lies on something. */
-const FIST: Go = { px: 0.25, py: -0.1, pz: -1, ex: 0.75, ey: -0.45, ez: 0.65, open: 0, point: 0, flex: 0, side: 0 };
-const OPEN: Go = { px: 0.35, py: -0.1, pz: 1, ex: 0.6, ey: -0.6, ez: 0.7, open: 1, point: 0, flex: 0, side: 0 };
+/** How a fist is turned, and an open hand to the people beside the road: either way the elbow goes well out, where its bend can be seen. */
+const FIST: Go = { px: 0.25, py: -0.1, pz: -1, ex: 0.45, ey: -0.5, ez: 0.95, open: 0, point: 0, flex: 0, side: 0 };
+const OPEN: Go = { px: 0.35, py: -0.1, pz: 1, ex: 0.45, ey: -0.55, ez: 0.9, open: 1, point: 0, flex: 0, side: 0 };
 /** Up in front of the visor, where anything thrown upwards begins. */
 const COCKED: Go = { off: 1, x: 0.2, y: 0.82, z: 0.23 };
-/** As high as an arm goes. */
-const TOP = { x: 0.07, y: 1.09, z: 0.25 };
+/** As high as a hand goes with the elbow still a little bent: an arm quite straight is a drainpipe. */
+const TOP = { x: 0.08, y: 1.06, z: 0.29 };
 
 /** Back to the wheel, over the rim of the cockpit and down on to it from above. */
 function home(p: Pen, h: Hand, at: number): number {
@@ -79,7 +81,7 @@ function home(p: Pen, h: Hand, at: number): number {
 }
 const mirror = (h: Hand): number => (h ? 1 : -1);
 
-/** Each writes itself down from `at` on, for one hand, and says when it is over. */
+/** A few good ones: whatever clapped, slapped or trembled looked like a toy, and hid the helmet. Each writes itself down from `at` on, for one hand, and says when it is over. */
 const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
   /** Two to four with the fist, from the elbow, none as large as the one before it but perhaps the last. */
   pump(p, at, h) {
@@ -90,42 +92,45 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     t += 0.24 / p.pace;
     for (let k = 0; k < n; k++) {
       const big = p.size * (k === n - 1 && p.roll() < 0.5 ? 1.05 : 1 - 0.13 * k) * p.some(0.92, 1.04);
-      const up = 0.8 + 0.29 * Math.min(1.06, big);
-      p.arm(h, t, { x: TOP.x + p.some(-0.02, 0.03), y: up, z: TOP.z + p.some(-0.03, 0.04), lift: 1, flex: -0.12 }, 19, 0.6);
+      const up = 0.8 + 0.25 * Math.min(1.06, big);
+      p.arm(h, t, { x: TOP.x + p.some(-0.02, 0.03), y: up, z: TOP.z + p.some(-0.02, 0.03), lift: 1, flex: -0.04 }, 16, 0.82);
       p.nod.to(t + 0.04, 0.2 * big, 12, 0.6);
       p.tip.to(t + 0.03, 0.07 * mirror(h) * big);
       t += p.some(0.24, 0.31) / p.pace;
       if (k === n - 1) break;
       // The elbow is pulled in and down, and that is the half of it one feels.
-      p.arm(h, t, { x: 0.19, y: up - p.some(0.17, 0.24), z: 0.22, lift: 0.35, flex: 0.18 }, 17, 0.72);
+      p.arm(h, t, { x: 0.18, y: up - p.some(0.18, 0.23), z: 0.27, lift: 0.3, flex: 0.06 }, 15, 0.85);
       p.nod.to(t + 0.05, -0.1 * big, 13, 0.7);
       t += p.some(0.19, 0.27) / p.pace;
     }
-    // Left up there for a moment, and still not quite at rest.
-    const holds = p.some(0.25, 0.8) * p.size;
-    for (let k = 1; k * 0.24 < holds; k++) p.arm(h, t + k * 0.24, { y: 1.06 + p.some(-0.03, 0.03), x: TOP.x + p.some(-0.02, 0.03) }, 12, 0.7);
+    // Left up there for a moment.
+    const holds = p.some(0.2, 0.45) * p.size;
     p.nod.to(t + holds * 0.6, 0.02);
     p.tip.to(t + holds, 0);
     return home(p, h, t + holds);
   },
-  /** One and no more: drawn back for a long time and thrown as high as it goes, where it shakes. */
+  /** Drawn back for a long time and thrown up, and hauled down from the elbow once for good measure. */
   punch(p, at, h) {
-    p.arm(h, at, { ...FIST, ...COCKED, x: 0.24, y: 0.76, z: 0.2, flex: 0.25 }, 9, 0.95);
+    p.arm(h, at, { ...FIST, ...COCKED, x: 0.24, y: 0.76, z: 0.24, flex: 0.15 }, 9, 0.95);
     p.nod.to(at + 0.05, -0.24, 8, 0.95);
     const t = at + p.some(0.38, 0.55) / p.pace;
-    p.arm(h, t, { x: TOP.x - 0.01, y: TOP.y + 0.015 * p.size, z: 0.235, lift: 1, flex: -0.15 }, 24, 0.56);
+    p.arm(h, t, { x: TOP.x, y: TOP.y + 0.01 * p.size, z: TOP.z, lift: 1, flex: -0.06 }, 16, 0.8);
     p.nod.to(t + 0.03, 0.27, 13, 0.55);
-    const holds = p.some(0.7, 1.25);
-    for (let k = 2; k * 0.13 < holds; k++) p.arm(h, t + k * 0.13, { x: TOP.x + (k % 2 ? 0.028 : -0.018) * p.some(0.5, 1.2), y: TOP.y - 0.012 * k * 0.3 }, 22, 0.6);
-    p.nod.to(t + holds * 0.7, 0.05);
-    return home(p, h, t + holds);
+    const pull = t + p.some(0.34, 0.46);
+    p.arm(h, pull, { x: 0.17, y: 0.87, z: 0.31, lift: 0.4 }, 14, 0.85);
+    p.nod.to(pull + 0.04, 0.02, 13, 0.7);
+    p.arm(h, pull + 0.22, { x: TOP.x + 0.02, y: TOP.y - 0.03, z: TOP.z - 0.01, lift: 0.9 }, 15, 0.82);
+    p.nod.to(pull + 0.26, 0.2, 13, 0.7);
+    const end = pull + 0.22 + p.some(0.25, 0.4);
+    p.nod.to(end - 0.1, 0.05);
+    return home(p, h, end);
   },
   /** To the people on that side, from the elbow, the hand coming after it. */
   wave(p, at, h) {
     const n = 4 + Math.floor(p.roll() * 4);
     p.arm(h, at, { ...COCKED, ...FIST }, 12);
     let t = at + 0.14 / p.pace;
-    p.arm(h, t, { ...OPEN, x: 0.12, y: 1.03, z: 0.3, lift: 0.85 }, 12, 0.7);
+    p.arm(h, t, { ...OPEN, x: 0.12, y: 0.99, z: 0.32, lift: 0.8 }, 11, 0.85);
     p.turn.to(t, mirror(h) * p.some(0.42, 0.62), 8, 0.85);
     p.tip.to(t + 0.1, mirror(h) * 0.09);
     p.nod.to(t, 0.06);
@@ -134,8 +139,8 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     for (let k = 0; k < n; k++) {
       const s = k % 2 ? -1 : 1;
       const by = wide * p.some(0.82, 1.12) * (k > n - 3 ? 0.7 : 1);
-      p.arm(h, t, { z: 0.31 + s * by, y: 1.05 - (s > 0 ? 0.045 : 0), x: 0.11 + p.some(-0.01, 0.02) }, 13, 0.7);
-      p.arm(h, t + 0.09, { side: s * -0.4 }, 14, 0.5);
+      p.arm(h, t, { z: 0.33 + s * by, y: 1.0 - (s > 0 ? 0.04 : 0), x: 0.12 + p.some(-0.01, 0.02) }, 12, 0.85);
+      p.arm(h, t + 0.09, { side: s * -0.18 }, 12, 0.85);
       t += p.some(0.2, 0.27) / p.pace;
     }
     p.arm(h, t, { side: 0 });
@@ -148,131 +153,45 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     p.arm(h, at, { ...FIST, ...COCKED }, 12);
     p.arm(h, at + 0.1, { point: 1, px: 0.9, pz: -0.25 }, 13);
     let t = at + 0.22 / p.pace;
-    p.arm(h, t, { x: 0.12, y: 1.05, z: 0.235, lift: 0.9 }, 15, 0.62);
+    p.arm(h, t, { x: 0.11, y: 1.03, z: 0.3, lift: 0.9 }, 14, 0.85);
     p.nod.to(t, 0.14);
     t += p.some(0.4, 0.6);
     const n = 2 + Math.floor(p.roll() * 3);
     for (let k = 0; k < n; k++) {
-      p.arm(h, t, { x: 0.2, y: 1.0, flex: 0.2 }, 18, 0.7);
+      p.arm(h, t, { x: 0.19, y: 0.93, lift: 0.4, flex: 0.06 }, 14, 0.85);
       p.nod.to(t + 0.03, -0.03, 14);
-      p.arm(h, t + 0.17 / p.pace, { x: 0.1, y: 1.07, flex: -0.1 }, 17, 0.6);
+      p.arm(h, t + 0.17 / p.pace, { x: 0.1, y: 1.04, lift: 0.9, flex: -0.04 }, 14, 0.82);
       p.nod.to(t + 0.2 / p.pace, 0.16, 12);
       t += p.some(0.34, 0.46) / p.pace;
     }
     p.nod.to(t + 0.2, 0);
     return home(p, h, t + p.some(0.3, 0.6));
   },
-  /** On the top of the helmet with the flat of the hand. */
-  lid(p, at, h) {
-    p.arm(h, at, { off: 1, x: 0.2, y: 0.88, z: 0.27, open: 0.9, point: 0, px: -0.2, py: -1, pz: -0.3, ex: 0.7, ey: 0.1, ez: 0.8, lift: 0.7 }, 12, 0.9);
-    let t = at + 0.24 / p.pace;
-    p.arm(h, t, { x: 0, y: 0.98, z: 0.215, flex: 0.75 }, 13, 0.9);
-    p.nod.to(t, -0.08);
-    t += 0.2 / p.pace;
-    const n = 2 + Math.floor(p.roll() * 3);
-    for (let k = 0; k < n; k++) {
-      p.arm(h, t, { y: 0.874, flex: 1.12 }, 21, 0.95);
-      p.nod.to(t + 0.1, -0.17, 20, 0.6);
-      p.tip.to(t + 0.1, mirror(h) * 0.05, 18, 0.6);
-      p.arm(h, t + 0.16 / p.pace, { y: 0.98, flex: 0.7 }, 16, 0.8);
-      p.nod.to(t + 0.2 / p.pace, -0.02);
-      p.tip.to(t + 0.2 / p.pace, 0);
-      t += p.some(0.3, 0.38) / p.pace;
-    }
-    p.arm(h, t, { x: 0.2, y: 0.95, z: 0.28, flex: 0 }, 12, 0.9);
-    p.nod.to(t, 0);
-    return home(p, h, t + 0.17);
-  },
-  /** On the side of the car, which has done it as much as anybody. */
-  side(p, at, h) {
-    p.arm(h, at, { off: 1, x: 0.19, y: 0.86, z: 0.3, open: 0.9, point: 0, px: 0, py: -1, pz: -0.15, ex: -0.1, ey: 0.7, ez: 0.6, lift: 0.6, flex: 0 }, 12, 0.9);
-    p.turn.to(at, mirror(h) * 0.4, 8, 0.9);
-    p.nod.to(at, -0.16);
-    let t = at + 0.26 / p.pace;
-    const n = 3 + Math.floor(p.roll() * 3);
-    for (let k = 0; k < n; k++) {
-      p.arm(h, t, { x: 0.17, y: 0.668, z: 0.31, flex: 0.1 }, 20, 0.97);
-      p.arm(h, t + 0.15 / p.pace, { y: 0.67 + p.some(0.07, 0.12), flex: -0.18 }, 17, 0.8);
-      t += p.some(0.27, 0.36) / p.pace;
-    }
-    p.arm(h, t - 0.04, { y: 0.88, z: 0.27, lift: 0.3 }, 12, 0.9);
-    p.turn.to(t, 0, 8, 0.9);
-    p.nod.to(t, 0);
-    return home(p, h, t + 0.14);
-  },
-  /** A fist that is shaken, close by and fast. */
-  shake(p, at, h) {
-    p.arm(h, at, { ...FIST, ...COCKED, lift: 0.5 }, 13);
-    let t = at + 0.2 / p.pace;
-    p.arm(h, t, { x: 0.15, y: 0.99, z: 0.25, lift: 0.8 }, 14, 0.75);
-    p.nod.to(t, 0.1);
-    t += 0.2 / p.pace;
-    const n = 7 + Math.floor(p.roll() * 6);
-    for (let k = 0; k < n; k++) {
-      const s = k % 2 ? 1 : -1;
-      const by = p.size * p.some(0.7, 1.15) * (1 - 0.35 * (k / n));
-      p.arm(h, t, { x: 0.15 + s * 0.05 * by, y: 1.0 + s * 0.03 * by, flex: -s * 0.2 }, 27, 0.62);
-      p.nod.to(t + 0.04, 0.08 - s * 0.055 * by, 22, 0.6);
-      t += p.some(0.1, 0.135);
-    }
-    p.nod.to(t, 0);
-    return home(p, h, t + 0.08);
-  },
-  /** Both up, for as long as the car holds itself. */
+  /**
+   * Both up, and no two arms alike: one goes higher and further forward, the other after it, lower and wider. Then they take
+   * turns, pulled down from the elbow and thrown up again, so that they never stand there as a letter V.
+   */
   arms(p, at) {
-    const holds = p.some(1.1, 2.1) * (0.6 + 0.4 * p.size);
+    const holds = p.some(0.9, 1.5) * (0.6 + 0.4 * p.size);
     const t = at + 0.3 / p.pace;
     const flat = p.roll() < 0.4 ? 1 : 0;
+    const lead = p.roll() < 0.5 ? 0 : 1;
     let end = 0;
     for (const h of [0, 1] as const) {
-      const late = h ? 0.05 : 0;
-      p.arm(h, at + late, { ...FIST, ...COCKED, y: 0.79 }, 12);
-      p.arm(h, t + late, { x: 0.06, y: TOP.y - 0.01, z: 0.29, lift: 1, open: flat, px: 0.8, pz: -0.4 }, 17, 0.58);
-      for (let k = 1; k * 0.33 < holds; k++) {
-        const down = k % 2 ? 0.1 : 0;
-        p.arm(h, t + late + k * 0.33 + p.some(0, 0.05), { y: TOP.y - 0.02 - down * p.some(0.7, 1.2), x: 0.07 + down * 0.6, z: 0.29 + p.some(-0.02, 0.04) }, 15, 0.6);
+      const after = h !== lead;
+      const late = after ? 0.16 : 0;
+      const high = after ? { x: 0.07, y: 0.95, z: 0.36 } : { x: 0.1, y: 1.07, z: 0.27 };
+      p.arm(h, at + late, { ...FIST, ...COCKED, y: 0.79 }, 11, 0.95);
+      p.arm(h, t + late, { ...high, lift: after ? 0.6 : 1, open: flat, px: 0.8, pz: -0.4 }, 13, 0.85);
+      for (let k = 1; k * 0.36 < holds; k++) {
+        const down = (k % 2 === 1) !== after ? p.some(0.11, 0.15) : 0;
+        p.arm(h, t + late + k * 0.36, { x: high.x + down * 0.6, y: high.y - down, lift: down ? 0.25 : after ? 0.6 : 1 }, 13, 0.85);
       }
-      end = home(p, h, t + holds + late * 2);
+      end = Math.max(end, home(p, h, t + holds + late));
     }
     p.nod.to(t, 0.26, 11, 0.6);
-    for (let k = 1; k * 0.33 < holds; k++) p.nod.to(t + k * 0.33, k % 2 ? 0.08 : 0.24, 11, 0.7);
+    for (let k = 1; k * 0.36 < holds; k++) p.nod.to(t + k * 0.36, k % 2 ? 0.08 : 0.24, 11, 0.7);
     p.nod.to(t + holds, 0);
-    return end;
-  },
-  /** Applause over the wheel, for whoever is up there on the bank. */
-  claps(p, at, side) {
-    const n = 5 + Math.floor(p.roll() * 4);
-    let t = at + 0.36 / p.pace;
-    for (const h of [0, 1] as const) p.arm(h, at, { ...COCKED, px: 0.1, py: 0, pz: -1, ex: 0.6, ey: -0.5, ez: 0.8, open: 0.85, y: 0.94, x: 0.24, z: 0.17, lift: 0.7 }, 12, 0.9);
-    p.turn.to(at, mirror(side) * 0.38, 7, 0.9);
-    for (let k = 0; k < n; k++) {
-      for (const h of [0, 1] as const) {
-        p.arm(h, t, { z: 0.043, y: 0.965, x: 0.225 }, 24, 1);
-        p.arm(h, t + 0.13, { z: p.some(0.12, 0.17), y: 0.945 }, 17, 0.9);
-      }
-      t += p.some(0.25, 0.31) / p.pace;
-    }
-    p.turn.to(t, 0);
-    let end = 0;
-    for (const h of [0, 1] as const) {
-      p.arm(h, t, { z: 0.2 }, 14, 1);
-      end = home(p, h, t + 0.1 + 0.04 * h);
-    }
-    return end;
-  },
-  /** Both hands to the helmet: it is true, then. */
-  hold(p, at) {
-    const holds = p.some(0.9, 1.7);
-    let end = 0;
-    for (const h of [0, 1] as const) {
-      p.arm(h, at, { ...COCKED, y: 0.86, z: 0.27, open: 0.85, px: -0.1, py: 0, pz: -1, ex: 0.7, ey: -0.2, ez: 0.8, lift: 0.7, flex: 0 }, 11, 0.95);
-      p.arm(h, at + 0.24, { x: 0, y: 0.85, z: 0.178, py: -0.5, flex: 0.5 }, 11, 1);
-      end = home(p, h, at + 0.3 + holds + 0.05 * h);
-    }
-    const n = 2 + Math.floor(p.roll() * 2);
-    for (let k = 0; k < n; k++) p.turn.to(at + 0.5 + (k * holds) / n, k === n - 1 ? 0 : (k % 2 ? 0.16 : -0.16), 9, 0.7);
-    p.nod.to(at + 0.2, -0.14, 9, 0.9);
-    p.nod.to(at + 0.3 + holds, 0.04);
     return end;
   },
   /** At somebody up there: you, and you. */
@@ -284,7 +203,7 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     p.nod.to(t, 0.1);
     const n = 2 + Math.floor(p.roll() * 2);
     for (let k = 0; k < n; k++) {
-      p.arm(h, t, { x: 0.2 - 0.11 * k + p.some(-0.02, 0.02), y: 0.92, z: 0.47, lift: 0.8 }, 17, 0.62);
+      p.arm(h, t, { x: 0.2 - 0.11 * k + p.some(-0.02, 0.02), y: 0.92, z: 0.44, lift: 0.8 }, 14, 0.85);
       t += p.some(0.36, 0.55) / p.pace;
       if (k < n - 1) p.arm(h, t, { x: 0.2, y: 0.9, z: 0.29, lift: 0.5 }, 13, 0.9);
       t += 0.17 / p.pace;
@@ -326,20 +245,19 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     return at + n * 0.36 + 0.1;
   }
 };
-const TWO: readonly Act[] = ['arms', 'claps', 'hold'];
 /** What it begins with, one after another from race to race, and what else there is, each kept for whom it suits. */
-const FIRST: Record<Joy, readonly Act[]> = { [-1]: ['shakes', 'thanks', 'side', 'nods'], 0: ['pump', 'wave', 'thanks', 'side'], 1: ['pump', 'wave', 'side', 'shake'], 2: ['pump', 'arms', 'punch', 'shake'], 3: ['arms', 'hold', 'punch', 'pump'] };
+const FIRST: Record<Joy, readonly Act[]> = { [-1]: ['shakes', 'thanks', 'nods', 'wave'], 0: ['pump', 'wave', 'thanks', 'nods'], 1: ['pump', 'wave', 'one', 'point'], 2: ['pump', 'arms', 'punch', 'wave'], 3: ['arms', 'punch', 'pump', 'one'] };
 const REST: Record<Joy, readonly Act[]> = {
-  [-1]: ['thanks', 'shakes', 'side', 'nods', 'wave'],
-  0: ['wave', 'side', 'nods', 'pump', 'thanks'],
-  1: ['wave', 'side', 'pump', 'point', 'claps', 'lid'],
-  2: ['pump', 'wave', 'one', 'lid', 'side', 'punch', 'shake', 'arms', 'point', 'wave'],
-  3: ['pump', 'arms', 'one', 'lid', 'hold', 'punch', 'shake', 'arms', 'wave', 'side', 'one', 'claps', 'point']
+  [-1]: ['thanks', 'shakes', 'nods', 'wave'],
+  0: ['wave', 'nods', 'pump', 'thanks'],
+  1: ['wave', 'one', 'pump', 'point', 'thanks'],
+  2: ['pump', 'wave', 'one', 'punch', 'arms', 'point', 'wave'],
+  3: ['pump', 'arms', 'one', 'punch', 'arms', 'wave', 'one', 'point']
 };
 type V3 = [number, number, number];
-/** The arm as `createHands` in `gl/cars.ts` draws it: where it hangs from, and where its elbow and its wrist are with the hand on the wheel. */
+/** The arm as `createHands` in `gl/cockpit.ts` draws it, the joints of `scripts/grandprix/arms.py`: where it hangs from, and where its elbow and its wrist are with the hand on the wheel. */
 export const SHOULDER: V3 = [-0.135, 0.545, 0.178];
-const [ELBOW, WRIST]: V3[] = [[0.0698, 0.3838, 0.2044], [0.2765, 0.5428, 0.1795]];
+export const [ELBOW, WRIST]: V3[] = [[0.0698, 0.3838, 0.2044], [0.2765, 0.5428, 0.1795]];
 const RAISED: V3 = [0.055, 0.06, -0.018];
 const apart = (a: V3, b: V3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const [UPPER, FORE] = [apart(SHOULDER, ELBOW), apart(ELBOW, WRIST)];
@@ -354,40 +272,13 @@ const HANGS: V3 = (() => {
 /** Down between the body and the side of the cockpit, where an elbow is out of its way. */
 const INSIDE: V3 = [0.35, -1, -0.75];
 const [root, elbow, hand]: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-/** Fills in the three joints of an arm that is asked to put its elbow that far in, 0 as it was written and 1 altogether. */
-function bend(a: ArmPose, inside: number): void {
-  const at: V3 = hand;
-  [at[0], at[1], at[2]] = [a.x, a.y, a.z];
-  let far = 0;
-  for (let k = 0; k < 3; k++) {
-    at[k] = WRIST[k] + (at[k] - WRIST[k]) * a.off;
-    root[k] = SHOULDER[k] + RAISED[k] * a.lift * a.off;
-    far += (at[k] - root[k]) ** 2;
-  }
-  const long = Math.sqrt(far);
-  far = Math.min(long, (UPPER + FORE) * 0.999);
-  const run = (UPPER * UPPER - FORE * FORE + far * far) / (2 * far);
-  const out = Math.sqrt(Math.max(0, UPPER * UPPER - run * run));
-  let [along, much] = [0, 0];
-  for (let k = 0; k < 3; k++) {
-    const asked = k === 0 ? a.ex : k === 1 ? a.ey : a.ez;
-    elbow[k] = HANGS[k] + (asked + (INSIDE[k] - asked) * inside - HANGS[k]) * a.off;
-    along += (elbow[k] * (at[k] - root[k])) / long;
-  }
-  for (let k = 0; k < 3; k++) {
-    const way = (at[k] - root[k]) / long;
-    elbow[k] -= way * along;
-    much += elbow[k] ** 2;
-    at[k] = root[k] + way * far;
-  }
-  much = Math.sqrt(much);
-  for (let k = 0; k < 3; k++) elbow[k] = root[k] + ((at[k] - root[k]) / far) * run + (elbow[k] / much) * out;
-}
-/** How high the middle of an arm has to be that far out from the middle of the car, for its sleeve to lie on the rim of the cockpit or on the body beside it: measured on the model. */
-const carAt = (z: number): number => (z < 0.195 ? 0 : z < 0.23 ? 0.69 : z < 0.32 ? 0.69 - (z - 0.23) * 1.9 : 0.52);
-/** How far the arm would be in the car's side, metres. */
-function sunk(a: ArmPose, inside: number): number {
-  bend(a, inside);
+const joints = { root, elbow, hand };
+/** An arm is never quite straight: this is as far as a hand gets from its shoulder, which leaves the elbow at 150 degrees. */
+const REACH = (UPPER + FORE) * Math.sin((150 * Math.PI) / 360);
+/** How high the middle of an arm has to be that far out from the middle of the car, for its sleeve to lie on the rim of the cockpit or on the body beside it: measured on the model. The rim rises over two centimetres, not at once, or the elbow would with it. */
+const carAt = (z: number): number => (z < 0.23 ? 0.69 * Math.min(1, Math.max(0, (z - 0.175) / 0.02)) : z < 0.32 ? 0.69 - (z - 0.23) * 1.9 : 0.52);
+/** How far the arm is in the car's side, metres. */
+function sunk(): number {
   let most = 0;
   for (let k = 1; k <= 8; k++) {
     const f = k / 8;
@@ -396,25 +287,62 @@ function sunk(a: ArmPose, inside: number): number {
   }
   return most;
 }
-/** An arm that would go through the side of the cockpit has its elbow drawn in, by no more than it takes. */
-function clears(a: ArmPose): void {
-  if (a.off < 0.02 || sunk(a, 0) <= 0) return;
-  let [low, high] = [0, 1];
-  for (let k = 0; k < 7; k++) {
-    const mid = (low + high) / 2;
-    if (sunk(a, mid) > 0) low = mid;
-    else high = mid;
-  }
-  // One that is held up and out goes over the rim, and is left to.
-  high *= Math.min(1, Math.max(0, 0.6 - 2 * a.ey));
-  a.ex += (INSIDE[0] - a.ex) * high;
-  a.ey += (INSIDE[1] - a.ey) * high;
-  a.ez += (INSIDE[2] - a.ez) * high;
+const [way, asked, tucked, turned]: V3[] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+/** What of `v` is square to the line from shoulder to wrist, one long. */
+function square(v: V3): V3 {
+  const along = v[0] * way[0] + v[1] * way[1] + v[2] * way[2];
+  for (let k = 0; k < 3; k++) v[k] -= way[k] * along;
+  const much = Math.hypot(v[0], v[1], v[2]);
+  for (let k = 0; k < 3; k++) v[k] /= much;
+  return v;
 }
-/** Where the elbow and the wrist of an arm come to be, for whoever wants to measure them. The same two each time. */
-export function jointsOf(a: ArmPose): { root: V3; elbow: V3; hand: V3 } {
-  bend(a, 0);
-  return { root, elbow, hand };
+function place(pole: V3, run: number, out: number): void {
+  for (let k = 0; k < 3; k++) elbow[k] = root[k] + way[k] * run + pole[k] * out;
+}
+/** Over how much of a sinking the elbow is drawn in altogether, metres. Measured over many races: at a third of this the elbow swings about, and at half as much again the arm is in the car's side. */
+const GIVES = 0.14;
+/**
+ * Fills in the three joints of an arm whose wrist is on the wheel at `wheel`. An elbow that would go into the side of the
+ * cockpit is swung round towards the ribs, and by as much as it is deep: swung, since a way half made between two poles can
+ * be no way at all, and reckoned from the pose alone, since a search for the least of it that would do jumped about.
+ */
+function bend(a: ArmPose, wheel: V3, clear: boolean): void {
+  let far = 0;
+  for (let k = 0; k < 3; k++) {
+    const to = k === 0 ? a.x : k === 1 ? a.y : a.z;
+    hand[k] = wheel[k] + (to - wheel[k]) * a.off;
+    root[k] = SHOULDER[k] + RAISED[k] * a.lift * a.off;
+    way[k] = hand[k] - root[k];
+    far += way[k] ** 2;
+  }
+  const long = Math.sqrt(far);
+  far = Math.min(long, REACH);
+  for (let k = 0; k < 3; k++) {
+    way[k] /= long;
+    hand[k] = root[k] + way[k] * far;
+    const e = k === 0 ? a.ex : k === 1 ? a.ey : a.ez;
+    asked[k] = HANGS[k] + (e - HANGS[k]) * a.off;
+    tucked[k] = HANGS[k] + (INSIDE[k] - HANGS[k]) * a.off;
+  }
+  const run = (UPPER * UPPER - FORE * FORE + far * far) / (2 * far);
+  const out = Math.sqrt(Math.max(0, UPPER * UPPER - run * run));
+  place(square(asked), run, out);
+  if (!clear) return;
+  // One that is held up and out goes over the rim, and is left to.
+  const deep = Math.min(1, sunk() / GIVES) * Math.min(1, Math.max(0, 0.6 - 2 * a.ey));
+  if (deep <= 0) return;
+  square(tucked);
+  turned[0] = way[1] * asked[2] - way[2] * asked[1];
+  turned[1] = way[2] * asked[0] - way[0] * asked[2];
+  turned[2] = way[0] * asked[1] - way[1] * asked[0];
+  const swing = Math.atan2(turned[0] * tucked[0] + turned[1] * tucked[1] + turned[2] * tucked[2], asked[0] * tucked[0] + asked[1] * tucked[1] + asked[2] * tucked[2]) * deep * deep * (3 - 2 * deep);
+  for (let k = 0; k < 3; k++) asked[k] = asked[k] * Math.cos(swing) + turned[k] * Math.sin(swing);
+  place(asked, run, out);
+}
+/** Where the shoulder, elbow and wrist of an arm come to be, each in its own terms of out from the middle, with the wrist on the wheel at `wheel`: for `gl/cockpit.ts` to draw, and whoever wants to measure. The same three each time. */
+export function jointsOf(a: ArmPose, wheel: V3 = WRIST, clear = true): { root: V3; elbow: V3; hand: V3 } {
+  bend(a, wheel, clear);
+  return joints;
 }
 /** For how many seconds it is written down. */
 const LASTS = 32;
@@ -424,9 +352,9 @@ const PACE: Record<Joy, number> = { [-1]: 0.62, 0: 0.8, 1: 0.84, 2: 1, 3: 1.1 };
 const RESTS: Record<Joy, number> = { [-1]: 2.4, 0: 1.9, 1: 1.6, 2: 0.9, 3: 0.6 };
 /** What the road is like, for whoever has it before them: when the car needs no hand on the wheel, and whom there is to wave at, on which side, all in seconds from the first of it. */
 export interface Road { free?: readonly (readonly [number, number])[]; whom?: readonly { from: number; to: number; side: 1 | -1 }[] }
-/** The longest of what takes both hands, and of raising them; and those that are for somebody. */
-const [LONG, UPHELD] = [2.9, 2.1];
-const FOR: readonly Act[] = ['wave', 'point', 'claps', 'thanks'];
+/** The longest that both arms are up for, which is all that takes both hands; and those that are for somebody. */
+const UPHELD = 2.1;
+const FOR: readonly Act[] = ['wave', 'point', 'thanks'];
 
 /** `nth` is how many there have been before it: two in a row never begin alike. `stands` is the side of the road that most of the people are on, and `first` what it begins with. */
 export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 = 0, first: readonly Act[] = [FIRST[joy][nth % FIRST[joy].length]], { free, whom = [] }: Road = {}): Glad {
@@ -445,18 +373,18 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
   let deck: Act[] = [...first];
   let was: Act | '' = '';
   /** Whether both hands can be off from then on, all through it. */
-  const lets = (at: number, long = LONG): boolean => !free || free.some(([a, b]) => at >= a && at + long / pen.pace <= b);
-  /** Nothing twice running, nor both hands off the wheel twice, nor at all where it has to be held. */
-  const fits = (a: Act): boolean => a !== was && !(TWO.includes(a) && (TWO.includes(was as Act) || !lets(t, a === 'arms' ? UPHELD : LONG)));
+  const lets = (at: number): boolean => !free || free.some(([a, b]) => at >= a && at + UPHELD / pen.pace <= b);
+  /** Nothing twice running, nor both hands off the wheel where it has to be held. */
+  const fits = (a: Act): boolean => a !== was && !(a === 'arms' && !lets(t));
   /** What takes both hands is what a win is remembered by: there is one early on, wherever the road lets go of the wheel for long enough. */
   let owed = free ? Math.max(0, joy - 1) : 0;
   while (t < LASTS) {
     let n = -1;
-    if (owed && acts.length && !TWO.includes(was as Act)) {
+    if (owed && acts.length && was !== 'arms') {
       // One that is about to come is waited for.
       t = free!.find(([a, b]) => a > t && a < t + 1.3 && b - a >= UPHELD / pen.pace)?.[0] ?? t;
-      if (lets(t)) n = deck.findIndex(a => TWO.includes(a));
-      if (n < 0 && lets(t, UPHELD)) n = deck.push(lets(t) && roll() < 0.4 ? 'hold' : 'arms') - 1;
+      if (lets(t)) n = deck.indexOf('arms');
+      if (n < 0 && lets(t)) n = deck.push('arms') - 1;
     }
     if (n < 0) n = deck.findIndex(fits);
     while (n < 0) {
@@ -464,19 +392,19 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
       n = deck.findIndex(fits);
     }
     const what: Act = deck.splice(n, 1)[0];
-    if (owed && TWO.includes(what)) owed--;
+    if (owed && what === 'arms') owed--;
     const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;
     if (to) hand = to.side > 0 ? 1 : 0;
     else if (what === 'wave' && stands && roll() < 0.8) hand = stands > 0 ? 1 : 0;
     else if (acts.length && roll() < 0.68) hand = hand ? 0 : 1;
     const from = t;
     t = ACTS[what](pen, t, hand);
-    acts.push({ what, at: from, to: t, hand: TWO.includes(what) ? 2 : hand });
+    acts.push({ what, at: from, to: t, hand: what === 'arms' ? 2 : hand });
     was = what;
     // A rest, with something for the head to do in it: looking about, a nod to himself, a shake of it.
     let rest = pen.some(0.25, 0.9) * RESTS[joy];
     // Not if it lasts until the road has no more room for both hands.
-    if (owed && !TWO.includes(what) && !lets(t + rest, UPHELD) && lets(t + 0.1, UPHELD)) rest = 0.1;
+    if (owed && what !== 'arms' && !lets(t + rest) && lets(t + 0.1)) rest = 0.1;
     if (rest > 0.45) {
       if (roll() < 0.4) for (let k = 0; k < 3; k++) pen.nod.to(t + k * 0.2, k % 2 ? 0.03 : -0.13, 13, 0.75);
       else if (roll() < 0.5) for (let k = 0; k < 4; k++) pen.turn.to(t + k * 0.17, k === 3 ? 0 : k % 2 ? 0.2 : -0.2, 11, 0.8);
@@ -485,22 +413,16 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
     }
     t += rest;
   }
-  const pose: GladPose = { arms: [{ ...FREE }, { ...FREE }], turn: 0, nod: 0, tip: 0 };
+  const pose: GladPose = { arms: [{ ...FREE }, { ...FREE }], turn: 0, nod: 0, tip: 0, clear: true };
   /** When both are off the wheel, and which of them stays on it where the car has to be steered. */
   const both = acts.filter(a => a.hand === 2);
   return {
     acts, pose,
     at(now, free) {
       for (let h = 0; h < 2; h++) for (const k of PARTS) pose.arms[h][k] = lines[h][k].at(now);
-      for (const a of both) if (now >= a.at && now < a.to) {
-        pose.arms[0].off *= free;
-        // Arms up are still a cheer with one of them; a clap or a held head is nothing with half of it, and both go home.
-        if (a.what !== 'arms') pose.arms[1].off *= free;
-      }
-      for (const a of pose.arms) {
-        a.off = Math.min(1, Math.max(0, a.off));
-        clears(a);
-      }
+      // Where the car has to be steered one hand goes home: arms up are still a cheer with the other.
+      for (const a of both) if (now >= a.at && now < a.to) pose.arms[0].off *= free;
+      for (const a of pose.arms) a.off = Math.min(1, Math.max(0, a.off));
       pose.turn = pen.turn.at(now);
       pose.nod = pen.nod.at(now);
       pose.tip = pen.tip.at(now);

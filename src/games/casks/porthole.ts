@@ -1,8 +1,10 @@
 /** What comes out of the galley's porthole while he has his back to it: an arm that has been waiting seventy years to dry something. */
-import { oval, poly, slab, stroke, type Ctx } from './brush';
-import { FERRAN_PAINT } from './elders';
+import { oval, poly, slab, type Ctx } from './brush';
+import { COAT, PEWTER, shine } from './elders';
+import { Sheet, type Picture } from './figure';
+import { arm, type Grip, type Spot } from './limbs';
 import type { LineKey } from './lines/en';
-import { inked } from './pixels';
+import { inked, PIXEL, stamp } from './pixels';
 
 /** The middle of it, as the ship has it. */
 const PORT = [622, 192] as const;
@@ -30,6 +32,9 @@ export function reachAt(line: LineKey | null, age: number, still: boolean, table
   return gone >= 1 ? { hand: inside, mug: table, rubs: false, held: false } : { hand: gone ? between(table, inside, gone) : between(dries, table, back), mug: gone ? table : between(dries, table, back), rubs: false, held: !gone };
 }
 
+/** Whether any of it is out, or only as far as the porthole itself. */
+export const isOut = ([x, y]: At): boolean => Math.hypot(x - PORT[0], y - PORT[1]) >= 24;
+
 /** Her cup, with nothing in it and nothing to come out of it. */
 export function drawCup(ctx: Ctx, [x, y]: At, clean: boolean): void {
   slab(ctx, '#2c2440', x - 9, y - 17, 18, 18, 2);
@@ -45,46 +50,36 @@ export function drawCup(ctx: Ctx, [x, y]: At, clean: boolean): void {
 }
 
 const css = (c: readonly number[]): string => `rgb(${c.map(Math.round).join()})`;
-const [LIGHT, MID, DARK, DEEP] = ['K', 'c', 'j', 'f'].map(k => css(FERRAN_PAINT[k] as readonly number[]));
-const [PALE, SKIN, SHADE] = ['n', 'S', 'd'].map(k => css(FERRAN_PAINT[k] as readonly number[]));
-
-/** A sleeve of his good suit from the porthole to wherever the hand is, and the hand. */
-function arm(c: Ctx, [hx, hy]: At, round: boolean): void {
-  const [px, py] = PORT;
-  const [dx, dy] = [hx - px, hy - py];
-  const far = Math.hypot(dx, dy);
-  if (far < 24) return;
-  const [ux, uy] = [dx / far, dy / far];
-  // It gives a little in the middle, being only air.
-  const mid: At = [px + dx * 0.5, py + dy * 0.5 - 8];
-  const wrist: At = [hx - ux * 14, hy - uy * 14];
-  const start: At = [px + ux * 6, py + uy * 6];
-  stroke(c, DEEP, 20, ...start, ...mid, ...wrist);
-  stroke(c, DARK, 17, ...start, ...mid, ...wrist);
-  stroke(c, MID, 13, start[0], start[1] - 1, mid[0], mid[1] - 1, wrist[0], wrist[1] - 1);
-  stroke(c, LIGHT, 4, start[0], start[1] - 5, mid[0], mid[1] - 5, wrist[0], wrist[1] - 5);
-  // A cuff with a button on it.
-  stroke(c, '#ffffff', 15, wrist[0], wrist[1], wrist[0] + ux * 4, wrist[1] + uy * 4);
-  slab(c, DEEP, wrist[0] - ux * 7, wrist[1] + 2, 3, 3);
-  poly(c, SHADE, hx - 11, hy - 8, hx + 8, hy - 9, hx + 11, hy + 5, hx - 6, hy + 9);
-  poly(c, SKIN, hx - 9, hy - 7, hx + 7, hy - 8, hx + 9, hy + 3, hx - 5, hy + 7);
-  for (const i of [0, 1, 2]) {
-    slab(c, SHADE, hx - 15 - (round ? 0 : 4), hy - 8 + i * 5, 11 + (round ? 0 : 4), 5, 2);
-    slab(c, PALE, hx - 14 - (round ? 0 : 4), hy - 8 + i * 5, 9 + (round ? 0 : 4), 3);
-  }
+const [DARK, PALE] = [COAT[2], PEWTER[1]].map(css);
+const limbs = new Map<string, Picture>();
+/** A sleeve of his good suit from the porthole to wherever the hand is, with an elbow to it, which drops, and a cuff that has been in the sink. */
+function sleeve(hx: number, hy: number, grip: Grip): Picture {
+  const name = `${hx} ${hy} ${grip}`;
+  const had = limbs.get(name);
+  if (had) return had;
+  if (limbs.size > 48) limbs.clear();
+  const [dx, dy] = [(PORT[0] - hx) / PIXEL, (hy - PORT[1]) / PIXEL];
+  const sheet = new Sheet(-1, 180, 90);
+  const elbow: Spot = [Math.round(dx * 0.52), Math.round(-50 + Math.max(dy * 0.5 + 9, dy - 4))];
+  arm(sheet, { from: [2, -50], elbow, hand: [Math.round(dx), Math.round(-50 + dy)], sleeve: COAT, skin: PEWTER, w: 9, bare: 6, trim: PEWTER[0], grip, size: 2 });
+  const all = shine(sheet, sheet.finish());
+  limbs.set(name, all);
+  return all;
+}
+function put(ctx: Ctx, all: Picture): void {
+  stamp(ctx, all.canvas, PORT[0], PORT[1] + 50 * PIXEL, all.ox, all.oy);
 }
 
-/** The one with the towel, which has been a good towel since the pub. */
-function towel(c: Ctx, x: number, y: number, ox: number, oy: number): void {
-  const [px, py] = [PORT[0] - ox, PORT[1] - oy];
-  stroke(c, DEEP, 17, px - 4, py + 4, x + 38, y + 6, x + 14, y + 2);
-  stroke(c, MID, 13, px - 4, py + 4, x + 38, y + 8, x + 14, y + 2);
-  stroke(c, LIGHT, 4, px - 4, py, x + 38, y + 3, x + 14, y - 2);
-  poly(c, '#d8c9b8', x - 12, y - 10, x + 12, y - 9, x + 14, y + 26, x + 6, y + 22, x - 1, y + 28, x - 8, y + 22, x - 13, y + 25);
-  poly(c, '#fff6e0', x - 12, y - 10, x + 6, y - 9, x + 5, y + 20, x - 1, y + 25, x - 8, y + 20, x - 13, y + 23);
-  for (const j of [0, 15]) poly(c, '#d9443f', x - 12, y - 4 + j, x + 12, y - 3 + j, x + 13, y + j + 1, x - 12, y + j);
-  poly(c, SKIN, x - 2, y - 12, x + 14, y - 10, x + 15, y + 2, x, y + 2);
-  for (const i of [0, 1, 2]) slab(c, PALE, x - 4, y - 11 + i * 5, 9, 3);
+/** The towel, which has been a good towel since the pub, over the hand that rubs. */
+function towel(c: Ctx, x: number, y: number): void {
+  poly(c, '#3a2a48', x - 16, y - 8, x + 4, y - 12, x + 16, y - 6, x + 18, y + 22, x + 8, y + 18, x + 2, y + 30, x - 8, y + 22, x - 16, y + 26);
+  poly(c, '#fff6e0', x - 14, y - 6, x + 4, y - 10, x + 14, y - 5, x + 15, y + 18, x + 8, y + 15, x + 2, y + 26, x - 7, y + 19, x - 14, y + 23);
+  poly(c, '#d0bfb4', x + 6, y - 9, x + 14, y - 5, x + 15, y + 18, x + 8, y + 15, x + 4, y + 22);
+  for (const j of [0, 14]) poly(c, '#d9443f', x - 14, y + j, x + 4, y - 4 + j, x + 14, y + 1 + j, x + 14, y + 5 + j, x + 4, y + j, x - 14, y + 4 + j);
+  for (const [dx, dy] of [[-8, -9], [-2, -12], [4, -13], [10, -10]]) {
+    slab(c, DARK, x + dx - 1, y + dy - 1, 6, 10);
+    slab(c, PALE, x + dx, y + dy, 4, 8);
+  }
 }
 
 /** All of it. What is behind it can be seen through it, except the cup. */
@@ -108,12 +103,15 @@ export function drawPorthole(ctx: Ctx, line: LineKey | null, age: number, still:
   oval(ctx, '#ffe7a0', PORT[0], PORT[1], 6);
   ctx.save();
   ctx.globalAlpha = 0.84;
-  inked(ctx, 'porthole arm', at.hand[0] * 1000 + at.hand[1], 0, 0, [0, 0, 640, 300], c => arm(c, at.hand, at.held));
+  if (isOut(at.hand)) put(ctx, sleeve(...at.hand, at.held ? 'fist' : 'open'));
   ctx.restore();
   if (at.held) drawCup(ctx, [at.mug[0] - 12, at.mug[1] + 8], age > 3 && age < 3.6);
   if (!at.rubs) return;
   ctx.save();
+  // The other one comes round the front with it.
   ctx.globalAlpha = 0.9;
-  inked(ctx, 'porthole rub', 0, at.mug[0] + 8 + rub, at.mug[1] - 4, [40, 40, 90, 60], c => towel(c, 0, 0, at.mug[0] + 8, at.mug[1] - 4));
+  put(ctx, sleeve(at.mug[0] + 10 + rub, at.mug[1] + 10, 'flat'));
+  ctx.globalAlpha = 1;
+  inked(ctx, 'porthole rub', 0, at.mug[0] + 8 + rub, at.mug[1] + 6, [22, 18, 24, 34], c => towel(c, 0, 0));
   ctx.restore();
 }

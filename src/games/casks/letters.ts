@@ -14,7 +14,7 @@ const GLYPHS: Record<string, string> = {
 };
 /** An I with an accent on it is drawn whole, and no taller than it has to be, so that three lines of it fit on a cask. */
 const WHOLE: Record<string, string> = { Í: '.# .. #. #. #. #.', Ì: '#. .. .# .# .# .#', Ï: '#.# ... .#. .#. .#. .#.' };
-const MARKS: Record<string, string> = { '\u0301': '..# .#.', '\u0300': '#.. .#.', '\u0308': '... #.#', '\u0303': '.## ##.' };
+const MARKS: Record<string, string> = { '\u0301': '..# .#.', '\u0300': '#.. .#.', '\u0308': '... #.#', '\u0303': '.#.# #.#.' };
 /** What hangs from the foot of a letter. */
 const TAIL: Record<string, string> = { '\u0327': '.# #.' };
 

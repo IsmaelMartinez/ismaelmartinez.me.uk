@@ -8,7 +8,7 @@ import { ramp, rgb, Sheet, type Moment, type Paint, type Picture, type Ramp, tow
 import { arm, crease, facet, farOf, hand, leg, shoe, tonesOf, type Grip, type Spot } from './limbs';
 import { glow, inked, oval, poly, slab, stroke, type Ctx } from './pixels';
 import { words } from './brush';
-import { picture } from './tones';
+import { picture, steam } from './tones';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 type Paints = Readonly<Record<string, Paint>>;
@@ -369,6 +369,7 @@ export const LACE = rgb('#e6dcec');
 export const MORAG_SKIN = toned('#f8d8bc', '#e2b195', '#a5685c');
 export const MORAG_FAR = farOf(MORAG_SKIN);
 const SILVER = ramp('#c4cdd3', '#7f8a96');
+const BROTH = [rgb('#ffb45c'), rgb('#e08230')] as const;
 
 export function avia(m: Moment): Picture {
   const sheet = new Sheet(m.face, 132, 104);
@@ -384,13 +385,19 @@ export function avia(m: Moment): Picture {
     const [silver, , , dull] = tonesOf(SILVER);
     reach(false, [17, up + 16], [25, y + 3]);
     sheet.next();
-    facet(sheet, SILVER[1], 23, y + 7, 25, y + 8, 39, y - 13, 37, y - 14);
-    crease(sheet, silver, 23, y + 6, 37, y - 14);
+    // A hook to hang it by, a handle to one edge of the bowl, and what is in it.
+    crease(sheet, dull, 21, y + 11, 23, y + 9);
+    facet(sheet, SILVER[1], 23, y + 8, 25, y + 9, 35, y - 15, 33, y - 16);
+    crease(sheet, silver, 23, y + 7, 33, y - 16);
     sheet.next();
-    facet(sheet, SILVER[1], 35, y - 16, 48, y - 16, 47, y - 12, 44, y - 9, 39, y - 9, 36, y - 12);
-    facet(sheet, silver, 35, y - 16, 40, y - 16, 40, y - 10, 38, y - 10, 36, y - 12);
-    facet(sheet, dull, 44, y - 14, 48, y - 14, 47, y - 12, 44, y - 9, 41, y - 9);
-    sheet.box(35, y - 16, 13, 1, silver);
+    [[33, 14], [33, 14], [34, 12], [34, 12], [35, 10], [37, 6]].forEach(([l, w], j) => {
+      sheet.box(l, y - 15 + j, w, 1, SILVER[1]);
+      sheet.box(l, y - 15 + j, 3, 1, silver);
+      sheet.box(l + w - 4, y - 15 + j, 4, 1, dull);
+    });
+    sheet.box(35, y - 17, 10, 1, BROTH[0]);
+    sheet.box(33, y - 16, 14, 1, BROTH[1]);
+    sheet.box(43, y - 15, 2, 3, BROTH[1]);
     hand(sheet, MORAG_FAR, 25, y + 3, 'fist', 2);
   } else reach(false, [16, up + 16], [14, up + 23], 'fist');
   draw(sheet, AVIA_PAINT, rowsOf(AVIA_TRUNK), -17, up);
@@ -806,12 +813,7 @@ export function feast(ctx: Ctx, clock: number, expected = false): void {
     slab(c, '#d9532a', 16, -32, 6, 2);
     slab(c, '#5f9a4a', -4, -28, 6, 2);
   });
-  // Steam, which goes by getting smaller.
-  for (let i = 0; i < 4; i++) {
-    const k = (clock * 0.3 + i / 4) % 1;
-    const r = 7 * Math.sin(Math.min(1, k * 1.6 + 0.25) * Math.PI * 0.5) * (1 - k);
-    if (r > 1) oval(ctx, 'rgba(255,238,220,0.34)', 388 + i * 9 + Math.sin(clock * 1.6 + i * 2 + k * 5) * 5, 198 - k * 60, r + 2, r + 1);
-  }
+  steam(ctx, 402, 198, clock || 0.4);
   for (const x of [196, expected ? 536 : 556]) candle(ctx, x, 240, clock);
   if (expected) inked(ctx, 'laid', 0, 580, 242, [30, 34, 30, 4], c => {
     // A napkin folded into a boat, and what he always leaves.

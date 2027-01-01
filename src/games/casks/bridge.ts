@@ -176,12 +176,14 @@ export function flyting(s: Story): Beat[] {
   ];
 }
 
+/** He is to say halt, and has only the one person to say it to. */
+const HALTS = ['ram.hello', 'ram.hello2', 'ram.hello3'] as const;
 /** Once they have made it up he is glad of anybody, and out of practice. */
 export function mild(s: Story): Beat[] {
   const sign = named(s);
   if (sign.length) return [...sign, talk('ramon')];
   const open = topics(s, 'ramon').some(id => id !== 'bout');
-  return [...say('troll', open ? 'ram.hello' : !s.flags.scarf ? 'idle.ramon' : s.turn % 2 ? 'idle.ramon2' : 'ram.rusty'), talk('ramon')];
+  return [...say('troll', open ? HALTS[times(s, 'friendly') % HALTS.length] : !s.flags.scarf ? 'idle.ramon' : s.turn % 2 ? 'idle.ramon2' : 'ram.rusty'), talk('ramon')];
 }
 
 /** What he opens and closes with when it is only for fun: whatever is new with either of them, once, the latest of it first, and otherwise one of these by turns. */

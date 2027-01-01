@@ -319,7 +319,7 @@ describe('the sound', () => {
     const cues: Record<Cue, 'heard' | 'silent'> = {
       weather: 'heard', take: 'heard', steak: 'heard', cauliflower: 'heard', drop: 'heard', door: 'heard', hum: 'heard', moo: 'heard', ring: 'heard', plates: 'heard', bill: 'heard', gasp: 'heard', bray: 'heard', cheer: 'heard',
       short: 'heard', throw: 'heard', pancetta: 'heard', meanwhile: 'heard', back: 'heard', night: 'heard', now: 'heard', moon: 'heard', interval: 'heard', dunk: 'heard', bleat: 'heard', hook: 'heard', wake: 'heard', choir: 'heard',
-      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', caught: 'heard', putDown: 'silent', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', rise: 'silent', follow: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent'
+      eat: 'heard', wash: 'heard', bell: 'heard', sail: 'heard', climb: 'heard', caught: 'heard', putDown: 'silent', swig: 'heard', pack: 'heard', hush: 'silent', cross: 'silent', shows: 'silent', sit: 'silent', rise: 'silent', follow: 'silent', place: 'silent', end: 'silent', leaves: 'silent', catch: 'silent', hat: 'silent', stand: 'silent', dance: 'silent', seats: 'silent'
     };
     for (const weather of WEATHERS) {
       for (const cue of Object.keys(cues) as Cue[]) {

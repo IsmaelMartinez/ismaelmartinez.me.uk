@@ -65,7 +65,7 @@ function turns(s: Story, next: Story['weather'], then: Beat[]): Beat[] {
   else if (PASSERS[count]) beats.push(...say('title', PASSERS[count]));
   else if (next === 'rain' && count > 12 && !asked(s, 'named')) beats.push(...say('title', 'moan.named'), ...paco('moan.thanks'), ask('named'));
   if (next === 'rain' && s.place === 'beach' && !s.flags.cowGone) {
-    beats.push(cue('moo'), ...say('cow', 'cow.leaves'), cue('leaves'), flag('cowGone'), ...paco('cow.gone'));
+    beats.push(cue('moo'), cue('leaves'), ...say('cow', 'cow.leaves'), flag('cowGone'), ...paco('cow.gone'));
   }
   if (next === 'rain' && s.place === 'harbour') beats.push(...court(s));
   beats.push(...blown(s, s.place, next));
@@ -185,7 +185,7 @@ export function meanwhile(s: Story, ...beats: Beat[]): Beat[] {
 
 export function pub(s: Story): Beat[] {
   if (!s.flags.quest) return paco('door.why');
-  if (!has(s, 'boot')) return s.weather === 'fog' ? [...paco('door.fog'), ...say('dolors', 'door.hear')] : [...paco('door.rule', 'door.shoe'), ask('rule')];
+  if (!has(s, 'boot')) return s.weather === 'fog' ? [...paco('door.fog'), ...say('dolors', 'door.hear')] : asked(s, 'rule') ? paco('door.again') : [...paco('door.rule', 'door.shoe'), ask('rule')];
   if (s.flags.sawPub) return [cue('door'), ...goTo(s, 'pub')];
   return [
     // The notice is what the joke is about, whichever way round he comes to it.
@@ -201,8 +201,6 @@ export function pub(s: Story): Beat[] {
     ...say('crowd', 'pub.hum'),
     ...say('lawyer', 'pub.lawyer'),
     ...say('dolors', 'pub.dolors'),
-    ...paco('pub.who'),
-    ...say('dolors', 'pub.sink'),
     // He is met here by everybody, since he turns up again where nobody can place him.
     ...say('title', 'pub.arm'), ...paco('pub.arm2'), ...say('dolors', 'pub.arm3')
   ];

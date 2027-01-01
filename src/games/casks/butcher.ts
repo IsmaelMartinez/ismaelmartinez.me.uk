@@ -100,12 +100,21 @@ export function aired(s: Story, next: Story['weather']): Beat[] {
   ];
 }
 
+/** Whoever may be pointed at, and how many of them he has to point at himself. */
+const SUSPECTS = ['hamish', 'dolors', 'granny', 'lawyer', 'quim'] as const;
+const POINTS = 3;
 /** He points at somebody, and it is not them. In the end he asks all of them at once. */
-export function others(id: string): Beat[] {
+export function others(s: Story, id: string): Beat[] {
   const put = [...paco(`ask.others.${id}` as LineKey), ask(`others.${id}`)];
-  if (id !== 'all') return [...put, ...say(id === 'quim' ? 'title' : (id as Speaker), `tell.others.${id}` as LineKey)];
+  const says = (who: string): Beat[] => say(who === 'quim' ? 'title' : (who as Speaker), `tell.others.${who}` as LineKey);
+  if (id !== 'all') {
+    const left = SUSPECTS.filter(who => who !== id && !asked(s, `others.${who}`));
+    // By the third everybody knows what is coming, and whoever is left does not wait to be pointed at.
+    const rest = left.length > SUSPECTS.length - POINTS ? [] : left.flatMap(who => [...says(who), ask(`others.${who}`)]);
+    return [...put, ...says(id), ...rest];
+  }
   return [
-    ...put, talk(null), ...say('title', 'air.look'),
+    ...put, talk(null),
     ...say('dolors', 'air.one'), ...say('title', 'air.glass'), ...say('hamish', 'air.stood'), ...say('quim', 'air.bill'),
     cue('bell'), ...say('nuria', 'air.shop'), ...paco('air.butcher'), ...say('carme', 'air.am', 'air.asked', 'air.friday'), ...paco('air.where'), ...say('carme', 'air.dog'), ...say('nuria', 'air.meant'),
     ...say('carme', 'air.yours'), ...say('quim', 'air.pays'), cue('gasp'), ...say('title', 'air.faints'),
@@ -154,7 +163,7 @@ export function carve(s: Story, id: string): Beat[] {
     ...put, talk(null), ...say('title', 'cut.plate', 'cut.knife', 'cut.thin'), cue('eat'), ...say('hamish', 'cut.hamish'), ...say('dolors', 'cut.dolors'), ...say('fisher', 'cut.fisher'), ...say('lawyer', 'cut.lawyer'),
     ...say('title', 'crumb.one'), cue('choir'), ...paco('crumb.hello'), ...say('quim', 'crumb.quim'), ...say('granny', 'crumb.granny'), ...say('title', 'crumb.choir'),
     ...paco('crumb.goon'), ...say('nuria', 'crumb.did'), ...paco('crumb.smelled'), ...say('dolors', 'crumb.sit'), ...paco('crumb.minute'),
-    ...say('title', 'crumb.look'), ...paco('crumb.get'), ...say('crowd', 'crumb.no'), ...say('title', 'crumb.sits'), ...paco('crumb.bread'),
+    ...paco('crumb.get'), ...say('crowd', 'crumb.no'), ...say('title', 'crumb.sits'), ...paco('crumb.bread'),
     ...say('nuria', 'crumb.half'), ...paco('crumb.who'), ...say('nuria', 'crumb.you'),
     ...say('carme', 'tue.open'), ...say('crowd', 'tue.crowd'), cue('cheer'), ...say('captain', 'tue.ten'), ...paco('tue.tide'), ...say('captain', 'tue.queue'),
     flag('against'), cue('door'), change(x => void (x.place = 'square'), 'place')
@@ -163,7 +172,7 @@ export function carve(s: Story, id: string): Beat[] {
 
 function steak(s: Story, verb: Verb): Beat[] {
   if (s.flags.aired) {
-    if (!s.flags.vegFed) return paco(verb === 'look' ? 'look.steakParty' : 'steak.first');
+    if (!s.flags.vegFed) return paco(verb === 'look' ? 'look.steakParty' : verb === 'talk' ? 'steak.tell' : verb === 'moan' ? 'steak.wait' : verb === 'take' ? 'steak.reach' : 'steak.first');
     return verb === 'look' || verb === 'use' || verb === 'take' ? [...paco('steak.now'), talk('steak')] : paco('steak.tell');
   }
   switch (verb) {
@@ -175,6 +184,9 @@ function steak(s: Story, verb: Verb): Beat[] {
     default: return paco('steak.give');
   }
 }
+
+/** Two things to be said of it, turn and turn about. */
+const twice = (s: Story, one: LineKey, two: LineKey): Beat[] => [...paco(times(s, one) % 2 ? two : one), again(one)];
 
 /** In the dark there is nobody there, and there are three hundred and ten of them. */
 const dark = (s: Story): Beat[] => {
@@ -192,7 +204,10 @@ export function butcher(s: Story, verb: Verb, spot: Spot, item?: Item): Beat[] |
     if (spot === 'street' && verb === 'use' && !item) return [cue('door'), ...goTo(s, 'square')];
     if (spot === 'carme') return verb === 'look' ? paco('look.carmeAfter') : say('carme', oneOf(s, done ? 'carme.list' : 'carme.airing', 'carme.dog'));
     if (spot === 'hams' && verb === 'look') return paco('look.hamsAfter');
-    if ((spot === 'scales' || spot === 'block') && verb === 'look') return paco(`look.${spot}After`);
+    if (spot === 'block' && verb === 'look') return paco('look.blockAfter');
+    // It has had something to do, and it is not what it was.
+    if (spot === 'scales' && item !== 'empty' && item !== 'full') return item || verb === 'give' ? paco('scales.anyAfter') : verb === 'look' ? twice(s, 'look.scalesAfter', 'look2.scalesAfter') : paco(`${verb}.scalesAfter`);
+    if (spot === 'street' && verb === 'look') return twice(s, 'look.streetAfter', 'look2.streetAfter');
     if (spot === 'hams' && verb === 'use') return paco('use.hamsAfter');
     if (spot === 'slate' && verb === 'look') return paco(done ? 'look.slateWeek' : 'look.slateAfter');
   } else if (light) {

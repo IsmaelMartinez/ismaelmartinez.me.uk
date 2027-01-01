@@ -81,6 +81,11 @@ const knitted = (rows: string[]): string[] => rows.map((row, j) => [...row].map(
  * the rest as in him
  */
 const REMEI_HEAD = `
+  .....ooooooooooo.....
+  ...oo...........oo...
+  ..yYy...........yYy..
+  ....yYYYYYYYYYYYy....
+  .....................
   ....HH......hh.......
   ..HHHhh..HHhhD.......
   ...HHHhhhhhhhhee.....
@@ -88,10 +93,10 @@ const REMEI_HEAD = `
   HHhhhDDhhhhhheEEehh..
   .HhhDDhhhhHHhhheehhD.
   .HhDhhhHHHhhhhDDhhDDD
-  HHhhhYYYYYYYYYYYhhhD.
-  .hhYYyyyyyyyyyyyYYhD.
-  .hhYyhhhDDDDhhhhyyhDD
-  .hDhyyyyyyyyyyyyyhhD.
+  HHhhDhhhHHhhhhhDhhhD.
+  .hhhDhhHHhhhhhDDhhhD.
+  .hhDDhhhhhhDhhhDDhhDD
+  .hDhhhDhhhDDDhhhDhhD.
   HHhhDhDSSSSSSSDhDhhD.
   .hhDhDSbbSSSSbbDDhhDD
   ..hhDDSSSSSSSSSSDhDD.
@@ -137,7 +142,7 @@ const GORDON_PAINT = paints({
   V: '#fffaf0', v: '#cfc6d2', o: '#a86250', J: '#8fb0cc', j: '#f3ecdc'
 });
 const REMEI_PAINT = paints({
-  H: '#b9a7a8', h: '#8c7680', D: '#5a4858', e: '#cfe4ea', E: '#93b4c4', Y: '#fff0a0', y: '#e8b440', S: '#f6d6c2', s: '#deb09e', d: '#b0808a', n: '#ffc0ae', b: '#6a5260', l: '#d0a0a2', w: '#fff8f4', k: '#2a1c30', u: '#a884a8', p: '#eab0a4', m: '#96505a', M: '#5c1828', T: '#d66262',
+  H: '#b9a7a8', h: '#8c7680', D: '#5a4858', e: '#cfe4ea', E: '#93b4c4', Y: '#fff0a0', y: '#e8b440', o: '#a8742c', S: '#f6d6c2', s: '#deb09e', d: '#b0808a', n: '#ffc0ae', b: '#6a5260', l: '#d0a0a2', w: '#fff8f4', k: '#2a1c30', u: '#a884a8', p: '#eab0a4', m: '#96505a', M: '#5c1828', T: '#d66262',
   L: '#fffaf0', N: '#cfe0ea', q: '#7d92b4'
 });
 /** Her nightdress and her nose have a letter in common, and so have her teeth and the egg. */
@@ -180,18 +185,18 @@ type Reach = readonly [elbowX: number, elbowY: number, x: number, y: number, han
 type Mien = 'plain' | 'pained' | 'wide' | 'meek' | 'glad';
 interface Pose { near: Reach; far: Reach; head?: readonly [number, number]; mien?: Mien; /** Which hand has the bottle, his or anybody's. */ bottle?: 'near' | 'far'; wings?: number }
 export const POSES: Readonly<Record<Attitude, Pose>> = {
-  sits: { near: [-2, 6, 4, 10, 'flat'], far: [3, 5, 7, 8, 'fist'], bottle: 'far' },
+  sits: { near: [-5, 6, 3, 9, 'flat'], far: [6, 6, 11, 2, 'fist'], bottle: 'far' },
   // Both hands, in case it comes off.
   head: { near: [-7, -2, -4, -11, 'flat'], far: [7, -2, 5, -11, 'flat'], head: [0, 2], mien: 'pained' },
   shout: { near: [-7, -2, -11, -9, 'open'], far: [6, -3, 11, -10, 'open'], head: [0, -1], mien: 'wide', wings: 0.7 },
   drinks: { near: [-2, 6, 4, 10, 'flat'], far: [8, 2, 8, -5, 'fist'], head: [-2, 0], mien: 'pained' },
   point: { near: [9, 4, 20, 1, 'point'], far: [2, 6, 2, 10, 'fist'], bottle: 'far' },
   palm: { near: [-6, 4, -11, -1, 'open'], far: [6, 4, 12, -1, 'open'], head: [0, 1], mien: 'meek' },
-  two: { near: [9, 6, 18, -2, 'two'], far: [3, 5, 7, 8, 'fist'], bottle: 'far' },
-  feels: { near: [-7, -6, 2, -19, 'flat'], far: [3, 5, 7, 8, 'fist'], head: [0, 1], mien: 'meek', bottle: 'far' },
+  two: { near: [9, 6, 18, -2, 'two'], far: [6, 6, 11, 2, 'fist'], bottle: 'far' },
+  feels: { near: [-7, -6, 2, -19, 'flat'], far: [6, 6, 11, 2, 'fist'], head: [0, 1], mien: 'meek', bottle: 'far' },
   shame: { near: [1, 6, 6, 10, 'point'], far: [4, 6, 3, 10, 'point'], head: [1, 2], mien: 'meek' },
-  bless: { near: [9, 5, 18, -6, 'two'], far: [3, 5, 7, 8, 'fist'], mien: 'glad', bottle: 'far', wings: 0.35 },
-  shush: { near: [9, 7, 16, 0, 'point'], far: [3, 5, 7, 8, 'fist'], head: [0, 1], bottle: 'far' },
+  bless: { near: [9, 5, 18, -6, 'two'], far: [6, 6, 11, 2, 'fist'], mien: 'glad', bottle: 'far', wings: 0.35 },
+  shush: { near: [9, 7, 16, 0, 'point'], far: [6, 6, 11, 2, 'fist'], head: [0, 1], bottle: 'far' },
   offers: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 1], mien: 'glad' },
   emptied: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 1], mien: 'glad' },
   offered: { near: [9, 6, 19, 3, 'fist'], far: [4, 6, 6, 9, 'flat'], head: [2, 2], mien: 'glad' },

@@ -63,7 +63,7 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
 const over = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 
 /** How much of whoever is being spoken to is face, from the top of the head: across, and down as far as what it does shows. */
-const FACE: Partial<Record<Speaker, readonly [number, number]>> = { troll: [78, 84], goat: [62, 60], cow: [66, 50], donkey: [60, 56], dog: [66, 44], crab: [64, 40], sheep: [56, 40] };
+const FACE: Partial<Record<Speaker, readonly [number, number]>> = { troll: [104, 84], goat: [62, 60], cow: [66, 50], donkey: [60, 56], dog: [66, 44], crab: [64, 40], sheep: [56, 40] };
 export const faceAt = (who: Speaker, x: number, y: number): Box => {
   const [w, h] = FACE[who] ?? [46, 40];
   return [x - w / 2, y + 2, w, h];

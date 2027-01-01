@@ -58,4 +58,10 @@ export const MOANS_BACK: readonly Spot[] = ['captain', 'fisher', 'dolors', 'gran
 
 /** What there is something else to be said about, on a second look. */
 export const AGAIN: readonly Spot[] = ['slept', 'crab', 'cat', 'stall', 'statue', 'church', 'ferry', 'wreck', 'castle', 'portrait', 'menu', 'bottles', 'donkey', 'shop', 'phone', 'fire', 'banner', 'father', 'signpost', 'book', 'rack', 'family', 'telescope', 'gate', 'hams', 'urn', 'notice', 'tables', 'roll', 'teapot', 'porthole', 'heap',
-  'captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'gerald', 'light', 'boots', 'sign', 'drawers', 'till', 'pipes', 'shelf', 'eggs', 'gull', 'tomatoes'];
+  'captain', 'fisher', 'dolors', 'quim', 'granny', 'lawyer', 'hamish', 'nuria', 'tower', 'gerald', 'light', 'boots', 'sign', 'drawers', 'till', 'pipes', 'shelf', 'eggs', 'gull', 'tomatoes',
+  'prints', 'chair', 'trumpet', 'loaf', 'fountain', 'bollard', 'tally', 'poster', 'scales', 'ham', 'sink', 'counter', 'slate', 'belts',
+  'path', 'thistle', 'towel', 'hat', 'sea', 'hill', 'cushion', 'booth', 'van', 'darts', 'band', 'calendar', 'sofa', 'shopdoor', 'bridge', 'burn', 'samples', 'patch', 'hook', 'chart', 'block', 'hatch', 'service', 'waiter', 'case', 'register'];
+/** The same for whatever is not as he found it, by the name of the line: there is what has become of it, and then there is this as well. */
+export const AGAIN_NOW = ['sun', 'rain', 'wind', 'fog', 'hatEmpty', 'captainLips', 'fisherSeven', 'gullRoof', 'nuriaTop', 'tower2', 'hillNear', 'bollardPlain', 'scalesAfter', 'streetAfter'] as const;
+/** And something else again on a third, about whatever is met most. */
+export const THRICE: readonly string[] = ['prints', 'chair', 'loaf', 'captain', 'fisher', 'dolors', 'quim', 'hamish', 'nuria', 'cat', 'fire', 'menu', 'statue', 'church', 'gull', 'chart', 'sun', 'fog'];

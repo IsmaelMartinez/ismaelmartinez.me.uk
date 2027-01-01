@@ -71,3 +71,21 @@ export function rough(x: number, step: number, salt: number): number {
   const k = x / step - i;
   return hash01(i, salt) * (1 - k) + hash01(i + 1, salt) * k;
 }
+
+/* A wisp of steam, two pixels thick, that bends one way and then the other, in the four pictures it takes to do it. */
+const WISPS = [
+  '...a.. ..aa.. .aa... .aa... ..bb.. ...bb. ...bb. ..bb.. .bb...',
+  '..a... ..aa.. ...aa. ...bb. ..bb.. .bb... .bb... ..bb.. ...bb.',
+  '.a.... ..aa.. ...aa. ...aa. ...bb. ..bb.. .bb... .bb... ..bb..',
+  '...a.. ...aa. ..aa.. .aa... .bb... ..bb.. ...bb. ...bb. ..bb..'
+].map(rows => rows.split(' '));
+const VAPOUR = { a: 'rgba(255,238,220,0.4)', b: 'rgba(255,238,220,0.72)' };
+/** Steam over a pot: a few wisps, each on its way up, and shorter from the bottom the higher it gets. */
+export function steam(ctx: Ctx, x: number, y: number, t: number, many = 3): void {
+  for (let i = 0; i < many; i++) {
+    const k = (t * 0.24 + i * 0.37) % 1;
+    const rows = WISPS[Math.floor(t * 3 + i * 1.7) % 4];
+    const left = k < 0.55 ? 9 : 9 - Math.ceil(((k - 0.55) / 0.45) * 8);
+    picture(ctx, rows.slice(0, left), VAPOUR, x + (i - (many - 1) / 2) * 18 - 6, y - 18 - Math.round(k * 20) * 2);
+  }
+}

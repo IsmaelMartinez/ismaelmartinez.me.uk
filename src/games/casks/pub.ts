@@ -315,6 +315,7 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     stamp(ctx, seat.canvas, 596, 298, seat.ox, seat.oy);
     const his = boutOf(f, 'quim', line);
     person(ctx, 596, 256, his ? FIGHTS.quim[his] : CAST.quim, { face: s.dance ? -1 : duel ? 1 : turnedTo(f, 'quim', 596, 1), clock: hush || kiss ? 0 : own('quim'), talking: says('quim'), sitting: true, arms: good || bad || hush || kiss ? 'up' : armsOf('quim', f) ?? 'hold' });
+    if (line === 'tell.regular.one') slipped(ctx, f.still ? 9 : age);
     if (duel) limelight(ctx, bout > 0.18 || f.still);
     if (out > 0) unrolled(ctx, out, bumped === null || f.still || f.bill === null ? 9 : f.clock - bumped);
     else if (s.flags.paid && s.flags.bill) rolledUp(ctx);
@@ -333,6 +334,14 @@ export function createPub(): (ctx: Ctx, f: Frame, weather: Weather, t: number, s
     const open = holding === null ? 0 : 1 - Math.min(1, Math.max(0, (holding - HOLDING[s.dance] + 0.75) / 0.6));
     drawCouple(ctx, { who: s.dance, age: danced, stopped: stopped || holding !== null, open, talking: talking ? 'paco' : says(s.dance) ? s.dance : null, shut: line === 'waltz.sorry', boot, hat, casks, clock: f.still && !talking && !says(s.dance) ? 0 : clock });
   };
+}
+
+/** A key, on its way along the bar under a crisp that is too small for it. */
+function slipped(ctx: Ctx, age: number): void {
+  // Three pushes with one finger, and a look round after each.
+  const pushes = Math.min(3, Math.max(0, age - 0.4) / 0.7);
+  const k = (Math.floor(pushes) + Math.min(1, (pushes % 1) * 2.5)) / 3;
+  picture(ctx, '....yYYy...... ..yYYYYYYy.kkk .YYYYyYYYYkGgGk YYYYYYYYoYGk.gk .oYYYoYYokGGGk ...oooook.kkk.', { y: '#fff0a8', Y: '#f6cf62', o: '#c98a34', k: '#3a2230', G: '#ffe08a', g: '#c99a40' }, 620 + Math.round(k * 9) * 2, 226);
 }
 
 /** Where he stands up from. */

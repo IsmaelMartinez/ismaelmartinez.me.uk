@@ -894,7 +894,19 @@ export const hillShapes: Shapes = {
     }],
     ['near', small(bridge, sign, signpost, gate)]
   ],
-  lost: [['mid', small(mansion)]]
+  lost: [['mid', small(mansion)]],
+  // A hill with two sheep on it, that breathes; something with a beard; and something at its ease, with horns on.
+  out: (s, t) => {
+    const { crossed, scarf } = s.flags;
+    const troll = crossed ? POSTS.bank : POSTS.bridge;
+    const goat = crossed ? GRAZES : 516;
+    const foot = Math.round(300 - rise(troll) + (crossed ? 0 : 24 * (rise(troll) / (HUMP * PIXEL))));
+    return [
+      { x: troll, depth: 'mid', draw: c => person(c, troll, foot, ramonAs({ mood: crossed ? 'mild' : 'stands', hurt: 0, combed: !!crossed, scarf: !!scarf && !!crossed }), { face: -1, clock: t }), eyes: [troll - 46, foot - 100, 18, '#ffe9a0'] },
+      { x: goat, depth: 'near', draw: c => person(c, goat, 302, GOATS.chews, { face: -1, clock: t }), eyes: [goat - 34, 224, 0, '#d6f08a'] },
+      { x: 1352, depth: 'near', draw: c => drawCowHome(c, 1352, 302, false, t), eyes: [1390, 206, 20, '#ffcf8a'] }
+    ];
+  }
 };
 
 /* ------------------------------------------------------ whoever is there */
@@ -1040,16 +1052,23 @@ function tally(ctx: Ctx, right: number, wrong: number, fresh: { mine: boolean; a
   const put = (x: number, i: number, n: number, mine: boolean) => {
     const y = edge(x);
     if (i >= n) {
-      slab(ctx, '#7d7580', x - 2, y, 5, 1);
+      // Where one will go: a hollow worn in the top of the wall.
+      slab(ctx, '#7d7580', x - 2, y, 4, 1);
       return;
     }
     const last = fresh && fresh.mine === mine && i === n - 1;
     const drop = last ? Math.max(0, 1 - fresh.age * 3.4) ** 2 * 40 : 0;
-    const c = mine ? ['#ffcf8a', '#e88f3e', '#a85a34'] : ['#d3e582', '#86b04e', '#4f7f46'];
-    slab(ctx, '#2a2036', x - 4, y - 5 - drop, 8, 6);
-    slab(ctx, c[1], x - 3, y - 4 - drop, 6, 4);
-    slab(ctx, c[0], x - 3, y - 4 - drop, 4, 1);
-    slab(ctx, c[2], x + 1, y - 2 - drop, 2, 2);
+    const c = mine ? ['#ffd9a0', '#d98d52', '#94503e'] : ['#d3e582', '#86b04e', '#4a7444'];
+    // A pebble, no two quite alike: his from the beach, and the other one's with moss on.
+    const [l, t, w] = [x - 3 - (i % 2), y - 4 - drop, 6 + (i % 2)];
+    slab(ctx, '#2a2036', l + 1, t - 1, w - 2, 1);
+    slab(ctx, '#2a2036', l - 1, t, w + 2, 3);
+    slab(ctx, '#2a2036', l, t + 3, w + 1, 1);
+    slab(ctx, c[1], l + 1, t, w - 2, 3);
+    slab(ctx, c[1], l, t + 1, w, 2);
+    slab(ctx, c[0], l + 1, t, 3, 1);
+    slab(ctx, c[0], l, t + 1, 2, 1);
+    slab(ctx, c[2], l + w - 3, t + 2, 3, 1);
   };
   for (let i = 0; i < BRIDGE_WIN; i++) put(129 + i * 9, i, right, true);
   for (let i = 0; i < BRIDGE_LOSE; i++) put(207 - i * 9, i, wrong, false);

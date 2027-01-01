@@ -102,7 +102,7 @@ const TWEED: Ramp = [rgb('#a5825c'), rgb('#7a5a44'), rgb('#4e3638')];
 const SKIN: Ramp = [rgb('#f3cfb2'), rgb('#d8a68c'), rgb('#a0706a')];
 const TROUSERS: Ramp = [rgb('#7ea6cf'), rgb('#4f78ab'), rgb('#2f4b78')];
 const LEATHER = ramp('#5a4a52', '#352a38');
-const [STEEL, DULL, INK, DROP] = ['#eef3f4', '#93a5b2', '#33283c', '#8ed8ec'].map(rgb);
+const [STEEL, DULL, INK, DROP, PLATE, DISH] = ['#eef3f4', '#93a5b2', '#33283c', '#8ed8ec', '#d5e2ea', '#8fb4d0'].map(rgb);
 
 function legs(sheet: Sheet, phase: number | null): void {
   const turn = phase === null ? 0 : (phase / 16) * Math.PI * 2;
@@ -131,7 +131,16 @@ export function plumber(m: Moment, job: Job): Picture {
   if (job === 'waves') reach('far', [6, 0], [14, -23 - m.lift], 'fist');
   else if (job === 'wet') reach('far', [7, 1], [13, -16 - m.breath], 'open');
   else if (job === 'peeks') reach('far', [5, 5], [11, -8], 'flat');
-  else if (job === 'washes') reach('far', [6, 4], [13, -19], 'fist');
+  else if (job === 'washes') {
+    // A plate by the rim of it, half out of the water.
+    reach('far', [6, 5], [17, -17], 'fist');
+    sheet.next();
+    for (const [y, x, w] of [[-29, 12, 5], [-28, 10, 9], [-27, 9, 11], [-26, 8, 12], [-25, 8, 13], [-24, 8, 13], [-23, 8, 13], [-22, 9, 12], [-21, 9, 11], [-20, 10, 9], [-19, 12, 5]]) {
+      sheet.box(x, hip + y + 6 - m.lift, w, 1, STEEL);
+      if (y > -28 && y < -20) sheet.box(x + 2, hip + y + 6 - m.lift, w - 4, 1, y === -27 || y === -21 ? DISH : PLATE);
+      sheet.box(x + w - 1, hip + y + 6 - m.lift, 1, 1, DULL);
+    }
+  }
   else if (job === 'turns') reach('far', [6, 4], [15, -18], 'flat');
   else reach('far', [2, 8], [7, 1], 'loose');
 
@@ -154,7 +163,13 @@ export function plumber(m: Moment, job: Job): Picture {
     sheet.next();
     for (const [x, y] of [[-12, -9], [-9, -7], [12, -10], [15, -8]]) sheet.box(x, hip + y + m.breath, 1, 2, DROP);
   } else if (job === 'washes') {
-    reach('near', [3, 7], [10 + m.lift, -17], 'fist');
+    // Round and round with the cloth, and some of it has got as far as his elbow.
+    sheet.next();
+    sheet.box(10 + m.lift, hip - 19, 5, 4, rgb('#ffd95c'));
+    sheet.box(10 + m.lift, hip - 16, 5, 1, rgb('#c98a2e'));
+    reach('near', [2, 9], [9 + m.lift, -16], 'fist');
+    sheet.next();
+    for (const [x, y] of [[-3, -11], [-1, -9], [1, -11], [6, -13], [13, -14], [16, -13]]) sheet.box(x, hip + y, 2, 2, STEEL);
   } else if (coated) reach('near', [-1, 8], m.talking ? [8, -7 - m.lift] : [-3, 1], m.talking ? 'open' : 'loose');
   else if (m.phase !== null) reach('near', [-1, 8], [-4 + Math.sin((m.phase / 8) * Math.PI) * 4, 1], 'loose');
   else if (m.talking) reach('near', [2, 8], [10, -8 - m.lift], 'palm');

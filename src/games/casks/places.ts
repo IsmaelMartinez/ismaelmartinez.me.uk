@@ -20,13 +20,15 @@ export const FLOOR: Record<Place, readonly [number, number]> = { beach: [300, 34
 
 export const SPOTS = [
   // The weather and what is far away lie at the bottom of the heap.
-  'sky', 'sea', 'light', 'ferry', 'hill', 'church', 'hat',
+  'sky', 'sea', 'light', 'ferry', 'hill', 'church', 'hat', 'cushion',
+  // The butcher's, which on a Tuesday has people standing in front of all of it.
+  'street', 'slate', 'hams', 'chart', 'counter', 'scales', 'urn', 'block',
   // The beach.
   'path', 'wreck', 'prints', 'castle', 'chair', 'camp', 'trumpet', 'crab', 'rules', 'thistle', 'towel', 'tin', 'cow', 'tenant', 'slept', 'empty', 'full',
   // The harbour.
   'back', 'shop', 'door', 'tally', 'poster', 'up', 'phone', 'pots', 'boots', 'bollard', 'sign', 'booth', 'tomatoes', 'fisher', 'captain',
   // The pub.
-  'out', 'portrait', 'pipes', 'fire', 'menu', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
+  'out', 'portrait', 'pipes', 'fire', 'menu', 'darts', 'bottles', 'loaf', 'eggs', 'sink', 'granny', 'lawyer', 'donkey', 'dolors', 'quim', 'ham',
   // The square.
   'down', 'banner', 'stall', 'band', 'fountain', 'statue', 'cat', 'tower', 'hamish', 'nuria', 'gull',
   // The button shop.
@@ -37,12 +39,12 @@ export const SPOTS = [
   'yard', 'copper', 'rack', 'samples', 'book', 'angels', 'patch', 'hook',
   // Can MacPuig.
   'coats', 'dresser', 'front', 'family', 'clock', 'plant', 'telescope', 'trapdoor', 'basin', 'ferran', 'avia', 'soup', 'dog',
-  // The butcher's.
-  'street', 'slate', 'hams', 'counter', 'scales', 'urn', 'block', 'steak', 'carme',
+  // On the lamp's side of the counter, and whose it is.
+  'steak', 'carme',
   // The beach, last night.
   'dry', 'hollow',
   // The saloon of the old ferry.
-  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'case', 'waiter',
+  'hatch', 'belts', 'notice', 'tables', 'service', 'roll', 'teapot', 'porthole', 'heap', 'register', 'case', 'waiter',
   'van', 'snail'
 ] as const;
 export type Spot = (typeof SPOTS)[number];
@@ -98,7 +100,8 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     boots: { box: [950, 262, 64, 40], stand: [1036, 316] },
     bollard: { box: [1056, 264, 32, 36], stand: [1036, 312] },
     gull: { box: [1096, 176, 42, 40], stand: [1146, 308] },
-    sign: { box: [1168, 208, 48, 84], stand: [1146, 314] },
+    // As close as he can be without his hat over half of it.
+    sign: { box: [1158, 208, 48, 84], stand: [1110, 314] },
     captain: { box: [1218, 210, 58, 90], stand: [1146, 314] },
     booth: { box: [1276, 178, 104, 118], stand: [1412, 316] },
     van: { box: [1388, 246, 84, 54], stand: [1500, 318] },
@@ -115,8 +118,9 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     donkey: { box: [460, 188, 98, 112], stand: [420, 322] },
     pipes: { box: [480, 104, 56, 70], stand: [436, 314] },
     menu: { box: [566, 84, 62, 78], stand: [652, 314] },
+    darts: { box: [484, 38, 54, 58], stand: [450, 314] },
     bottles: { box: [656, 96, 160, 72], stand: [664, 316] },
-    quim: { box: [572, 198, 56, 102], stand: [678, 316] },
+    quim: { box: [572, 198, 56, 102], stand: [698, 316] },
     loaf: { box: [652, 208, 42, 26], stand: [636, 320] },
     dolors: { box: [706, 160, 58, 70], stand: [664, 316] },
     eggs: { box: [792, 196, 32, 36], stand: [840, 314] },
@@ -147,7 +151,7 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     signpost: { box: [738, 160, 104, 142], stand: [760, 316] },
     still: { box: [846, 84, 288, 214], stand: [976, 306] },
     cow: { box: [1284, 170, 128, 134], stand: [1210, 324] },
-    gate: { box: [1424, 184, 118, 118], stand: [1556, 308] }
+    gate: { box: [1424, 184, 118, 118], stand: [1574, 308] }
   },
   still: {
     sky: { box: [558, 2, 136, 60], stand: [560, 316] },
@@ -210,13 +214,15 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     slate: { box: [230, 84, 84, 70], stand: [272, 306] },
     hams: { box: [322, 78, 250, 132], stand: [444, 306] },
     counter: { box: [590, 214, 172, 82], stand: [566, 314] },
+    // The cow in tiles, over it.
+    chart: { box: [664, 92, 92, 74], stand: [598, 326] },
     scales: { box: [612, 150, 50, 64], stand: [566, 314] },
     urn: { box: [706, 176, 44, 38], stand: [776, 312] },
     block: { box: [782, 232, 62, 60], stand: [764, 316] },
     steak: { box: [796, 66, 66, 112], stand: [780, 310] },
     nuria: { box: [104, 220, 46, 90], stand: [74, 324] },
     carme: { box: [152, 204, 50, 102], stand: [74, 324] },
-    granny: { box: [208, 216, 58, 86], stand: [264, 330] },
+    granny: { box: [208, 216, 58, 86], stand: [330, 326] },
     fisher: { box: [266, 204, 44, 92], stand: [330, 326] },
     lawyer: { box: [310, 185, 44, 106], stand: [330, 326] },
     hamish: { box: [354, 174, 70, 122], stand: [448, 326] },
@@ -237,12 +243,14 @@ export const PLACES: Record<Place, Partial<Record<Spot, SpotPlace>>> = {
     waiter: { box: [548, 242, 74, 52], stand: [524, 326] },
     case: { box: [550, 294, 72, 36], stand: [524, 326] },
     porthole: { box: [632, 122, 144, 66], stand: [640, 333] },
-    heap: { box: [708, 206, 146, 152], stand: [694, 336] }
+    heap: { box: [708, 206, 146, 152], stand: [694, 336] },
+    register: { box: [670, 212, 52, 48], stand: [640, 333] }
   },
   square: {
     sky: { box: [0, 4, 1500, 84], stand: [600, 312] },
     down: { box: [12, 172, 76, 122], stand: [52, 304] },
     snail: { box: [84, 276, 44, 40], stand: [146, 320] },
+    cushion: { box: [1062, 280, 48, 36], stand: [1032, 320] },
     band: { box: [92, 190, 186, 108], stand: [298, 318] },
     stall: { box: [316, 188, 112, 108], stand: [456, 316] },
     banner: { box: [470, 100, 220, 34], stand: [456, 320] },
@@ -289,7 +297,7 @@ export const HEADS: Record<Place, Partial<Record<Cast, readonly [number, number]
   square: { gull: [1054, 40], nuria: [825, 212], hamish: [702, 182], tower: [932, 156], piper: [150, 206], crowd: [600, 150] },
   house: { avia: [404, 166], ferran: [634, 200], dog: [334, 262], lawyer: [560, 262] },
   hill: { troll: [300, 112], goat: [496, 196], sheep: [604, 246], cow: [1364, 164] },
-  still: { gordon: [820, 76], remei: [894, 68], sheep: [626, 34] },
+  still: { gordon: [820, 76], remei: [894, 60], sheep: [626, 34] },
   butcher: { nuria: [126, 222], carme: [177, 206], granny: [238, 214], lawyer: [340, 187], fisher: [290, 206], hamish: [386, 174], crowd: [444, 150], dolors: [510, 194], quim: [640, 215], captain: [572, 207] },
   wreck: { crab: [586, 244] },
   night: { gull: [894, 168], cow: [1254, 180], crab: [258, 282], donkey: [632, 124] },
@@ -315,7 +323,7 @@ export const BANK = 440;
 const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told) => boolean) })[]>> = {
   hill: [
     // Off his bridge, with his hair done.
-    { when: 'crossed', spots: { troll: { box: [376, 140, 116, 162], stand: [340, 318] }, goat: { box: [512, 200, 88, 104], stand: [632, 322] }, flock: { box: [652, 160, 150, 140], stand: [632, 318] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [BANK - 36, 140], goat: [578, 196], sheep: [684, 246] } }
+    { when: 'crossed', spots: { troll: { box: [376, 140, 116, 162], stand: [340, 318] }, goat: { box: [512, 200, 88, 104], stand: [724, 324] }, flock: { box: [652, 160, 150, 140], stand: [730, 322] }, bridge: { box: [290, 256, 90, 60], stand: [336, 318] } }, heads: { troll: [BANK - 36, 140], goat: [578, 196], sheep: [684, 246] } }
   ],
   harbour: [
     // In the rain she is behind the window of the booth.
@@ -337,6 +345,8 @@ const MOVED: Partial<Record<Place, readonly (Moved & { when: string | ((s: Told)
     { when: 'against', spots: { carme: { box: [652, 126, 52, 88], stand: [620, 318] } }, heads: { carme: [678, 128] } },
     // Out in the square, with his nose on the glass.
     { when: s => s.weather === 'sun' && !s.flags.aired, spots: {}, heads: { hamish: [164, 112] } },
+    // With everybody in, he moans at the window from beside it: in front of it he had his back to three of them.
+    { when: 'aired', spots: { sky: { box: [108, 84, 112, 92], stand: [74, 324] } }, heads: {} },
     // Whoever has been frightened by the bell is on a hook, or under the counter. Whoever is next stands in front of the hams.
     { when: s => hooked(s, 'hamish'), spots: {}, heads: { hamish: [522, 112] } },
     { when: s => hooked(s, 'dolors'), spots: {}, heads: { dolors: [366, 118] } },
@@ -384,7 +394,7 @@ export const bathing = (s: { place: Place }, paco: { x: number; y: number }): bo
 export const MARK: readonly [number, number] = [444, 326];
 export const ADMIRES: readonly [number, number] = [744, 318];
 /** Where he stands to have a table looked at, which wants room. */
-export const ASIDE: readonly [number, number] = [1088, 318];
+export const ASIDE: readonly [number, number] = [1040, 318];
 /** Where he gets to once he is let over. */
 export const OVER: readonly [number, number] = [632, 324];
 

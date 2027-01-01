@@ -74,7 +74,7 @@ export const BLUNT = ['undone', 'legal', 'tired'] as const;
 export type Cue =
   | 'weather' | 'place' | 'take' | 'steak' | 'drop' | 'door' | 'hum' | 'moo' | 'leaves' | 'ring' | 'plates' | 'bill' | 'gasp' | 'bray' | 'cheer' | 'short' | 'throw' | 'pancetta'
   | 'meanwhile' | 'back' | 'end' | 'catch' | 'hat' | 'stand' | 'night' | 'now' | 'dance'
-  | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'eat' | 'wash' | 'sail'
+  | 'interval' | 'dunk' | 'bleat' | 'hook' | 'wake' | 'choir' | 'seats' | 'eat' | 'wash' | 'sail'
   | 'hush' | 'climb' | 'cross' | 'swig' | 'pack' | 'shows' | 'cauliflower' | 'bell' | 'moon' | 'sit' | 'rise' | 'follow' | 'caught' | 'putDown';
 
 export interface Story {
@@ -108,7 +108,7 @@ export interface Story {
 
 export type Beat =
   /** With `n` of `all` in it, where something is counted. */
-  | { who: Speaker; line: LineKey; of?: { n: string; all: string } }
+  | { who: Speaker; line: LineKey; of?: { n: string; all: string }; /** What he is holding out while it is said, where the line itself does not tell. */ held?: Item }
   | { change: (s: Story) => void; cue?: Cue };
 
 export const say = (who: Speaker, ...lines: LineKey[]): Beat[] => lines.map(line => ({ who, line }));

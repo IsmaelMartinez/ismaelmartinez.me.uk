@@ -34,6 +34,8 @@ export interface CarSpec {
 
 export const BASE: CarSpec = { power: 905, grip: 16.4, downforce: 0.0039, drag: 0.00122 };
 export const WET_GRIP = 0.72;
+/** What a crest takes from the cornering, m/s² for each 1/m of it and (m/s)² of speed. Little more than gravity, since a wing presses as hard over a brow as on the flat. */
+const CREST = 1.2;
 
 export const scaleSpec = (s: CarSpec, power: number, grip: number): CarSpec => ({
   power: s.power * power, grip: s.grip * grip, downforce: s.downforce * grip, drag: s.drag, low: s.low, top: s.top
@@ -60,7 +62,7 @@ export function speedProfile(t: Track, spec: CarSpec, grip = 1, into?: Float32Ar
   for (let i = 0; i < n; i++) {
     const k = Math.abs(t.lineK[i]);
     // a(v) = grip + downforce v² + dip v² must cover k v².
-    const need = k - (spec.downforce + clamp(t.dip[i], -0.004, 0.004) * 1.2) * grip;
+    const need = k - (spec.downforce + clamp(t.dip[i], -0.004, 0.004) * CREST) * grip;
     v[i] = need > 1e-5 ? Math.min(top, Math.sqrt((spec.grip * grip) / need)) : top;
   }
   for (let pass = 0; pass < 2; pass++) {
@@ -274,7 +276,13 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   // The engine pulls hardest near the top of a gear, so short-shifting costs.
   const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
-  const load = clamp(1 + (f.dip * v * v) / G, 0.55, 1.5);
+  // The road's bend takes from the car's weight or adds to it. Over a sharp brow it takes no more than the profile says it does: as a share of all
+  // that holds the car down, wings and all, Estoril's first took four times that, and braking where the profile says put the car off on every lap.
+  const press = lateralGrip(spec, v);
+  const weight = 1 + (f.dip * v * v) / G;
+  /** Nought for any rise that leaves nine tenths of the weight, all of it for one that would leave less than eight. */
+  const brow = clamp((0.9 - weight) * 10, 0, 1);
+  const load = clamp(weight + brow * (1 + (f.dip * CREST * v * v) / press - weight), 0.55, 1.5);
   // Fast through standing water a tyre rides up on it, and there is little to steer or stop with.
   const lift = clamp((v - 28) / 34, 0, 1);
   const g0 = holdOf(f, 0, lift);
@@ -289,7 +297,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const firm = (1 - wet) * clamp((Math.min(gf, gr) - 0.5) / 0.2, FIRM.grass, 1);
   // Braking leans the car on its nose and power on its tail, and each end holds with what is on it.
   const shift = clamp(-b.ax * 0.0038, -0.07, 0.13);
-  const lat = lateralGrip(spec, v) * load;
+  const lat = press * load;
   const holdF = lat * ((1.03 * TAIL) / BASE_LENGTH) * gf * (1 + shift);
   const holdR = lat * (((1.12 + feel.rear * firm) * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1)) * (1 - feel.lift * dry * (1 - b.gas) * clamp(v / 20, 0, 1));
 

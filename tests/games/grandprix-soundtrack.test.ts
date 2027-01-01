@@ -178,11 +178,13 @@ describe('the soundtrack', () => {
     for (const { name, link, licence, titles } of MUSIC_CREDITS) for (const text of files) for (const owed of [name, link, licence[1], ...titles.map(q => `“${q}”`)]) expect(text, owed).toContain(owed);
   });
 
-  it('is all there, and all of it under 34 MB', () => {
+  // It was 34 MB for twenty-four, to keep the repository and the site light. The owner asked for twenty or thirty more, so it
+  // is what fifty of them weigh and little besides. A visitor fetches one at a time, as it is wanted, whatever the sum.
+  it('is all there, and all of it under 68 MB', () => {
     const files = Object.values(TUNES).flat().map(q => `.${q.url.split('?')[0]}`);
     expect(new Set(files).size).toBe(files.length);
     for (const f of files) expect(existsSync(f), f).toBe(true);
-    expect(files.reduce((sum, f) => sum + statSync(f).size, 0)).toBeLessThan(34e6);
+    expect(files.reduce((sum, f) => sum + statSync(f).size, 0)).toBeLessThan(68e6);
   });
 });
 
@@ -210,6 +212,18 @@ describe('the order of the tracks', () => {
     for (const q of ALIKE.flat()) expect(titles).toContain(q);
     const all = visits(titles.length * 40);
     for (let k = 1; k < all.length; k++) expect(ALIKE.some(p => p.includes(all[k]) && p.includes(all[k - 1])), `${all[k - 1]}, ${all[k]}`).toBe(false);
+  });
+
+  it.each(['menu', 'race', 'podium'] as const)('%s: gives whoever was listening before there were more all the newer ones first', mood => {
+    const first = { menu: 5, race: 15, podium: 4 }[mood];
+    const [old, newer] = [TUNES[mood].slice(0, first), TUNES[mood].slice(first)].map(l => l.map(q => q.title));
+    // What was kept then: part of the way round the old ones, or just done with them.
+    for (const round of [old.slice(0, 2), []]) {
+      localStorage.setItem('arcade-gp-heard', JSON.stringify({ [mood]: { round, last: old.at(-1) } }));
+      expect(visits(newer.length, mood).sort()).toEqual([...newer].sort());
+      // And then the whole lot again, old and new.
+      expect(new Set(visits(TUNES[mood].length, mood)).size).toBe(TUNES[mood].length);
+    }
   });
 
   it('goes on without storage, and takes no notice of what it cannot read', () => {

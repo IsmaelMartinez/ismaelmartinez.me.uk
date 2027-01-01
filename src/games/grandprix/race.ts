@@ -2083,7 +2083,7 @@ export function resetPlayer(s: Session): void {
   c.gear = 1;
   s.stuck = 0;
   s.cleanLap = false;
-  forget(s.limits);
+  // What was saved getting here is still asked for, or a press of the reset would wipe it away.
   // Whoever was called in still is, unless it is past the way in now, which `pitRoad` tells them.
   if (c.pit?.again) c.boxing = true;
   c.pit = null;
@@ -2675,12 +2675,17 @@ function sectorDone(s: Session, index: number, now: number, events: RaceEvent[])
 
 /** When a car that has finished is taken to have crossed the line: later than it did by whatever it still owed there. */
 export const flagTime = (c: Racer): number => c.finished + c.owed;
-/** How far a car has got. One that owes time at the flag is held back by what it would cover in it, or the places it cut would be its own. */
-const got = (c: Racer, length: number, now: number): number => (c.finished ? c.lap * length - Math.max(0, flagTime(c) - now) * Math.max(40, c.vx) : c.dist);
+/** When a car is home at the end of `lap` laps: its flag time if it has had the flag, else when it will be there at the pace it is going. */
+const due = (c: Racer, lap: number, length: number, now: number): number => (c.finished ? flagTime(c) : now + (lap * length - c.dist) / Math.max(40, c.vx));
+/** The winner's time, which need not be known yet: somebody who is still out may be ahead of a finisher who owes. */
+export const winnerTime = (s: Session, lead: Racer): number => due(lead, lead.lap + 1, s.track.length, s.time);
 
 function leads(p: Racer, q: Racer, length: number, now: number): boolean {
   if (p.finished && q.finished) return p.lap > q.lap || (p.lap === q.lap && flagTime(p) < flagTime(q));
-  return got(p, length, now) > got(q, length, now);
+  // One that owes time at the flag has not beaten whoever will be there inside it, or the places it cut would be its own.
+  if (p.finished && p.owed) return due(q, p.lap, length, now) >= flagTime(p);
+  if (q.finished && q.owed) return due(p, q.lap, length, now) < flagTime(q);
+  return (p.finished ? p.lap * length : p.dist) > (q.finished ? q.lap * length : q.dist);
 }
 
 /**
@@ -2714,7 +2719,7 @@ export function behindWinner(s: Session, k: number): { laps: number; seconds: nu
   const full = (o: Racer): number => (o.finished ? o.lap : o.lap + 1);
   const laps = Math.max(0, full(lead) - full(c));
   if (lead === c || laps) return { laps, seconds: 0 };
-  if (c.finished) return { laps, seconds: flagTime(c) - flagTime(lead) };
+  if (c.finished) return { laps, seconds: flagTime(c) - winnerTime(s, lead) };
   // The winner has gone on round the slowing-down lap, which is no part of the gap.
   const to = lead.finished ? lead.lap * s.track.length : lead.dist;
   return { laps, seconds: (to - c.dist) / Math.max(40, c.vx) + (lead.finished ? s.time - flagTime(lead) : 0) };

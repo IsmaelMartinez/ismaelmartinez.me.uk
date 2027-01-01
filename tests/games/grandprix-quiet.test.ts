@@ -40,6 +40,39 @@ describe('what a race puts on the screen', () => {
     vi.restoreAllMocks();
   }, 20000);
 
+  it('does not offer the boost while power is held back for a corner cut', async () => {
+    localStorage.clear();
+    localStorage.setItem('arcade-gp-settings', JSON.stringify({ toll: 'none', weather: 'dry', laps: 5, starts: 9 }));
+    const { initGrandPrix } = await import('../../src/games/grandprix/game');
+    const bot = lineDriver(0.95);
+    const offered = T.boostReady.split('{key}')[0];
+    let [ran, held, early, later] = [0, true, false, false];
+    initGrandPrix(root(), T, s => {
+      const me = s.cars[s.player];
+      if (s.mode !== 'race' || s.demo) return { steer: 0, throttle: 0, brake: 0, boost: false };
+      if (s.phase === 'live') ran++;
+      me.boost = 1;
+      // A minute of owing, and then none.
+      held = ran < 3600;
+      me.owed = held ? 0.5 : 0;
+      const said = root().querySelector('.gp-hud .gp-say')?.textContent ?? '';
+      if (said.includes(offered)) [early, later] = [early || held, later || !held];
+      return { ...bot(s), boost: false };
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    press(T.single);
+    await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-mycar')!.click();
+    root().querySelectorAll<HTMLElement>('.gp-swatch')[0].click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
+    await vi.advanceTimersByTimeAsync(200);
+    [...root().querySelectorAll<HTMLElement>('.gp-circuits .gp-card')].find(q => q.textContent!.includes('Interlagos'))!.click();
+    await vi.advanceTimersByTimeAsync(200);
+    root().querySelector<HTMLElement>('.gp-row .way')!.click();
+    for (let k = 0; k < 200 && !later; k++) await vi.advanceTimersByTimeAsync(1000);
+    expect([early, later]).toEqual([false, true]);
+  }, 240000);
+
   it('is eight lines at the most in five laps with a stop, one at a time, and nothing that has no box of its own', async () => {
     localStorage.clear();
     localStorage.setItem('arcade-gp-settings', JSON.stringify({ toll: 'tyres', weather: 'dry', laps: 5, stops: 9, aways: 9, starts: 9, knowsStops: true, knowsBoost: true }));

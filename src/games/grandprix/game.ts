@@ -16,7 +16,7 @@ import { speedProfile, type DriveInput } from './car';
 import { buildTrack, DS, gapTo, type Track } from './track';
 import { TEAMS, PLAYER, type TeamId } from './teams';
 import { wantsPit, WHEELS } from './damage';
-import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, flagTime, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
+import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, flagTime, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, winnerTime, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
 import { engineAt, noisesOf, type Arrival } from './arrival';
 import { FROM, homeOf, joyOf, rideHome, rideSeen, ridesSeen, takeAt, trustOf, type Ride, willBe } from './home';
@@ -995,8 +995,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         hud.note(`+${e.cost.toFixed(1)}`, 'bad');
         rumble(0.5, 200);
         // Said once: from then on the figure beside the clock and the light on the boost are enough.
-        if (!cut) hud.tell('news', T.cut, { tone: 'bad' });
-        cut = true;
+        if (!cut) hud.tell('news', T.cut, { tone: 'bad', seen: () => (cut = true) });
         break;
       case 'away':
         hud.unsay('leave');
@@ -1251,10 +1250,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       } });
     }
     // Said once for good. From then on the button or the bar itself is lit whenever there is some to spend, until it has been found.
-    if (clock >= nag && !settings.knowsBoost && !settings.sawBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting) {
+    if (clock >= nag && !settings.knowsBoost && !settings.sawBoost && me.boost > 0.3 && me.vx > 45 && Math.abs(me.steer) < 0.15 && !me.boosting && !me.owed) {
       // It may have to wait for something that matters more, and then be out of date: only once it has been up is it said, and otherwise it is said again.
       nag = clock + AGAIN;
-      hud.tell('hint', fill(T.boostReady, { key: keyFor('boost') }), { tone: 'good', so: () => !me.boosting, seen: () => {
+      hud.tell('hint', fill(T.boostReady, { key: keyFor('boost') }), { tone: 'good', so: () => !me.boosting && !me.owed, seen: () => {
         settings.sawBoost = true;
         saveSettings(settings);
         hud.coax(true);
@@ -1310,7 +1309,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const gaps = gapsOf(s);
     const rows = gaps.map(({ car, laps, seconds }, at) => {
       const c = s.cars[car];
-      const value = at === 0 ? lapTime(c.finished ? flagTime(c) : s.time) : laps ? `+${laps === 1 ? T.lapOne : fill(T.lapsN, { n: laps })}` : `+${seconds.toFixed(1)}`;
+      const value = at === 0 ? lapTime(winnerTime(s, c)) : laps ? `+${laps === 1 ? T.lapOne : fill(T.lapsN, { n: laps })}` : `+${seconds.toFixed(1)}`;
       return { id: c.entry.driver.id, team: c.entry.team, value };
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;

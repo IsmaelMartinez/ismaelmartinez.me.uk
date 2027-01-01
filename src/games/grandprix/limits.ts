@@ -21,6 +21,8 @@ const BENDS = 1.02;
 /** The most throttle while something is owed, and seconds after a knock from another car in which leaving the road is their doing. */
 export const HOLD = 0.25;
 const KNOCKED = 1.5;
+/** Seconds off the road within which a knock is taken to be what put them there: the two need not be felt in the same step. */
+const AT_ONCE = 0.3;
 
 const RING = 1024;
 
@@ -36,24 +38,25 @@ export interface Limits {
   /** An excursion that is yet to be judged: from which sample it counts and at which it is judged. */
   from: number;
   till: number;
-  /** When another car last touched this one. */
+  /** When another car last touched this one, and when the excursion that is open began. */
   knock: number;
+  left: number;
   /** The speed the car would have by now with nothing held back. */
   free: number;
 }
 
-export const newLimits = (): Limits => ({ time: new Float64Array(RING), due: new Float64Array(RING), first: 0, head: NaN, dist: 0, clock: 0, from: NaN, till: 0, knock: -9, free: 0 });
+export const newLimits = (): Limits => ({ time: new Float64Array(RING), due: new Float64Array(RING), first: 0, head: NaN, dist: 0, clock: 0, from: NaN, till: 0, knock: -9, left: 0, free: 0 });
 
-/** Nothing that went before counts: a car that was put back on the road, or has been through the pits. */
+/** Nothing that went before counts: the car has been through the pits. */
 export function forget(l: Limits): void {
   l.head = NaN;
   l.from = NaN;
 }
 
-/** Another car touched this one: whatever comes of it is not held against them. */
+/** Another car touched this one: leaving the road just after is not held against them. What was already cut still is, or a tap on the way back would wipe it away. */
 export function knocked(l: Limits, now: number): void {
   l.knock = now;
-  l.from = NaN;
+  if (now - l.left < AT_ONCE) l.from = NaN;
 }
 
 /** The seconds that an excursion still open has saved; it is closed by asking. */
@@ -90,7 +93,10 @@ export function watch(l: Limits, dist: number, at: number, off: boolean, now: nu
     l.due[wrap(l.head, RING)] = l.clock;
   }
   if (off && now - l.knock > KNOCKED) {
-    if (Number.isNaN(l.from)) l.from = i - BEFORE / DS;
+    if (Number.isNaN(l.from)) {
+      l.from = i - BEFORE / DS;
+      l.left = now;
+    }
     l.till = i + AFTER / DS;
   }
   return !off && i >= l.till ? judge(l, now) : 0;

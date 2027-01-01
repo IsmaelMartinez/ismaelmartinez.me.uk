@@ -2,10 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { best, CHORDS, cornerAt, drive, ROAD, type Way } from './grandprix-cuts';
 import { buildTrack, type Track } from '../../src/games/grandprix/track';
-import { classification, behindWinner, createSession, flagTime, putOnTrack, tickSession, type RaceEvent, type Session } from '../../src/games/grandprix/race';
-import { HOLD } from '../../src/games/grandprix/limits';
+import { classification, behindWinner, createSession, flagTime, putOnTrack, resetPlayer, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { HOLD, knocked } from '../../src/games/grandprix/limits';
 import { lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { gapsOf } from '../../src/games/grandprix/gaps';
 
 const monza = buildTrack('monza');
 /** The second chicane, worth over three seconds, and the way across it that paid the most. */
@@ -72,6 +73,35 @@ describe('a corner cut', () => {
     })!;
     expect(knocked).toBe(true);
     expect(r.charged).toBe(0);
+  });
+  it('is not wiped away by a knock on the way back', () => {
+    const r = drive(monza, Q, CUT, {
+      mode: 'race',
+      // A tap from somebody once the road has been rejoined, and before the sum is done.
+      each: s => {
+        const l = s.limits;
+        if (!Number.isNaN(l.from) && s.time - l.left > 1 && s.cars[0].surface === 'road') knocked(l, s.time);
+      }
+    })!;
+    expect(r.charged).toBeGreaterThan(2);
+  });
+  it('is not wiped away by a press of the reset', () => {
+    let [left, reset] = [false, false];
+    const r = drive(monza, Q, CUT, {
+      mode: 'race',
+      rough: true,
+      each: s => {
+        const c = s.cars[0];
+        left ||= Math.abs(c.place.d) > monza.half + 1.7;
+        if (left && !reset && Math.abs(c.place.d) < monza.half) {
+          reset = true;
+          resetPlayer(s);
+        }
+      }
+    })!;
+    expect(reset).toBe(true);
+    expect(r.charged).toBeGreaterThan(1);
+    expect(r.time).toBeGreaterThan(best(monza, Q, ROAD, { mode: 'race' })!.time);
   });
   it('is forgotten by a visit to the pits', () => {
     const s = session('race');
@@ -156,6 +186,23 @@ describe('what is still owed at the line', () => {
     const docked = order(6);
     expect([docked.place, docked.said]).toEqual([2, 2]);
     expect(docked.behind).toBeGreaterThan(1);
+  });
+  it('makes no nonsense of results that are asked for before the winner is home', () => {
+    const s = session('race');
+    atLine(s, monza, 2);
+    const me = s.cars[s.player];
+    me.owed = 6;
+    // One rival 200 m behind on the same lap: still out a second after the player's flag, and the winner all the same.
+    const o = s.cars.find(c => c !== me)!;
+    for (const c of s.cars) if (c !== me && c !== o) Object.assign(c, { lap: 0, dist: 100 });
+    putOnTrack(monza, o, monza.length - 200, 4);
+    Object.assign(o, { vx: 80, lap: 2, dist: 3 * monza.length - 200 });
+    for (let k = 0; k < 120; k++) tickSession(s, GO, 1 / 120);
+    expect([o.finished, me.position]).toEqual([0, 2]);
+    // By a couple of seconds, and not by the length of the race.
+    expect(wonBy(s)).toBeLessThan(0);
+    expect(wonBy(s)).toBeGreaterThan(-6);
+    expect(gapsOf(s)[1].seconds).toBeCloseTo(-wonBy(s), 5);
   });
   it('is counted in the time that the flag is taken to have fallen for them', () => {
     const s = session('race');

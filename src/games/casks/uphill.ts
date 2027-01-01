@@ -276,11 +276,10 @@ function unheard(s: Story, from: number): Excuse {
   const all = EXCUSES.map((_, i) => EXCUSES[(from + i) % EXCUSES.length]);
   return all.find(e => !asked(s, `av.${e}`) && e !== s.duel.excuse) ?? all[0];
 }
-/** Whether he has had the measure of her, which takes one: after that she only has to look at a thing, and he may answer before she has said it. */
-export const byEye = (s: Story): boolean => s.talk === 'washing' && s.duel.right > 0 && s.duel.excuse !== 'final';
-const glances = (s: Story, excuse: Excuse): Beat[] => [...(asked(s, 'sink.eye') ? [] : [...say('fernando', 'sink.eye'), ask('sink.eye')]), ...say('title', `eye.${excuse}`)];
-/** And in other words, when he has. */
+/** What she says, and in other words when he has heard it. */
 const puts = (s: Story, excuse: Excuse): Beat[] => [...say('avia', asked(s, `av.${excuse}`) ? `av.${excuse}2` : `av.${excuse}`), ask(asked(s, `av.${excuse}`) ? `av.${excuse}2` : `av.${excuse}`)];
+/** And once he has had the better of her she gives it away first, with a look at whatever it is about. It is said all the same: a look by itself was taken for a line with its words missing. */
+const glances = (s: Story, excuse: Excuse): Beat[] => [...say('title', `eye.${excuse}`), ...puts(s, excuse)];
 
 /** The pub's answers in the wrong place, as she takes them. */
 const SCRUBS: Amiss = { wallet: ['granny', 'ferry'], last: ['ferry'], granny: ['ferry'], ferry: ['granny'], any: ['wallet', 'last', 'wee'] };
@@ -290,8 +289,7 @@ export function scrub(s: Story, id: string): Beat[] {
   const now = s.duel.excuse as Excuse | 'final';
   // It is a while since the pub, and he was there as well.
   if (id === 'how') return [...paco('ask.washing.how'), ...say('fernando', 'sink.how', `ex.${now}` as LineKey)];
-  // He gets in first, and she says it all the same.
-  const beats = [...paco(`an.${id}` as LineKey), ...(byEye(s) ? puts(s, now as Excuse) : [])];
+  const beats = paco(`an.${id}` as LineKey);
   if (now === 'final') {
     if (id !== 'pay') return [...beats, ...say('avia', 'sink.no'), ...say('ferran', 'sink.prompt')];
     return [

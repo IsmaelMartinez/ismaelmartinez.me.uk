@@ -12,7 +12,7 @@ import { EXCUSES, choices, murky, visible, type Beat, type Item, type Story, typ
 import { WITNESSES, witnesses } from './echoes';
 import { VERSES, late, say, times, type Excuse } from './beats';
 import { BRIDGE_WIN, TAUGHT, TEACHERS, known, missing, strange, whose, wicked } from './bridge';
-import { FERRAN_EATS, byEye, farOff } from './uphill';
+import { FERRAN_EATS, farOff } from './uphill';
 import { waiting } from './asides';
 import { thirst, unasked, type WaterHint } from './glass';
 import { askable, nextOf, type WeekendHint } from './weekend';
@@ -26,7 +26,7 @@ export const HINTS = [
 ] as const;
 /** For whoever is in the middle of a conversation: a nudge towards one of the replies there are, and then which. */
 export const REPLIES = [
-  'mum', 'ask', 'insult', 'aboard', 'lose', 'green', 'lady', 'last', 'bout', 'blank', 'final', 'scrub', 'eye', 'who', 'oilcan', 'steeple', 'cut', 'sure', 'step', 'form', 'lead', 'word', 'notes', 'pour', 'order', 'steakSlice', 'others', 'bill', 'speak', 'wave',
+  'mum', 'ask', 'insult', 'aboard', 'lose', 'green', 'lady', 'last', 'bout', 'blank', 'final', 'scrub', 'who', 'oilcan', 'steeple', 'cut', 'sure', 'step', 'form', 'lead', 'word', 'notes', 'pour', 'order', 'steakSlice', 'others', 'bill', 'speak', 'wave',
   'hamHamish', 'hamDolors', 'hamFisher', 'hamQuim'
 ] as const;
 export type HintId = (typeof HINTS)[number] | WeekendHint | WaterHint | (typeof REPLIES)[number] | 'another' | 'bottle';
@@ -265,7 +265,7 @@ function reply(s: Story): Step {
       if (excuse === 'final') return on('final', 'wait');
       return s.verses.includes(excuse!) ? on('bout', excuse!) : on('blank', 'sorry');
     case 'leaving': return on('aboard', 'all');
-    case 'washing': return excuse === 'final' ? on('last', 'pay') : on(byEye(s) ? 'eye' : 'scrub', excuse!);
+    case 'washing': return excuse === 'final' ? on('last', 'pay') : on('scrub', excuse!);
     case 'lead': return on('lead', 'led');
     case 'lid': return on('word', 'notyet');
     case 'steak': return on('steakSlice', 'slice');

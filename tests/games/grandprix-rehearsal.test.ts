@@ -68,6 +68,14 @@ describe('a scene that is made ready before it is on', () => {
     expect(r.take('home', [], 'one', () => work('their own', 1, 1))).toMatchObject({ name: 'their own' });
     expect(gone).toEqual(['half', 'other']);
   });
+  it('is thrown away if it is dropped in the moment in which it was finished', async () => {
+    const { it: r, ready } = begin();
+    const done = r.begin('home', cars, 'one', () => work('small', 1, 1));
+    r.drop();
+    await done;
+    expect(gone).toEqual(['small']);
+    expect(ready).not.toHaveBeenCalled();
+  });
   it('throws away what there is of it if the resting itself is called off', async () => {
     begin();
     await expect(byAndBy(work('left', 9, 9), async () => Promise.reject(new Error('over')))).rejects.toThrow('over');

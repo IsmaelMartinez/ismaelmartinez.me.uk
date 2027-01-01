@@ -52,10 +52,13 @@ export function createRehearsal(ready: (group: THREE.Object3D, wanted: () => boo
       const own = { it: null as Home | Podium | null, field, as };
       spare[what] = own as never;
       const wanted = (): boolean => spare[what] === (own as unknown);
-      own.it = await byAndBy<Home | Podium>(work(), rest, wanted);
-      if (!own.it) return;
+      const made = await byAndBy<Home | Podium>(work(), rest, wanted);
+      if (!made) return;
+      // Dropped in the very moment it was finished: nobody else knows of it.
+      if (!wanted()) return made.dispose();
+      own.it = made;
       // Once the scene is on it is too late for this, and what is still missing comes as it is drawn.
-      await ready(own.it.group, wanted);
+      await ready(made.group, wanted);
     },
     take(what, field, as, work) {
       const had = spare[what];

@@ -131,6 +131,7 @@ describe('the word about the line on the way out', () => {
     expect(called).toBe(2);
     // And the call to brake is up in the frame after it counts, on a phone that reads its figures every third frame as well.
     expect(late.from).toBeGreaterThan(0);
+    expect(late.for, 'the card never came').toBeGreaterThanOrEqual(0);
     expect(late.for).toBeLessThan(20);
     expect(seen.slice(2).filter(q => q.call)).toEqual([]);
     expect(seen.filter(q => q.at > 0.1 && q.hint)).toEqual([]);

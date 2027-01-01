@@ -13,7 +13,7 @@ import type { LineKey } from './lines/en';
 import { CLOCK, crockery, DRESSER, PEG, SINK } from './manor';
 import { AVIA as MORAGS, PACO } from './marks';
 import { drawMeantime } from './meantime';
-import { drawBliss, drawDog, drawLying, drawPaco, person } from './people';
+import { drawBliss, drawDog, drawLying, drawPaco, person, strideOf } from './people';
 import { inked, PIXEL } from './pixels';
 import { CHAIR, RISES, SAT, seated, SETTLED } from './places';
 import { farOff } from './uphill';
@@ -29,7 +29,7 @@ const GHOST = { x: 634, y: 290, sink: 1062 } as const;
 const HOUND = { x: 352, y: 340, sink: 1296, door: 70 } as const;
 const HIS = CHAIR[0];
 /** The top of his head, when there is a table in front of the rest of him. */
-export const SITS_AT = 184;
+export const SITS_AT = 178;
 /** Where she comes to, to put something into his hands. */
 const HANDS_OVER = 1040;
 const ASIDE = 1116;
@@ -732,10 +732,11 @@ export function createManor(): Manor {
       // Along behind it, with his napkin still in.
       ctx.save();
       ctx.beginPath();
-      ctx.rect(100, 100, 260, 152);
-      ctx.rect(100, 252, 94, 90);
+      // The cloth hides what is behind it, and below its edge he is only to be seen beside it.
+      ctx.rect(100, 100, 260, TABLE.front - 100);
+      ctx.rect(100, TABLE.front, TABLE.from - 100, 342 - TABLE.front);
       ctx.clip();
-      drawPaco(ctx, f.paco.x, 276 + Math.round(23 * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
+      drawPaco(ctx, f.paco.x, SAT + Math.round(((CHAIR[1] - SAT) / PIXEL) * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
       ctx.restore();
     }
     once(ctx, 'legs', 196, 260, 424, 64, legs);
@@ -762,7 +763,7 @@ export function createManor(): Manor {
     }
 
     // The length of the table, and nothing on it feels him go by.
-    if (line === 'ftell.knew' && !sink) drawPat(ctx, [GHOST.x - 10, GHOST.y - 34], [f.paco.x + 16, sits ? 246 : f.paco.y - 40], age, f.still);
+    if (line === 'ftell.knew' && !sink) drawPat(ctx, [GHOST.x - 10, GHOST.y - 34], [f.paco.x + 16, sits ? 246 : f.paco.y - 54], age, f.still);
     // The kitchen: the drop, the net, and whoever stands for the sink.
     if (!sink && !washed) once(ctx, 'bait', 1130, 194, 56, 52, c => drawBait(c, 1158, SINK.y + 2));
     drip(ctx, t, hush);
@@ -862,7 +863,7 @@ export function createManor(): Manor {
     const k = gone * 330;
     const x = AVIA.x + k;
     if (x < AVIA.sink) {
-      person(ctx, x, 296, MORAG.waits, { face: 1, clock: f.clock, stride: k * 0.16 });
+      person(ctx, x, 296, MORAG.waits, { face: 1, clock: f.clock, stride: strideOf(MORAG.waits, k) });
       return;
     }
     if (how === 'washes') {
@@ -898,15 +899,15 @@ export function createManor(): Manor {
       if (line === 'sink.cloth' && !f.still && age < 1.7) picture(ctx, CLOTH, LINEN, hx - 12, hy - 14);
       if (line === 'sink.icecream') {
         const k = f.still ? 1 : Math.min(1, Math.max(0, (age - 1) * 2.5));
-        const [tx, ty] = [f.paco.x + 24, f.paco.y - 56];
+        const [tx, ty] = [f.paco.x + 24, f.paco.y - 72];
         picture(ctx, NOTE, MONEY, hx - 10 + (tx - hx) * k, hy - 10 + (ty - hy) * k - Math.sin(k * Math.PI) * 16);
       }
       if (how === 'clings') {
         // Up from the shoulder, straight at the elbow, and four fingers over the top of it.
-        poly(ctx, '#1c1426', x + 4, 262, x + 2, 252, x + 14, 246, x + 20, 220, x + 34, 220, x + 28, 254, x + 14, 264);
-        poly(ctx, '#3a3048', x + 6, 260, x + 6, 254, x + 16, 248, x + 22, 222, x + 32, 222, x + 26, 252, x + 14, 262);
-        poly(ctx, '#5e5272', x + 6, 254, x + 16, 248, x + 22, 222, x + 26, 222, x + 20, 250, x + 8, 256);
-        poly(ctx, '#241b33', x + 14, 262, x + 24, 250, x + 28, 234, x + 28, 252, x + 16, 262);
+        poly(ctx, '#1b1228', x + 4, 262, x + 2, 252, x + 14, 246, x + 20, 220, x + 34, 220, x + 28, 254, x + 14, 264);
+        poly(ctx, '#30253f', x + 6, 260, x + 6, 254, x + 16, 248, x + 22, 222, x + 32, 222, x + 26, 252, x + 14, 262);
+        poly(ctx, '#4b3d5d', x + 6, 254, x + 16, 248, x + 22, 222, x + 26, 222, x + 20, 250, x + 8, 256);
+        poly(ctx, '#1b1228', x + 14, 262, x + 24, 250, x + 28, 234, x + 28, 252, x + 16, 262);
         slab(ctx, '#e6dcea', x + 22, 220, 10, 4);
         picture(ctx, '..kkkkk. .kHskSk. kHskSkdk kHsksksk ksssssdk .ksssdk. .kHsdk.. .kHsdk..', { k: '#4a2636', H: '#ffe6cf', s: '#f3ceb2', S: '#f3ceb2', d: '#c08a7c' }, x + 18, 206);
       }
@@ -954,8 +955,8 @@ export function createManor(): Manor {
       if (s.items.includes('plate') && !sitsAt(f)) {
         // In both hands, and level, because she is looking.
         const bob = walking ? Math.round(Math.abs(Math.sin(stride)) * 1) * PIXEL : 0;
-        const [px, py] = [x + face * 20, y - 42 - bob];
-        for (const [c, w] of [['#4a2636', 8], ['#e08f3c', 5]] as const) stroke(ctx, c, w, x + face * 2, y - 56 - bob, x + face * 10, y - 44 - bob);
+        const [px, py] = [x + face * 20, y - 56 - bob];
+        for (const [c, w] of [['#4a2636', 8], ['#bd8a36', 5]] as const) stroke(ctx, c, w, x + face * 2, y - 72 - bob, x + face * 10, y - 58 - bob);
         mountain(ctx, px, py, portion(f));
         for (const dx of [-10, 6]) {
           slab(ctx, '#7a4636', px + dx - 1, py + 1, 10, 7);
@@ -964,8 +965,8 @@ export function createManor(): Manor {
       }
       if (f.line?.key === 'sink.cloth' && (f.still || f.line.age > 2.4)) {
         // He is left with it.
-        picture(ctx, CLOTH, LINEN, x + face * 16 - 14, y - 62);
-        for (const dx of [-8, 8]) slab(ctx, '#efba93', x + face * 16 + dx - 2, y - 48, 6, 4);
+        picture(ctx, CLOTH, LINEN, x + face * 16 - 14, y - 76);
+        for (const dx of [-8, 8]) slab(ctx, '#efba93', x + face * 16 + dx - 2, y - 62, 6, 4);
       }
       const act = drains(f);
       if (act) {

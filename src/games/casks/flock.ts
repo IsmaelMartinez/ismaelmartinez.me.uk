@@ -2,7 +2,7 @@
 import { bones, mass, on, round, show, tones } from './beast';
 import { figure, rgb, Sheet, type Look, type Moment, type Paint, type Picture } from './figure';
 import { slab, under, words, type Ctx } from './brush';
-import { facet, type Tones } from './limbs';
+import { facet, type Tones } from './planes';
 import { stamp } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 

@@ -4,15 +4,19 @@
  * doing last night.
  */
 import { hatOn } from './animals';
+import * as body from './body';
+import { DENIM, LEATHER, MUSTARD, SKIN, WHITE, type Spot } from './body';
 import { mouthAt, ramp, rgb, Sheet, towards, type Paint, type Picture, type Ramp } from './figure';
-import { FAR_JEANS, FAR_SKIN, HEAD, JEANS, OPEN, PAINT, SHIRT, shoe, SKIN, TRUNK } from './paco';
-import { arm as sleeved, crease, facet, tonesOf, type Grip } from './limbs';
+import { BAREUP, foot, HEAD, jacket, OPEN, PAINT } from './paco';
 import { stamp, type Ctx } from './pixels';
 import { draw, drawings, joint, rowsOf, type Drawing } from './puppet';
 
 type At = readonly [number, number];
 
-/** How he stands, in pixels from between his feet; arms from the shoulder, an elbow and then a hand. */
+/**
+ * How he stands, from between his feet; arms from the shoulder, an elbow and then a hand. These are the
+ * numbers of a smaller man than he is, and he makes his legs of them half as long again.
+ */
 export interface Stance {
   face?: 1 | -1;
   /** Feet, and how far each is off the ground. */
@@ -59,14 +63,6 @@ const GRIN = rowsOf(`
   ....dttEEEEEt..
   ....dtttmmmtt..
   .....ddtttt....`);
-const FAR_SHIRT = ramp('#bd6f2c');
-/** The near half of his jacket, which has never been done up. */
-const FLAP = rowsOf(`
-  ..ooOOq
-  .ooOOOq
-  ooOOOqq
-  oOOOqqq
-  .qqqqq.`);
 const BEER: Ramp = ramp('#eda63c', '#c06f2a');
 const FOAM: Ramp = ramp('#fff8e4', '#e2d2ba');
 
@@ -105,144 +101,99 @@ const quarter = (rows: readonly string[]): string[] => Array.from({ length: rows
 function lying(how: Rest, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
   const sheet = new Sheet(1, 80, 50);
   const slack = how === 'asleep';
-  // One leg out, and one knee up until there is nobody holding it there.
-  const shin = (skin: Ramp | null, x: number, y: number) => {
-    sheet.next();
-    if (skin) {
-      sheet.box(x, y - 6, 3, 6, skin);
-      sheet.box(x + 1, y - 8, 2, 3, skin);
-      return;
-    }
-    sheet.box(x, y - 5, 2, 5, ramp('#9a5a30', '#74401f'));
-    sheet.box(x + 1, y - 8, 2, 8, ramp('#9a5a30', '#74401f'));
-    sheet.box(x + 3, y - 8, 1, 8, rgb('#3d2417'));
-  };
-  // A leg that lies: from the hip along to the ankle, thicker where it begins.
-  const along = (c: Ramp, x: number, y: number, u: number, v: number, wide: number, thin: number) => {
-    const [lit, own, , dark] = tonesOf(c);
-    const [h, k] = [wide / 2, thin / 2];
-    sheet.next();
-    facet(sheet, own, x, y - h, u, v - k, u, v + k, x, y + h);
-    facet(sheet, lit, x, y - h, u, v - k, u, v - k + 1, x, y - h + 2);
-    facet(sheet, dark, x, y + h - 2, u, v + k - 1, u, v + k, x, y + h);
-    if (Math.abs(u - x) > 5) crease(sheet, dark, (x + u) / 2, (y + v) / 2, (x + u) / 2 + 1, (y + v) / 2 + 1);
-  };
-  along(FAR_JEANS, 6, -9, 24, -7, 6, 5);
-  shin(FAR_SKIN, 25, -4);
+  const chest = -14 - breath;
   // The far arm under his head.
-  sleeved(sheet, { from: [-6, -11], elbow: [-13, -14], hand: [-20, -11], sleeve: FAR_SHIRT, skin: FAR_SKIN, w: 5, bare: 4, ends: 'rolled', grip: 'fist' });
-  draw(sheet, COLOURS, quarter(rowsOf(TRUNK).slice(0, 12)), -8, -14 - breath);
-  sheet.next();
-  sheet.box(4, -12, 5, 11, JEANS);
+  body.arm(sheet, { shoulder: [-7, -11], elbow: [-17, -14], wrist: [-23, -9], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip: 'fist', far: true });
+  // The far foot is the bare one.
+  body.leg(sheet, { hip: [2, -8], knee: [13, -8], ankle: [24, -6], cloth: DENIM, widths: [6.6, 5.4, 4.4], far: true });
+  body.stamp(sheet, BAREUP, 24, -11, SKIN);
+  body.neck(sheet, [-10, -10], SKIN);
+  body.paint(sheet, body.poly([-11, chest + 2], [-7, chest], [4, -12], [4, 0], [-8, 0], [-11, -3]), MUSTARD, { lying: true });
+  body.paint(sheet, body.poly([-10, chest + 2], [-7, chest + 1], [2, -11], [2, -8], [-10, -9]), WHITE, { flat: 2, patch: true });
+  body.paint(sheet, body.poly([2, -12], [4, -12], [4, -1], [2, -1]), LEATHER, { flat: 2, patch: true });
+  // One leg out, and one knee up until there is nobody holding it there.
   if (slack) {
-    along(JEANS, 5, -4, 23, -2, 7, 5);
-    shin(null, 24, 0);
+    body.leg(sheet, { hip: [4, -4], knee: [15, -3], ankle: [25, -3], cloth: DENIM });
+    body.stamp(sheet, BAREUP, 25, -8, LEATHER);
   } else {
-    const [lit, own, , dark] = tonesOf(JEANS);
-    sheet.next();
-    facet(sheet, own, 14, -14, 18, -14, 23, -3, 18, -3);
-    facet(sheet, dark, 17, -14, 18, -14, 23, -3, 21, -3);
-    sheet.box(17, -4, 6, 1, lit);
-    sheet.next();
-    facet(sheet, own, 5, -8, 12, -16, 17, -16, 18, -12, 10, 0, 5, 0);
-    facet(sheet, lit, 5, -8, 12, -16, 16, -16, 6, -5);
-    facet(sheet, dark, 18, -12, 10, 0, 7, 0, 16, -13);
-    sheet.next();
-    sheet.box(18, -3, 8, 2, ramp('#9a5a30', '#74401f'));
-    sheet.box(18, -1, 8, 1, rgb('#3d2417'));
+    body.leg(sheet, { hip: [4, -5], knee: [13, -18], ankle: [20, -3], cloth: DENIM });
+    body.shoe(sheet, 'flat', 20, 0, LEATHER);
   }
   const rows = [...FACE];
   if (mouth) rows.splice(-3, 3, ...rowsOf(OPEN[mouth]));
   else if (!slack) rows.splice(-3, 3, ...GRIN);
   if (slack) rows.splice(8, 2, ...HAPPY);
-  draw(sheet, COLOURS, quarter(rows), -21, -14 + (slack ? 1 : 0));
+  draw(sheet, COLOURS, quarter(rows), -25, -15 + (slack ? 1 : 0));
   // A hand on his chest; it comes down on the sand when he goes.
-  if (slack) {
-    sleeved(sheet, { from: [-6, -2], elbow: [0, -2], hand: [9, 1], sleeve: SHIRT, skin: SKIN, w: 4, bare: 3, ends: 'rolled', grip: 'flat' });
-  } else {
-    sleeved(sheet, { from: [-7, -4], elbow: [0, -4], hand: [2, -11], sleeve: SHIRT, skin: SKIN, w: 4, bare: 3, ends: 'rolled', grip: 'flat', way: -1 });
-  }
+  body.arm(sheet, {
+    shoulder: slack ? [-6, -5] : [-6, -9], elbow: slack ? [2, -2] : [3, -7], wrist: slack ? [11, -2] : [2, -17 - breath],
+    sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip: 'flat'
+  });
   return sheet.finish();
 }
 
-/** His legs are too short for folds: a plane for the thigh and one for the shin, a corner at the knee and what he has turned up. */
-function denim(sheet: Sheet, c: Ramp, [hx, hy]: At, [kx, ky]: At, [fx, fy]: At): void {
-  const [lit, own, , dark, deep] = tonesOf(c);
-  const [x, y, u, v, p, q] = [hx, hy, kx, ky, fx, fy].map(Math.round);
-  // Whatever lies nearer to level is as thick downwards as the rest is across.
-  const flat = Math.abs(u - x) > Math.abs(v - y);
-  sheet.next();
-  facet(sheet, own, u - 3, v - 1, u + 3, v - 1, p + 3, q, p - 2, q);
-  facet(sheet, lit, u - 3, v - 1, u - 1, v - 1, p - 1, q, p - 2, q);
-  facet(sheet, dark, u + 1, v, u + 3, v - 1, p + 3, q, p + 2, q);
-  if (flat) {
-    const way = Math.sign(u - x);
-    facet(sheet, own, x - way * 2, y - 2, u + way * 2, v - 3, u + way * 3, v, u + way, v + 3, x - way * 2, y + 4);
-    facet(sheet, lit, x - way * 2, y - 2, u + way * 2, v - 3, u + way * 2, v - 1, x - way * 2, y);
-    facet(sheet, dark, x - way * 2, y + 2, u, v + 1, u, v + 3, x - way * 2, y + 4);
-  } else {
-    facet(sheet, own, x - 3, y - 2, x + 3, y - 2, u + 3, v, u + 3, v + 1, u - 3, v + 1, u - 3, v);
-    facet(sheet, lit, x - 3, y - 2, x - 1, y - 2, u - 1, v, u - 3, v + 1);
-    facet(sheet, dark, x + 2, y - 2, x + 3, y - 2, u + 3, v, u + 3, v + 1, u + 1, v + 1);
-    crease(sheet, deep, u, v + 1, u + 2, v + 1);
-  }
-  sheet.box(p - 2, q - 1, 5, 1, lit);
-  sheet.box(p + 2, q - 1, 1, 1, dark);
-}
+/** How a stance's feet and hips become his. */
+const LEGS = 1.5;
 
 function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
   const sheet = new Sheet(p.face ?? 1, 104, 100);
-  const hip = p.hip ?? -16;
-  const lean = p.lean ?? 0;
-  const legs = p.only !== 'rest';
-  const body = p.only !== 'legs';
-  const leg = (near: boolean, hx: number, [x, up]: At) => {
-    const c = near ? JEANS : FAR_JEANS;
-    const [kx, ky] = joint(hx, hip + 1, x, -3 - up, 6.7, 6.6, 1);
-    denim(sheet, c, [hx, hip + 1], [kx, ky], [x, -4 - up]);
-    shoe(sheet, near || !p.bare, false, x, -up, up > 0 && up < 3);
-  };
-  if (legs) {
-    leg(false, p.astride ? -8 : -2.5, p.far ?? [-4, 0]);
-    leg(true, p.astride ? 9 : 2, p.near ?? [3, 0]);
-    sheet.next();
-    if (!p.astride) sheet.box(-5, hip - 1, 12, 4, JEANS);
-  }
-  if (!body) return sheet.finish();
-
-  const up = hip - 12 - breath;
+  const hip = Math.round((p.hip ?? -16) * LEGS);
+  const lean = Math.round((p.lean ?? 0) * 1.3);
   const bend = p.bend ?? 0;
+  const legs = p.only !== 'rest';
+  const top = p.only !== 'legs';
+  const leg = (near: boolean, hx: number, [x, up]: At) => {
+    const lift = Math.round(up * 1.3);
+    const ankle: Spot = [x * LEGS, -2 - lift];
+    // Astride, the knees go out to either side.
+    const knee = joint(hx, hip, ankle[0], ankle[1], 11.2, 11, p.astride && !near ? -1 : 1);
+    body.leg(sheet, { hip: [hx, hip], knee, ankle, cloth: DENIM, widths: [8.2, 6.2, 4.8], far: !near });
+    foot(sheet, { shod: !p.bare, boot: false }, near ? 'near' : 'far', { x: ankle[0], up: lift, as: lift > 0 && lift < 4 ? 'toedown' : 'flat' });
+  };
+
+  const up = hip - 13 - breath;
+  const neck = 1 + lean + Math.round(bend * 1.4);
+  const y0 = up + Math.round(Math.max(0, bend) * 0.4);
+  const trunk: body.Torso = { top: [neck, y0], hem: [lean, hip + 1], sh: 7.4, waist: 5.8, low: 6.6 };
   const arm = (near: boolean, [elbow, hand]: readonly [At, At]) => {
-    const [x, y] = [(near ? -1.5 : 5) + lean + bend * 0.7, up + 4 + Math.max(0, bend) * 0.25];
-    const skin = near ? SKIN : FAR_SKIN;
-    const sleeve = near ? SHIRT : FAR_SHIRT;
+    const x = neck + (near ? -6.2 : 6.6);
+    const y = y0 + 2.6;
     const [ex, ey, hx, hy] = [x + elbow[0], y + elbow[1], x + hand[0], y + hand[1]];
     const side = near ? 'near' : 'far';
+    const [gx, gy] = [Math.round(hx), Math.round(hy)];
     if (p.glass === side) {
-      const [gx, gy] = [Math.round(hx), Math.round(hy)];
       sheet.next();
-      sheet.box(gx - 1, gy - 7, 6, 8, BEER);
-      sheet.box(gx - 1, gy - 9, 6, 2, FOAM);
-      sheet.box(gx, gy - 6, 1, 5, rgb('#ffe08a'));
+      sheet.box(gx - 1, gy - 6, 6, 8, BEER);
+      sheet.box(gx - 1, gy - 8, 6, 2, FOAM);
+      sheet.box(gx, gy - 5, 1, 5, rgb('#ffe08a'));
     }
     if (p.holds?.[0] === side) {
-      const [gx, gy] = [Math.round(hx), Math.round(hy)];
-      if (p.holds[1] === 'bottle') draw(sheet, THINGS, BOTTLE, gx - 2, gy - 8);
-      else if (p.holds[1] === 'trumpet') draw(sheet, GOLD, HORN, gx - 9, gy - 5);
+      if (p.holds[1] === 'bottle') draw(sheet, THINGS, BOTTLE, gx - 2, gy - 7);
+      else if (p.holds[1] === 'trumpet') draw(sheet, GOLD, HORN, gx - 9, gy - 4);
       else if (p.holds[1] === 'brush') {
-        sheet.limb(1, ramp('#c99a68', '#8a5a3c'), gx - 2, gy + 2, gx + 6, gy - 3);
-        sheet.box(gx + 6, gy - 5, 3, 3, rgb('#4a1f24'));
+        sheet.limb(1, ramp('#c99a68', '#8a5a3c'), gx - 2, gy + 2, gx + 7, gy - 3);
+        sheet.box(gx + 7, gy - 5, 3, 3, rgb('#4a1f24'));
       }
     }
     const [thumb, shown, has] = [p.holds?.[0] === side && p.holds[1] === 'thumb', p.open === side || p.open === 'both', p.glass === side || p.holds?.[0] === side];
-    const grip: Grip = thumb ? 'point' : shown ? 'open' : has ? 'fist' : hy > ey + 2 ? 'loose' : hy > ey - 6 ? 'palm' : 'fist';
-    const way = hx < ex - 1 && (grip === 'palm' || grip === 'loose') ? -1 : 1;
-    sleeved(sheet, { from: [x, y], elbow: [ex, ey], hand: [hx, hy], sleeve, skin, w: 5, bare: 4, ends: 'rolled', grip, way });
+    const grip: body.HandName = thumb ? 'point' : shown ? 'open' : has ? 'hold' : hy > ey + 2 ? 'hang' : hy > ey - 7 ? 'palm' : 'fist';
+    const flip = hx < ex - 1 ? grip !== 'fist' : !near && grip === 'hang';
+    body.arm(sheet, { shoulder: [x, y], elbow: [ex, ey], wrist: [hx, hy], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip, flip, far: !near });
   };
-  arm(false, p.farArm ?? [[5, 4], [11, -1]]);
-  if (bend) draw(sheet, COLOURS, rowsOf(TRUNK).map((row, j) => '.'.repeat(Math.max(0, Math.round(bend * Math.max(0, 1 - j / 11)) + 8)) + row), -15 + lean, up + Math.round(Math.max(0, bend) * 0.25));
-  else draw(sheet, COLOURS, rowsOf(TRUNK), -7 + lean, up);
-  draw(sheet, COLOURS, FLAP, -10 + lean, up + 10);
+  const farArm = p.farArm ?? [[4, 6], [8, 0]];
+  // A hand held out in front is drawn after the trunk, or it floats with no arm to it.
+  const forward = farArm[1][0] > 2;
+  if (top && !forward) arm(false, farArm);
+  if (top) body.neck(sheet, [neck, y0 - 2], SKIN);
+  if (legs) {
+    leg(false, (p.astride ? -11 : -3) + lean, p.far ?? [-4, 0]);
+    leg(true, (p.astride ? 11 : 3) + lean, p.near ?? [3, 0]);
+    if (p.astride) body.paint(sheet, body.poly([-9 + lean, hip - 2], [9 + lean, hip - 2], [11 + lean, hip + 1], [6 + lean, hip + 4], [lean, hip + 2], [-6 + lean, hip + 4], [-11 + lean, hip + 1]), DENIM);
+  }
+  if (!top) return sheet.finish();
+
+  jacket(sheet, false, trunk);
+  if (forward) arm(false, farArm);
 
   const rows = [...FACE];
   const open = p.gentle ? 0 : mouth;
@@ -252,15 +203,16 @@ function build(p: Stance, mouth: 0 | 1 | 2, breath: 0 | 1): Picture {
   if (p.shut || p.crying) rows.splice(8, 2, ...HAPPY);
   if (p.crying) for (const [j, x] of [[10, 6], [11, 6], [12, 5], [10, 11], [11, 12]]) rows[j] = rows[j].slice(0, x) + 'i' + rows[j].slice(x + 1);
   const [aside, sunk, nose] = p.nod ?? [0, 0, 0];
-  const top = up - rows.length + 2 + sunk + Math.round(Math.max(0, bend) * 0.25);
-  draw(sheet, COLOURS, rows, -6 + lean + bend + aside, top, nose ? i => Math.round((i - 7) * nose) : undefined);
+  const left = neck - 7 + aside + Math.round(bend * 0.3);
+  const head = y0 - rows.length + sunk;
+  draw(sheet, COLOURS, rows, left, head, nose ? i => Math.round((i - 7) * nose) : undefined);
   if (p.hat === 'teeth') {
     // By the brim, and he is singing round it.
-    hatOn(sheet, 15 + lean, top + 17, true);
+    hatOn(sheet, left + 21, head + 17, true);
     sheet.next();
-    sheet.box(3 + lean, top + 12, 5, 1, PAINT.E);
-  } else if (p.hat !== 'off') hatOn(sheet, 1 + lean, top + 3);
-  arm(true, p.nearArm ?? [[-5, 3], [-10, -2]]);
+    sheet.box(left + 9, head + 12, 5, 1, PAINT.E);
+  } else if (p.hat !== 'off') hatOn(sheet, left + 7, head + 4);
+  arm(true, p.nearArm ?? [[-4, 6], [-8, 0]]);
   return sheet.finish();
 }
 
@@ -295,4 +247,4 @@ export function drawResting(ctx: Ctx, x: number, y: number, how: Rest, talking: 
 }
 
 /** For the test. */
-export const FERNANDO: readonly Drawing[] = [...drawings(COLOURS, FACE, HAPPY, GRIN, FLAP, KISS), ...drawings(THINGS, BOTTLE), ...drawings(GOLD, HORN)];
+export const FERNANDO: readonly Drawing[] = [...drawings(COLOURS, FACE, HAPPY, GRIN, KISS), ...drawings(THINGS, BOTTLE), ...drawings(GOLD, HORN)];

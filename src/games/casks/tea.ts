@@ -5,7 +5,7 @@
 import { hash01 } from '../engine';
 import { mouthAt, rgb, Sheet, type Paint, type Picture } from './figure';
 import type { LineKey } from './lines/en';
-import { glow, oval, poly, slab, stamp, stroke, within, type Ctx } from './pixels';
+import { glow, poly, slab, stamp, within, type Ctx } from './pixels';
 import { draw, drawings, rowsOf, type Drawing } from './puppet';
 import type { Story } from './story';
 import { picture } from './tones';
@@ -203,6 +203,10 @@ function cup(ctx: Ctx, which: 0 | 1, x: number, y: number, clock: number, lean: 
   }
 }
 
+/* What each of them has their arms in: the shade, the plain and the lit of it. */
+const JERSEY = ['#2d566e', '#3f7a94', '#5f9db4'] as const;
+const OILSKIN = ['#cc8f22', '#f2c23c', '#ffde72'] as const;
+
 /** The booth from the outside, in units from the top left corner of its glass. */
 function window(ctx: Ctx, state: State, says: 'fisher' | 'captain' | null, clock: number, since: number): void {
   const { w, h } = IN;
@@ -271,21 +275,34 @@ function window(ctx: Ctx, state: State, says: 'fisher' | 'captain' | null, clock
   const k = state === 'shy' ? 0 : state === 'over' ? Math.min(1, Math.max(0, since - 0.3) / 0.7) : 1;
   const slid = Math.round((146 - k * 32) / 2) * 2;
   const pull = state === 'fond' ? 14 : 0;
-  hand(ctx, 1, 92 + pull, 110, '#3f7a94', '#e8b490', '#a56a4c');
-  if (state === 'shy') hand(ctx, -1, 172, 110, '#f2c23c', '#f8c8a8', '#bd7a62');
-  else hand(ctx, -1, slid + (state === 'over' ? 20 : 12), 110, '#f2c23c', '#f8c8a8', '#bd7a62');
+  hand(ctx, 1, 92 + pull, 110, JERSEY, '#e8b490', '#a56a4c');
+  if (state === 'shy') hand(ctx, -1, 172, 110, OILSKIN, '#f8c8a8', '#bd7a62');
+  else hand(ctx, -1, slid + (state === 'over' ? 20 : 12), 110, OILSKIN, '#f8c8a8', '#bd7a62');
   cup(ctx, 1, slid - (state === 'fond' ? 2 : 0), 110, clock, state === 'fond' ? 8 : 0);
   cup(ctx, 0, state === 'fond' ? 132 : 222, 110, clock, state === 'fond' ? -8 : 0);
 }
 
-/** A sleeve along the sill with a hand on the end of it. */
-function hand(ctx: Ctx, dir: 1 | -1, x: number, y: number, sleeve: string, skin: string, dark: string): void {
-  const [ex, wx] = [x - dir * 38, x - dir * 10];
-  stroke(ctx, '#2c1c2a', 14, ex, y + 1, wx, y - 4);
-  stroke(ctx, sleeve, 10, ex - dir * 6, y - 12, ex, y + 1, wx, y - 4);
-  oval(ctx, '#2c1c2a', x, y - 5, 9, 7);
-  oval(ctx, skin, x, y - 5, 7, 5);
-  for (const q of [0, 4]) slab(ctx, dark, dir > 0 ? x + 2 : x - 6, y - 7 + q, 4, 1);
+/* A hand resting on the sill, thumb underneath: S skin, s its shade, k the line round it. */
+const HAND = rowsOf(`
+  kkkkkk...
+  SSSSSSkk.
+  SSSSSSSSk
+  SSSSssssk
+  SSSSSSSSk
+  SSSsssskk
+  kSSSSkk..
+  .kkkk....`);
+const HAND_LEFT = HAND.map(row => [...row].reverse().join(''));
+
+/** A sleeve along the sill, cuffed, with a hand on the end of it. */
+function hand(ctx: Ctx, dir: 1 | -1, x: number, y: number, [shade, plain, lit]: readonly [string, string, string], skin: string, dark: string): void {
+  const at = (d: number, down: number) => [x - dir * d, y + down] as const;
+  poly(ctx, '#2c1c2a', ...at(48, -12), ...at(38, -18), ...at(8, -13), ...at(8, 6), ...at(34, 10), ...at(46, 8));
+  poly(ctx, plain, ...at(46, -10), ...at(38, -16), ...at(10, -11), ...at(10, 4), ...at(34, 8), ...at(44, 6));
+  poly(ctx, lit, ...at(46, -10), ...at(38, -16), ...at(10, -11), ...at(10, -7), ...at(38, -11), ...at(44, -7));
+  poly(ctx, shade, ...at(10, -1), ...at(36, 1), ...at(44, -3), ...at(44, 6), ...at(34, 8), ...at(10, 4));
+  slab(ctx, shade, Math.min(x - dir * 14, x - dir * 10), y - 12, 4, 16);
+  picture(ctx, dir > 0 ? HAND : HAND_LEFT, { S: skin, s: dark, k: '#2c1c2a' }, x - 9 - dir * 2, y - 12);
 }
 
 /** The glass, with the weather on the outside of it. */

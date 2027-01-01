@@ -13,8 +13,8 @@ const GIRL: Box = [892, 112, 64, 36];
 const CARDS: Box = [854, 156, 140, 84];
 /** All of them from the girl's waist down, who are seven people holding still. */
 const TOWER: Box = [858, 148, 134, 146];
-const HAMISH: Box = [664, 178, 76, 62];
-const CABER: Box = [710, 160, 44, 90];
+const HAMISH: Box = [664, 166, 76, 62];
+const CABER: Box = [712, 134, 44, 110];
 const HORN: Box = [244, 200, 74, 50];
 /** The man on the steeple, all of him and then without the arm he talks with. */
 const MAN: Box = [1014, 14, 118, 106];
@@ -58,7 +58,7 @@ export function keepOff(s: Story, line: LineKey | null, his: boolean, paco: { x:
   if (line?.startsWith('down.')) return [...boxes, TOWER];
   if (line === 'throw.fanfare') return [...boxes, HORN];
   if (line?.startsWith('throw.hup')) return [...boxes, HAMISH, CABER];
-  return line?.startsWith('feed.') || line?.startsWith('throw.') ? [...boxes, HAMISH, [paco.x - 24, paco.y - 84, 48, 84]] : boxes;
+  return line?.startsWith('feed.') || line?.startsWith('throw.') ? [...boxes, HAMISH, [paco.x - 26, paco.y - 110, 52, 110]] : boxes;
 }
 
 const over = (a: Box, b: Box): boolean => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];

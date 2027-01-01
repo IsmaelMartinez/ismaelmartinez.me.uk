@@ -24,8 +24,8 @@ type End = 'edge' | 'door' | 'turn';
 export const STRETCHES: Record<Street, readonly Stretch[]> = {
   harbour: [
     { from: -40, to: 372, ends: ['edge', 'door'], pace: 19 },
-    // The box is hers to ring from, so nobody waits in front of it.
-    { from: 550, to: 740, ends: ['turn', 'door'], pace: 14, stands: 596 },
+    // In and out of the arch, and short of the telephone box, whose sign a grown head would hide.
+    { from: 550, to: 624, ends: ['door', 'turn'], pace: 14, stands: 596 },
     { from: 1490, to: 1740, ends: ['turn', 'edge'], pace: 17, low: 312 }
   ],
   square: [

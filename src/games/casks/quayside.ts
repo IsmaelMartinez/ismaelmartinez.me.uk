@@ -1,6 +1,6 @@
 /** Auld Jaume and the captain, and what changes about them as the story gets on: a fish, a frame to put it in, and tea. */
 import { glow, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
-import { barrel, fisher, type Jaume } from './crew';
+import { barrel, CREW_CYCLE, fisher, type Jaume } from './crew';
 import { drawHook, drawLoan } from './wreck-out';
 import { drawCask, drawTin } from './animals';
 import type { Look, Pose } from './figure';
@@ -71,7 +71,7 @@ export const strollOf = (age: number): number => SEAT + (DOOR - SEAT) * Math.min
 /** On his feet for the first time since 1996, and then on his way. What he sat on comes with him. */
 export function drawStroll(ctx: Ctx, y: number, clock: number, age: number | null): void {
   const x = strollOf(age ?? 0);
-  within(ctx, 0, 0, BOOTH.x, 360, () => person(ctx, x, y + (age === null ? 0 : 4), JAUME.up, { face: 1, clock, stride: age === null ? undefined : x * 0.13 }));
+  within(ctx, 0, 0, BOOTH.x, 360, () => person(ctx, x, y + (age === null ? 0 : 4), JAUME.up, { face: 1, clock, stride: age === null ? undefined : (x / CREW_CYCLE) * Math.PI * 2 }));
 }
 
 /** How far out his line goes when there is something on it. */
@@ -269,8 +269,10 @@ export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: bo
   const [x, y] = [from[1] + (to[1] - from[1]) * u, from[2] + (to[2] - from[2]) * u];
   const walking = to !== from && (from[1] !== to[1] || from[2] !== to[2]);
   const lift = now < LIFTS || now > SEES + 0.3 ? 0 : now < SEES ? Math.min(3, Math.ceil((now - LIFTS) * 10)) : Math.max(0, 3 - Math.floor((now - SEES) * 10));
+  // How far round she has come, so that her boots stay where she puts them.
+  const walked = ROUND.slice(1, i + 2).reduce((sum, [, px, py], k) => sum + Math.hypot(px - ROUND[k][1], py - ROUND[k][2]) * (k < i ? 1 : u), 0);
   const her = () => person(ctx, x, y, HER, {
-    face: walking ? (to[1] > from[1] ? 1 : -1) : from[3], clock, talking, stride: walking ? now * 9 : undefined,
+    face: walking ? (to[1] > from[1] ? 1 : -1) : from[3], clock, talking, stride: walking ? (walked / CREW_CYCLE) * Math.PI * 2 : undefined,
     // Then for a time she only looks at him.
     arms: lift || line === 'sail.icecream' ? 'wide' : now > TEA ? 'hips' : now > SEES ? 'fold' : 'hold'
   });
@@ -283,7 +285,7 @@ export function drawInspection(ctx: Ctx, line: LineKey, age: number, talking: bo
   if (y < ty) drawn();
   drawTable(ctx, tx, ty, now > TEA ? clock : null, lift);
   if (y >= ty) drawn();
-  if (line === 'sail.icecream') note(ctx, x, y - 34, still ? 9 : age);
+  if (line === 'sail.icecream') note(ctx, x, y - 50, still ? 9 : age);
 }
 
 /** Ten pounds, as folded by somebody else: open for as long as it takes to be sure, and then along the same folds. */
@@ -390,8 +392,8 @@ export function drawBooth(ctx: Ctx, says: 'captain' | 'fisher' | null, clocks: r
     slab(ctx, '#fff8dc', middle - 5, top + 12, 12, 2);
     glow(ctx, middle, top + 16, 30, '255,240,180');
     if (stays) drawHook(ctx, x + 14, top + 8);
-    person(ctx, two ? x + 64 : x + 54, two ? 312 : 320, CAST.captain, { face: way, talking: says === 'captain', clock: clocks[0] });
-    if (two) person(ctx, x + 28, 314, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
+    person(ctx, two ? x + 64 : x + 54, two ? 328 : 336, CAST.captain, { face: way, talking: says === 'captain', clock: clocks[0] });
+    if (two) person(ctx, x + 28, 328, JAUME.combed, { face: 1, talking: says === 'fisher', clock: clocks[1] });
     if (two) cup(ctx, 1, x + (stays ? 34 : 36), sill, clocks[0]);
     cup(ctx, 0, two ? x + 52 : x + 14, sill, clocks[0] + 1);
     if (stays) cup(ctx, 1, x + 68, sill, clocks[0] + 2);

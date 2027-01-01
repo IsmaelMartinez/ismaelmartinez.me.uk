@@ -1,10 +1,11 @@
 /** Three small things in the house that somebody has gone to trouble over: a plate laid in a sink, a hand from under a floor, and an arm as long as a table. */
+import * as body from './body';
+import { mat } from './body';
 import { poly, slab, type Ctx } from './brush';
-import { COAT, PEWTER, shine } from './elders';
+import { bigHand, FROCK, PALM, shine } from './elders';
 import type { LineKey } from './lines/en';
-import { ramp, rgb, Sheet, type Picture } from './figure';
+import { rgb, Sheet, type Picture } from './figure';
 import { heap } from './hosts';
-import { arm, facet, hand } from './limbs';
 import { PIXEL, stamp } from './pixels';
 import { rowsOf } from './puppet';
 import { picture } from './tones';
@@ -39,8 +40,8 @@ export function drawBait(c: Ctx, x: number, y: number): void {
   picture(c, PARSLEY, { G: '#8fc45a', g: '#4f9444', d: '#2f6438' }, x + 10, y - 6);
 }
 
-const FLOUR = ramp('#f0ebe4', '#b8b0bc');
-const FLOURY = ramp('#f0cdb4', '#b98474');
+const FLOUR = mat('#6e5a68 #b8b0bc #f0ebe4 #fffdf8');
+const FLOURY = mat('#7c4c44 #b98474 #f0cdb4 #fbe6d4');
 /** From below, wiped on an apron first: open for a plate, under a full one, and under an empty one turned a quarter round. */
 type Served = 'open' | 'full' | 'empty' | 'turned';
 const made = new Map<string, Picture>();
@@ -48,15 +49,16 @@ function handed(how: Served): Picture {
   const had = made.get(how);
   if (had) return had;
   const sheet = new Sheet(1, 44, 48);
-  arm(sheet, { from: [5, 4], elbow: [2, -6], hand: [-1, -17], sleeve: FLOUR, skin: FLOURY, w: 7, ends: 'rolled', bare: 5, grip: how === 'open' ? 'open' : undefined, size: 2 });
-  if (how !== 'open') hand(sheet, FLOURY, -1, -18, 'palm', 2);
+  body.arm(sheet, { shoulder: [5, 5], elbow: [2, -6], wrist: [-1, -16], sleeve: FLOUR, skin: FLOURY, widths: [8, 6.8, 5.4], to: 0.3 });
+  bigHand(sheet, how === 'open' ? 'open' : 'flat', [-1, how === 'open' ? -17 : -18], FLOURY);
   if (how === 'full') heap(sheet, -1, -20, 1);
   else if (how !== 'open') {
     sheet.next();
     const [lit, own, dull, rim] = [rgb('#ffffff'), rgb('#e6edf4'), rgb('#a9b8cc'), rgb('#7f9cc4')];
-    facet(sheet, own, -11, -23, 9, -23, 6, -20, -8, -20);
-    facet(sheet, lit, -11, -23, -3, -23, -5, -20, -8, -20);
-    facet(sheet, dull, 4, -23, 9, -23, 6, -20, 1, -20);
+    const china: body.Mat = [rim, dull, own, lit];
+    const on = body.paint(sheet, body.poly([-11, -23], [9, -23], [6, -20], [-8, -20]), china, { flat: 2 });
+    body.paint(sheet, body.both(body.poly([-11, -23], [-3, -23], [-5, -20], [-8, -20]), on), china, { flat: 3, patch: true });
+    body.paint(sheet, body.both(body.poly([4, -23], [9, -23], [6, -20], [1, -20]), on), china, { flat: 1, patch: true });
     // The pattern goes round with it.
     sheet.box(how === 'empty' ? -7 : 1, -23, 5, 1, rim);
   }
@@ -112,7 +114,7 @@ export function drawPat(ctx: Ctx, [fx, fy]: readonly [number, number], [tx, ty]:
   if (!it) {
     if (made.size > 40) made.clear();
     const sheet = new Sheet(face, across * 2 + 30, 60);
-    arm(sheet, { from: [0, -24], elbow: [Math.round(across * 0.45), -24 + Math.round(down * 0.5) + 6], hand: [across, -24 + down], sleeve: COAT, skin: PEWTER, w: 5, trim: PEWTER[0], grip: 'flat' });
+    body.arm(sheet, { shoulder: [0, -24], elbow: [Math.round(across * 0.45), -24 + Math.round(down * 0.5) + 6], wrist: [across, -24 + down], sleeve: FROCK, skin: PALM, cuff: PALM, grip: 'flat' });
     it = shine(sheet, sheet.finish());
     made.set(name, it);
   }

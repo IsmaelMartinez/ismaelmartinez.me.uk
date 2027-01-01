@@ -75,7 +75,7 @@ describe('the pixels', () => {
   });
 
   it('has everybody drawn by hand in straight rows, with a colour for every letter', () => {
-    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS: [...ELDERS, ...WIDOWER], FERNANDO, FIESTA, FITTER, FOLK, HOSTS, KEEPER, KISS, LIDDED, MUM, TEA, WAITER: [...WAITER, [COAT, COAT_PAINT]], WORK_ROWS };
+    const all: Record<string, readonly Drawing[]> = { ABOARD, paco: [...PACO_ROWS.map(rows => [rows, PACO_PAINT] as const), ...ALOFT], ANGELS, ANIMALS, BRIDGE, CARMES, CREW, DANCERS, ELDERS: [...ELDERS, ...WIDOWER], FERNANDO, FIESTA, FOLK, HOSTS, KEEPER: [...KEEPER, ...FITTER], KISS, LIDDED, MUM, TEA, WAITER: [...WAITER, [COAT, COAT_PAINT]], WORK_ROWS };
     for (const [name, some] of Object.entries(all)) {
       expect(some.length, name).toBeGreaterThan(3);
       for (const [rows, paint] of some) {

@@ -13,7 +13,7 @@ import { drawAway, drawBooth, drawCups, drawCupsKept, drawFisher, drawHung, draw
 import type { LineKey } from './lines/en';
 import {
   CAST, HAMISH, drawAloft, drawBoots, drawCaptain, drawCask, drawCat, drawCow, drawCrab, drawCushion, drawGull, drawHat, drawLeaving, drawPaco, drawPancetta, drawSheep, drawSteak,
-  drawTin, drawTowel, fan, person, stranger, type PacoPose,
+  drawTin, drawTowel, fan, person, stranger, strideOf, type PacoPose,
   smudgeOf
 } from './people';
 import { gripOf } from './figure';
@@ -49,7 +49,7 @@ import {
 } from './later';
 
 /** From his feet to over his hair, standing and sitting on the sand. */
-const TALL = [92, 68] as const;
+const TALL = [110, 74] as const;
 /** What comes out of a chimney: in the light, out of it, and the underside. */
 const SMOKE = ['#f6f3ea', '#dcdae0', '#b4b3c6'] as const;
 
@@ -213,9 +213,9 @@ export function mouthOf(who: Speaker, s: Story, paco: { x: number; y: number }, 
   if (stage === 'harbour' && s.weather === 'rain' && (who === 'captain' || (who === 'fisher' && s.flags.courted))) return { x: BOOTH.x + (who === 'fisher' ? 26 : 66), y: 190 };
   // He sits as high as there is, so his go beside him too.
   if (who === 'gull' && stage === 'square') return s.flags.gullGone ? { x: 1148, y: 122, from: 1188, beside: true } : { x: 1054, y: 40, to: 1020, beside: true };
-  if (up && who === 'hamish') return { x: BELOW + 26, y: 206, from: BELOW + 44, beside: true };
+  if (up && who === 'hamish') return { x: BELOW + 26, y: 194, from: BELOW + 44, beside: true };
   // Over the man in his hands as well.
-  if (line?.startsWith('throw.hup')) return { x: 702, y: 158 };
+  if (line?.startsWith('throw.hup')) return { x: 702, y: 130 };
   if (up && who === 'crowd') return { x: camera + W / 2, y: 312 };
   // Whoever has the breath for it, and not whoever is on top of them all.
   if (stage === 'square' && who === 'tower' && !s.away) {
@@ -397,9 +397,9 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
       const who = f.story.flags.down && !wet ? fan(i) : stranger(i);
       const [out, high] = gripOf(who);
       const [bx, by] = [x + dir * out * 2, y - high * 2];
-      const draw = () => person(ctx, x, y, who, { face: dir, clock: t, stride: f.still || looks ? undefined : walked * 0.16, arms: (wet && shown === 1) || who.holds === 'bread' || who.holds === 'pennant' ? 'hold' : undefined });
+      const draw = () => person(ctx, x, y, who, { face: dir, clock: t, stride: f.still || looks ? undefined : strideOf(who, walked), arms: (wet && shown === 1) || who.holds === 'bread' || who.holds === 'pennant' ? 'hold' : undefined });
       // Through a doorway, a side of him at a time.
-      if (shown < 1) within(ctx, dir > 0 ? x - 26 : x + 26 - 52 * shown, y - 130, 52 * shown, 140, draw);
+      if (shown < 1) within(ctx, dir > 0 ? x - 26 : x + 26 - 52 * shown, y - 150, 52 * shown, 160, draw);
       else draw();
       if (wet && shown === 1) {
         stroke(ctx, '#7a5a48', 2, bx, by - 4, bx, by - 34);

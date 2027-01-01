@@ -360,7 +360,7 @@ export const SCENES: Record<Night, Scene> = {
         drawHat(c, 1078, 266, null);
       }
     },
-    head: age => [fisherAt(age), age > THERE ? 206 : 192]
+    head: age => [fisherAt(age), age > THERE ? 206 : 170]
   },
   hamish: {
     from: SQUARE,
@@ -389,10 +389,11 @@ export const SCENES: Record<Night, Scene> = {
       };
       drawFernando(c, x, 222, { ...him, only: 'rest' }, talking, clock);
       person(c, x, 306, CAST.hamish, { face: 1, clock: t, arms: 'up' });
-      drawFernando(c, x, 222, { ...him, only: 'legs' }, false, 0);
+      // His thighs go either side of Hamish's ears, and not over his face.
+      for (const [left, top, wide] of [[x - 60, 130, 43], [x + 17, 130, 43], [x - 17, 214, 34]]) within(c, left, top, wide, 320 - top, () => drawFernando(c, x, 222, { ...him, only: 'legs' }, false, 0));
       for (const [i, [tx, ty]] of [[652, 236], [702, 236], [754, 226], [962, 236], [1006, 236], [1058, 240], [1114, 240], [x + 2, 232]].entries()) weeps(c, tx, ty, t, i + 1, 34);
     },
-    head: () => [880, 92]
+    head: () => [880, 78]
   },
   regular: {
     from: 0,
@@ -413,7 +414,7 @@ export const SCENES: Record<Night, Scene> = {
       stool(c, 266, 304);
       stool(c, 352, 304);
       person(c, 352 + roll, 304, LONELY, { face: -1, clock: t, talking: his || both });
-      drawFernando(c, 266 + roll, 304, { gentle: his, hip: -14, near: [10, 0], far: [6, 0], farArm: both ? [[6, -2], [12, -8]] : [[6, 5], [11, 3]], nearArm: both ? [[-6, 2], [-11, -3]] : [[1, 7], [8, 9]], open: both ? 'both' : undefined, lean: his ? 2 : 1 }, talking && !his, clock);
+      drawFernando(c, 266 + roll, 304, { gentle: his, hip: -9, near: [10, 0], far: [6, 0], farArm: both ? [[6, -2], [12, -8]] : [[6, 5], [11, 3]], nearArm: both ? [[-6, 2], [-11, -3]] : [[1, 7], [8, 9]], open: both ? 'both' : undefined, lean: his ? 2 : 1 }, talking && !his, clock);
       table(c, 310, 306, t);
       if (both) notes(c, 312, 186, t, 3, ['#ffd35c', '#ffb0c4', '#9fd8ee']);
     },

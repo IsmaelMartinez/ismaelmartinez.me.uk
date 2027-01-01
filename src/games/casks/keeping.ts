@@ -2,7 +2,7 @@
 import type { Ctx } from './brush';
 import { GERALD, type Job } from './gerald';
 import type { LineKey } from './lines/en';
-import { person, stranger } from './people';
+import { person, stranger, strideOf } from './people';
 import type { Frame } from './render';
 import { LIGHT } from './scene';
 import { bell, clockHands, counter, curtain, outlook, shoeOnShelf, slid, sliding } from './shop';
@@ -41,7 +41,7 @@ function draw(ctx: Ctx, f: Frame, weather: Weather, t: number, says: (who: Speak
   outlook(ctx, weather, LIGHT[weather].sky, t, c => {
     if (weather === 'fog' || f.still) return;
     const k = (t * 13) % 700;
-    if (k < 260) person(c, k - 10, 252, stranger(1), { face: 1, clock: t, stride: k * 0.16 });
+    if (k < 260) person(c, k - 10, 252, stranger(1), { face: 1, clock: t, stride: strideOf(stranger(1), k) });
   });
   bell(ctx, f.still ? 9 : since);
   clockHands(ctx, t);

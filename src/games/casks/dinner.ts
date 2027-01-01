@@ -732,8 +732,9 @@ export function createManor(): Manor {
       // Along behind it, with his napkin still in.
       ctx.save();
       ctx.beginPath();
-      ctx.rect(100, 100, 260, 152);
-      ctx.rect(100, 252, 94, 90);
+      // The cloth hides what is behind it, and below its edge he is only to be seen beside it.
+      ctx.rect(100, 100, 260, TABLE.front - 100);
+      ctx.rect(100, TABLE.front, TABLE.from - 100, 342 - TABLE.front);
       ctx.clip();
       drawPaco(ctx, f.paco.x, SAT + Math.round(((CHAIR[1] - SAT) / PIXEL) * Math.min(1, Math.max(0, (236 - f.paco.x) / 36))) * PIXEL, { ...f.paco, walking: true, sitting: false });
       ctx.restore();

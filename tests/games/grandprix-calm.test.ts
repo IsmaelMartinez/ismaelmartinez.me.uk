@@ -111,9 +111,10 @@ describe('the seat and the chase, calm', () => {
 
 describe('a stop, calm', () => {
   /** The car standing in its box, and the stop run down to the end a frame at a time. */
-  const stopped = (each: (me: Racer, p: PitStop) => void): void => {
+  const stopped = (each: (me: Racer, p: PitStop) => void, rearWing = 1): void => {
     const me = car();
     me.vx = 0;
+    me.health.parts.rearWing = rearWing;
     const list = jobs(me.health);
     const total = stopTime(list);
     const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false });
@@ -157,6 +158,39 @@ describe('a stop, calm', () => {
     const felt = view === 'chase' ? 'fov' : 'y';
     expect(span(seen(false).map(a => a[felt]))).toBeGreaterThan(view === 'chase' ? 1 : 0.002);
     expect(span(seen(true).map(a => a[felt]))).toBeLessThan(view === 'chase' ? 0.1 : 1e-9);
+  });
+
+  it('does not bring the head down and nearer for the last moments of it, from behind', () => {
+    const span = (calm: boolean): number => {
+      const rig = createRig();
+      rig.calm = calm;
+      const all: number[] = [];
+      stopped(me => {
+        rig.follow(t, me, DT, false);
+        all.push(Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z));
+      });
+      return Math.max(...all.slice(90)) - Math.min(...all.slice(90));
+    };
+    expect(span(false)).toBeGreaterThan(0.1);
+    expect(span(true)).toBeLessThan(0.01);
+  });
+
+  it('does not turn the head to the mirrors, from the seat', () => {
+    const turned = (calm: boolean): number => {
+      const rig = createRig();
+      rig.view = 'cockpit';
+      rig.calm = calm;
+      const all: number[] = [];
+      stopped(me => {
+        rig.follow(t, me, DT, false);
+        const to = rig.camera.getWorldDirection(new THREE.Vector3());
+        all.push(Math.atan2(to.z, to.x));
+      // A rear wing is done behind him, which is what there is to look round at.
+      }, 0.2);
+      return Math.max(...all.slice(90)) - Math.min(...all.slice(90));
+    };
+    expect(turned(false)).toBeGreaterThan(0.02);
+    expect(turned(true)).toBeLessThan(1e-6);
   });
 });
 

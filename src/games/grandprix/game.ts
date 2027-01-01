@@ -173,10 +173,10 @@ const NAP = 120000;
 /** Seconds of the opening shot. */
 const INTRO = 5.5;
 
-/** `pilot` drives in place of the keyboard, for tests that play through the real screens. */
 /** What is left of the blur of speed for whoever has asked their system for less motion. */
 const CALM_BLUR = 0.25;
 
+/** `pilot` drives in place of the keyboard, for tests that play through the real screens. */
 export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Session) => DriveInput): void {
   if (root.dataset.gameWired) return;
   root.dataset.gameWired = 'true';

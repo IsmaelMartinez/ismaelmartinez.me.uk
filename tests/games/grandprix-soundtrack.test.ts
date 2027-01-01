@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGameAudio, type GameAudio } from '../../src/games/engine/audio';
 import type { Order } from '../../src/games/engine/records';
@@ -184,6 +184,8 @@ describe('the soundtrack', () => {
     const files = Object.values(TUNES).flat().map(q => `.${q.url.split('?')[0]}`);
     expect(new Set(files).size).toBe(files.length);
     for (const f of files) expect(existsSync(f), f).toBe(true);
+    // Nor anything in the folder that is on no list: it would be carried about with nobody credited for it.
+    expect(readdirSync('src/games/grandprix/assets/music').sort()).toEqual(files.map(f => f.slice(f.lastIndexOf('/') + 1)).sort());
     expect(files.reduce((sum, f) => sum + statSync(f).size, 0)).toBeLessThan(68e6);
   });
 });

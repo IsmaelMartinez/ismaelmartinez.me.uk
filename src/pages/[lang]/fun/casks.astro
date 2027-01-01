@@ -3,7 +3,7 @@ import Layout from '../../../layouts/Layout.astro';
 import '../../../styles/arcade.css';
 import SoundToggles from '../../../components/SoundToggles.astro';
 import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
-import { workshopPaths } from '../../../data/release';
+import { arcadePaths } from '../../../data/release';
 import type { Locale } from '../../../i18n/translations';
 import { LINES } from '../../../games/casks/lines';
 import { written } from '../../../games/casks/lines/spoken';
@@ -11,9 +11,9 @@ import { TUNES } from '../../../games/casks/soundtrack';
 import { VERBS } from '../../../games/casks/story';
 import { creditFor } from '../../../games/engine/records';
 
-// Not in the unlock chain and not on the public site: dev and previews only.
+// Not in the unlock chain: it stands at the end of the floor as work in progress, and is there whenever the floor is.
 export function getStaticPaths() {
-  return workshopPaths();
+  return arcadePaths();
 }
 
 const lang = Astro.params.lang as Locale;

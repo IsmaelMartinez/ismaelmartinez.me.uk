@@ -24,7 +24,7 @@ Chapter one of a point-and-click adventure was built between 2026-12-28 and 2027
 
 **Jokes are written in each language and never translated.** The private ones are for the owner to supply, and are left empty until then.
 
-**It stays off the public site** until the owner decides. It is built in development and in previews only, through `workshopPaths()`.
+**It is public as work in progress** (2027-01-01, the owner's decision the same day this was written; until then it was on previews only). It stands last on the arcade's floor under a ribbon that says so, outside the unlock chain, and it keeps no score.
 
 ## What the rounds taught
 
@@ -39,7 +39,7 @@ Chapter one of a point-and-click adventure was built between 2026-12-28 and 2027
 
 - A second chapter can reuse the rules, the drawing, the sound and the tests, and needs mostly places, people and lines.
 - Each joke costs three times the writing, and somebody who speaks the language should read it.
-- Random wanderings find dead ends and untrue lines. They cannot say whether it is funny or clear, so play by somebody who did not help to make it is still needed before it is published.
+- Random wanderings find dead ends and untrue lines. They cannot say whether it is funny or clear, so play by somebody who did not help to make it is still needed before the ribbon comes off.
 
 ## Still open
 
@@ -48,5 +48,5 @@ All of it is the owner's to decide or do:
 - whether the pub still crackles;
 - the private jokes;
 - a play by somebody new to it;
-- whether and when to publish, which takes a change to the page's `getStaticPaths` and a way in from the site;
+- when the "Work in progress" ribbon comes off;
 - a chapter two, of which nothing is written.

@@ -204,25 +204,30 @@ describe.skipIf(!hasDist)('build output', () => {
       expect(terminalGames('dist')).toEqual(released);
     });
 
-    // The gate once held a preview to the public set: release.ts handed its
-    // own import.meta.env to showsDrafts, and Astro fills a file's bare
-    // import.meta.env only with the private keys that file names, so
-    // VERCEL_ENV never arrived. Unit tests cannot see that (vitest's env is
-    // complete); only a build under VERCEL_ENV=preview can.
-    it('keeps a cabinet still being made off the public site, map and links included', () => {
-      for (const locale of locales) expect(existsSync(`dist/${locale}/fun/casks/index.html`), locale).toBe(false);
-      expect(readFileSync('dist/sitemap-0.xml', 'utf-8')).not.toContain('/fun/casks');
-      expect(readFileSync('dist/en/fun/index.html', 'utf-8')).not.toContain('/fun/casks');
+    it('puts the adventure still being made on the floor, marked as such and with no score', () => {
+      const ribbon: Record<string, string> = { en: 'Work in progress', es: 'En obras', cat: 'En obres' };
+      for (const locale of locales) {
+        const floor = readFileSync(`dist/${locale}/fun/index.html`, 'utf-8');
+        const cabinet = floor.match(/<a[^>]*data-game="casks"[\s\S]*?<\/a>/)?.[0] ?? '';
+        expect(cabinet, locale).toContain(`href="/${locale}/fun/casks`);
+        expect(cabinet, locale).toContain(ribbon[locale]);
+        expect(cabinet, locale).not.toContain('best-value');
+      }
     });
 
-    it.skipIf(!hasPreview)('gives a preview its page, in its own language alone', () => {
-      const page = (locale: string) => readFileSync(`dist-preview/${locale}/fun/casks/index.html`, 'utf-8');
+    it('gives the adventure its page, in its own language alone', () => {
+      const page = (locale: string) => readFileSync(`dist/${locale}/fun/casks/index.html`, 'utf-8');
       expect(page('en')).toContain('Moan about');
       expect(page('es')).toContain('Quejarse de');
       expect(page('cat')).toContain('Queixar-se de');
       expect(page('es')).not.toContain('Moan about');
     });
 
+    // The gate once held a preview to the public set: release.ts handed its
+    // own import.meta.env to showsDrafts, and Astro fills a file's bare
+    // import.meta.env only with the private keys that file names, so
+    // VERCEL_ENV never arrived. Unit tests cannot see that (vitest's env is
+    // complete); only a build under VERCEL_ENV=preview can.
     it.skipIf(!hasPreview)('shows a Vercel preview every cabinet, whatever RELEASED says', () => {
       for (const locale of locales) {
         expect(existsSync(`dist-preview/${locale}/fun/index.html`), `${locale} floor`).toBe(true);

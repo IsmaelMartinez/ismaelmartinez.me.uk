@@ -1,4 +1,5 @@
 /** Drives the real rules and the real picture to the moments asked for: the page that `scripts/grandprix/film.js` opens, which says what can be asked. */
+import type * as THREE from 'three';
 import type { CircuitId } from '../../../src/games/grandprix/circuits';
 import { effectsOf, type Part } from '../../../src/games/grandprix/damage';
 import { loadAssets } from '../../../src/games/grandprix/gl/assets';
@@ -50,6 +51,22 @@ function unseen(work: () => void): void {
   }
 }
 
+/** The scene's own target, before the glow is made of it. */
+let scene: THREE.WebGLRenderTarget | null = null;
+/**
+ * Dots of the last frame that are no number at all, or one without end. A shader that divides by nought or takes a root of less leaves them on a real card, black
+ * with a halo round them; one that draws in software may well not.
+ */
+function bad(): string {
+  if (!scene) return '';
+  const { renderer } = stage;
+  const { width: w, height: h } = scene;
+  const dots = new Uint16Array(w * h * 4);
+  renderer.readRenderTargetPixels(scene, 0, 0, w, h, dots);
+  let n = 0;
+  for (let i = 0; i < dots.length; i += 4) if ([0, 1, 2].some(k => (dots[i + k] & 0x7c00) === 0x7c00)) n++;
+  return n ? `, ${n} BAD DOTS` : '';
+}
 const draw = (blur: number): void => stage.frame(s.cars, s.player, DT, { aid: false, shine: true, rear: me.pit?.phase !== 'stop', rush: me.vx / 90, flash: 0, fade: 1, laps: s.laps, blur });
 const picture = (): string => canvas.toDataURL('image/jpeg', 0.92);
 
@@ -133,7 +150,7 @@ function moment(m: Moment): Cell {
   for (let k = me.pit?.phase === 'stop' || spec.quality !== 'low' ? 2 : WARM; k > 0; k--) step();
   const [what, much] = Object.entries(m).find(([k]) => k !== 'cam')!;
   const total = me.pit?.phase === 'stop' ? `, ${me.pit.left.toFixed(1)} of ${me.pit.total.toFixed(1)} s to go` : '';
-  return { label: most <= 0 ? `${what} ${much} NEVER CAME` : `${what} ${much}: ${togo().toFixed(1)} m to the box, ${me.vx.toFixed(1)} m/s${total}`, picture: picture() };
+  return { label: most <= 0 ? `${what} ${much} NEVER CAME` : `${what} ${much}: ${togo().toFixed(1)} m to the box, ${me.vx.toFixed(1)} m/s${total}${bad()}`, picture: picture() };
 }
 
 // A stretch of road.
@@ -180,7 +197,7 @@ function stretch({ from, k }: Stretch): Cell {
   past.push(copy.getImageData(0, 0, w, h));
   if (past.length > 3) past.shift();
   if (past.length === 3) compare();
-  return { label: `${from} m, frame ${k + 1}: at ${run.toFixed(1)} m`, picture: shot };
+  return { label: `${from} m, frame ${k + 1}: at ${run.toFixed(1)} m${bad()}`, picture: shot };
 }
 
 function compare(): void {
@@ -205,6 +222,11 @@ const page = {
   async load(o: Spec): Promise<void> {
     spec = o;
     stage = createStage(canvas, () => loadAssets(() => {}), o.quality);
+    const { setRenderTarget } = stage.renderer;
+    stage.renderer.setRenderTarget = (to, ...more) => {
+      if (to?.depthTexture) scene = to as THREE.WebGLRenderTarget;
+      setRenderTarget.call(stage.renderer, to, ...more);
+    };
     stage.resize(innerWidth, innerHeight);
     t = buildTrack(o.circuit, Boolean(o.wet));
     s = createSession(t, { mode: 'race', laps: 5, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 5, toll: 'damage' });

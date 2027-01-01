@@ -466,7 +466,8 @@ const STITCH = /* glsl */ `
 const CREASES = /* glsl */ `
   flat varying vec4 vBent; flat varying vec4 vHeld;
   // One in three is deep and the next is hardly there, or they would be rings.
-  float fold(float p, float sharp) { float w = 0.5 - 0.5 * cos(fract(p) * 6.2832); return pow(w, sharp) * (0.25 + 0.75 * fract(sin(floor(p) * 91.7 + 3.0) * 437.5)); }
+  // A card's cosine may come to a hair over one, and a power of less than nought is no number: it was a black dot with a halo on everybody's clothes, and never in software.
+  float fold(float p, float sharp) { float w = max(0.0, 0.5 - 0.5 * cos(fract(p) * 6.2832)); return pow(w, sharp) * (0.25 + 0.75 * fract(sin(floor(p) * 91.7 + 3.0) * 437.5)); }
   float creased(float s, float t, float bent, float size, float own) {
     float reach = size * mix(0.052, 0.085, t);
     float p = s / (size * mix(0.03, 0.075, t)) + 0.7 * sin(own + t * 3.1) + 1.5 * (speck(vec2(t * 4.0 + own, s * 9.0)) - 0.5) + own;

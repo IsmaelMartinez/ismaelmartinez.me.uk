@@ -51,7 +51,7 @@ export async function wearOf(owner: object, entries: readonly Entry[], player: n
   const paints = entries.map(({ team: id, driver }, k): Sheet => {
     const team = TEAMS[id];
     const size = k === player ? detail * 2 : detail;
-    return { name: `${team.code} ${driver.number} ${driver.short} ${size}`, paint: () => paintLivery({ team, driver, size }) };
+    return { name: `${team.code} ${driver.number} ${driver.short} ${driver.nation} ${size}`, paint: () => paintLivery({ team, driver, size }) };
   });
   const lids = entries.map(({ team, driver }): Sheet => {
     const [backer] = SPONSOR[TEAMS[team].code];

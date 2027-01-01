@@ -1,7 +1,8 @@
 /** The screens between the driving. Each is a function from what it shows to an element; the flow lives in `game.ts`. */
 import { h, svg, circuitMap, delta, fill, lapTime, pips, type Child } from './dom';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
-import { TEAMS, TEAM_IDS, PLAYER, type Driver, type TeamId } from './teams';
+import { TEAMS, TEAM_IDS, PLAYER, NAME_MOST, cleanName, shortOf, type Driver, type TeamId } from './teams';
+import { flagOf, NATION_IDS, regionOf } from './nations';
 import { bestOf, canClimb, canDrop, circuitOf, clinches, decides, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, stakeOf, standings, startOf, type Career, type Fight, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
 import { MEDALS, type Medal } from './medals';
@@ -18,6 +19,49 @@ import { LEVELS, type Difficulty, type Visit } from './race';
 import type { Strings } from './strings';
 
 type Go = () => void;
+
+/** A nation's flag, from the very shapes that are painted on the car. */
+const flagIcon = (id: string): SVGElement => svg('svg', { viewBox: '0 0 60 40', class: 'gp-nat', 'aria-hidden': 'true' },
+  ...flagOf(id).map(m => ('disc' in m ? svg('circle', { cx: m.disc[0], cy: m.disc[1], r: m.disc[2], fill: m.ink }) : svg('path', { d: `M${m.at.join(' ')}Z`, fill: m.ink }))));
+/** What a nation is called in this language: by the browser where the world has a code for it, and by our own words where not. */
+export function nationName(T: Strings, id: string, lang: string): string {
+  const region = regionOf(id);
+  return region ? new Intl.DisplayNames([lang], { type: 'region' }).of(region)! : T[`nation${id}` as keyof Strings];
+}
+/** The way to saying who one is: the flag and the name as they stand. */
+const whoButton = (T: Strings, s: Settings, go: Go): HTMLElement => h('button', { type: 'button', class: 'gp-btn gp-who', 'aria-label': `${T.driver}: ${T.you}, ${nationName(T, s.nation, document.documentElement.lang || 'en')}`, onclick: go },
+  h('span', {}, T.driver), h('small', {}, flagIcon(s.nation), T.you));
+
+/**
+ * Who is driving: a name, which nobody has to give, and a flag. Each is kept as it is chosen, so the only way on from here is back.
+ * What is typed goes into the page as text and nowhere else.
+ */
+export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go): HTMLElement {
+  const field = h('input', { type: 'text', class: 'gp-name', autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', maxlength: NAME_MOST * 2, placeholder: T.unnamed, value: s.name });
+  const tower = h('p', { class: 'gp-note', 'aria-live': 'polite' });
+  const tell = (): void => {
+    tower.replaceChildren(flagIcon(s.nation), fill(T.onTower, { short: s.name ? shortOf(s.name) : T.unnamed }));
+  };
+  field.addEventListener('input', () => {
+    s.name = cleanName(field.value);
+    change();
+    tell();
+  });
+  // Only once they are done with it is what was left out taken from under their fingers.
+  field.addEventListener('change', () => (field.value = s.name));
+  const all = NATION_IDS.map(id => [id, nationName(T, id, lang)] as const).sort((a, b) => a[1].localeCompare(b[1], lang));
+  const buttons = all.map(([id, name]) => h('button', { type: 'button', class: 'gp-nation', 'aria-pressed': String(id === s.nation), onclick: () => {
+    s.nation = id;
+    buttons.forEach((b, k) => b.setAttribute('aria-pressed', String(all[k][0] === id)));
+    change();
+    tell();
+  } }, flagIcon(id), name));
+  tell();
+  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.whoTitle),
+    h('label', { class: 'gp-naming' }, h('span', {}, T.yourName), field), h('p', { class: 'gp-note' }, fill(T.nameNote, { n: NAME_MOST })), tower,
+    h('h3', {}, T.nationality), h('div', { class: 'gp-nations', role: 'group', 'aria-label': T.nationality }, buttons),
+    foot(button(T.back, back, 'back'), [], null)));
+}
 
 /** A circuit by the name it goes by here: a few of the towns have one of their own in each language. */
 export const placeOf = (T: Strings, id: CircuitId): string => (id in T ? T[id as keyof Strings] : CIRCUITS[id].name);
@@ -209,6 +253,8 @@ export interface HubActions {
   drill?: Go;
   /** A look at the cars. */
   cars?: Go;
+  /** Who is driving. */
+  who?: Go;
   back: Go;
 }
 export function hub(T: Strings, c: Career, best: number | undefined, set: Settings, wet: () => boolean, a: HubActions): HTMLElement {
@@ -263,7 +309,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
       h('div', { class: 'gp-col' }, c.rival ? null : table_, raceOptions(T, set, () => {
         a.change();
         tell();
-      }, wet), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
+      }, wet, a.who), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
     foot(button(T.back, a.back, 'back'), [drill, button(T.qualify, out(a.qualify))], button(fill(T.raceFrom, { n: a.from ?? startOf(c) }), out(a.race), 'main'))));
 }
 /** The table round the player, with where that leaves them over it. A press opens the whole of it. */
@@ -588,7 +634,7 @@ export interface Shelf {
   /** The car it will be driven in, and the way to another. */
   car?: { team: TeamId; go: Go };
   /** A race and its settings, and the practice of a stop for somebody who has not heard of them. */
-  race?: { set: Settings; change: Go; drill: Go };
+  race?: { set: Settings; change: Go; drill: Go; who?: Go };
 }
 const METALS = ['gold', 'silver', 'bronze'];
 /** Sixteen circuits, and what there is to know about the one in hand. */
@@ -647,7 +693,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
       h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, shelf.drill ? h('p', { class: 'gp-note' }, shelf.drill) : null, race ? raceOptions(T, race.set, () => {
         race.change();
         open(now);
-      }) : null)), foot(button(T.back, back, 'back'), [drill], start)));
+      }, undefined, race.who) : null)), foot(button(T.back, back, 'back'), [drill], start)));
 }
 
 type Of<V> = [V, string | (() => string)][];
@@ -659,7 +705,7 @@ const tolls = (T: Strings): Of<Settings['toll']> => [['none', T.off], ['tyres', 
  * The choices that change a race the most, offered where the race is chosen: buttons that step through their values, and are at once
  * what there is to know of them. What is chosen counts for a season and a single race alike. A season knows its weather: `wet`.
  */
-export function raceOptions(T: Strings, s: Settings, change: () => void, wet?: () => boolean): HTMLElement {
+export function raceOptions(T: Strings, s: Settings, change: () => void, wet?: () => boolean, who?: Go): HTMLElement {
   const all: (() => void)[] = [];
   const row = <K extends keyof Settings>(label: string, key: K, of: Of<Settings[K]>, said: (now: string) => [string, string] = now => [label, now]): HTMLElement => {
     const [name, value] = [h('span'), h('small')];
@@ -680,11 +726,12 @@ export function raceOptions(T: Strings, s: Settings, change: () => void, wet?: (
       return plan ? [`${T.tyreWear}: ${now.toLowerCase()}`, `${T.pitPlan}: ${plan}`] : [T.tyreWear, now];
     }));
   all.forEach(f => f());
+  if (who) el.append(whoButton(T, s, who));
   return el;
 }
 
 /** Every setting there is, each with all it can be in view. From a race that is on hold what counts at once comes first, and `resume` is the way back to it. */
-export function options(T: Strings, s: Settings, change: () => void, back: Go, resume?: Go): HTMLElement {
+export function options(T: Strings, s: Settings, change: () => void, back: Go, resume?: Go, who?: Go): HTMLElement {
   const flag = <K extends keyof Settings>(label: string, key: K): HTMLElement => {
     const b = h('button', { type: 'button', class: 'gp-set gp-flag', role: 'switch' }, h('span', {}, label), h('i', { 'aria-hidden': 'true' }));
     const show = (): void => b.setAttribute('aria-checked', String(s[key]));
@@ -714,7 +761,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
   const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(),
+  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(), who ? whoButton(T, s, who) : null,
     h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]),
     foot(button(T.back, back, 'back'), [], resume && button(T.resume, resume, 'main'))));
 }

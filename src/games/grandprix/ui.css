@@ -47,6 +47,9 @@
 /* The options that go with a race, small enough not to be mistaken for the way on. */
 .gp-extras { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .gp-extras .gp-btn { display: grid; gap: 0; align-content: center; font-size: 16px !important; font-weight: 600 !important; font-style: normal; padding: 5px 12px; min-height: 48px; line-height: 1.15; }
+.gp-extras .gp-who { grid-column: 1 / -1; } .gp-nat { width: 1.5em; height: 1em; flex: none; vertical-align: -.12em; margin-right: .4em; box-shadow: 0 0 0 1px rgb(245 242 233 / .35); } .gp-panel > .gp-who { justify-self: start; display: flex; align-items: center; gap: .6em; } .gp-panel > .gp-who small { font-size: 1em; }
+.gp-naming { display: grid; gap: 4px; max-width: 460px; font-size: 18px; } .gp-name { font: inherit; font-size: 24px; font-weight: 800; color: var(--ink); background: var(--paper); border: 0; border-radius: 0; min-height: 48px; padding: 4px 12px; width: 100%; box-sizing: border-box; user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; touch-action: manipulation; } .gp-name:focus { outline: 3px solid var(--hot); }
+.gp-nations { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; } .gp-nation { display: flex; align-items: center; min-height: 46px; padding: 4px 10px; border: 0; background: #1c1e24; color: var(--paper); font: inherit; font-size: 18px; line-height: 1.1; text-align: left; cursor: pointer; scroll-margin-bottom: 90px; } .gp-nation[aria-pressed='true'] { background: var(--paper); color: var(--ink); font-weight: 800; } .gp-nation:focus-visible, :is(.gp-pad, .gp-typed) .gp-nation:focus { outline: 3px solid var(--hot); outline-offset: -3px; }
 .gp-extras .gp-btn span { opacity: .75; } .gp-extras .gp-btn small { font-size: 18px; font-weight: 800; opacity: 1; }
 /* Always in sight: the rest of the screen goes by underneath it. */
 .gp-row { display: flex; gap: 10px; position: sticky; bottom: calc(-1 * var(--low, 0px)); z-index: 2; margin: 0 -6px calc(-1 * var(--low, 0px)); padding: 18px 6px max(clamp(12px, 3vmin, 30px), var(--nb)); }
@@ -65,7 +68,7 @@
 /* What there is under the table, side by side, so that it ends above the buttons. */ .gp-tail { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 36px; } .gp-tail:empty { display: none; } .gp-tail .gp-note { max-width: 30em; }
 .gp-stops dd { font-size: 22px; } .gp-brisk { display: none; } .gp-record { margin-top: 4px; } .gp-record .gp-facts dd { font-size: 22px; } .gp-ahead { margin: 0; font-size: 20px; font-weight: 700; } .gp-moved { margin: 0; font-size: 19px; } .gp-moved strong { font-weight: 800; } .gp-moved.up strong { color: #62e48a; } .gp-moved.down strong { color: #ff8f7e; }
 .gp-table { width: 100%; border-collapse: collapse; font-size: 18px; }
-.gp-table td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gp-table td { padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* The name has what the others leave, and a long one is cut short in it. */ .gp-table td:nth-child(2) { width: 100%; max-width: 0; }
 .gp-table td:first-child { width: 2.2em; text-align: right; opacity: .75; }
 .gp-table td:last-child { text-align: right; white-space: pre; }
 .gp-table tr:nth-child(odd) { background: rgb(245 242 233 / .06); }

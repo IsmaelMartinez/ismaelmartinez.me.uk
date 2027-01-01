@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Racer } from '../race';
+import { isHome } from '../nations';
 import type { Torch } from './aloft';
 import { HOTS, SHOCK, WAVES } from './crowd';
 
@@ -52,8 +53,7 @@ const NEWS = 60;
 const SEEN = 250;
 const mixed = (a: number, b: number, f: number): number => a + (b - a) * f;
 
-/** Whose own a driver is: the people of the circuit's country, and in Spain the Catalans' as well. */
-export const isHome = (nation: string, country: string): boolean => nation === country || (country === 'ESP' && nation === 'CAT');
+export { isHome };
 
 /** `still` for whoever has asked their machine for less movement: nobody jumps, and they get up slowly and seldom. `country` is whose flags fly there (`homeOf`), and `rank` the number of a team on those. */
 export function createMood(still = false, country = '', rank: (team: string) => number = () => 0): Mood {

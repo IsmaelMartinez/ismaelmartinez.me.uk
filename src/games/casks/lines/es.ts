@@ -4157,15 +4157,12 @@ export const es: Lines = {
   'ask.short.insult2': 'El trol y yo hemos hecho las paces. O sea, que necesito algo horrible para decírselo.',
   'ask.short.insult3': '¿Alguna barbaridad más? Es para un amigo. Mide dos metros y medio y se me disgusta.',
   // What Morag looks at before she says it.
-  'sink.eye': 'Mira las cosas antes de decirlas. Tú fíjate en los ojos, y te adelantas.',
   'eye.wallet': '(Se palpa los bolsillos del delantal. Los dos. Nada. Mira al techo, hacia el armario de arriba.)',
   'eye.wee': '(Coge tu plato. Lo va alejando, hasta que parece de café.)',
   'eye.last': '(Te mira las manos. Como si ya las hubiera visto en esa pila.)',
   'eye.granny': '(Mira la foto de su hermana. Saca un pañuelo y lo va preparando.)',
   'eye.note': '(Mira el segundo, que ya está. Busca un plato limpio en el estante. No hay otro.)',
   'eye.ferry': '(Mira el reloj. Mira el puerto. Una de las manos ya está diciendo adiós.)',
-  'hint.eye': 'Todavía solo lo está pensando. ¿Qué mira? ¿Y qué decían en el pub los que miraban eso?',
-  'hint.eye2': 'Pregúntame qué tal en el pub, que lo tienes en la lista. Y suéltale esa respuesta antes de que abra la boca.',
   // What there is to be said about a thing when nothing is to be done with it (`quips.ts`).
   'quip.take.sky': 'He estirado el brazo y he cogido un puñado. Era de la parte húmeda.',
   'quip.take.skyIn': 'Está al otro lado del cristal. Es el mejor sitio que podía tener.',

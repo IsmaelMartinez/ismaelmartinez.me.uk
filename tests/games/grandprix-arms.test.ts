@@ -19,7 +19,7 @@ beforeAll(async () => {
 const dt = 1 / 60;
 const stand: Pose = { x: 0, y: 0, z: 0, a: 0, hip: 0.93, lean: 0.03, step: 0, run: 0, left: null, right: null };
 /** Where the right shoulder, elbow and wrist were in each picture, the way the hand went on from the wrist, and what the trunk and a foot were at. Ahead is +x. */
-interface Frame { s: THREE.Vector3; e: THREE.Vector3; w: THREE.Vector3; hand: THREE.Vector3; hips: THREE.Vector3; neck: THREE.Vector3; across: THREE.Vector3; foot: THREE.Vector3 }
+interface Frame { s: THREE.Vector3; e: THREE.Vector3; w: THREE.Vector3; hand: THREE.Vector3; hips: THREE.Vector3; neck: THREE.Vector3; across: THREE.Vector3; foot: THREE.Vector3; girdle: THREE.Vector3 }
 function film(long: number, script: (t: number) => Partial<Pose>): Frame[] {
   const people = createTroupe(figure, 1);
   const grey = new THREE.Color(0.2, 0.2, 0.2);
@@ -36,8 +36,11 @@ function film(long: number, script: (t: number) => Partial<Pose>): Frame[] {
   for (let t = 0; t < long; t += dt) {
     people.pose(0, { ...stand, dt, ...script(t) });
     const w = joint('hand.R');
+    // The right shoulder as the chest sees it, so that whatever the trunk does is left out.
+    const [o, i, j, k] = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]].map(p => moved('chest', new THREE.Vector3(...p)));
+    const girdle = joint('upper.R').applyMatrix4(new THREE.Matrix4().makeBasis(i.sub(o), j.sub(o), k.sub(o)).setPosition(o).invert());
     out.push({ s: joint('upper.R'), e: joint('fore.R'), w, hand: moved('hand.R', new THREE.Vector3(0, figure.rest['hand.R'].long, 0).applyMatrix4(figure.rest['hand.R'].back.clone().invert())).sub(w).normalize(),
-      hips: joint('hips'), neck: joint('head'), across: joint('upper.R').sub(joint('upper.L')), foot: joint('foot.L') });
+      hips: joint('hips'), neck: joint('head'), across: joint('upper.R').sub(joint('upper.L')), foot: joint('foot.L'), girdle });
   }
   people.dispose();
   return out;
@@ -126,6 +129,7 @@ describe('the trunk behind the arms', () => {
   it('turns with a hand put out, that shoulder going with it', () => {
     const f = film(2, t => (t > 0.5 ? { right: [0.55, 1.35, 0.2] } : {}));
     expect(f[f.length - 1].across.x - f[29].across.x).toBeGreaterThan(0.08);
+    expect(f[f.length - 1].girdle.z - f[29].girdle.z).toBeGreaterThan(0.03);
   });
   it('is left alone by hands that are at work on something', () => {
     const f = film(2.5, t => (t > 0.5 ? { right: [0.12, 1.96, 0.26], flat: true } : {}));

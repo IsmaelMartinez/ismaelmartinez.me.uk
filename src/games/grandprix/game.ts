@@ -1843,7 +1843,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
         }, home));
         page = redraw;
       };
-      if (standings(c)[0].id === PLAYER.id && run && feted !== c) crown(c, end);
+      if (standings(c)[0].id === PLAYER.id && run && stage && feted !== c) crown(c, end); // No podium in a tab that is asleep.
       else end();
       page = redraw; // From the podium on.
       return;

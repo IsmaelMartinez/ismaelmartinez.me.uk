@@ -412,6 +412,17 @@ describe('a career on the device', () => {
     expect(localStorage.getItem(CAREER)).toBeNull();
   }, 30000);
 
+  it('only redraws the page in a tab asleep when another window wins the title', async () => {
+    await season(newCareer('pro'));
+    await wait(5000);
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(120_000);
+    await elsewhere(CAREER, { ...newCareer('pro'), round: SEASON.length, points: { [PLAYER.id]: 120 } });
+    expect(root().querySelector('.gp-scene')).toBeNull();
+    expect(root().textContent).toContain(T.nextYear);
+  }, 30000);
+
   it('gives the title that is won on countback its own ride and podium', async () => {
     const career = newCareer('pro');
     const rival = Object.keys(career.seats).find(id => id !== PLAYER.id)!;

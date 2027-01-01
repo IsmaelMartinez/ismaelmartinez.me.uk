@@ -236,6 +236,17 @@ describe('a pad in the real screens', () => {
     expect(root().innerHTML.replace(/<p class="gp-note gp-padline".*?<\/p>/, '')).toBe(before);
   });
 
+  it('stops saying so once that pad is unplugged', async () => {
+    pads = [fake(0, '')];
+    await boot();
+    pads[0]!.v[0] = 1;
+    await wait(300);
+    expect(root().querySelector('.gp-padline')).not.toBeNull();
+    pads = [null];
+    await wait(300);
+    expect(root().querySelector('.gp-padline')).toBeNull();
+  });
+
   it('lists every button in how to drive for whoever holds one', async () => {
     await boot();
     await tap(PAD.left[0]);

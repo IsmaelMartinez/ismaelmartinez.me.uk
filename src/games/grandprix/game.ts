@@ -462,7 +462,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     }
     const { pad: g, was, lost, odd } = pads.read(list);
     inHand = g?.index ?? -1;
-    strange ||= odd;
+    // What was said of one nobody could read is not left standing once it is unplugged.
+    strange = (strange || odd) && list.some(p => p?.connected && p.mapping !== 'standard');
     // A flat battery or a pulled cable leaves nobody at the wheel.
     if (lost && hands === 'pad' && driving() && run!.s.phase !== 'done') pause(true);
     if (!g || veil) return null;

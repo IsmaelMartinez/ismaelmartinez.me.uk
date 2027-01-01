@@ -33,7 +33,8 @@ function show(what: string, lang: keyof typeof STRINGS, touch: boolean, edges = 
   const medals = [['gold', T.medalGold, 82.1], ['silver', T.medalSilver, 84.2], ['bronze', T.medalBronze, 87.6]] as const;
   hud.bind(s, mode === 'race' && !drill ? s.cars[foe].entry.driver.id : null, {
     title: drill ? T.drillShort : mode === 'quali' ? T.quali : T.trial, best: drill ? 22.04 : null, tip: true, box: true, leave: true,
-    aims: mode === 'trial' || drill ? medals.map(([kind, label, time]) => ({ kind, label, time: drill ? time / 4 : time, on: kind === 'silver', won: kind === 'bronze' })) : [{ label: 'Castagne', time: 83.61, kind: 'foe', on: true }]
+    // Against the clock one's own best makes a fourth row.
+    aims: mode === 'trial' || drill ? [...medals.map(([kind, label, time]) => ({ kind, label, time: drill ? time / 4 : time, on: kind === 'silver', won: kind === 'bronze' })), ...(drill ? [] : [{ label: T.best, time: 85.93, kind: 'mine', on: false }])] : [{ label: 'Castagne', time: 83.61, kind: 'foe', on: true }]
   });
   hud.keys(touch ? '' : T.space, touch ? '' : 'T', touch ? T.btnGas : '\u2191');
   const [bare, called, soft, wanted] = [mode !== 'race' || drill, what === 'side' || what === 'way', what === 'soft', what === 'wall' || what === 'hurt'];

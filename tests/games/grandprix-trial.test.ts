@@ -194,6 +194,13 @@ describe('a void lap', () => {
   }, 30000);
 });
 
+describe('the gap to a medal, in Catalan', () => {
+  it('never puts "de" before a vowel, which gold would have done', () => {
+    const cat = STRINGS.cat;
+    for (const medal of [cat.medalGold, cat.medalSilver, cat.medalBronze]) expect(fill(cat.forMedal, { s: '1.41', medal: medal.toLowerCase() })).not.toMatch(/\bde [aeiou]/);
+  });
+});
+
 describe('leaving', () => {
   const leave = async (): Promise<void> => {
     await key('Escape');

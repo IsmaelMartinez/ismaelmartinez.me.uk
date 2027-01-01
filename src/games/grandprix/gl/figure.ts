@@ -1518,8 +1518,12 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     const most = SWIVEL * now.dt * sure;
     if (Math.abs(round_) <= most) return;
     const far = here.length();
-    side_.applyAxisAngle(line, Math.sign(round_) * most);
+    const by = Math.sign(round_) * most;
+    side_.applyAxisAngle(line, by);
     v.d.copy(v.a).addScaledVector(line, along).addScaledVector(side_, far);
+    // An elbow left in the ribs on its way makes haste out of them.
+    clears();
+    if (room[0] < -0.05) v.d.copy(v.a).addScaledVector(line, along).addScaledVector(side_.applyAxisAngle(line, Math.sign(round_) * Math.min(Math.abs(round_) - most, most * 0.75)), far);
   };
   /** Puts the elbow where it belongs for the wrist: down and back, but out in front of a hand that is held up, and never in the ribs. */
   const seeks = (): void => {

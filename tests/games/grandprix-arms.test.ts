@@ -80,6 +80,13 @@ describe('an elbow', () => {
     });
     expect(Math.max(...moved.filter(m => m.w < 0.01).map(m => m.e))).toBeLessThan(0.05);
   });
+  it('makes haste out of the ribs when coming round would leave it in them', () => {
+    // From a hand out to the side to one in front of the middle: the side the elbow was on takes it through the body on the way.
+    const f = film(2, t => ({ right: t < 1 ? [-0.1, 1.4, 0.45] : [0.25, 1.35, 0] }));
+    // Ahead and across from the middle of the chest, in half widths of it.
+    const deep = f.slice(60).flatMap(p => [p.e, p.e.clone().lerp(p.w, 0.4)]).filter(q => q.y > 1.05 && q.y < 1.4).map(q => Math.hypot(q.z / 0.17, q.x / 0.13));
+    expect(Math.min(...deep)).toBeGreaterThan(1);
+  });
   it('is not held out of a chest that is not there, up behind the head', () => {
     const f = film(1.5, () => ({ right: [-0.1, 1.7, 0.1] }));
     expect(f[f.length - 1].e.y).toBeLessThan(1.55);

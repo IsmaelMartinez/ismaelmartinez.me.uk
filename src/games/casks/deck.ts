@@ -340,7 +340,8 @@ const pacoBehind = (of: Behind): Picture => once('paco', of, 1, s => {
   const up = -37 - of.breath;
   for (const side of [-1, 1] as const) {
     body.leg(s, { hip: [side * 3.5, -24], knee: [side * 4.5, -13], ankle: [side * 5, -2], cloth: DENIM, widths: [6.6, 5.4, 4.4], far: side > 0 });
-    foot(s, of, side < 0 ? 'near' : 'far', { x: side * 5, up: 0, as: 'flat' });
+    // The far foot is his left one, which from behind is on our left.
+    foot(s, of, side < 0 ? 'far' : 'near', { x: side * 5, up: 0, as: 'flat' });
   }
   body.arm(s, { shoulder: [-6, up + 3], elbow: [-13, up + 9], wrist: [-12, up + 3], sleeve: MUSTARD, skin: SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip: 'fist' });
   // The other hand is on the cask.

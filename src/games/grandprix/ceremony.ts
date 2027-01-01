@@ -443,7 +443,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       parts[n].open.to(at + 0.2, n === 1 ? 0.15 : 0.6);
       parts[n].open.to(at + 1.4, 0.1);
       const inner = outer(n) ? 0 : 1;
-      busy(n, inner, at + (n === 1 ? 0.35 : 0.9), ends[n] - 0.1, suits(n, n === 1 ? ['wave', 'hip', 'point', 'heart', 'fist'] : ['fist', 'wave', 'shake', 'point', 'heart']));
+      busy(n, inner, at + (n === 1 ? 0.35 : 0.9), ends[n] - 0.1, suits(n, n === 1 ? ['hip', 'heart'] : ['fist', 'wave', 'shake', 'point', 'heart']));
     }
     return ends;
   };
@@ -533,8 +533,8 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     q += long + some(0.05, 0.5);
   }
   c.cues.sort((a, b) => a.at - b.at);
-  varied(c.shots.wide, c.until, false);
-  varied(c.shots.tall, c.until, true);
+  varied(c.shots.wide, c.until, null);
+  varied(c.shots.tall, c.until, (['one', 'two', 'three'] as const)[Math.max(0, mine)]);
   return c;
 }
 
@@ -544,12 +544,13 @@ const BETWEEN: Partial<Record<View, readonly View[]>> = {
   close: ['crew', 'stand', 'over'], whole: ['one', 'crew', 'close'], one: ['whole', 'crew'], two: ['whole'], three: ['whole'], bottles: ['hit'], hit: ['bottles'], over: ['close'], crew: ['whole'], stand: ['whole', 'rest'], given: ['one'],
   rest: ['close', 'crew', 'stand', 'whole']
 };
-function varied(list: Shot[], until: number, tall: boolean): void {
+/** An upright screen has no room for the three of them close to: there it is `own`, whoever it is about. */
+function varied(list: Shot[], until: number, own: View | null): void {
   let n = 0;
   for (let k = 0; k < list.length; k++) {
     const { at, what } = list[k];
     const end = list[k + 1]?.at ?? until;
-    const fit = BETWEEN[what]?.filter(v => !(tall && v === 'close'));
+    const fit = BETWEEN[what]?.map(v => (own && v === 'close' ? own : v)).filter(v => v !== what);
     if (end - at <= LONGEST || !fit) continue;
     const others: readonly View[] = fit.length ? fit : ['stand'];
     // Halves, where it is short of two whole ones.

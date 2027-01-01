@@ -8,7 +8,7 @@ import { idles, listed, summed, todo, which } from './echoes';
 import type { LineKey } from './lines/en';
 import { TAUGHT, flyte, friendly, learns, notes, readNote, retorts, wicked } from './bridge';
 import { WARS as TOLD } from './rooms';
-import { answered, byEye, comeDown, scrub, sure } from './uphill';
+import { answered, comeDown, scrub, sure } from './uphill';
 import { answer as leaving, saysAll, waved, waves } from './ferry';
 import { NIGHT_SAYS, nightTalk } from './lastbeach';
 import { begged, goTo, meanwhile, onOrder, out, stands } from './ways';
@@ -224,7 +224,6 @@ export function challenge(s: Story): LineKey | null {
   const { excuse } = s.duel;
   const by = { troll: 'tv', washing: 'av', dolors: 'dex', quim: 'ex' }[s.talk as string];
   if (!excuse || !by) return null;
-  if (byEye(s)) return `eye.${excuse}` as LineKey;
   return `${by}.${excuse}${by === 'av' && excuse !== 'final' && asked(s, `av.${excuse}2`) ? 2 : ''}` as LineKey;
 }
 

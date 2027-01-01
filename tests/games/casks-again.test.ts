@@ -96,27 +96,23 @@ describe('Two Casks: the same thing three times over', () => {
     // Nobody is beside himself for having been asked second.
     expect(heard.filter(l => l === 'note.first')).toHaveLength(1);
   });
-  it('is answered at the sink before she has said it, once he has had the measure of her', () => {
-    const s = at('house', without('washed', 'against'), [], { talk: 'washing', answers: [...EXCUSES], duel: { excuse: 'wee', right: 0, wrong: 0, song: [] }, asked: ['avia.table'] });
-    // The first is a question and an answer, as it was in the pub.
-    expect(asking(s, null)!.line).toMatch(/^av\./);
-    const first = pick(s, 'wee');
-    expect(first.some(l => l.startsWith('eye.'))).toBe(true);
-    expect(first).toContain('sink.eye');
-    // From then on there is only a look, which is all that there is over the replies, in a story put away and got out again as well.
-    const kept = restore(JSON.stringify(s))!;
-    const seen = asking(kept, null)!.line;
-    expect(seen).toBe(`eye.${s.duel.excuse}`);
-    const second = pick(s, s.duel.excuse!);
-    // She says it all the same, after him.
-    const mine = second.findIndex(l => l.startsWith('an.'));
-    expect(second.slice(mine + 1).some(l => l.startsWith('av.'))).toBe(true);
-    expect(second).not.toContain('sink.eye');
-    for (let i = 0; i < 4 && s.talk && s.duel.excuse !== 'final'; i++) pick(s, s.duel.excuse!);
-    expect(s.duel.excuse).toBe('final');
-    pick(s, 'pay');
-    onward(s);
-    expect(s.flags.washed).toBe(true);
+  it('is told at the sink what she says every time, and not only what she looks at', () => {
+    for (const excuse of EXCUSES) {
+      const s = at('house', without('washed', 'against'), [], { talk: 'washing', answers: [...EXCUSES], duel: { excuse, right: 0, wrong: 0, song: [] }, asked: ['avia.table'] });
+      expect(asking(s, null)!.line).toBe(`av.${excuse}`);
+      // A wrong one in the middle of it changes nothing.
+      for (const right of [true, false, true]) {
+        const heard = pick(s, right ? s.duel.excuse! : 'pay');
+        if (s.duel.excuse === 'final') break;
+        // She looks at what it is about, says it, and it stays over the replies, in a story put away and got out again as well.
+        expect(heard.slice(-2)).toEqual([`eye.${s.duel.excuse}`, expect.stringMatching(new RegExp(`^av\\.${s.duel.excuse}2?$`))]);
+        expect(asking(restore(JSON.stringify(s))!, null)!.line).toBe(heard.at(-1));
+      }
+      expect(s.duel.excuse).toBe('final');
+      pick(s, 'pay');
+      onward(s);
+      expect(s.flags.washed).toBe(true);
+    }
   });
   it('has a pound under a plate for a waiter who has never looked', () => {
     const s = at('wreck', LATE, [], { asked: ['waiter'] });

@@ -25,6 +25,17 @@ describe('a crest', () => {
     expect(pull(v, dip) / pull(v, 0)).toBeCloseTo(1 + (1.2 * dip * v * v) / lateralGrip(BASE, v), 5);
   });
 
+  it('is never kinder for being sharper', () => {
+    for (const v of [40, 60, 80]) {
+      let was = Infinity;
+      for (let dip = 0; dip >= -0.003; dip -= 0.00002) {
+        const now = pull(v, dip) / pull(v, 0);
+        expect(now, `at ${v} m/s over ${dip}`).toBeLessThan(was + 1e-9);
+        was = now;
+      }
+    }
+  });
+
   it('is felt as it was where the road only rises gently', () => {
     const [v, dip] = [80, -0.0001];
     expect(pull(v, dip) / pull(v, 0)).toBeCloseTo(1 + (dip * v * v) / 9.81, 5);

@@ -276,13 +276,11 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   // The engine pulls hardest near the top of a gear, so short-shifting costs.
   const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
-  // The road's bend takes from the car's weight or adds to it. Over a sharp brow it takes no more than the profile says it does: as a share of all
-  // that holds the car down, wings and all, Estoril's first took four times that, and braking where the profile says put the car off on every lap.
+  // The road's bend takes from the car's weight or adds to it. Over a sharp brow the share of all that holds the car down, wings and all, takes far
+  // more than the profile says: Estoril's first took four times that, and braking where the profile says put the car off on every lap. So a brow takes
+  // a tenth as it always did, and beyond that no more than the profile says, which keeps a sharper one from ever being kinder than a gentler one.
   const press = lateralGrip(spec, v);
-  const weight = 1 + (f.dip * v * v) / G;
-  /** Nought for any rise that leaves nine tenths of the weight, all of it for one that would leave less than eight. */
-  const brow = clamp((0.9 - weight) * 10, 0, 1);
-  const load = clamp(weight + brow * (1 + (f.dip * CREST * v * v) / press - weight), 0.55, 1.5);
+  const load = clamp(Math.max(1 + (f.dip * v * v) / G, Math.min(0.9, 1 + (f.dip * CREST * v * v) / press)), 0.55, 1.5);
   // Fast through standing water a tyre rides up on it, and there is little to steer or stop with.
   const lift = clamp((v - 28) / 34, 0, 1);
   const g0 = holdOf(f, 0, lift);

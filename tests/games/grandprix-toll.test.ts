@@ -156,7 +156,7 @@ describe('the races with stops in them', () => {
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
-    const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) };
+    const pad = { connected: true, index: 0, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) };
     Object.defineProperty(navigator, 'getGamepads', { value: () => [pad], configurable: true });
     const stab = async (): Promise<void> => {
       for (const value of [1, 0]) {

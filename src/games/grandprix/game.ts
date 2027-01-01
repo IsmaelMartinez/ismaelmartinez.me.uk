@@ -25,7 +25,7 @@ import type { Joy } from './glad';
 import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, qualifiers, recordRound, rivalChoices, seasonOver, singleGrid, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
 import { gapsOf } from './gaps';
-import { composeInput, KEYS, type Pad, type Touch } from './input';
+import { composeInput, createPads, glances, KEYS, PAD, padName, type Pad, type Touch } from './input';
 import { pitRadio, pitWindow, stopPays } from './stops';
 import { createContest, forecast } from './forecast';
 import type { Assets } from './gl/assets';
@@ -240,7 +240,11 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   const keys = new Set<string>();
   const tapped = new Set<string>();
   const touch: Touch = { steer: 0, gas: false, brake: false, boost: false, active: false, auto: settings.autoGas };
-  let padWas: number[] = [];
+  const pads = createPads();
+  /** The one that is listened to, for its motors; whether one has been pressed that is laid out some other way; and for how long a pad has been all there is, with no sound. */
+  let inHand = -1;
+  let strange = false;
+  let dumb = 0;
   let pushed = '';
   const driving = (): boolean => Boolean(run && run.kind !== 'demo' && !paused && holder.childElementCount === 0);
   const pressed = (a: keyof typeof KEYS, code: string): boolean => (KEYS[a] as readonly string[]).includes(code);
@@ -325,15 +329,15 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     root.classList.toggle('gp-pad', what === 'pad');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
-    hud.keys({ keys: T.space, pad: 'B', touch: '' }[what], { keys: 'T', pad: '\u2191', touch: '' }[what], gasKey());
+    hud.keys({ keys: T.space, pad: padName('boost'), touch: '' }[what], { keys: 'T', pad: padName('pit'), touch: '' }[what], gasKey());
     if (other) fit();
   }
   let doubted = -9;
   /** Until when a second press of the pits' button is being offered, and what it would do. */
   let asks = 0;
   const ASKS = 2.2;
-  const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? 'RT' : T.btnGas);
-  const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? (a === 'boost' ? 'B' : '\u2191') : a === 'boost' ? T.btnBoost : T.btnPit);
+  const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? padName('gas') : T.btnGas);
+  const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? padName(a) : a === 'boost' ? T.btnBoost : T.btnPit);
   function box(): void {
     if (!run?.s.pits || run.s.phase !== 'live' || run.kind === 'drill') return;
     if (pointless(run.s) && clock - doubted > SURE) {
@@ -450,22 +454,29 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   });
 
   function readPad(): Pad | null {
-    let g: Gamepad | null = null;
+    let list: (Gamepad | null)[];
     try {
-      g = [...(navigator.getGamepads?.() ?? [])].find(q => q?.connected) ?? null;
+      list = [...(navigator.getGamepads?.() ?? [])];
     } catch {
       return null; // A frame may forbid it.
     }
-    if (!g) return null;
-    const now = g.buttons.map(b => b.value);
-    if (veil) {
-      padWas = now;
-      return null;
-    }
-    const down = (k: number): boolean => (now[k] ?? 0) > 0.5 && (padWas[k] ?? 0) <= 0.5;
+    const { pad: g, was, lost, odd } = pads.read(list);
+    inHand = g?.index ?? -1;
+    strange ||= odd;
+    // A flat battery or a pulled cable leaves nobody at the wheel.
+    if (lost && hands === 'pad' && driving() && run!.s.phase !== 'done') pause(true);
+    if (!g || veil) return null;
+    const now = g.buttons;
+    const down = (k: number): boolean => (now[k] ?? 0) > 0.5 && (was[k] ?? 0) <= 0.5;
+    const hit = (a: keyof typeof PAD): boolean => PAD[a].some(down);
     const menu = !driving();
-    if (now.some((_, k) => down(k))) holding('pad');
-    if (down(9)) {
+    if (now.some((_, k) => down(k))) {
+      strange = false;
+      holding('pad');
+      // Where the browser counts a pad's button as a person, this is all it takes.
+      wake();
+    }
+    if (hit('pause')) {
       if (scene) onward();
       else if (menu && paused) goBack();
       else if (!menu) pause();
@@ -476,7 +487,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       const way = down(12) ? 'ArrowUp' : down(13) ? 'ArrowDown' : down(14) ? 'ArrowLeft' : down(15) ? 'ArrowRight' : push !== pushed && !photo ? push : '';
       if (push || Math.hypot(x, y) < 0.4) pushed = push;
       if (way) holding('pad');
-      if (down(4) || down(5)) parlour?.step(down(4) ? -1 : 1);
+      if (down(4) || down(5)) {
+        parlour?.step(down(4) ? -1 : 1);
+        photo?.zoom(down(4) ? -1 : 1);
+      }
       if (scene) {
         if (now.some((_, k) => down(k))) onward();
       } else if (way) moveFocus(way);
@@ -487,15 +501,28 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       } else if (down(1)) goBack(true);
     } else {
       if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
-      if (down(12)) box();
+      if (hit('pit')) box();
       if (down(0) && (run!.intro > 0 || run!.s.phase === 'done')) act('');
-      if (down(3)) act('KeyC');
-      if (down(8)) act('KeyR');
-      if (settings.manual && down(5)) tapped.add('up');
-      if (settings.manual && down(4)) tapped.add('down');
+      if (hit('view')) act('KeyC');
+      if (hit('restart')) act('KeyR');
+      if (settings.manual && hit('up')) tapped.add('up');
+      if (settings.manual && hit('down')) tapped.add('down');
     }
-    padWas = now;
-    return { axes: g.axes, buttons: settings.manual ? now.map((v, k) => (k === 5 ? 0 : v)) : now };
+    // With a box to change by hand the paddle is not the boost as well.
+    return { axes: g.axes, buttons: settings.manual ? now.map((v, k) => (PAD.up.includes(k) ? 0 : v)) : now };
+  }
+  /** One line under the title for whoever has only a pad in their hands: that it is not one the game can read, or that the browser wants a click or a key before it makes a sound. */
+  function padLine(dt: number): void {
+    const title = holder.firstElementChild;
+    const silent = hands === 'pad' && ears?.state !== 'running' && !(audio.isMusicMuted() && audio.isSfxMuted());
+    // A moment's grace, since sound that is coming takes one.
+    dumb = silent ? dumb + dt : 0;
+    if (!title?.classList.contains('gp-title')) return;
+    const text = strange ? T.padStrange : dumb > 0.5 ? T.padSound : '';
+    const line = title.querySelector('.gp-padline');
+    if (!text) line?.remove();
+    else if (!line) title.querySelector('.gp-logo')!.parentElement!.append(h('p', { class: 'gp-note gp-padline', role: 'status' }, text));
+    else if (line.textContent !== text) line.textContent = text;
   }
   const motors = createTouch();
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -505,8 +532,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
   }
   function rumble(force: number, ms: number, small = false): void {
     if (!small) buzz(motors.event(force, ms));
+    // The same two things that still a phone still a pad, and only the one being driven with shakes.
+    if (hands !== 'pad' || audio.isSfxMuted() || calm.matches) return;
     try {
-      for (const g of navigator.getGamepads?.() ?? []) void g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 })?.catch(() => {});
+      void navigator.getGamepads?.()[inHand]?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: force, weakMagnitude: force * 0.6 })?.catch(() => {});
     } catch {
       // No motors, no matter.
     }
@@ -816,12 +845,12 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
 
   /** The pause menu, which says so while the circuit is being laid again under a race on hold. */
   let bench: HTMLElement | null = null;
-  function pause(): void {
+  function pause(padGone = false): void {
     if (!run || paused) return;
     paused = true;
     music.pause(true);
     sound.hush(true);
-    bench = screens.pause(T, site && !site.up ? T.building : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()), canShoot(run) ? shoot : undefined);
+    bench = screens.pause(T, site && !site.up ? T.building : padGone ? T.padGone : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()), canShoot(run) ? shoot : undefined);
     show(bench);
   }
   /** Not from among the crew, nor before there is anything to see. */
@@ -1952,9 +1981,10 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     const pad = readPad();
+    padLine(dt);
     const held = mend(dt);
     // The studio needs no circuit, so it goes on while one is being laid; whether there is a card to draw it on is its own to ask.
-    if (parlour) return parlour.frame(dt);
+    if (parlour) return parlour.frame(dt, pad?.axes);
     if (held) return;
     if (photo) return photo.frame(dt, pad?.axes ?? []);
     if (!run || !stage?.world || paused || (run.over && run.shown)) return;
@@ -2049,7 +2079,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       // So near to everything the blur of speed would leave nothing to steer by.
       laned += ((me.pit ? 1 : 0) - laned) * Math.min(1, dt * 2.5);
       blur = 1 - 0.75 * laned;
-      rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)));
+      rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)) || glances(pad));
     }
     if (!run) return;
     if (run.ghost) stage.fleet?.ghost(me.lap >= 0 ? ghostAt(run.ghost, s.time - me.lapStart) : null);

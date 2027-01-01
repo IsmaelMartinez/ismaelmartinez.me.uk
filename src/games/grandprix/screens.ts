@@ -12,6 +12,7 @@ import { PARTS, type Part } from './showcase';
 import { against, figure, TRAITS, traitOf, type Trait } from './traits';
 import { ENGINE_CREDIT } from './engines';
 import { MUSIC_CREDITS } from './soundtrack';
+import { PAD, PAD_NAMES, padName, type Action } from './input';
 import noticesUrl from './NOTICES.txt?url';
 import carsUrl from './assets/cars.webp?url';
 import { LEVELS, type Difficulty, type Visit } from './race';
@@ -749,11 +750,17 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
   const keys: [string, string][] = [
     [`\u2190 \u2192 ${T.orWord} A D`, T.kSteer], [`\u2191 ${T.orWord} W`, T.kGas], [`\u2193 ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
   ];
-  const board = h('dl', { class: 'gp-keys' }, keys.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-  const pad = h('p', { class: 'gp-padnote' }, T.padNote);
+  const names = (a: Action): string => PAD[a].map(k => PAD_NAMES[k]).join(' ');
+  const buttons: [string, string][] = [
+    [`${T.leftStick}, ${names('left')} ${names('right')}`, T.kSteer], [names('gas'), T.kGas], [names('brake'), T.kBrake], [names('boost'), T.kBoost], [`${T.dpad} ${names('pit')}`, T.kPit],
+    [`${names('down')} ${names('up')}`, T.kGears], [names('view'), T.kView], [`${names('behind')}, ${T.rightStick} \u2193`, T.kBehind], [names('restart'), T.kReset], [names('pause'), T.kPause]
+  ];
+  const listed = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-keys' }, list.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+  const board = listed(keys);
+  const pad = listed(buttons);
   const more = (name: string, ...kids: Child[]): HTMLElement => h('details', { class: 'gp-more' }, h('summary', {}, name), kids);
   const card = (kind: 'boost' | 'slide' | 'pits', name: string, text: string): HTMLElement => h('div', { class: 'gp-lesson' }, lesson(kind), h('h3', {}, name), h('p', {}, text));
-  const pit = hands === 'keys' ? 'T' : hands === 'pad' ? '\u2191' : T.btnPit;
+  const pit = hands === 'keys' ? 'T' : hands === 'pad' ? padName('pit') : T.btnPit;
   return screen('gp-solid', h('div', { class: 'gp-panel gp-how' }, head(T.how),
     h('div', { class: 'gp-lead' }, h('div', { class: 'gp-col' }, hands === 'touch' ? thumbs(T) : hands === 'pad' ? pad : board),
       h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideShort), card('pits', T.howPits, fill(T.pitsShort, { key: pit })))),
@@ -774,14 +781,16 @@ export function pause(T: Strings, note: string, live: boolean, resume: Go, resta
     foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
-export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void } {
+export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void; set(fov: number): void } {
   const view = h('div', { class: 'gp-view' });
   const save = button(T.savePhoto, o.save, 'main');
   // To the right is closer, so the numbers run the other way.
   const slide = h('input', { type: 'range', min: String(least), max: String(most), step: '0.5', oninput: (e: Event) => o.lens(least + most - Number((e.target as HTMLInputElement).value)) }) as HTMLInputElement;
-  slide.value = String(least + most - fov);
+  const set = (v: number): void => void (slide.value = String(least + most - v));
+  set(fov);
   return {
     el: screen('gp-photo', view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
+    set,
     saved() {
       save.textContent = T.photoSaved;
       setTimeout(() => (save.textContent = T.savePhoto), 1600);

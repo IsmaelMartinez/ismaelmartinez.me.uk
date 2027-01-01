@@ -332,11 +332,22 @@ export function createCloths(t: Track, posts: readonly Post[], men: readonly (re
   };
   /** How the second of them stands while nothing is on. */
   const stood = men.map(m => m[1]?.a ?? 0);
+  const atEase = (k: number, pose: (k: number, n: number) => void): void => {
+    const other = men[k][1];
+    if (!other) return;
+    other.left = other.right = null;
+    other.fold = true;
+    other.a = stood[k];
+    pose(k, 1);
+  };
   return {
     mesh,
     update(shown, time, eye, pose) {
       out = 0;
-      for (let k = 0; k < posts.length; k++) {
+      // A warning first, and a greeting with whatever cloths are left.
+      for (let n = 0; n < 2 * posts.length; n++) {
+        const k = n % posts.length;
+        if ((shown[k] === FLAG.home) !== n >= posts.length) continue;
         const [man, other] = men[k];
         const { side } = posts[k];
         const far = Math.hypot(man.x - eye.x, man.z - eye.z);
@@ -345,12 +356,7 @@ export function createCloths(t: Track, posts: readonly Post[], men: readonly (re
             held[k] = false;
             man.left = man.right = null;
             pose(k, 0);
-            if (other) {
-              other.left = other.right = null;
-              other.fold = true;
-              other.a = stood[k];
-              pose(k, 1);
-            }
+            atEase(k, pose);
           }
           continue;
         }
@@ -360,6 +366,8 @@ export function createCloths(t: Track, posts: readonly Post[], men: readonly (re
           cheers(k, time, h, pose);
           continue;
         }
+        // He may have been cheering somebody home a moment ago.
+        if (other?.fold === false) atEase(k, pose);
         const waved = shown[k] === FLAG.waved || shown[k] === FLAG.blue;
         const beat = waved ? Math.sin(time * 5.6 + k) : 0.12 * Math.sin(time * 1.9 + k);
         // Held out over the barrier towards the road, and swung across there.

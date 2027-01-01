@@ -10,8 +10,6 @@ import { clamp } from '../engine/math';
 
 /** Whoever hands up a cup, one to a step: these come after the others. */
 export const HOSTS = 3;
-/** Which of them has the flag: one of those who stay at the side, where it is before nobody's face. */
-const FLAG = 9;
 type Does = 'claps' | 'high' | 'fist' | 'arms' | 'jump' | 'film' | 'folds' | 'shout' | 'hug';
 interface Turn { from: number; to: number; what: Does; with?: number }
 export interface Fan {
@@ -169,7 +167,6 @@ export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
       return until;
     };
     const lifts = c.roars.map(at => at + some(-0.1, 0.75));
-    // The hand he is given, the cap he catches, and what he does for the winner on his shoulders come before anything else (`cheers`).
     let deck: Does[] = [];
     let was: Does | '' = '';
     let t = some(0, 0.5);
@@ -210,8 +207,7 @@ export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
 }
 /** Where somebody down there has his place, and which way he faces; `floor` says how high the road is. */
 export interface Stood { x: number; y: number; z: number; a: number }
-/** `flies` is how far the flag he carries leans over, and `cap` is where the cap is that somebody threw him, once he has it. */
-export interface Cheer extends Pose { films: boolean; cap?: P3; flies?: number }
+export interface Cheer extends Pose { films: boolean }
 /** What the `n`th of them does; `films` while he has a camera at his eye. */
 export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood[], n: number, time: number, floor: (x: number, z: number) => number = () => 0): Cheer {
   if (n >= fans.length) return hosts(c, n - fans.length, time, floor);
@@ -248,73 +244,21 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
     const up = Math.atan2(-1, (STEPS[f.own].x - f.slot[0]) * 0.8);
     a = way(way(own.a, Math.atan2(dz, dx), going), up, smooth(0.8, 1, comes));
   }
-  // With somebody's thighs on their shoulders two of the winner's own look the other way, and take a step or two with him.
-  const bears = c.borne[1] && f.own === 0 && f.slot && Math.abs(f.slot[0]) < 0.55 ? during(c.borne[0] - 1, c.borne[1] + 0.2, 0.8, u) : 0;
-  const side = f.slot && f.slot[0] < 0 ? -1 : 1;
-  if (bears) {
-    x += (side * 0.29 - x) * bears;
-    z += (1.12 - z) * bears;
-    a = way(a, Math.PI / 2, bears);
-    run = Math.max(run, 0.5 * bears * (1 - bears));
-  }
-  const y = floor(x, z) + airborne(f.leaps, u) * (1 - bears);
+  const y = floor(x, z) + airborne(f.leaps, u);
   const [cos, sin] = [Math.cos(a), Math.sin(a)];
   const put = (ahead: number, up: number, left: number): P3 => [x + cos * ahead + sin * left, y + up, z + sin * ahead - cos * left];
   const pose: Cheer = {
-    x, y, z, a, hip: 0.93 + f.hip.at(u) + 0.005 * Math.sin(time * 1.5 + idle), lean: f.lean.at(u) + 0.03 * bears, step: 0, run, left: null, right: null, grip: 0.5,
+    x, y, z, a, hip: 0.93 + f.hip.at(u) + 0.005 * Math.sin(time * 1.5 + idle), lean: f.lean.at(u), step: 0, run, left: null, right: null, grip: 0.5,
     look: turn.what === 'hug' && near > 0.5 ? put(1, 1.5, 0.3) : [STEPS[f.own].x + Math.sin(time * 0.23 + idle) * (f.slot && comes > 0.5 ? 0.25 : 1), STEPS[f.own].h + 1.5, 0.2], mood: { smile: clamp(f.smile.at(u), 0, 1), open: clamp(f.open.at(u), 0, 1) }, films: turn.what === 'film' && u - turn.from > 0.5 && turn.to - u > 0.3
   };
-  const gift = f.slot && c.gifts.find(g => g.n === f.own && u > g.from - 0.7 && u < g.to + 0.15 && Math.abs(g.at[0] - f.slot![0]) < 0.2);
-  const cap = f.slot && c.parts.map(p => p.thrown).find(q => q && u > q.from - 0.3 && Math.abs(q.at[0] - f.slot![0]) < 0.2);
-  const wet = c.showers.some(([from, to]) => u > from + 0.25 + 0.5 * lot(f.seed, 9) && u < to) && lot(f.seed, 8) < 0.45;
   const [l, r] = f.hands.map((h, q) => (h.much.at(u) > 0.5 ? put(h.ahead.at(u), h.up.at(u), (q ? -1 : 1) * h.out.at(u)) : null));
-  if (bears > 0.4) {
-    // A hand on his knee and one on his shin.
-    pose.left = [side * 0.3, y + 1.5, z + 0.24];
-    pose.right = [side * 0.3 - 0.04, y + 1.2, z + 0.27];
-    if (side < 0) [pose.left, pose.right] = [pose.right, pose.left];
-    pose.grip = 0.6;
-    pose.look = [side * 1.5, 1.8, 6];
-    pose.mood = { smile: 1, open: 0.5 };
-    pose.films = false;
-  } else if (gift) {
-    // Up to it as far as he can reach; then the two have hold of one another.
-    const reach = smooth(gift.from - 0.7, gift.from, u);
-    const shake = 0.04 * Math.sin((u - gift.from) * 13) * during(gift.from, gift.to - 0.3, 0.2, u);
-    pose.right = [gift.at[0], gift.at[1] + shake - 0.35 * (1 - reach), gift.at[2] + 0.12 * (1 - reach)];
-    pose.look = [STEPS[f.own].x, STEPS[f.own].h + 1.2, 0.5];
-    pose.mood = { smile: 1, open: 0.6 };
-    pose.grip = 0.7;
-    pose.films = false;
-  } else if (cap && u < cap.to + 6) {
-    // Up for it with both hands, and then it is in the air for as long as he has breath.
-    const has = u - cap.to;
-    const wave = has > 0.35 ? 0.16 * Math.sin((has - 0.35) * 7) : 0;
-    const at: P3 = [cap.at[0] + wave, cap.at[1] + 0.04 * Math.abs(Math.sin(has * 7)) * Number(has > 0), cap.at[2]];
-    pose.right = at;
-    if (has < 0.6) pose.left = [at[0] - 0.12, at[1] - 0.03, at[2]];
-    pose.look = [at[0], at[1] + 0.2, at[2] - 0.3];
-    pose.mood = { smile: 1, open: has > 0 ? 0.8 : 0.3 };
-    pose.grip = has > 0 ? 0.9 : 0.15;
-    pose.films = false;
-    if (has >= 0) pose.cap = at;
-  } else if (wet && turn.what !== 'hug') {
-    // It comes down on them, and half of them try to keep it off, laughing.
-    pose.left = put(0.3, 1.62, 0.1);
-    pose.right = put(0.26, 1.74, -0.12);
-    pose.lean = 0.16;
-    pose.look = put(1, 0.9, 0.5);
-    pose.mood = { smile: 1, open: 0.5 };
-    pose.films = false;
-    pose.grip = 0.2;
-  } else if (turn.what === 'hug') {
+  if (turn.what === 'hug') {
     if (near > 0.45) [pose.left, pose.right] = [put(0.38, 1.36, 0.1), put(0.36, 1.14, -0.13)];
     pose.grip = 0.25;
   } else if (l || r) {
     [pose.left, pose.right] = [l, r];
     pose.grip = [clamp(f.hands[0].grip.at(u), 0, 1), clamp(f.hands[1].grip.at(u), 0, 1)];
-  } else if (n === FLAG) pose.left = put(0.1, 0.86, 0.26);
-  else if (turn.what === 'folds') pose.fold = true;
+  } else if (turn.what === 'folds') pose.fold = true;
   else if (turn.what === 'claps' || turn.what === 'high') {
     // Palms a finger apart when together, each at his own pace, over the head or before the chest.
     const gap = claps(time, f.seed, 0.15);
@@ -322,14 +266,6 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
     pose.left = put(0.33, up + CUPPED, gap);
     pose.right = put(0.33, up, -gap);
     pose.grip = 0.12;
-  }
-  if (n === FLAG) {
-    // To and fro over his head, in his own time; nobody waves a flag like a clock.
-    const goes = Math.sin(time * 1.9 + 0.7 * Math.sin(time * 0.6 + idle));
-    pose.right = put(0.18, 1.52 + 0.07 * Math.abs(goes), -0.3 - 0.14 * goes);
-    pose.grip = [Array.isArray(pose.grip) ? (pose.grip as [number, number])[0] : 0.6, 0.95];
-    pose.films = false;
-    pose.flies = 0.05 - 0.34 * goes;
   }
   return pose;
 }

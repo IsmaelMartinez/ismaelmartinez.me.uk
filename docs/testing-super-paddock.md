@@ -56,6 +56,8 @@ One season of quick hands on medium, in about half a minute. And the measurement
 node scripts/grandprix/careers.js hands=sharp seasons=3 seeds=11,12,15,16
 ```
 
+Hard is `level=ace`. With `seeds=3,41,977,5003` and three seasons the tidy driver won 6% there, quick hands 1% and a thumb none; on medium they won 19%, 14% and 14%. With `toll=damage` a column says how many races something broke in.
+
 In what it prints, `pro` is medium, "last two" is how often they came 15th or 16th, "leads held" is races won out of those led as the last lap began, and "level at the end" is the rivals' pace in each career's last race. Its header lists the hands (quick, late, a thumb, tidy, a learner, a beginner), the levels, wear and damage, laps and qualifying. It repeats the steps of `finish()` and `season()` in `game.ts`, so a change to how a level is carried there has to be made in it too.
 
 - One race proves nothing, and nor does one season: titles are won in the second and third. Take whole careers of three seasons, several seeds, before and after.
@@ -68,17 +70,20 @@ In what it prints, `pro` is medium, "last two" is how often they came 15th or 16
 
 None of these is in CI. They need `playwright-core`, if it is not there already (`npm i --no-save playwright-core`, but not where `node_modules` is a link to another checkout's), and a Chromium (`/opt/pw-browsers/chromium` unless `CHROMIUM=` says otherwise). They draw in software, so a circuit takes half a minute to load. Each says in its header how to start it.
 
+On a machine with a graphics card, put `CARD=metal` (a Mac) or `CARD=vulkan` (Linux) before `film.js` or `framecost.js`, and they draw on that, still without a window. It is quicker, and it shows faults that software hides: black dots on the crew's overalls came from a shader that took a root of less than nought, and only a real card left them.
+
 | Tool | Says |
 | --- | --- |
-| `film.js` | pictures on one sheet: a pit stop at the moments asked for, or a stretch of road frame by frame with a figure for flicker |
-| `framecost.js` | draws, triangles, memory and the page's own time for a frame, on the grid, at speed and in a stop |
+| `drive.js` | whether the whole game runs in Chromium, WebKit (what Safari is made of) or Firefox: title, race and results through the real screens, how long the frames took, and every error |
+| `film.js` | pictures on one sheet: a pit stop at the moments asked for, or a stretch of road frame by frame with a figure for flicker, and `BAD DOTS` where a shader gave no number |
+| `framecost.js` | draws, triangles, memory and the page's own time for a frame, on the grid, at speed, in a stop and on the podium |
 | `hudcover.js` | how much of the picture the instruments cover, and what is cut off |
 | `menuspots.js` | whether the buttons and words of every menu are where they should be |
 | `sights.js` | with `STALE=1`, whether the phone's lists of what can be seen still know the circuits |
 | `loadcost.js` | what making a circuit ready costs |
 | `portraits.js` | the small pictures of the cars, made again after a change to one |
 
-All in `scripts/grandprix/`. The first two start their own server and take another checkout of the repository as a last argument, to put before beside now:
+All in `scripts/grandprix/`. The first three start their own server and take another checkout of the repository as a last argument, to put before beside now:
 
 ```bash
 git worktree add ../before origin/main
@@ -98,6 +103,14 @@ A pit stop with a broken nose:
 node scripts/grandprix/film.js '{"circuit":"montmelo","broken":{"frontWing":0},"moments":[{"in":40},{"stop":0.5},{"stop":2},{"stop":4},{"left":0.6},{"out":1}]}' /tmp/film
 ```
 
+A race in Safari's engine, on a phone's screen, to the results:
+
+```bash
+node scripts/grandprix/drive.js /tmp/drive '{"browser":"webkit","circuit":"monza","laps":1,"size":[390,844],"dpr":2,"touch":true,"flag":true}'
+```
+
+WebKit and Firefox come with `PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright-core install webkit firefox`. Without that variable it throws out every other browser in Playwright's folder, whoever put it there.
+
 The others want a server started first. Each has a port of its own in its header. To start one, use it and stop it:
 
 ```bash
@@ -112,6 +125,7 @@ Two identical films differ by about 0.01 in their flicker, so a difference of a 
 Traps met more than once:
 
 - **A tool may be looking at another copy of the game.** If a port is taken, Vite goes to the next one or stops, and the old server goes on answering. Use `--strictPort` and read what it says.
+- **Flicker is not always a fault.** Film the same stretch at twice the sharpness and brought down again (`"dpr":2,"finer":2`). If that flickers as much, it is real detail going by, and nothing is to be mended. So it was with what was left at Monaco and Adelaide on `high`.
 - **Flicker cannot be seen in a still.** Take consecutive frames at speed, the same place before and after. Most of it comes from things thinner than a dot, and most of it only on `low`.
 - **Times on a shared machine say nothing within a fifth**, and double when it is busy. Draws, triangles and bytes come out the same every time, so judge by those, and compare times by turns in one run.
 - **A faster frame may be an empty one.** Keep a picture beside each figure.
@@ -154,4 +168,4 @@ What worked, for anything larger than a mend:
 
 ## Never tried
 
-A real phone, a real graphics card, Safari, Firefox, a gamepad, and listening to the sound. A few minutes of any of these is worth more than another round of the above.
+A real phone, Safari itself (its engine has been, on a Mac), a gamepad, and listening to the sound. A few minutes of any of these is worth more than another round of the above.

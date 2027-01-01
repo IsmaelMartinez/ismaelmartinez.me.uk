@@ -84,6 +84,23 @@ describe('the engine of a car on show', () => {
     expect(room.el.classList).not.toContain('gp-drawn');
   });
 
+  it('says that there is no studio only once nothing is coming that could bring one', () => {
+    vi.spyOn(host, 'studio').mockReturnValue(null);
+    const there = host.there = vi.fn();
+    let coming = true;
+    host.coming = () => coming;
+    run(20);
+    expect(room.el.classList).toContain('gp-drawn');
+    expect(room.el.classList).not.toContain('gp-plain');
+    expect(there).not.toHaveBeenCalled();
+    coming = false;
+    run(2);
+    expect(room.el.classList).toContain('gp-plain');
+    expect(there).toHaveBeenCalled();
+    delete host.there;
+    delete host.coming;
+  });
+
   it('goes back out of a close picture before it goes out of the room', () => {
     const done = vi.spyOn(host, 'done');
     room.el.querySelector<HTMLElement>('.gp-look')!.click();
@@ -126,6 +143,16 @@ describe('the engine of a car on show', () => {
     room.key('ArrowRight');
     expect(document.activeElement).toBe(hear);
     expect(hear.textContent).toContain('V12');
+  });
+  it('never sends the focus to the button for a closer look while there is only a drawing to look at', () => {
+    const look = room.el.querySelector<HTMLElement>('.gp-look')!;
+    const press = (): Element | null => (room.key('ArrowDown'), document.activeElement);
+    const round = (): (Element | null)[] => (room.el.querySelector<HTMLElement>('.gp-hear')!.focus(), Array.from({ length: 4 }, press));
+    expect(round()).toContain(look);
+    room.el.classList.add('gp-drawn');
+    const without = round();
+    expect(without).not.toContain(look);
+    expect(without).toContain(room.el.querySelector('.gp-row .gp-btn.back'));
   });
 
   it('says in words what the bars say, and what they are measured against', () => {

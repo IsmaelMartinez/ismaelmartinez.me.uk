@@ -1,4 +1,5 @@
 /** Where the player watches from. */
+import { OPENING, VIEWS, type View } from '../views';
 import * as THREE from 'three';
 import { BESIDE, createBeside, roomBeside } from '../beside';
 import { bares, cornerOf, glanceOf, HUBS, lands, shoved, smooth, snagOf, tinkers, workClock, type P3, type Plan } from '../change';
@@ -16,8 +17,7 @@ import { clamp } from '../../engine/math';
 
 export { takeOf, turned, TURNS };
 
-export type View = 'chase' | 'low' | 'pod' | 'cockpit';
-export const VIEWS: readonly View[] = ['chase', 'low', 'pod', 'cockpit'];
+export { OPENING, VIEWS, type View };
 
 interface Mount {
   back: number;
@@ -187,8 +187,6 @@ function clearOn(t: Track, c: Racer, cars: readonly Racer[], side: -1 | 1, soon:
   });
 }
 
-/** Where in the opening each of its pictures ends: down the grid through a long lens, close by the front row, the one to beat, and round the player into the driving view. */
-export const OPENING = [0.24, 0.42, 0.6] as const;
 /** From the front row to the first of those, m, and how far to one side it has slid by the end of it. */
 const FAR = { ahead: 46, slides: 0.6, up: 0.85, fov: 7.2 };
 /** The next two, three of each to choose from: measured from the car they are of as a pit stop's are, but outwards to the middle of the road, where nobody is parked. */

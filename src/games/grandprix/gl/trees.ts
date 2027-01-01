@@ -286,6 +286,11 @@ const TURNED = 0.72;
 const PRINT: Record<Growth, number> = { beech: 1.06, birch: 1.21, bloom: 1.01, canopy: 1.08, cypress: 1.31, fir: 1.52, gum: 1.16, holm: 1.29, maple: 1.17, oak: 1.14, olive: 1.3, palm: 1.23, parana: 1.09, pine: 1.15, poplar: 1.2, shrub: 1.18, sugi: 1.42, thorn: 1.12, umbrella: 1.1, willow: 1.24 };
 /** And without samples, where the tree itself has lost as much: it is taken over from nearer to, and has no sky in its edges. */
 const PLAINER = 0.9;
+/**
+ * And with them, all alike: measured in the wood and not tree by tree, the photographs had from three to nine parts in a hundred less light than the trees
+ * they stand for, on a real card and over eight circuits.
+ */
+const AMONG = 1.1;
 
 /** The light on leaves, whichever way they were drawn: `leaf`, `leafN` in the world, `deep`, `woody`. */
 /** Under cloud the light comes from the whole sky and goes a good way into a crown; under the sun the inside of one is dark. */
@@ -440,7 +445,7 @@ export function createGrove(renderer: THREE.WebGLRenderer, kit: TreeKit, surface
     models.forEach((m, row) => {
       // Of the light copy, which is the one they take over from.
       m.geometry.setDrawRange(m.light, Infinity);
-      shoot.uniforms.lighter.value = PRINT[kinds[row >> 1]] * (q.samples ? 1 : PLAINER);
+      shoot.uniforms.lighter.value = PRINT[kinds[row >> 1]] * (q.samples ? AMONG : PLAINER);
       shoot.uniformsNeedUpdate = true;
       const mesh = new THREE.Mesh(m.geometry, shoot);
       mesh.frustumCulled = false;

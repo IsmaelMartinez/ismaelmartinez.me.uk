@@ -170,6 +170,46 @@ describe('what the next race is worth', () => {
     expect(line(eve(16, 'didcot', { you: 40, serra: 90, hauser: 12 }))).toContain('nobody can change that place now');
     expect(fightOf(eve(16, 'didcot', { you: 40, serra: 50, hauser: 33 }))).toMatchObject({ other: 'serra', by: -10 });
   });
+  it('is open for as long as the points for defending the best seat can still turn it', () => {
+    // A win and the last duel of the year: 13 points, and the leader has nothing.
+    const c = { ...eve(16, 'albion', { you: 40, serra: 52 }), rival: 'serra' };
+    expect(fightOf(c)).toMatchObject({ other: 'serra', by: -12, sure: false });
+    expect(fightOf({ ...c, points: { you: 40, serra: 54 } }).by).not.toBe(-14);
+    // Who has yet to win that seat gets nothing for it in the one race left.
+    expect(fightOf({ ...eve(16, 'rossa', { you: 40, serra: 52 }), rival: 'serra' }).by).not.toBe(-12);
+    // And nobody behind the player is ever paid for it.
+    expect(fightOf(eve(16, 'albion', { you: 52, serra: 40 })).sure).toBe(true);
+    const order = ['you', ...Object.keys(c.seats).filter(id => id !== 'you' && id !== 'serra'), 'serra'];
+    const end = structuredClone(c);
+    recordRound(end, order);
+    expect(standings(end)[0].id).toBe('you');
+  });
+
+  it('is open for exactly as long as it can be won by winning everything, from any car and with a duel as it stands', () => {
+    // The season itself says what there is to be had: every race won, every rival the one with the best car, and the leader without a point.
+    const most = (from: Career): number => {
+      const c = structuredClone(from);
+      const before = c.points.you;
+      while (c.round < SEASON.length) {
+        c.rival ??= rivalChoices(c).filter(id => id !== 'serra').sort((a, b) => TEAMS[c.seats[a]].rank - TEAMS[c.seats[b]].rank)[0];
+        recordRound(c, ['you', ...Object.keys(c.seats).filter(id => id !== 'you' && id !== 'serra'), 'serra']);
+      }
+      return c.points.you - before;
+    };
+    for (const team of ['albion', 'rossa', 'verdant', 'faenza'] as const) for (const n of [8, 11, 14, 15, 16]) for (const [duel, raced] of [[0, 0], [1, 1], [-1, 1], [0, 4]]) {
+      const c = eve(n, team, { you: 200, serra: 0 });
+      // The leader is in the last car, so that no duel is with them.
+      const last = Object.keys(c.seats).filter(id => id !== 'you' && id !== 'serra').sort((a, b) => TEAMS[c.seats[b]].rank - TEAMS[c.seats[a]].rank)[0];
+      [c.seats.serra, c.seats[last]] = [c.seats[last], c.seats.serra];
+      c.rival = rivalChoices(c).filter(id => id !== 'serra').sort((a, b) => TEAMS[c.seats[a]].rank - TEAMS[c.seats[b]].rank)[0];
+      Object.assign(c, { duel, raced });
+      const gain = most(c);
+      const by = (gap: number): number => fightOf({ ...c, points: { you: 200, serra: 200 + gap } }).by;
+      const which = `${team}, round ${n}, duel ${duel} after ${raced}`;
+      expect(by(gain), which).toBe(-gain);
+      expect(by(gain + 1), which).not.toBe(-gain - 1);
+    }
+  });
 
   it('in the best car is whoever is nearest in the championship, with what they have', () => {
     const c = eve(9, 'albion', { you: 40, serra: 90, hauser: 12, naka: 44, keller: 37, moden: 31 });

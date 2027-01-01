@@ -1,9 +1,12 @@
 /** What lies along the road: that no two circuits have the same of it, that the marshals stand where they are wanted, and that they show the flag they ought to. */
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { createMarshals, FLAG } from '../../src/games/grandprix/flags';
 import { GONE, wearOf } from '../../src/games/grandprix/gl/marks';
+import { createCloths } from '../../src/games/grandprix/gl/posts';
+import type { Pose } from '../../src/games/grandprix/gl/figure';
 import { BELT, buildTrack, DS, gapTo, type Track } from '../../src/games/grandprix/track';
 import { brakeBoards, CASTS, postsOf, rubberOf, TRACKSIDE } from '../../src/games/grandprix/trackside';
 import source from '../../src/games/grandprix/gl/materials.ts?raw';
@@ -181,6 +184,36 @@ describe('the marshals', () => {
     const leader = car(at - 25, 60, { lap: 2, dist: 3 * t.length + (at - 25) * DS });
     expect(after([slow, leader], 1).shown[6]).toBe(FLAG.blue);
     expect([...after([slow, car(at - 25, 60)], 1).shown].some(f => f === FLAG.blue)).toBe(false);
+  });
+});
+
+describe('the flags in their hands', () => {
+  const posts = Array.from({ length: 4 }, (_, k) => ({ i: k, side: 1 as const, corner: 0 }));
+  const rig = () => {
+    const men = posts.map((_, k) => [0, 1].map(e => ({ x: k * 5, y: 0, z: e, a: 0.3, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null, fold: e === 1 }) as Pose));
+    const c = createCloths(tracks.get('monza')!, posts, men, () => 0, { value: 0 }, 6);
+    const moved: string[] = [];
+    return { men, c, moved, show: (...f: number[]) => (moved.length = 0, c.update(Uint8Array.from(f), 1, new THREE.Vector3(), (k, n) => void moved.push(`${k}/${n}`))) };
+  };
+  it('are never one short of a warning because somebody is greeted before it', () => {
+    const { men, c, show } = rig();
+    show(FLAG.home, FLAG.home, FLAG.home, FLAG.waved);
+    expect(c.mesh.count).toBe(6);
+    const at = new THREE.Matrix4();
+    const x = Array.from({ length: 6 }, (_, k) => (c.mesh.getMatrixAt(k, at), at.elements[12]));
+    expect(x.some(v => Math.abs(v - men[3][0].x) < 1)).toBe(true);
+  });
+  it('are put down by whoever cheered as soon as there is a warning at the post', () => {
+    const { men, moved, show } = rig();
+    show(FLAG.home, 0, 0, 0);
+    const other = men[0][1];
+    expect([other.fold, other.left !== null]).toEqual([false, true]);
+    show(FLAG.waved, 0, 0, 0);
+    expect(other).toMatchObject({ fold: true, left: null, right: null, a: 0.3 });
+    expect(moved).toContain('0/1');
+    // Once is enough.
+    show(FLAG.waved, 0, 0, 0);
+    expect(moved).toEqual(['0/0']);
   });
 });
 

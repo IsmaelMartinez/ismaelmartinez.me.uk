@@ -94,6 +94,26 @@ describe('from one car to the next', () => {
     c.go();
     expect(Math.abs(c.light - was)).toBeLessThan(0.12);
   });
+  it('goes on from where the car and the lamps are, however far they had come', () => {
+    for (const come of [0.05, 0.186, 0.4, 0.7, 2]) {
+      const c = createChange();
+      c.come();
+      c.tick(come);
+      let was = [c.light, c.ahead, c.sweep];
+      const here = was;
+      c.go();
+      [c.light, c.ahead, c.sweep].forEach((v, k) => expect(v, `${come}`).toBeCloseTo(here[k], 9));
+      while (!c.dark) {
+        c.tick(0.005);
+        const now = [c.light, c.ahead, c.sweep];
+        // Out of the light it only ever rolls on.
+        expect(now[1]).toBeGreaterThanOrEqual(was[1]);
+        expect(now[1] - was[1], `${come}`).toBeLessThan(0.6);
+        was = now;
+      }
+      expect(c.light).toBe(0);
+    }
+  });
 
   it('moves nothing for whoever asked for that', () => {
     const c = createChange(true);

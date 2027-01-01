@@ -12,6 +12,8 @@ export interface Look {
   face: number;
   /** A closed helmet, with nothing of the head to be seen. */
   helmet?: boolean;
+  /** And that is one of his own, which somebody else lays on him, so that the figure's is not drawn. */
+  own?: boolean;
   cap?: boolean;
   /** 1 a radio headset, 2 ear defenders. */
   ears?: 0 | 1 | 2;
@@ -133,5 +135,5 @@ export function driverLook(d: Driver): Look {
   // Small men and tall ones, thin and thickset, as they come.
   return { face: it[0], hair: it[1] as P3, cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.93 + 0.13 * lot(d.number, 2), wide: 0.9 + 0.2 * lot(d.number, 3) ** 1.4 };
 }
-/** The same man with his helmet on, for the minute between his car and the podium: whoever takes it off there is whoever had it on here. */
-export const helmeted = (d: Driver, gloves: P3): Look => ({ ...driverLook(d), cap: false, gloves });
+/** Whoever is the player, out of the car as in it: closed helmet, visor down, and never a face. `own` where the helmet out of the car is at hand to be worn. */
+export const helmeted = (d: Driver, gloves: P3, own: boolean): Look => ({ ...driverLook(d), cap: false, helmet: true, own, gloves });

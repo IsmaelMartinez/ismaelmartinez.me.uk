@@ -12,17 +12,17 @@ import { DS, groundY, sampleAt, type Track } from '../track';
 import { gloves } from './cars';
 import { createTroupe, type Figure } from './figure';
 import { driverLook, helmeted, lookOf } from './looks';
-import { atBox, atOnce, liningOf, shellOf, type Helmet, type Podium, type InParts } from './podium';
+import { atBox, atOnce, wornOn, type Helmet, type Podium, type InParts } from './podium';
 
 /** A scene like the podium, that ends by itself and has a car in it that moves. */
-export interface Home extends Omit<Podium, 'cues' | 'time' | 'hush'> { readonly plan: Arrival }
+export interface Home extends Omit<Podium, 'cues' | 'time'> { readonly plan: Arrival }
 
 export const createHome = (...as: Parameters<typeof homeInParts>): Home => atOnce(homeInParts(...as));
 /** `top` is the first three, as places in `field`; `mine` is one of them. `car` is the player's as it is drawn, whose steering wheel comes off. */
-export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, crowned: boolean, car: THREE.Object3D, helmet: Helmet | null): InParts<Home> {
+export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, car: THREE.Object3D, helmet: Helmet | null): InParts<Home> {
   const team = field[mine].entry.team;
   const place = (top.indexOf(mine) + 1) as Place;
-  const plan = createArrival(seed, place, crowned, PODS[TEAM_IDS.indexOf(team)]);
+  const plan = createArrival(seed, place, PODS[TEAM_IDS.indexOf(team)]);
   const shots = shotsOf(plan);
   const side = pitSide(t);
   const u = boxAt(TEAMS[team].rank);
@@ -112,18 +112,14 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
   };
   yield made;
   const hand = gloves(field[mine].entry.driver.helmet);
-  wear(alone, 0, team, helmeted(field[mine].entry.driver, [hand.r, hand.g, hand.b]));
+  wear(alone, 0, team, helmeted(field[mine].entry.driver, [hand.r, hand.g, hand.b], Boolean(helmet)));
   for (let n = 0; n < MATES; n++) wear(folk, n, team, { ...lookOf(team, n + 2, n % 3 === 2 ? 'staff' : 'crew'), helmet: false });
   // Whoever has won is there before anybody else, with a hand out.
   if (place > 1) wear(folk, 0, field[top[0]].entry.team, driverLook(field[top[0]].entry.driver));
   folk.wear(MATES, new THREE.Color(0.75, 0.3, 0.03), new THREE.Color(0.6, 0.6, 0.57), new THREE.Color(0.75, 0.3, 0.03), -1, { ...lookOf(null, 5, 'staff'), helmet: false, cap: true });
   yield made;
-  const inside = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }));
-  const on = helmet ? [solid(keep(shellOf()), helmet.paint, rolling), solid(keep(liningOf()), inside, rolling)] : [];
-  for (const o of on) {
-    o.matrixAutoUpdate = false;
-    o.frustumCulled = false;
-  }
+  const worn = helmet && wornOn(helmet, side < 0);
+  if (worn) rolling.add(worn.mesh);
 
   yield made;
   // ---- the steering wheel, which is the car's own
@@ -138,6 +134,7 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
     loose.add(its);
   }
 
+  const head = new THREE.Matrix4();
   let time = 0;
   let shot = -1;
   let fresh = true;
@@ -163,7 +160,8 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
       loose.position.set(...at);
       loose.rotation.z = tip;
       posed(alone, 0, driverAt(plan, time), dt);
-      for (const o of on) alone.skull(0, o.matrix);
+      alone.skull(0, head);
+      worn?.follow(head);
       for (let n = 0; n < MATES; n++) posed(folk, n, mateAt(plan, n, time), dt);
       posed(folk, MATES, marshalAt(plan, time), dt);
       group.updateMatrixWorld();

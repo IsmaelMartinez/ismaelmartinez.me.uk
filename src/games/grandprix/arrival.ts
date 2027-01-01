@@ -65,19 +65,13 @@ const UP = ['fists', 'wide', 'one', 'punches', 'sky'] as const;
 const DEEDS = ['thump', 'pat', 'jump', 'clap', 'fist', 'shout'] as const;
 type Deed = (typeof DEEDS)[number] | 'hug';
 
-/** Where they go when the champion is lifted, from where he stands: the two who lift him come from the first ring. */
-const ASIDE = [[1.05, 1.0], [0, 0], [0, 0], [1.2, 0.05], [-1.2, 0.0], [-1.05, 1.05]] as const;
-
 export interface Mate { from: [number, number]; to: [number, number]; a: number; goes: number; comes: number; deed: Deed; seed: number }
 export interface Arrival {
   place: Place;
-  crowned: boolean;
   /** Seconds until the picture goes on to the podium. */
   lasts: number;
   /** When the car stands, the wheel is off, the driver is up, the first foot is over the side, both feet are on the ground, and somebody's arms are round them. */
   stops: number; off: number; stands: number; over: number; down: number; held: number;
-  /** When the champion is up on two pairs of shoulders. */
-  raised: number;
   up: (typeof UP)[number];
   /** Which way the driver turns first with the arms up. */
   turns: 1 | -1;
@@ -91,17 +85,16 @@ export interface Arrival {
   ways: { body: (t: number) => number[]; feet: [(t: number) => number[], (t: number) => number[]] };
 }
 
-export function createArrival(seed: number, place: Place, crowned = false, pod: number = PODS[0]): Arrival {
+export function createArrival(seed: number, place: Place, pod: number = PODS[0]): Arrival {
   const roll = dice(seed + 77);
   const win = place === 1;
-  const stops = win ? 1.5 : 1.05;
-  const off = stops + (win ? 0.9 : 0.75);
-  const stands = off + (win ? 1.1 : 0.95);
-  const over = stands + (crowned ? 2.2 : win ? 1.4 + 0.3 * roll() : 0.7);
+  const stops = win ? 1.1 : 1.05;
+  const off = stops + 0.75;
+  const stands = off + 0.95;
+  const over = stands + (win ? 1 + 0.3 * roll() : 0.7);
   const down = over + 1.42;
   const held = down + 0.3;
-  const raised = crowned ? held + 1.4 : Infinity;
-  const lasts = crowned ? raised + 2.8 : win ? held + 1.7 : held + 0.95;
+  const lasts = held + (win ? 1.2 : 0.95);
   const { x, z } = DOWN;
   const p = pod;
   // Hips and the floor they are counted from: down in the seat, up on it, over to the side pod and off that on to the ground.
@@ -124,8 +117,6 @@ export function createArrival(seed: number, place: Place, crowned = false, pod: 
   const deeds = shuffled(DEEDS, roll);
   // Those who can touch the driver are the first three there.
   const spots: [number, number, number][] = [[x + 0.02, z + 0.43, -Math.PI / 2], [x + 0.6, z + 0.1, Math.PI], [x - 0.6, z + 0.14, 0], [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
-  // Whoever has nobody to lift goes straight to where there is room.
-  if (crowned) for (let n = 3; n < MATES; n++) spots[n] = [x + ASIDE[n][0], z + ASIDE[n][1], Math.atan2(-ASIDE[n][1], -ASIDE[n][0])];
   spots.forEach(([to, deep, a], n) => {
     const late = n < 3 ? n * 0.16 : 0.45 + (n - 3) * 0.2;
     const comes = held - 0.12 + late + 0.12 * roll();
@@ -137,11 +128,11 @@ export function createArrival(seed: number, place: Place, crowned = false, pod: 
   const thumps: number[] = [];
   for (const m of mates) if (m.deed === 'thump' || m.deed === 'pat') for (let k = 0; k < 4; k++) {
     const at = m.comes + 0.22 + beatOf(m) * (k + 0.5);
-    if (at < Math.min(lasts, raised - 0.5)) thumps.push(at);
+    if (at < lasts) thumps.push(at);
   }
   thumps.sort((a, b) => a - b);
   const turns = roll() < 0.5 ? 1 : -1;
-  return { place, crowned, lasts, stops, off, stands, over, down, held, raised, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far: roll() < 0.5, pod: p, mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
+  return { place, lasts, stops, off, stands, over, down, held, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far: roll() < 0.5, pod: p, mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
 }
 /** Seconds from one thump to the next: nobody keeps the time of another. */
 const beatOf = (m: Mate): number => 0.34 + 0.12 * lot(m.seed, 5);
@@ -181,16 +172,8 @@ function rim(p: Arrival, t: number, q: 1 | -1): P3 {
 export interface Stance { x: number; y: number; z: number; hip: number; lean: number; a: number; feet: [P3, P3] | null }
 export function stanceOf(p: Arrival, t: number): Stance {
   const [x, y, z, hip, lean, a] = p.ways.body(t);
-  if (p.crowned && t > p.raised - 0.75) {
-    // Up on the shoulders of the two beside them, legs hanging down in front.
-    const f = smooth(p.raised - 0.75, p.raised, t);
-    const bob = 0.03 * f * Math.sin((t - p.raised) * 7.3);
-    const at = 1.5 * f + bob;
-    const lift = (q: 1 | -1): P3 => [x - q * 0.13, 1.03 * f + bob, z + 0.02 + 0.42 * f];
-    return { x, y: at - 0.92 * f, z, hip, lean: lean + 0.05 * f, a, feet: [lift(-1), lift(1)] };
-  }
   const feet = p.ways.feet.map(q => q(t) as P3) as [P3, P3];
-  return { x, y, z, hip, lean, a, feet: t > p.down + 0.5 && !p.crowned ? null : feet };
+  return { x, y, z, hip, lean, a, feet: t > p.down + 0.5 ? null : feet };
 }
 
 /** The top of the edge of the cockpit, where hands push down. */
@@ -253,16 +236,6 @@ export function driverAt(p: Arrival, t: number): Act {
     [act.left, act.right] = [[s.x + 0.34, s.y + 1.35, s.z + 0.34], [s.x - 0.34, s.y + 1.35, s.z + 0.34]];
     act.look = [p.mates[0].to[0], 1.6, p.mates[0].to[1] + 1];
     act.grip = 0.2;
-    return act;
-  }
-  if (t > p.raised - 0.8) {
-    const v = t - p.raised;
-    const f = Math.sin(v * 6.5);
-    act.left = [s.x + 0.32, top + 0.95 + 0.07 * f, s.z + 0.12];
-    act.right = [s.x - 0.32, top + 0.95 - 0.07 * f, s.z + 0.12];
-    act.grip = 1;
-    act.mood = { smile: 1, open: 0.9 };
-    act.look = [0.6, 2.4, 6];
     return act;
   }
   act.over = 0.4;
@@ -341,37 +314,7 @@ function does(p: Arrival, n: number, t: number): Act {
     return act;
   }
   const u = t - m.comes;
-  const aloft = p.crowned && t > p.raised - 1.05;
   const driver = stanceOf(p, t);
-  if (aloft && (n === 1 || n === 2)) {
-    // Under one leg each, facing the way the driver does, with a hand on the shin.
-    const g = smooth(p.raised - 1.05, p.raised - 0.7, t);
-    const q = n === 1 ? 1 : -1;
-    act.x += (DOWN.x + q * 0.27 - act.x) * g;
-    act.z += (DOWN.z - 0.02 - act.z) * g;
-    act.a = turned(m.a, Math.PI / 2, g);
-    act.hip = 0.92 - 0.26 * smooth(p.raised - 1.05, p.raised - 0.72, t) * (1 - smooth(p.raised - 0.62, p.raised, t));
-    const shin: P3 = [DOWN.x + q * 0.13, driver.feet ? driver.feet[0][1] + 0.18 : 1.2, DOWN.z + 0.34];
-    act[q > 0 ? 'right' : 'left'] = shin;
-    act[q > 0 ? 'left' : 'right'] = t > p.raised ? [act.x + q * 0.24, 1.96 + 0.06 * Math.sin(own), act.z + 0.1] : [DOWN.x + q * 0.2, 1.1, DOWN.z + 0.2];
-    act.look = [act.x + q, 1.7, 5];
-    act.grip = 0.8;
-    return act;
-  }
-  if (aloft) {
-    // The rest give them room, to either side, or nobody would see who is up there; and jump.
-    const g = smooth(p.raised - 1.1, p.raised - 0.4, t);
-    const [ax, az] = ASIDE[n];
-    act.x += (DOWN.x + ax - act.x) * g;
-    act.z += (DOWN.z + az - act.z) * g;
-    act.a = turned(act.a, Math.atan2(-az, -ax), g);
-    act.run = 0.9 * g * (1 - g);
-    act.look = [DOWN.x, 2.2, DOWN.z];
-    const h = 1.95;
-    [act.left, act.right] = [-0.27, 0.27].map(q => [act.x + Math.cos(act.a) * 0.12 - Math.sin(act.a) * q, h + 0.09 * Math.sin(own + q), act.z + Math.sin(act.a) * 0.12 + Math.cos(act.a) * q] as P3);
-    if (g === 1) hop(p.raised - 0.4);
-    return act;
-  }
   const head = driver.y + driver.hip + 0.88;
   switch (m.deed) {
     case 'hug': {
@@ -407,7 +350,7 @@ function does(p: Arrival, n: number, t: number): Act {
     }
     case 'jump':
       fists();
-      hop(m.comes, p.raised - 1.05);
+      hop(m.comes);
       break;
     case 'clap':
       applauds();
@@ -464,7 +407,6 @@ export function shotsOf(p: Arrival): Shot[] {
     p.far ? { from: p.held - 0.3, eye: [-2.0, 1.85, -1.5], eye2: [-1.8, 1.75, -1.5], at: [x, 1.3, z + 0.2], at2: [x, 1.42, z + 0.15], wide: 1.05, tall: 0.78 }
       : { from: p.held - 0.3, eye: [2.0, 1.6, -1.3], eye2: [1.75, 1.55, -1.25], at: [x + 0.05, 1.3, z + 0.25], at2: [x + 0.05, 1.42, z + 0.2], wide: 1.05, tall: 0.78 }
   ];
-  if (p.crowned) list.push({ from: p.raised - 0.65, eye: [x + 0.7, 0.8, z + 4.6], eye2: [x + 0.1, 0.85, z + 4.3], at: [x, 1.5, z], at2: [x, 1.6, z], wide: 1.6, tall: 1.3 });
   return list;
 }
 
@@ -488,15 +430,15 @@ export function engineAt(p: Arrival, t: number): { rpm: number; gas: number; gai
   const runs = 1 - smooth(p.stops, p.stops + 0.3, t);
   return { rpm: 1500 + (2600 + 5200 * blip(one) + 7000 * blip(two)) * runs, gas: (t > one && t < one + 0.12) || (t > two && t < two + 0.12) ? 1 : 0, gain: runs * 0.9 };
 }
-export type Noise = 'cut' | 'tick' | 'click' | 'clunk' | 'boot' | 'land' | 'slap' | 'roar' | 'cheer';
+export type Noise = 'cut' | 'tick' | 'click' | 'clunk' | 'boot' | 'land' | 'slap' | 'roar';
 /** What is to be heard, and when: every one of them is something that is seen. */
 export function noisesOf(p: Arrival): { at: number; what: Noise }[] {
   return [
     { at: p.stops, what: 'cut' as const }, { at: p.stops + 0.34, what: 'click' as const }, { at: p.off, what: 'clunk' as const },
     { at: p.stands - 0.05, what: 'roar' as const }, { at: p.over + 0.38, what: 'boot' as const }, { at: p.over + 0.8, what: 'boot' as const }, { at: p.down, what: 'land' as const },
     ...[0.45, 0.8, 1.3].map(q => ({ at: p.stops + q, what: 'tick' as const })).filter(q => q.at < p.stands - 0.1),
-    ...p.thumps.map(at => ({ at, what: 'slap' as const })), ...(p.crowned ? [{ at: p.raised, what: 'cheer' as const }] : [])
+    ...p.thumps.map(at => ({ at, what: 'slap' as const }))
   ].sort((a, b) => a.at - b.at);
 }
 /** How stirred the people in the stands are by it, from 0 to 1: hardly a sound while the engine dies, and all of it when the driver is up. */
-export const stirsAt = (p: Arrival, t: number): number => (t < p.stops ? 0.35 : 0.15 + 0.85 * smooth(p.stands - 0.25, p.stands + 0.1, t) - 0.25 * smooth(p.over + 0.5, p.down, t) * (p.place === 1 ? 1 : 1.6) + (p.crowned ? 0.25 * smooth(p.raised - 0.3, p.raised, t) : 0));
+export const stirsAt = (p: Arrival, t: number): number => (t < p.stops ? 0.35 : 0.15 + 0.85 * smooth(p.stands - 0.25, p.stands + 0.1, t) - 0.25 * smooth(p.over + 0.5, p.down, t) * (p.place === 1 ? 1 : 1.6));

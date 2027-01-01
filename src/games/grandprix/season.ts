@@ -289,12 +289,28 @@ export interface Fight {
   /** Neither of the two can be caught any more, or catch up. */
   sure: boolean;
 }
+/** The most points there are still to be had for defending the best seat, with every race from here on won: the same road as in `recordRound`. Nobody but the player gets any. */
+function defences(c: Career): number {
+  let [duel, raced, rank, won] = [c.duel, c.rival ? c.raced ?? 0 : 0, TEAMS[c.seats[PLAYER.id]].rank, 0];
+  // Whoever is named has a seat to win, and after that there are two to be climbed at a time.
+  let next = c.rival ? TEAMS[c.seats[c.rival]].rank : rank - 2;
+  for (let k = c.round; k < SEASON.length; k++) {
+    duel = k === SEASON.length - 1 || raced >= TRADED ? RIVAL_TARGET : duel + 1;
+    raced++;
+    if (duel < RIVAL_TARGET) continue;
+    if (rank === 1) won++;
+    rank = Math.max(1, Math.min(rank, next));
+    next = rank - 2;
+    duel = raced = 0;
+  }
+  return DEFENCE * won;
+}
 export function fightOf(c: Career): Fight {
   const all = standings(c);
   const at = all.findIndex(q => q.id === PLAYER.id);
   const mine = all[at].points;
   const left = (SEASON.length - c.round) * POINTS[0];
-  const open = (q?: Standing): boolean => q !== undefined && Math.abs(q.points - mine) <= left && left > 0;
+  const open = (q?: Standing): boolean => q !== undefined && left > 0 && (q.points > mine ? q.points - mine <= left + defences(c) : mine - q.points <= left);
   const [above, below] = [all[at - 1], all[at + 1]];
   const other = open(above) ? above : below ?? above;
   return { place: at + 1, points: mine, other: other.id, by: mine - other.points, sure: !open(other) };

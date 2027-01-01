@@ -41,6 +41,8 @@ export interface Raced {
   /** The player's place as the leader began the last lap. */
   last: number;
   stops: number;
+  /** What came off the player's car, in which lap, and on what: a wall, or the number of another car. Only with damage. */
+  broke: string[];
   /** The place in the championship that this race ended. */
   champion?: number;
   /** The level offered after it. */
@@ -90,8 +92,11 @@ export function career(o: Setting): Raced[] {
     const me = s.cars[s.player];
     const team = me.entry.team;
     let last = 0;
+    const broke: string[] = [];
     while (s.phase !== 'done') {
-      tickSession(s, drive(s), STEP);
+      const events = tickSession(s, drive(s), STEP);
+      const hit = events.find(e => e.type === 'hit');
+      for (const e of events) if (e.type === 'broke' && e.car === s.player) broke.push(`${e.part} ${me.lap + 1} ${hit?.type === 'hit' ? (hit.wall ? 'wall' : `car ${hit.other}`) : '?'}`);
       // The game spares a newcomer's tyres until their first stop, and no longer.
       if (me.stops) s.nursed = nursed = false;
       if (!last && s.cars.some(q => q.dist >= (o.laps - 1) * track.length)) last = classification(s).indexOf(s.player) + 1;
@@ -101,7 +106,7 @@ export function career(o: Setting): Raced[] {
     const own = gaps.find(g => g.car === s.player)!;
     const foe = gaps.find(g => g.car === s.foe);
     const place = gaps.indexOf(own) + 1;
-    const now: Raced = { id, wet, level, pace, rank: TEAMS[team].rank, start: s.player + 1, place, last, stops: me.stops };
+    const now: Raced = { id, wet, level, pace, rank: TEAMS[team].rank, start: s.player + 1, place, last, stops: me.stops, broke };
     form = learn(form, level, drivenGap(wonBy(s), s.time, s.wear && !me.stops, o.single ? undefined : team), s.time, holds(level, place, foe ? gaps.indexOf(foe) + 1 : null, false), place === 1);
     const rung = climb(rungs, level, signOf(level, place, gaps.length, gaps[1].laps ? Infinity : gaps[1].seconds, pace > RIVAL_PACE[level], now.rank === 1));
     rungs = rung.rungs;

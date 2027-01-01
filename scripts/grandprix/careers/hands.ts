@@ -1,12 +1,13 @@
 /**
  * The hands that drive a career. `keyboardDriver` of the tests is where the eyes, the keys and the feet here come from, but it drives
  * alone: it can be told neither to go round anybody nor to slide a thumb. These also see the other cars, as late as all the rest,
- * queue behind them or pick a side, go by what is left of the tyres, use the boost and make one stop where the race wants it.
+ * queue behind them or pick a side, go by what is left of the tyres, use the boost, and make one stop where the race wants it and another for anything broken.
  */
 import { DS, gapTo, wrap } from '../../../src/games/grandprix/track';
 import { lateralGrip, type DriveInput } from '../../../src/games/grandprix/car';
 import { callPit, nextLap, revsOf, type Session } from '../../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePace, lanePath, pitSide } from '../../../src/games/grandprix/pits';
+import { wantsPit } from '../../../src/games/grandprix/damage';
 import { pitWindow } from '../../../src/games/grandprix/stops';
 import { clamp, seededRng } from '../../../src/games/engine/math';
 import { lineDriver, type Hands } from '../../../tests/games/grandprix-policies';
@@ -45,9 +46,9 @@ export function handsOf(name: string, seed: number, races: number, here: number)
     }
     const window = pitWindow(s.laps);
     const n = c.lap + 1;
-    if (s.wear && window && !c.stops && !c.boxing && !c.pit && n > 0 && n < s.laps && told !== n && c.dist / s.track.length - c.lap > 0.5) {
-      // One goes in as soon as it pays, the others at the end of it or the lap before.
-      if (n >= (name === 'tidy' ? window[0] : Math.max(window[0], window[1] - (seed % 2)))) {
+    if (s.wear && !c.boxing && !c.pit && n > 0 && n < s.laps && told !== n && c.dist / s.track.length - c.lap > 0.5) {
+      // One goes in as soon as it pays, the others at the end of it or the lap before; and anybody with something broken, as the rivals do.
+      if (wantsPit(c.health) || (window && !c.stops && n >= (name === 'tidy' ? window[0] : Math.max(window[0], window[1] - (seed % 2))))) {
         callPit(s);
         told = n;
       }

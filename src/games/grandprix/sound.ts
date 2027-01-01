@@ -125,8 +125,8 @@ export interface RaceSound {
   prepare(): Promise<void>;
   /** Every frame while a session is on screen. `uproar` is how loud the stands are here (`uproarOf` in `gl/mood.ts`). */
   update(s: Session, dt: number, inside: boolean, uproar?: Uproar): void;
-  /** The stands alone, every frame of a scene in which nobody drives, and how much of them is let through. */
-  stands(uproar: Uproar, left?: number): void;
+  /** The stands alone, every frame of a scene in which nobody drives. */
+  stands(uproar: Uproar): void;
   /** An engine on show, every frame: `t` seconds since it was started for whoever is looking. Nothing once it is off again. */
   show(team: TeamId, t: number): void;
   /** The player's as it is brought to its board: revs, throttle and how loud, or nothing. */
@@ -628,8 +628,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       if (uproar) people().update(uproar, L, othersLeft, Boolean(me.pit) || box!.radio(), s.track.def.country);
       if (!hushed) box!.update(s, dt, inside, L);
     },
-    stands(uproar, left) {
-      if (ready()) people().update(uproar, bus!.level, left);
+    stands(uproar) {
+      if (ready()) people().update(uproar, bus!.level);
     },
     show(team, t) {
       this.runs(team, showOf(t));
@@ -718,9 +718,6 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
           break;
         case 'roar':
           this.cheer(1.9);
-          break;
-        case 'cheer':
-          this.cheer(1.4);
       }
     },
     tick() {

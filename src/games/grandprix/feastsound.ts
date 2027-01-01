@@ -1,5 +1,5 @@
 /**
- * What is heard at the podium from close by: feet on the steps, cups set down, corks, foam, shutters, the paper going up. When is the ceremony's to say
+ * What is heard at the podium from close by: feet on the steps, cups set down, corks, foam, the paper going up. When is the ceremony's to say
  * (`cues`), so that ear and eye have the one plan; the crowd and the music are not in here. Nothing in it has been heard by whoever wrote it, only measured.
  */
 import type { Cue } from './ceremony';
@@ -21,14 +21,6 @@ const OWN: Partial<Record<What, { last: number; level: number; make: (d: Desk) =
     d.rush(0.1, 2.3, 6400, 0.6, 0.45);
     for (let t = 0.2; t < 2.3; t += d.some(0.02, 0.07)) d.puff(t, d.some(3000, 7000), 1.4, 0.008, d.some(0.1, 0.45), 0.003);
   } },
-  pour: { last: 1.5, level: 0.24, make: d => {
-    for (let t = 0; t < 1.2; t += d.some(0.05, 0.12)) d.ring(t, d.some(380, 720), 0.025, d.some(0.4, 1), 1.25);
-    d.rush(0, 1.3, 1800, 0.6, 0.25);
-  } },
-  clink: { last: 0.5, level: 0.4, make: d => {
-    for (const [hz, l] of [[2140, 1], [3410, 0.6], [5270, 0.4]]) d.ring(0, hz, 0.09, l);
-    d.puff(0, 4200, 0.8, 0.004, 0.8, 0.0005);
-  } },
   // A hollow silver thing on a wooden step.
   set: { last: 0.6, level: 0.5, make: d => {
     d.ring(0, 142, 0.05, 1.1, 0.8);
@@ -47,15 +39,10 @@ const OWN: Partial<Record<What, { last: number; level: number; make: (d: Desk) =
     d.puff(0, 520, 0.5, 0.05, 2.2, 0.001);
     d.puff(0.02, 2600, 0.5, 0.25, 0.8, 0.02);
     for (let t = 0.15; t < 1.4; t += d.some(0.01, 0.04)) d.puff(t, d.some(3500, 8000), 1.2, 0.01, d.some(0.03, 0.16) * (1.5 - t), 0.004);
-  } },
-  photo: { last: 0.2, level: 0.16, make: d => {
-    d.puff(0, 3100, 1, 0.006, 1, 0.0006);
-    d.puff(0.052, 2300, 1, 0.009, 0.8, 0.0008);
-    d.whine(0.07, 0.1, t => 1900 + 3000 * t, 0.06);
   } }
 };
 /** These it has in common with the pits. */
-const COMMON: Partial<Record<What, Noise>> = { step: 'step', clap: 'clap', shout: 'shout' };
+const COMMON: Partial<Record<What, Noise>> = { step: 'step' };
 export const HEARD = [...Object.keys(OWN), ...Object.keys(COMMON)] as What[];
 /** One of them as it is played, as loud as it can be. Pure. */
 export function noiseOf(what: What): Float32Array<ArrayBuffer> {

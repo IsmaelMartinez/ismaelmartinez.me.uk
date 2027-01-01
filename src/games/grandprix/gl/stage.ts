@@ -150,11 +150,11 @@ export interface Stage {
   /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. `told` is what there is to say of the race. */
   podium(field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): Racer[];
   /** The car of one of those three rolls up to its board, and its driver gets out. Gives back the field with it in the lane, and says how long it lasts. */
-  arrive(field: Racer[], who: number, top: number[], seed?: number, crowned?: boolean): { cars: Racer[]; plan: Arrival };
-  /** What is to be heard at that podium, and how far into it we are, and how much of the stands is let through; nothing while there is none. */
-  readonly feast: { cues: readonly Cue[]; time: number; hush: number } | null;
+  arrive(field: Racer[], who: number, top: number[], seed?: number): { cars: Racer[]; plan: Arrival };
+  /** What is to be heard at that podium, and how far into it we are; nothing while there is none. */
+  readonly feast: { cues: readonly Cue[]; time: number } | null;
   /** Has one of them built and with the card while something else is on, so that the cut to it finds everything there. What is asked for again in other words is built anew. */
-  rehearse(what: 'home' | 'podium', field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>, crowned?: boolean): void;
+  rehearse(what: 'home' | 'podium', field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): void;
   /** A car on show at its own box. */
   show(field: Racer[], who: number): Racer[];
   /** The studio the cars are chosen in, on this card but with nothing of a circuit in it, made when it is first asked for. The field on the circuit makes room for it, so a `recast` is due before anybody drives. */
@@ -235,14 +235,14 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   let filmed = 0;
   /** What whoever has a new seat does in it. */
   let greets: Glad | null = null;
-  /** What a driver takes off on the podium is what was seen in the car. */
-  const helmets = (k: number): Helmet | null => (stage.fleet ? helmetIn(stage.fleet.views[k].root) : null);
+  /** What a driver wears on foot is what was seen in the car. */
+  const helmetOf = (k: number): Helmet | null => (stage.fleet ? helmetIn(stage.fleet.views[k].root) : null);
   const NOBODY = new Float32Array(0);
   /** Puts that up. `hand` is the field as whoever asked for it has it: after a lost card it is given the cars of the new one, which goes on `since` seconds in, as the clock of it is theirs. */
-  const comesIn = (field: Racer[], who: number, top: number[], seed: number, crowned: boolean, hand: Racer[] = [], since = 0): { cars: Racer[]; plan: Arrival } => {
+  const comesIn = (field: Racer[], who: number, top: number[], seed: number, hand: Racer[] = [], since = 0): { cars: Racer[]; plan: Arrival } => {
     stage.strike();
-    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed, crowned));
-    staged = at => void comesIn(field, who, top, seed, crowned, hand, at);
+    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed));
+    staged = at => void comesIn(field, who, top, seed, hand, at);
     steps = it;
     scene.add(it.group);
     stage.fx?.clear();
@@ -355,10 +355,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     }
   };
   /** What both scenes after the flag need to be built. */
-  const homeFor = (field: Racer[], who: number, top: number[], seed: number, crowned: boolean): [as: string, work: () => InParts<Home>] =>
-    [[who, ...top, seed, crowned].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, crowned, stage.fleet!.views[who].root, helmets(who))];
+  const homeFor = (field: Racer[], who: number, top: number[], seed: number): [as: string, work: () => InParts<Home>] =>
+    [[who, ...top, seed].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who))];
   const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): [as: string, work: () => InParts<Podium>] =>
-    [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmets)];
+    [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmetOf(who))];
   const rehearsal = createRehearsal((group, wanted) => {
     const mine = loads;
     return warm(renderer, scene, q.samples, [group], () => mine === loads && wanted());
@@ -381,7 +381,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     try {
       const cast = entries.map(entry => ({ entry }) as Racer);
       const first = [...new Set([player, ...entries.keys()])].slice(0, 3);
-      for (const work of [homeFor(cast, player, first, 1, false)[1], podiumFor(cast, player, first, '')[1]]) {
+      for (const work of [homeFor(cast, player, first, 1)[1], podiumFor(cast, player, first, '')[1]]) {
         const it = wanted() ? await byAndBy<Home | Podium>(work(), async () => (await rest(), yields()), wanted) : null;
         if (!it) return;
         made.push(it);
@@ -767,14 +767,14 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (pace.frame(dt, stage.work)) post.share(RUNGS[pace.rung].scale);
       if (pace.home !== null && pace.home !== home) keepHome(quality, (home = pace.home));
     },
-    arrive: (field, who, top, seed = 1, crowned = false) => comesIn(field, who, top, seed, crowned),
+    arrive: (field, who, top, seed = 1) => comesIn(field, who, top, seed),
     get feast() {
       return steps && 'cues' in steps ? steps : null;
     },
     podium: (field, who, top, title, seed, told) => crowns(field, who, top, title, seed, told),
-    rehearse(what, field, who, top, title, seed, told, crowned) {
+    rehearse(what, field, who, top, title, seed, told) {
       if (!track || !sky || lost) return;
-      if (what === 'home') void rehearsal.begin(what, field, ...homeFor(field, who, top, seed ?? 1, Boolean(crowned)));
+      if (what === 'home') void rehearsal.begin(what, field, ...homeFor(field, who, top, seed ?? 1));
       else void rehearsal.begin(what, field, ...podiumFor(field, who, top, title, seed, told));
     },
     show(field, who) {

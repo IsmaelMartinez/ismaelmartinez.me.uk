@@ -6,16 +6,15 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createEnsigns } from './ensigns';
 import { CAR, picture } from './feastfilms';
 import { createTroupe, type Figure, type P3 } from './figure';
 import type { Lacquer } from './finish';
-import { VISOR, wrapHelmet } from './helmets';
 import { SPONSOR } from './livery';
-import { driverLook, lookOf } from './looks';
+import { gloves } from './cars';
+import { driverLook, helmeted, lookOf } from './looks';
 import { createShower } from './shower';
 import { buildStage, DRESSINGS } from './staging';
-import { celebrates, createCeremony, CUPS, DEEP, PLAIN, hushOf, roundOf, STEPS, stirOf, type Cue, type Story, type View } from '../ceremony';
+import { celebrates, createCeremony, CUPS, DEEP, PLAIN, roundOf, STEPS, stirOf, type Cue, type Story, type View } from '../ceremony';
 import { cheers, createFans, homesOf, HOSTS } from '../fans';
 import { pitSide } from '../pits';
 import type { Racer } from '../race';
@@ -46,8 +45,6 @@ export interface Podium {
   /** What is to be heard and when, and how long the scene has been on. */
   readonly cues: readonly Cue[];
   readonly time: number;
-  /** How much of the noise of the stands is let through: they hold their breath for the flags. */
-  readonly hush: number;
   /** The field as it is by now, with the player's car parked here. */
   readonly cars: Racer[];
   update(dt: number, eye: THREE.Vector3): void;
@@ -68,8 +65,20 @@ export function helmetIn(car: THREE.Object3D): Helmet | null {
   car.traverse(o => void (!it && o instanceof THREE.Mesh && ((o.material as THREE.Material).userData.coat as Lacquer | undefined)?.of === 'lid' && (it = { shape: o.geometry, paint: o.material as THREE.Material })));
   return it;
 }
-/** How high its lower edge is on the car, and the middle of it. */
-export const RIM: P3 = [-0.1, 0.613, 0];
+/** The middle of it on the car, where it is on the figure as modelled, and how much larger: a driver sits there with the chin drawn in. */
+const [IN_CAR, ON_FOOT, LARGER] = [[-0.0985, 0.7435, 0], [0, 1.712, 0.05], 1.09] as const;
+/** That helmet on somebody's shoulders, closed as it is in the car. `follow` is for every picture, with where the skull has got to; `mirrored` for a scene that is, or its lettering runs backwards. */
+export function wornOn(it: Helmet, mirrored = false): { mesh: THREE.Mesh; follow(skull: THREE.Matrix4): void } {
+  const mesh = new THREE.Mesh(it.shape, it.paint);
+  mesh.name = 'worn';
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.matrixAutoUpdate = false;
+  mesh.frustumCulled = false;
+  // Its face is along x there and along z here.
+  const sits = new THREE.Matrix4().makeTranslation(...ON_FOOT).multiply(new THREE.Matrix4().makeScale(mirrored ? -LARGER : LARGER, LARGER, LARGER))
+    .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-IN_CAR[0], -IN_CAR[1], -IN_CAR[2]));
+  return { mesh, follow: skull => void mesh.matrix.multiplyMatrices(skull, sits) };
+}
 
 /** A scene that is built a piece at a time: after each it says what it has made so far, which is for whoever gives up on it to throw away. */
 export type InParts<T> = Generator<{ dispose(): void }[], T>;
@@ -82,12 +91,15 @@ export function atOnce<T>(work: InParts<T>): T {
 }
 
 export const createPodium = (...as: Parameters<typeof podiumInParts>): Podium => atOnce(podiumInParts(...as));
-/** `top` is the first three, as places in `field`. `title` goes on the wall behind them. What they do is drawn from `seed` and from `told`, which is what there is to say of the race. */
-export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmets: (k: number) => Helmet | null = () => null): InParts<Podium> {
-  const looks = top.slice(0, 3).map(k => driverLook(field[k].entry.driver));
-  const teams = top.slice(0, 3).map(k => field[k].entry.team);
-  const mates = ([[0, 1], [0, 2], [1, 2]] as const).find(([a, b]) => teams[a] && teams[a] === teams[b]) ?? null;
-  const story: Story = { ...PLAIN, mine: top.indexOf(mine), mates, wet: Boolean(t.def.wet), tall: [0, 1, 2].map(n => looks[n]?.high ?? 1) as [number, number, number], ...told };
+/** `top` is the first three, as places in `field`. `title` goes on the wall behind them, and `helmet` on the player's head. What they do is drawn from `seed` and from `told`, which is what there is to say of the race. */
+export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmet: Helmet | null = null): InParts<Podium> {
+  const looks = top.slice(0, 3).map(k => {
+    const { driver } = field[k].entry;
+    if (k !== mine) return driverLook(driver);
+    const { r, g, b } = gloves(driver.helmet);
+    return helmeted(driver, [r, g, b], Boolean(helmet));
+  });
+  const story: Story = { ...PLAIN, mine: top.indexOf(mine), wet: Boolean(t.def.wet), tall: [0, 1, 2].map(n => looks[n]?.high ?? 1) as [number, number, number], ...told };
   const plan = createCeremony(seed, story);
   const lite = figure.most < 12;
   const dress = DRESSINGS[t.id];
@@ -275,7 +287,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   const folk = keep(createTroupe(figure, 3 + FANS + HOSTS, true, false, true));
   yield made;
   group.add(folk.mesh);
-  const capped = new THREE.Color();
   const wear = (n: number, id: TeamId, driver?: Driver): void => {
     const paint = TEAMS[id];
     const suit = new THREE.Color(paint.base);
@@ -285,48 +296,12 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
     const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
     if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
     const look = driver ? { ...looks[n]!, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false };
-    // Nobody down there has the player's face.
-    if (!driver && look.face === 4) look.face = 2;
     folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), look, false, driver ? 0.42 : 0.2);
-    capped.copy(second);
   };
   yield made;
-  const cap = figure.cap.getAttribute('position');
-  let [low, mid] = [9, 0];
-  for (let k = 0; k < cap.count; k++) {
-    low = Math.min(low, cap.getY(k));
-    mid += cap.getZ(k) / cap.count;
-  }
-  /** What came off somebody's head: the player's own, worn until then, and those of the others, which are the ones they had on in the car. */
-  const lids: { at: THREE.Object3D; worn: boolean }[] = [];
-  const caps: THREE.Mesh[] = [];
-  const wreathed = wreath.material as THREE.Material;
-  top.slice(0, 3).forEach((k, n) => {
-    const { driver } = field[k].entry;
-    wear(n, field[k].entry.team, driver);
-    const hat = new THREE.Mesh(figure.cap, keep(new THREE.MeshStandardMaterial({ color: capped, roughness: 0.88, side: THREE.DoubleSide })));
-    hat.castShadow = hat.receiveShadow = true;
-    hat.matrixAutoUpdate = false;
-    hat.name = 'cap';
-    caps[n] = hat;
-    group.add(hat);
-    const it = helmets(k);
-    if (!it) return;
-    if (n === story.mine) {
-      const own = new THREE.Group();
-      own.add(new THREE.Mesh(keep(shellOf()), it.paint), new THREE.Mesh(keep(liningOf()), wreathed));
-      for (const o of own.children) o.castShadow = o.receiveShadow = true;
-      own.name = 'worn';
-      own.matrixAutoUpdate = false;
-      lids[n] = { at: own, worn: true };
-    } else {
-      const lid = new THREE.Mesh(it.shape, it.paint);
-      lid.name = 'helmet';
-      lid.castShadow = lid.receiveShadow = true;
-      lids[n] = { at: lid, worn: false };
-    }
-    group.add(lids[n].at);
-  });
+  top.slice(0, 3).forEach((k, n) => wear(n, field[k].entry.team, field[k].entry.driver));
+  const worn = helmet && story.mine >= 0 ? wornOn(helmet) : null;
+  if (worn) group.add(worn.mesh);
   yield made;
   const glad = createFans(plan, FANS, seed);
   const homes = homesOf(glad);
@@ -341,9 +316,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
     const navy = new THREE.Color(0x141c33);
     folk.wear(k, navy, navy, navy, -1, { ...lookOf(null, n * 4 + (Math.abs(seed) % 3), 'marshal'), helmet: false, cap: false, ears: 0, coat: true, open: 0.5, worn: 0, slacks: [0.16, 0.155, 0.15], shoes: [0.03, 0.02, 0.015], gloves: undefined, pads: false }, false, 0.2);
   }
-  yield made;
-  const cloths = keep(createEnsigns([0, 1, 2].map(n => (top[n] === undefined ? null : field[top[n]].entry.driver.nation)), TEAMS[team(Math.max(0, story.mine))], seed % 2 ? 1 : -1));
-  group.add(cloths.hung, cloths.carried);
   yield made;
   // The small cameras of those who film it.
   const film = solid(mergeGeometries([box(0.075, 0.1, 0.17, 0, 0, 0), new THREE.CylinderGeometry(0.034, 0.03, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.012, 0.11), box(0.05, 0.05, 0.06, -0.055, 0.03, -0.05)].map(g => (g.index ? g.toNonIndexed() : g)))!, dark);
@@ -381,8 +353,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   const [soaked, foamed] = [[0, 0, 0], [0, 0, 0]];
   const counted = [0, 0, 0];
   const heads: (P3 | null)[] = [null, null, null];
-  const stick = solid(new THREE.CylinderGeometry(0.012, 0.014, 1.7, 6).translate(0, 0.55, 0), dark);
-  stick.matrixAutoUpdate = false;
   const stands: -1 | 1 = pitSide(t) * way > 0 ? 1 : -1;
   const UP = new THREE.Vector3(0, 1, 0);
   const ahead = new THREE.Vector3();
@@ -393,35 +363,26 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   const eyeHere = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const goal = new THREE.Vector3();
-  const [turnBy, moved] = [new THREE.Matrix4(), new THREE.Matrix4()];
-  const euler = new THREE.Euler();
-  /** What stands with the middle of its lower edge at `at`, turned and tipped, and was made at that height on a head at rest. */
-  const stood = (to: THREE.Matrix4, at: P3, turn: number, tip: number, low: number, mid: number): THREE.Matrix4 => to.makeTranslation(...at).multiply(turnBy.makeRotationFromEuler(euler.set(tip, turn, 0, 'YXZ'))).multiply(turnBy.makeTranslation(0, -low, -mid));
+  const moved = new THREE.Matrix4();
   return {
     group,
     cues: plan.cues,
     get time() {
       return time;
     },
-    get hush() {
-      return hushOf(plan, time);
-    },
     get cars() {
       return park();
     },
     update(dt, eye) {
       time += dt;
-      const u = roundOf(plan, time);
       shower.update(time);
-      cloths.update(time, plan.flags[1] ? smooth(...plan.flags, u) : 1);
-      let thrown = -1;
       for (let n = 0; n < 3; n++) {
         if (top[n] === undefined) {
           folk.pose(n, { x: 0, y: -50, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
           cups[n].visible = bottles[n].visible = false;
           continue;
         }
-        const { pose, cup: c, bottle: b, lid, cap: hat } = celebrates(plan, n, time);
+        const { pose, cup: c, bottle: b } = celebrates(plan, n, time);
         pose.dt = dt;
         folk.pose(n, pose);
         cups[n].position.set(...c.at);
@@ -432,27 +393,7 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
         folk.skull(n, moved);
         spot.set(...LID).applyMatrix4(moved);
         heads[n] = [spot.x, spot.y, spot.z];
-        // ---- his helmet
-        const it = lids[n];
-        if (it?.worn) {
-          const m = it.at.matrix;
-          stood(m, lid.at, lid.turn, lid.tip, LID[1] - 0.135, LID[2]);
-          // It leaves his head without a jump.
-          if (lid.off < 0.25) for (let q = 0; q < 16; q++) m.elements[q] = moved.elements[q] + (m.elements[q] - moved.elements[q]) * smooth(0, 0.25, lid.off);
-        } else if (it) {
-          const a = lid.turn - Math.PI / 2;
-          it.at.rotation.y = a;
-          it.at.position.set(lid.at[0] - RIM[0] * Math.cos(a), lid.at[1] - RIM[1], lid.at[2] + RIM[0] * Math.sin(a));
-        }
-        // ---- and his cap: on his head it is part of him
-        const on = hat.on > 0.93;
-        folk.capped(n, on);
-        caps[n].visible = !on;
-        if (hat.gone === 2) thrown = n;
-        else if (!on) {
-          stood(caps[n].matrix, hat.at, hat.turn, hat.tip, low, mid);
-          if (hat.on > 0) for (let q = 0; q < 16; q++) caps[n].matrix.elements[q] += (moved.elements[q] - caps[n].matrix.elements[q]) * smooth(0, 0.93, hat.on);
-        }
+        if (worn && n === story.mine) worn.follow(moved);
         // ---- how wet he is by now, and what still lies on him
         const more = shower.hits[n] - counted[n];
         counted[n] = shower.hits[n];
@@ -467,18 +408,10 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
       wetGround.opacity = 0.8 * Math.min(1, soaked[0] * 1.6);
       folk.chest(0, wreath.matrix);
       let shot = 0;
-      cloths.carried.visible = false;
       for (let n = 0; n < FANS + HOSTS; n++) {
         const pose = cheers(plan, glad, fans, n, time, floor);
         pose.dt = dt;
         folk.pose(3 + n, pose);
-        if (pose.cap && thrown >= 0) stood(caps[thrown].matrix, [pose.cap[0], pose.cap[1] - 0.02, pose.cap[2]], 0.6, 0.5, low, mid);
-        if (pose.flies) {
-          // The stick is in his right hand, and the cloth on it.
-          cloths.carried.visible = true;
-          cloths.carried.matrix.makeTranslation(...(pose.right as P3)).multiply(turnBy.makeRotationFromEuler(euler.set(0.12, 0, pose.flies)));
-          stick.matrix.copy(cloths.carried.matrix);
-        }
         if (!pose.films || shot >= films.length) continue;
         // In the hand that is at his eye.
         const m = films[shot++];
@@ -486,7 +419,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
         m.position.addScaledVector(ahead.set(Math.cos(pose.a), 0, Math.sin(pose.a)), 0.02);
         m.rotation.set(-0.22, Math.PI / 2 - pose.a, 0, 'YXZ');
       }
-      stick.visible = cloths.carried.visible;
       films.forEach((m, k) => (m.visible = k < shot));
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
@@ -560,30 +492,6 @@ function laurel(ribbon: string[]): THREE.BufferGeometry {
   g.setAttribute('color', new THREE.Float32BufferAttribute(ink, 3));
   g.computeVertexNormals();
   return g;
-}
-
-/** Round the back and over the top all the way, and in front only above the eyes and below the mouth. */
-const [FROM, ROUND] = [Math.PI / 2 + 0.82, Math.PI * 2 - 1.64];
-const headed = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.scale(0.138, 0.146, 0.158).translate(...LID);
-/** A helmet that is on somebody's head, its visor up, laid out for the driver's own sheet: in the skull's own metres, once it stands upright. */
-export function shellOf(): THREE.BufferGeometry {
-  const ball = (r: number, wide: number, tall: number, from: number, round: number, top: number, down: number): THREE.BufferGeometry => new THREE.SphereGeometry(r, wide, tall, from, round, top, down);
-  const bowl = mergeGeometries([
-    ball(1, 32, 8, 0, Math.PI * 2, 0, 1.28), ball(1, 30, 8, FROM, ROUND, 1.28, 0.62), ball(1, 32, 5, 0, Math.PI * 2, 1.9, 0.36),
-    new THREE.CylinderGeometry(0.93, 0.8, 0.2, 32, 1, true).translate(0, -0.72, 0)
-  ])!;
-  // The sheet is laid round it with its face along x, as in the car.
-  const shell = wrapHelmet(bowl.rotateY(Math.PI / 2)).rotateY(-Math.PI / 2);
-  // The visor, pushed up over the brow, with its strip at the top.
-  const visor = ball(1.03, 20, 5, 0.42, Math.PI - 0.84, 0.78, 0.5);
-  const uv = visor.getAttribute('uv');
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - VISOR + 0.012 + (1 - uv.getY(i)) * (VISOR - 0.018));
-  return headed(mergeGeometries([shell, visor])!);
-}
-/** The dark inside of it, round the opening. */
-export function liningOf(): THREE.BufferGeometry {
-  const g = headed(new THREE.SphereGeometry(0.93, 30, 6, FROM, ROUND, 1.1, 1));
-  return g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(0.03), 3));
 }
 
 /** Where a car stands at its own crew's feet, for being looked at. */

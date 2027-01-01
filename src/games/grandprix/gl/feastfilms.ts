@@ -8,8 +8,6 @@ import { clamp } from '../../engine/math';
 
 /** Where the player's car stands, whichever step the player is on: side on, its nose to the left. */
 export const CAR = { x: -1.25, z: 3.1 } as const;
-/** Where the three flags hang: the winner's highest. */
-export const POLES = [{ x: 0, top: 6.3 }, { x: -1.95, top: 5.6 }, { x: 1.95, top: 5.25 }] as const;
 
 export interface Picture { what: View; since: number; from: P3; to: P3; fov: number }
 const smooth = (a: number, b: number, v: number): number => {
@@ -46,14 +44,6 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       // Up the stairs behind and into the light, between the two halves of the wall.
       return shows([-1.5 + 0.5 * v + aside, 1.95 + 0.35 * v, 4.9], [aside, (aside ? 1.9 : 2.15) + 0.45 * v, -0.6], two(0.66), 1.3 - 0.12 * v);
     }
-    case 'bare': {
-      // Near enough for what comes out from under the helmet; then a little further off, for where that goes.
-      const s = STEPS[host];
-      const k = smooth(1.5, 2.6, t);
-      const side = host === 1 ? 1 : -1;
-      return shows([s.x + side * (0.75 + 0.2 * k), s.h + 1.5 - 0.1 * k, 2.5 + 0.7 * k], [s.x, s.h + 1.7 - 0.62 * k, 0.1], 0.36 + 0.34 * k, 0.5 + 0.5 * k);
-    }
-    case 'flags': return shows([1.7 - 0.9 * v, 1.75, 8.6], [0, tall ? 3.45 : 3.6 + 0.2 * v, -1], 3, tall ? 3.1 : 2.75, 20, 62);
     case 'given': return tall ? shows([2.6 - 0.3 * v, 2.15, 4.4], [0.35 - 0.3 * v, 1.95, 0.4], 1.5, 1.5) : shows([3.4 - 0.4 * v, 2.2, 4.3], [0.1, 1.9, 0.3], 2.35, 1.3);
     case 'one': return aside ? shows([aside * (0.5 + 0.2 * v), h + 0.6, 5.4], [aside, h + 0.85, 0], two(0), 1.2) : alone(0);
     case 'two': return alone(1);
@@ -68,21 +58,9 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       const k = Math.sin(t * 0.4) * 0.2;
       return shows([stand * 6.8, 4.1, 12.5], [k + aside, h + 0.85, 0], tall ? 1.5 : 3.1, 1.65, 8, 40);
     }
-    case 'hand2':
-    case 'hand3': {
-      const side = what === 'hand2' ? -1 : 1;
-      const k = clamp((t - 0.8) / 2, -0.4, 1.4);
-      // Far enough round to the second man that the winner's cup, on the other side of him, is not cut by the edge; with the third it stands between them.
-      return shows([side * (0.55 + 0.25 * k), h + 0.7, 5], [side < 0 ? -1.03 : 0.86, h + 0.98, 0], side < 0 ? 1.02 : 1.16, 0.95, 18, 56);
-    }
-    case 'gift': {
-      const s = STEPS[c.gifts[0]?.n ?? host];
-      const side = s.x < 0 ? 1 : -1;
-      return shows([s.x + side * (2 - 0.5 * v), s.h + 0.95, 4.1], [s.x, s.h + 0.86, 0.6], tall ? 0.85 : 1.4, tall ? 1.3 : 1.15);
-    }
     case 'crew': {
       // Their faces, from beside the one they are looking up at.
-      const s = STEPS[c.closer.what !== 'cap' && u > c.closer.from ? 0 : host];
+      const s = STEPS[host];
       const k = smooth(0, 5, t);
       // Three ways to look at them, one after another: past his cup, and along the row of faces from either end of his step.
       const which = Math.abs(Math.floor(since * 2.7)) % 3;
@@ -94,22 +72,6 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
       return tall ? shows([0.9 - 0.5 * v, h + 0.5, 6.4], [0.05, h + 0.95, 0], 1.5, 1.45) : shows([1.9 - 1.1 * v, h + 0.35, 5.7], [0.22, h + 0.93, 0], 3, 1.4, 20, 60);
     case 'hit': return shows([-1.15 + 0.5 * v + aside, h + 0.95, aside ? 5.2 : 4.2], [aside, h + (aside ? 0.95 : 1.2), 0], tall ? two(0.78) : 1.45, tall ? 1.2 : 0.95);
-    case 'photo': return shows([-0.8 + 1.1 * v, h + 0.75, 5.2 - 0.4 * v], [0, h + 1.12, 0], 1.3, tall ? 1.25 : 1.02);
-    case 'round': {
-      // Half way round them, at arm's length from the wall behind and over the people in front.
-      const a = (tall ? 0.55 : 0.95) - (tall ? 1.1 : 1.9) * smooth(-0.6, Math.max(4, until - since) + 0.6, t);
-      return shows([Math.sin(a) * 4.4, h + 1.15, Math.cos(a) * 4.4], [0, h + 1.15, 0], 1.25, tall ? 1.25 : 1.05);
-    }
-    case 'closer': {
-      const { what: how, n } = c.closer;
-      const s = STEPS[n];
-      const side = s.x > 0 ? -1 : 1;
-      if (how === 'cap') return shows([s.x - side * 2.3, 2.3, 4], [s.x + 0.12, s.h + 0.85, 0.5], tall ? 0.95 : 1.7, 1.4);
-      if (how === 'jump') return shows([2.5 - 0.3 * v, 2.15, 4.9], [aside, h + 1.15 - 0.95 * smooth(1.7, 2.7, u - c.closer.from), 0.7], tall ? two(0.95) : 2, 1.45);
-      if (how === 'shoulders') return shows([2.3 - 0.7 * v, 1.95, 5.6], [aside, h + 0.75, 0.8], tall ? two(1) : 2.1, 1.4);
-      if (how === 'lifted') return shows([-1.3 + 0.8 * v, h + 0.7, 5.8], [aside, h + 1.35, 0], tall ? two(1.1) : 2.1, 1.5);
-      return shows([1.9 - 0.4 * v, 2.05, 5.4], [aside, h + 0.4, 0.4], tall ? two(1.25) : 2.7, 1.25);
-    }
     case 'rest': {
       const a = 0.5 * Math.sin(time * 0.12) - 0.1;
       return shows([Math.sin(a) * 9.4, 2.7, Math.cos(a) * 9.4], [tall ? aside * 0.7 + (aside ? 0.7 : 1.1) * Math.sin(time * 0.21) : 0, tall ? 1.8 : 1.85, 0.2], tall ? 1.7 : 4, tall ? 1.9 : 1.9);
@@ -127,7 +89,7 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       return shows([Math.sin(a) * 10.4, 2.5, Math.cos(a) * 10.4], [0, 1.75, 0.3], 4.3, 2.1, 20, 74);
     }
     case 'close': {
-      // From below and to one side, close enough for faces, and round to the other side while they shake hands.
+      // From below and to one side, close enough for faces, and round to the other side.
       const k = smooth(Math.max(since, until - 6), until, u);
       return shows([-1.8 + k * 2.3, h + 0.55 + 0.25 * k, 5.6 - k * 0.7], [-0.02, h + 1.22 - 0.1 * k, 0], 2.95, 1.3, 20, 60);
     }

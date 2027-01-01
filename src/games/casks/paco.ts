@@ -1,13 +1,15 @@
 /**
  * Paco, who is looked at more than everybody else together and so is drawn by
- * himself. His head and his trunk are pictures, a pixel at a time and looking
- * to the right; his arms and legs are posed from joints, with knees and elbows
- * that bend, and go in front of and behind them.
+ * himself. His head is a picture, a pixel at a time and looking to the right;
+ * under it is the body everybody has (`body.ts`), posed from joints, with knees
+ * and elbows that bend.
  */
 import type { Act } from './acting';
 import { HANDFUL, handful } from './icons';
 import type { Item } from './beats';
-import { mouthAt, phaseAt, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
+import { mouthAt, phaseAt, stepAt, type Foot, ramp, rgb, Sheet, towards, DUSK, SUN, type Paint, type Picture, type Ramp } from './figure';
+import * as body from './body';
+import { DENIM, LEATHER as BROWN, MUSTARD, RUBBER as GUMBOOT, WHITE, type Spot } from './body';
 import { hatOn } from './animals';
 import { draw, joint, rowsOf } from './puppet';
 
@@ -125,6 +127,7 @@ export const OPEN: Record<1 | 2, string> = {
   ....dttMMMMMt..
   .....ddTTTt....`
 };
+/* OLD: the trunk, the colours, `bulge` and `shoe`, below, are the short body's, for the modules that have not moved to `body.ts`. They go when the last one has. */
 /*
  * o O q Q  his shirt, light to dark, open and half of it out of his trousers
  * V v      the vest under it           S s d  his neck
@@ -148,7 +151,6 @@ export const TRUNK = `
   ..OOqq.........`;
 
 export const SHIRT = ramp('#e08f3c', '#bd6f2c');
-const SLEEVE = ramp('#bd6f2c');
 export const JEANS = ramp('#5f7db4', '#435a8c');
 export const FAR_JEANS = ramp('#435a8c');
 export const SKIN = ramp('#e8b088', '#c98a62');
@@ -190,9 +192,10 @@ interface Posture {
   waves?: readonly [near: number, far: number];
 }
 
-const HANGS: readonly [Reach, Reach] = [[-1, 6, 0, 11.5], [1, 6, 2, 11.5]];
-/** The same on the sand: a hand on the ground, and one on the knee that is up. */
-const RESTS: readonly [Reach, Reach] = [[4, 4, 10, 2], [3, 5, 6, 9]];
+/* Elbows a little out, so that there is daylight between his arm and him. */
+const HANGS: readonly [Reach, Reach] = [[-2, 6.8, -1.2, 13.2], [2.4, 6.6, 1.4, 13.2]];
+/** The same on the sand: a hand on the ground behind him, and one on the knee that is up. */
+const RESTS: readonly [Reach, Reach] = [[-3, 6, -7, 11, 'flat'], [4.5, 3.5, 9, -1.5]];
 /** A haddock with its compliments, a baby nobody ordered, a lump on its way to being somebody, and the donkey's wee black book. */
 const HADDOCK = rowsOf(`
   ..........fFf.
@@ -250,41 +253,41 @@ const MIMED = [HADDOCK, BUNDLE, LUMP, BLACK, SCARF, RING];
 /** Every pose he has. A new one is a line here and a name in `acting.ts`. */
 export const POSTURES: Readonly<Record<Act, Posture>> = {
   rest: { near: HANGS[0], far: HANGS[1] },
-  talk: { near: [2, 6, 9, 3, 'open'], far: HANGS[1], waves: [-1, 0] },
-  give: { near: [4, 5, 11.5, 3, 'palm'], far: [3, 6, 5, 11], lean: 2, feet: [4, -4], holds: 'near', mien: 'glad' },
-  receive: { near: [3, 6, 9.5, 5, 'palm'], far: [4, 5, 9, 2, 'palm'], lean: 1, head: [1, 0, -0.12], holds: 'near', mien: 'glad' },
-  inspect: { near: [5, 5, 11, -1, 'relaxed'], far: [5, 5, 2, 10], head: [0, 0, 0], holds: 'near', mien: 'doubtful' },
-  recoil: { near: [4, 4, 10, -1, 'open'], far: [6, -1, 9, -8, 'open'], lean: -4, dip: 1, feet: [4, -7], head: [-1, 0, 0.1], mien: 'startled' },
-  point: { near: [5, 3, 13, -1, 'point'], far: [6, 4, 2, 10], lean: 1, waves: [-0.7, 0] },
-  shrug: { near: [-5, 4, -9, -1, 'palm'], far: [5, 4, 10, -1, 'palm'], head: [0, 1, 0], mien: 'doubtful', waves: [-0.5, -0.5] },
-  lookUp: { near: [-4, 5, -8, 9, 'open'], far: [4, 5, 9, 8, 'open'], lean: -1, head: [-1, 0, 0.26], mien: 'upward' },
-  shakeFist: { near: [-6, 4, -2, 10], far: [6, -3, 8, -12, 'fist'], lean: -1, head: [-1, 0, 0.26], mien: 'upward', waves: [0, 1] },
-  shadeEyes: { near: [-6, 4, -2, 10], far: [8, -4, 4, -12, 'flat'], over: true, lean: 1, head: [0, 0, 0.14], mien: 'plain' },
-  scratchHead: { near: [-7, -3, -5, -11.5, 'fist'], far: HANGS[1], head: [0, 0, 0.12], mien: 'doubtful', waves: [0.7, 0] },
-  handOnHeart: { near: [-5, 5, 4, 2, 'flat'], far: HANGS[1], head: [0, 0, 0.14], mien: 'moved' },
-  triumph: { near: [-7, -3, -9, -12, 'fist'], far: [7, -3, 9, -12, 'fist'], feet: [5, -6], head: [0, 0, 0.16], mien: 'glad', waves: [1, 1] },
-  whisper: { near: [5, 4, 11, -3, 'edge'], far: HANGS[1], lean: 4, dip: 1, feet: [5, -5], head: [1, 1, 0], mien: 'plain' },
-  wince: { near: [-6, -4, -1, -11.5, 'flat'], far: [2, 6, 0, 9], lean: 1, dip: 1, head: [0, 2, -0.2], mien: 'pained' },
-  handsOnHips: { near: [-6, 4, -2, 10, 'fist'], far: [6, 4, 2, 10], feet: [4, -5], head: [0, 0, 0.08], mien: 'cross' },
-  armsFolded: { near: [-3, 6, 8, 3, 'relaxed'], far: [5, 6, -4, 4, 'flat'], over: true, head: [0, 0, 0.08], mien: 'cross' },
-  explain: { near: [3, 6, 10, 6, 'open'], far: [6, 2, 11, -3, 'open'], waves: [-1.4, 1.4] },
-  think: { near: [4, 6, 8, -2, 'fist'], far: [4, 7, 0, 8], head: [0, 0, 0.16], mien: 'doubtful' },
-  serves: { near: [-6, 4, -2, 10, 'fist'], far: [7, 1, 12, -5, 'palm'], mimes: { side: 'far', what: HADDOCK, at: [-6, -10] }, lean: 1, feet: [4, -5], head: [0, 0, 0.12], mien: 'glad', waves: [0, 0.8] },
-  dandles: { near: [3, 6, 11, 3, 'flat'], far: [5, 6, 5, 6, 'flat'], over: true, mimes: { side: 'near', what: BUNDLE, at: [-7, -7] }, lean: 1, head: [1, 1, -0.12], mien: 'moved', waves: [1, 1] },
-  kneads: { near: [2, 6, 9, 4, 'fist'], far: [4, 5, 9, 0, 'fist'], over: true, mimes: { side: 'near', what: LUMP, at: [-2, -10] }, lean: 3, dip: 1, feet: [5, -5], head: [1, 1, -0.1], mien: 'cross', waves: [1, -1] },
-  reads: { near: [5, 5, 12, 1, 'point'], far: [6, 4, 10, 2, 'palm'], mimes: { side: 'far', what: BLACK, at: [-3, -8] }, lean: 1, head: [1, 1, -0.12], mien: 'doubtful', waves: [0.8, 0] },
-  pinches: { near: [5, 3, 9.5, -8, 'fist'], far: [7, 1, 13, -4, 'open'], over: true, lean: -3, dip: 1, feet: [4, -7], head: [-1, 0, 0.12], mien: 'pained', waves: [0, 2] },
-  lapels: { near: [-6, 4, 2, 2, 'fist'], far: [6, 4, 1, 2, 'fist'], over: true, lean: -2, feet: [5, -5], head: [0, 0, 0.26], mien: 'upward' },
-  kisses: { near: [5, 1, 11, -5, 'open'], far: [6, 4, 2, 10], lean: 3, feet: [5, -5], head: [1, 0, 0], mien: 'moved', waves: [1.4, 0] },
-  measures: { near: [5, 2, 11, -9, 'flat'], far: [6, 1, 12, -12, 'flat'], over: true, lean: 1, head: [0, 0, 0.1], mien: 'doubtful', waves: [0.7, 0.7] },
-  flaps: { near: [-7, -1, -12, -5, 'flat'], far: [7, -1, 13, -5, 'flat'], lean: 1, feet: [5, -6], head: [1, 0, 0.16], mien: 'upward', waves: [2, 2] },
-  knits: { near: [2, 6, 8, 1, 'fist'], far: [4, 6, 12, 1, 'fist'], over: true, mimes: { side: 'near', what: SCARF, at: [-1, -5] }, lean: 1, head: [1, 1, -0.12], mien: 'plain', waves: [1, -1] },
-  proposes: { near: [-5, 5, 4, 2, 'flat'], far: [6, 2, 13, -2, 'palm'], mimes: { side: 'far', what: RING, at: [-2, -8] }, dip: 5, lean: 2, feet: [7, -7], head: [0, 0, 0.18], mien: 'moved' },
-  downs: { near: [-4, 4, 2, 8, 'fist'], far: [7, 2, 12, 6, 'palm'], lean: 1, feet: [4, -5], head: [0, 0, 0.1], mien: 'cross', waves: [0, 1.6] },
-  ebbs: { near: [-6, 2, -11, -3, 'open'], far: [5, 4, 0, 8, 'open'], lean: -3, feet: [3, -7], head: [-1, 0, 0.1], mien: 'startled', waves: [1.4, 1] },
-  gulps: { near: [-1, 6, 0, 11.5], far: [7, 0, 9, -5, 'fist'], over: true, lean: -2, head: [-1, 0, 0.24], mien: 'upward' },
-  frazzled: { near: [-6, 0, -10, 4, 'open'], far: [6, 0, 11, 3, 'open'], lean: -1, feet: [4, -6], mien: 'startled' },
-  hears: { near: [-6, -2, -6, -9, 'flat'], far: [6, 4, 10, 6, 'palm'], lean: 2, dip: 1, feet: [4, -5], head: [1, 0, 0.1], mien: 'startled' }
+  talk: { near: HANGS[0], far: [2.5, 7.5, 9.5, 6, 'palm'], waves: [0, -1] },
+  give: { near: HANGS[0], far: [5, 7, 10, 3, 'palm'], lean: 2, feet: [-7, 8], holds: 'far', mien: 'glad' },
+  receive: { near: [4, 8, 13, 6, 'palm'], far: [4, 6, 9, 3, 'palm'], lean: 1, head: [1, 0, -0.12], holds: 'near', mien: 'glad' },
+  inspect: { near: [2, 8, 7, 9, 'relaxed'], far: [6, 4, 8, -3, 'relaxed'], head: [0, 0, 0], holds: 'far', mien: 'doubtful' },
+  recoil: { near: [5, 5, 13, -1, 'open'], far: [7, -1, 11, -10, 'open'], lean: -4, dip: 1, feet: [-10, 6], head: [-1, 0, 0.1], mien: 'startled' },
+  point: { near: HANGS[0], far: [6, 2, 13, -2, 'point'], lean: 1, waves: [0, -0.7] },
+  shrug: { near: [-4.5, 6, -8, 1.5, 'palm'], far: [4.5, 6, 8.5, 1.5, 'palm'], head: [0, 1, 0], mien: 'doubtful', waves: [-0.5, -0.5] },
+  lookUp: { near: [-4, 7, -7, 13, 'open'], far: [4, 7, 7, 12, 'open'], lean: -1, head: [-1, 0, 0.26], mien: 'upward' },
+  shakeFist: { near: [-5, 7, -1, 13], far: [6, -1.5, 8.5, -13, 'fist'], lean: -1, head: [-1, 0, 0.26], mien: 'upward', waves: [0, 1] },
+  shadeEyes: { near: [-5, 7, -1, 13], far: [6, -4.5, 0.5, -12.5, 'flat'], over: true, lean: 1, head: [0, 0, 0.14], mien: 'plain' },
+  scratchHead: { near: [-5, -5.5, 1, -13, 'fist'], far: HANGS[1], head: [0, 0, 0.12], mien: 'doubtful', waves: [0.7, 0] },
+  handOnHeart: { near: [-3, 7, 6, 4, 'flat'], far: HANGS[1], head: [0, 0, 0.14], mien: 'moved' },
+  triumph: { near: [-6, -3.5, -7.5, -14.5, 'fist'], far: [6.5, -3.5, 8.5, -14.5, 'fist'], feet: [-8, 7], head: [0, 0, 0.16], mien: 'glad', waves: [1, 1] },
+  whisper: { near: HANGS[0], far: [7, 3, 4, -6, 'edge'], lean: 4, dip: 1, feet: [-7, 8], head: [1, 1, 0], mien: 'plain' },
+  wince: { near: [-2, -5, 6, -11, 'fist'], far: [2, 8, 1, 12], lean: 1, dip: 1, head: [0, 2, -0.2], mien: 'pained' },
+  handsOnHips: { near: [-7, 6, -1, 11, 'fist'], far: [7, 6, 1, 11, 'fist'], feet: [-7, 6], head: [0, 0, 0.08], mien: 'cross' },
+  armsFolded: { near: [-1.5, 9.5, 11, 8, 'fist'], far: [3, 7.5, -9.5, 5, 'flat'], over: true, head: [0, 0, 0.08], mien: 'cross' },
+  explain: { near: [4, 8, 13, 8, 'open'], far: [7, 3, 13, -3, 'open'], waves: [-1.4, 1.4] },
+  think: { near: [4, 9, 10, -3, 'fist'], far: [3, 9, -3, 10], head: [0, 0, 0.16], mien: 'doubtful' },
+  serves: { near: [-6, 6, -1, 13, 'fist'], far: [8, 2, 14, -5, 'palm'], mimes: { side: 'far', what: HADDOCK, at: [-5, -10] }, lean: 1, feet: [-7, 6], head: [0, 0, 0.12], mien: 'glad', waves: [0, 0.8] },
+  dandles: { near: [4, 8, 14, 5, 'flat'], far: [5, 8, 4, 8, 'flat'], over: true, mimes: { side: 'near', what: BUNDLE, at: [-7, -7] }, lean: 1, head: [1, 1, -0.12], mien: 'moved', waves: [1, 1] },
+  kneads: { near: [3, 8, 12, 6, 'fist'], far: [3, 7, 8, 2, 'fist'], over: true, mimes: { side: 'near', what: LUMP, at: [-2, -10] }, lean: 3, dip: 1, feet: [-7, 7], head: [1, 1, -0.1], mien: 'cross', waves: [1, -1] },
+  reads: { near: [6, 6, 15, 2, 'point'], far: [5, 6, 10, 3, 'palm'], mimes: { side: 'far', what: BLACK, at: [-3, -8] }, lean: 1, head: [1, 1, -0.12], mien: 'doubtful', waves: [0.8, 0] },
+  pinches: { near: [8, 2, 13, -10, 'fist'], far: [8, 1, 15, -4, 'open'], over: true, lean: -3, dip: 1, feet: [-10, 6], head: [-1, 0, 0.12], mien: 'pained', waves: [0, 2] },
+  lapels: { near: [-6, 7, 4, 4, 'fist'], far: [5, 7, -3, 4, 'fist'], over: true, lean: -2, feet: [-7, 7], head: [0, 0, 0.26], mien: 'upward' },
+  kisses: { near: HANGS[0], far: [6, 2, 7, -7, 'open'], lean: 3, feet: [-7, 8], head: [1, 0, 0], mien: 'moved', waves: [0, 1.4] },
+  measures: { near: [7, 3, 14, -9, 'flat'], far: [7, 1, 13, -13, 'flat'], over: true, lean: 1, head: [0, 0, 0.1], mien: 'doubtful', waves: [0.7, 0.7] },
+  flaps: { near: [-8, -0.5, -13, -5, 'flat'], far: [8, -0.5, 13, -5, 'flat'], lean: 1, feet: [-8, 7], head: [1, 0, 0.16], mien: 'upward', waves: [2, 2] },
+  knits: { near: [3, 8, 11, 3, 'fist'], far: [3, 8, 8, 3, 'fist'], over: true, mimes: { side: 'near', what: SCARF, at: [-1, -5] }, lean: 1, head: [1, 1, -0.12], mien: 'plain', waves: [1, -1] },
+  proposes: { near: [-4, 7, 7, 4, 'flat'], far: [7, 3, 15, -1, 'palm'], mimes: { side: 'far', what: RING, at: [-1, -8] }, dip: 8, lean: 2, feet: [-10, 10], head: [0, 0, 0.18], mien: 'moved' },
+  downs: { near: [-5, 6, 3, 10, 'fist'], far: [8, 3, 13, 8, 'palm'], lean: 1, feet: [-7, 6], head: [0, 0, 0.1], mien: 'cross', waves: [0, 1.6] },
+  ebbs: { near: [-8, 2, -14, -3, 'open'], far: [5, 5, 1, 11, 'open'], lean: -3, feet: [-10, 4], head: [-1, 0, 0.1], mien: 'startled', waves: [1.4, 1] },
+  gulps: { near: HANGS[0], far: [9, 2, 4, -7, 'fist'], over: true, lean: -2, head: [-1, 0, 0.24], mien: 'upward' },
+  frazzled: { near: [-7, 1.5, -11, 5.5, 'open'], far: [7, 1.5, 12, 4.5, 'open'], lean: -1, feet: [-8, 6], mien: 'startled' },
+  hears: { near: [-7, -2, -3, -13, 'flat'], far: [5, 6, 11, 8, 'palm'], lean: 2, dip: 1, feet: [-7, 6], head: [1, 0, 0.1], mien: 'startled' }
 };
 /** What a mood does to his face: rows to put in the place of the ones there are, and a mouth for when it is shut. */
 const MIENS: Readonly<Record<Mien, Readonly<Record<number, string>>>> = {
@@ -303,8 +306,8 @@ function posture(was: Act, act: Act, into: number, sand: boolean): Posture {
   const [a, b] = [was, act].map((which): Posture => {
     const p = POSTURES[which];
     if (!sand) return p;
-    const lower = (r: Reach) => (HANGS.includes(r) ? RESTS[HANGS.indexOf(r)] : r);
-    return { ...p, near: lower(p.near), far: lower(p.far) };
+    const lower = (r: Reach, side: 0 | 1) => (r[3] >= 10 ? RESTS[side] : r);
+    return { ...p, near: lower(p.near, 0), far: lower(p.far, 1) };
   });
   const k = into / 3;
   if (k >= 1) return b;
@@ -317,11 +320,29 @@ function posture(was: Act, act: Act, into: number, sand: boolean): Posture {
     head: [between(ah[0], bh[0], k), between(ah[1], bh[1], k), between(ah[2], bh[2], k)], feet: [between(af[0], bf[0], k), between(af[1], bf[1], k)]
   };
 }
-/** Where his feet are when he stands. */
-const STANCE = [2.5, -3.5] as const;
+/** Where his feet are when he stands: his weight on the one behind, and the other one out in front. */
+const STANCE = [-5.5, 6.5] as const;
 
-const THIGH = 6.7;
-const SHIN = 6.6;
+const THIGH = 11.2;
+const SHIN = 11;
+/** Where his hips are when he stands up straight, and how far a foot goes to either side of them in a step. */
+const HIP = -24;
+const STEP = 11;
+/** How much road two steps of his cover, in units of a place, so that his feet stay where he puts them. */
+export const CYCLE = 4 * STEP * 2;
+/** From his hips to the top of his shoulders. */
+const TRUNK_LONG = 13;
+/** Where his shoulders hang from, on the near side and the far one, beside the middle of his collar. */
+const SHOULDER = { near: -6.2, far: 6.6 };
+const collarY = (dip: number, breath: number): number => HIP + dip - TRUNK_LONG - breath;
+
+/** Where the hand that has something in it is, for something that he is doing: pixels in front of him and, less than nought, above the ground. */
+export function handOf(act: Act, breath: number): Spot {
+  const p = POSTURES[act];
+  const side = p.holds === 'near' ? 'near' : 'far';
+  const reach = p[side];
+  return [1 + (p.lean ?? 0) + SHOULDER[side] + reach[2], collarY(p.dip ?? 0, breath) + 2.6 + reach[3]];
+}
 /*
  * A cask down a trouser leg, in denim: 0 what lies over a hoop, 1 to 3 from the light to the dark,
  * 4 what is under a hoop and in a fold, 5 the seam down the outside of it.
@@ -346,6 +367,15 @@ export function bulge(sheet: Sheet, cx: number, cy: number, c: Ramp): void {
   const tones = [towards(c[0], SUN, 0.2), c[0], c[1], c[2], towards(c[2], DUSK, 0.3), towards(c[2], DUSK, 0.12)];
   const [x, y] = [Math.round(cx) - 6, Math.round(cy) - 6];
   BARREL.forEach((row, j) => [...row].forEach((q, i) => q !== '.' && sheet.dot(x + i, y + j, tones[Number(q)])));
+}
+
+/** A cask down his own trouser leg: the denim swells round it, and the hoops show through in two straight bands. */
+function cask(sheet: Sheet, x: number, y: number, far: boolean): void {
+  const on = body.paint(sheet, body.poly([x - 2, y - 8], [x + 2, y - 8], [x + 5, y - 3], [x + 5, y + 2], [x + 2, y + 7], [x - 2, y + 7], [x - 5, y + 2], [x - 5, y - 3]), DENIM, { far, onto: !far, dim: 0.34 });
+  for (const row of [y - 3, y + 3]) {
+    body.band(sheet, on, row, DENIM, 1);
+    body.band(sheet, on, row - 1, DENIM, far ? 2 : 3);
+  }
 }
 
 export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: number, tip: boolean, shod = false): void {
@@ -380,139 +410,140 @@ export function shoe(sheet: Sheet, near: boolean, boot: boolean, x: number, y: n
   sheet.dot(fx + 3, fy, FAR_SKIN[2]);
 }
 
+/* His left foot: a bare one, flat or on its toes. */
+const BAREFOOT = rowsOf('.kssk... .ksssskk kllsssdk .kkkkkk.');
+const BARETOES = rowsOf('.kk.. .klk. .klsk .ksdk ..kkk');
+const BAREUP = rowsOf('.kk. klsk klsk kssk kdsk .kk.');
+
+/** What is on the end of a leg: the shoe he has, and on the other the other one, a fisherman's boot or nothing. */
+function foot(sheet: Sheet, p: PacoLook, side: 'near' | 'far', { x, up, as }: Foot): void {
+  const y = -Math.round(up);
+  const far = side === 'far';
+  if (!far || p.shod) return body.shoe(sheet, as, x, y, BROWN, far);
+  if (p.boot) {
+    body.paint(sheet, body.tube([[x - 0.5, y - 12], [x, y - 2]], [6.4, 5.4]), GUMBOOT);
+    body.paint(sheet, body.poly([x - 4, y - 12], [x + 3, y - 12], [x + 3, y - 11], [x - 4, y - 11]), GUMBOOT, { flat: 3, patch: true });
+    return body.shoe(sheet, as, x, y, GUMBOOT);
+  }
+  // The other one is still out there somewhere.
+  const rows = as === 'flat' ? BAREFOOT : BARETOES;
+  body.stamp(sheet, rows, Math.round(x) - 2, y - rows.length + 1, body.SKIN);
+}
+
+/** The jacket, open over a white shirt, or side on when he walks, with a sliver of it down the front. */
+function jacket(sheet: Sheet, side: boolean, t: body.Torso): void {
+  const [x, y0] = [Math.round(t.top[0]), Math.round(t.top[1])];
+  const hem = Math.round(t.hem[1]);
+  const coat = body.torso(sheet, t, MUSTARD);
+  if (side) {
+    for (const [y, [, right]] of body.ends(coat)) {
+      if (y >= hem - 2) continue;
+      body.dots(sheet, WHITE, 3, [[right - 2, y]]);
+      body.dots(sheet, WHITE, 2, [[right - 1, y]]);
+    }
+    body.band(sheet, coat, hem - 2, MUSTARD, 1);
+    body.collar(sheet, [x, y0], WHITE);
+    return;
+  }
+  const shirt = body.front(sheet, coat, t, WHITE, { fx: 1, top: 2.4, low: 1.3, bottom: hem - 3, lapel: MUSTARD });
+  const belt = Math.round(body.middle(t, hem - 3) + 0.5);
+  body.band(sheet, coat, hem - 3, MUSTARD, 1);
+  body.band(sheet, shirt, hem - 3, BROWN, 2);
+  body.dots(sheet, MUSTARD, 3, [[belt, hem - 3]]);
+  body.band(sheet, coat, hem - 1, MUSTARD, 0);
+  body.collar(sheet, [x, y0], WHITE);
+}
 function buildPaco(p: PacoLook): Picture {
   const sheet = new Sheet(p.face);
   const sand = p.pose === 'sand';
+  const walking = p.phase !== null;
   const turn = p.phase === null ? 0 : p.phase / 16;
-  /** One foot's place in its step: along the ground and back through the air. */
-  const step = (u: number): { x: number; up: number; tip: boolean } => {
-    const k = u % 1;
-    if (k < 0.5) return { x: 7 - k * 28, up: 0, tip: k > 0.44 };
-    const q = (k - 0.5) * 2;
-    return { x: -7 + (q * q * (3 - 2 * q)) * 14, up: Math.sin(q * Math.PI) * 4.4, tip: q < 0.42 };
-  };
   const pose = posture(p.was, p.act, p.into, sand);
   const feet = pose.feet ?? STANCE;
-  const near = p.phase === null ? { x: feet[0], up: 0, tip: false } : step(turn);
-  const far = p.phase === null ? { x: feet[1], up: 0, tip: false } : step(turn + 0.5);
-  const spread = p.phase === null ? 0 : Math.abs(near.x - far.x) / 14;
-  const hip = sand ? -4 : p.phase === null ? -16 + Math.round(pose.dip ?? 0) : -16 + Math.round(spread * 1.6);
+  const near: Foot = walking ? stepAt(turn, STEP, 4.6) : { x: feet[0], up: 0, as: 'flat' };
+  const far: Foot = walking ? stepAt(turn + 0.5, STEP, 4.6) : { x: feet[1], up: 0, as: 'flat' };
+  const dip = Math.round(pose.dip ?? 0);
+  // Lowest with his legs apart, and highest going over the one he stands on.
+  const bob = walking ? Math.round((Math.abs(near.x - far.x) / (2 * STEP)) * 2.4) : dip;
+  const hip = sand ? -4 : HIP + bob;
   const windy = p.sky === 'wind' && p.pose === 'stand';
-  const lean = (p.phase === null ? 0 : 1) - (windy ? p.face : 0);
-
-  const leg = (side: 'near' | 'far', hx: number, foot: { x: number; up: number; tip: boolean }) => {
-    const c = side === 'near' ? JEANS : FAR_JEANS;
-    const [fx, fy] = [foot.x, -3 - foot.up];
-    const [kx, ky] = joint(hx, hip + 1, fx, fy, THIGH, SHIN, 1);
-    sheet.limb(6, c, hx, hip + 1, kx, ky);
-    sheet.limb(5, c, kx, ky, fx, fy - 1);
-    sheet.join();
-    // Turned up once, by somebody who was in a hurry.
-    if (side === 'near' || p.shod || !p.boot) sheet.box(Math.round(fx) - 2, Math.round(fy) - 2, 5, 1, c[0]);
-    shoe(sheet, side === 'near', p.boot && side === 'far', fx, -foot.up, foot.tip, p.shod);
-  };
-  if (sand) {
-    // One leg out along the sand, and one knee up to lean on.
-    sheet.limb(6, FAR_JEANS, 1, -3, 11, -4);
-    sheet.limb(5, FAR_JEANS, 11, -4, 19, -3);
-    sheet.join();
-    sheet.next();
-    sheet.box(21, -5, 3, 5, FAR_SKIN);
-    sheet.box(22, -8, 3, 4, FAR_SKIN);
-    sheet.limb(6, JEANS, 1, -4, 9, -12);
-    sheet.limb(5, JEANS, 9, -11, 13, -4);
-    sheet.join();
-    shoe(sheet, true, false, 14, 0, false);
-  } else {
-    leg('far', -2.5, far);
-    if (p.casks) bulge(sheet, -4 + far.x * 0.15, hip + 7 - Math.round(far.up * 0.3), FAR_JEANS);
-    leg('near', 2, near);
-    if (p.casks > 1) bulge(sheet, 5 + near.x * 0.15, hip + 7 - Math.round(near.up * 0.3), JEANS);
-  }
-  if (!sand) {
-    sheet.next();
-    sheet.box(-5, hip - 1, 12, 4, JEANS);
-    if (p.casks) sheet.box(-6, hip + 1, 14, 2, JEANS);
-  }
-
-  const up = hip - 12 - p.breath;
+  const lean = (walking ? 1 : 0) - (windy ? p.face : 0);
   const over = Math.round(pose.lean ?? 0);
-  const hand = (kind: Hand, x: number, y: number, way: number, skin: Ramp) => {
-    const [hx, hy] = [Math.round(x), Math.round(y)];
-    if (kind === 'fist') {
-      sheet.next();
-      sheet.box(hx - 1, hy - 2, 4, 4, skin);
-      for (const dx of [0, 2]) sheet.dot(hx + dx, hy, skin[2]);
-      return;
-    }
-    if (kind === 'palm') {
-      sheet.box(hx - 2, hy - 1, 5, 2, skin);
-      sheet.box(way > 0 ? hx + 3 : hx - 4, hy - 2, 2, 2, skin[0]);
-      sheet.dot(way > 0 ? hx - 1 : hx + 1, hy - 2, skin[1]);
-      return;
-    }
-    if (kind === 'flat') return sheet.box(hx - 2, hy - 1, 6, 3, skin);
-    if (kind === 'edge') {
-      sheet.next();
-      return sheet.box(hx - 1, hy - 4, 3, 6, skin);
-    }
-    sheet.box(hx - 1, hy - 1, 4, 3, skin);
-    if (kind === 'point') {
-      sheet.box(hx + 3, hy - 1, 4, 1, skin[0]);
-      sheet.box(hx + 1, hy - 2, 1, 1, skin[0]);
-    } else if (kind === 'open') {
-      const back = way < 0 ? 1 : 0;
-      sheet.dot(back ? hx - 1 : hx + 3, hy - 2, skin[1]);
-      sheet.dot(hx + 1, hy - 3, skin[0]);
-      sheet.dot(back ? hx + 3 : hx - 1, hy - 2, skin[1]);
-    }
+  const up = hip - TRUNK_LONG - p.breath;
+  const neck = 1 + over + lean - (sand ? 2 : 0);
+  const trunk: body.Torso = walking
+    ? { top: [neck + 0.5, up], hem: [0, hip + 1], sh: 5.8, waist: 5, low: 5.6 }
+    : { top: [neck, up], hem: [lean, hip + 1], sh: 7.4, waist: 5.8, low: 6.6 };
+
+  const leg = (side: 'near' | 'far', hx: number, f: Foot) => {
+    const ankle: Spot = [f.x, -2 - f.up];
+    // The one he walks on is straight.
+    const knee: Spot = walking && !f.up ? [(hx + ankle[0]) / 2 + 0.6, (hip + ankle[1]) / 2] : joint(hx, hip, ankle[0], ankle[1], THIGH, SHIN, 1);
+    body.leg(sheet, { hip: [hx, hip], knee, ankle, cloth: DENIM, widths: [6.6, 5.4, 4.4], far: side === 'far' });
+    foot(sheet, p, side, f);
   };
+
   const arm = (side: 'near' | 'far', [ax, ay, bx, by, kind = 'relaxed']: Reach) => {
-    const x = (side === 'near' ? -1.5 : 5) + lean + over;
-    const y = up + 4;
-    const sleeve = side === 'near' ? SHIRT : SLEEVE;
-    const skin = side === 'near' ? SKIN : FAR_SKIN;
-    const [ex, ey] = [x + ax, y + ay];
-    const [hx, hy] = [x + bx, y + by];
+    const dark = side === 'far';
+    const x = walking ? trunk.top[0] + (dark ? 2 : -0.8) : neck + SHOULDER[side];
+    const y = up + 2.6;
+    // Nothing of him goes under the sand.
+    const clear = (v: number, most: number) => (sand ? Math.min(v, most) : v);
+    const elbow: Spot = [x + ax, clear(y + ay, -3)];
+    const wrist: Spot = [x + bx, clear(y + by, -4)];
+    const level = Math.abs(wrist[0] - elbow[0]) >= Math.abs(wrist[1] - elbow[1]);
+    const low = wrist[1] > elbow[1];
+    const grip: body.HandName = kind === 'relaxed' ? (!low ? 'swing' : walking ? 'swing' : 'hang') : kind === 'point' && !level ? 'finger' : kind;
+    const flip = bx < 0 ? kind !== 'relaxed' : dark && grip === 'hang';
+    const [hx, hy] = [Math.round(wrist[0]), Math.round(wrist[1])];
     if (p.held && pose.holds === side) {
       // Standing on his palm, or between his finger and his thumb.
-      const [left, top] = [Math.round(hx) + (kind === 'palm' ? -3 : -1), Math.round(hy) - HANDFUL + (kind === 'palm' ? -1 : 1)];
+      const [left, top] = [hx + (kind === 'palm' ? (flip ? -HANDFUL : 0) : -1), hy - HANDFUL + (kind === 'palm' ? -1 : 3)];
       sheet.next();
       handful(p.held).forEach((c, i) => c && sheet.dot(left + (i % HANDFUL), top + Math.floor(i / HANDFUL), rgb(c)));
     }
-    if (pose.mimes?.side === side && p.into >= 3) draw(sheet, PAINT, pose.mimes.what, Math.round(hx) + pose.mimes.at[0], Math.round(hy) + pose.mimes.at[1]);
-    sheet.limb(3, skin, ex, ey, hx, hy);
-    hand(kind, hx, hy, Math.sign(bx) || 1, skin);
-    sheet.limb(5, sleeve, x, y, ex, ey);
-    // The sleeve is rolled above the elbow.
-    sheet.next();
-    const [dx, dy] = [hx - ex, hy - ey];
-    const level = Math.abs(dx) > Math.abs(dy);
-    if (level) sheet.box(Math.round(ex + Math.sign(dx) * 2), Math.round(ey) - 2, 2, 5, sleeve[0]);
-    else sheet.box(Math.round(ex) - 2, Math.round(ey + Math.sign(dy) * 2), 5, 2, sleeve[0]);
+    if (pose.mimes?.side === side && p.into >= 3) draw(sheet, PAINT, pose.mimes.what, hx + pose.mimes.at[0], hy + pose.mimes.at[1]);
+    body.arm(sheet, { shoulder: [x, y], elbow, wrist, sleeve: MUSTARD, skin: body.SKIN, widths: [6, 5.2, 4.6], cuff: WHITE, grip, flip, far: dark });
   };
-  const swing = p.phase === null ? 0 : near.x / 7;
+  /** An arm that swings with his step, the other way from the leg under it. */
+  const swung = (ahead: number): Reach => {
+    const at = ahead * 0.6;
+    const bend = at + 0.15 + Math.max(0, at) * 0.9;
+    const [ex, ey] = [Math.sin(at) * 7, Math.cos(at) * 7];
+    return [ex, ey, ex + Math.sin(bend) * 7, ey + Math.cos(bend) * 7];
+  };
+  const swing = Math.cos(turn * Math.PI * 2);
   const waved = ([ax, ay, bx, by, kind]: Reach, by_: number): Reach => [ax, ay, bx, by + p.lift * by_, kind];
-  const acts = p.phase === null && p.pose !== 'thrown' && (p.act !== 'rest' || p.into < 3);
+  const acts = !walking && p.pose !== 'thrown' && (p.act !== 'rest' || p.into < 3);
+  const forward = !sand && (p.pose === 'thrown' || (acts && pose.far[2] > 2.5));
   const farArm = (): void => {
-    if (p.pose === 'thrown') arm('far', [6, -3, 10, -12, 'open']);
+    if (p.pose === 'thrown') arm('far', [6, -3, 9, -13.5, 'open']);
     else if (acts) arm('far', waved(pose.far, pose.waves?.[1] ?? 0));
     else if (sand) arm('far', RESTS[1]);
-    else arm('far', [1 + swing * 3.4, 6, 2 + swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
+    else arm('far', walking ? swung(swing) : HANGS[1]);
   };
-  if (!pose.over) farArm();
+  if (!pose.over && !sand && !forward) farArm();
 
-  // His belt stays where it is, and the rest of him goes over by degrees.
-  const slope = rowsOf(TRUNK).slice(0, sand ? 12 : undefined).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 11)) + 6) + row);
-  draw(sheet, PAINT, slope, -13 + lean, up);
-  // Whatever of his shirt is not in his trousers goes with the wind.
-  if (windy) {
-    const back = p.face < 0;
-    for (let j = 0; j < 4; j++) {
-      const long = 5 - j + ((p.beat + j) % 2);
-      sheet.box(back ? -7 + lean - long : 7 + lean, up + 10 + j - (p.beat ? 1 : 0), long, 1, back ? SHIRT[j < 2 ? 0 : 1] : PAINT.q);
-    }
+  body.neck(sheet, [neck, up - 2], body.SKIN);
+  if (sand) {
+    // One leg out along the sand, and one knee up to lean on.
+    body.leg(sheet, { hip: [2, -3], knee: [15, -3], ankle: [28, -2], cloth: DENIM, widths: [6, 4.6, 4], far: true });
+    body.stamp(sheet, BAREUP, 28, -7, body.SKIN);
+  } else {
+    leg('far', (walking ? 1.5 : 3) + lean, far);
+    if (p.casks) cask(sheet, Math.round(far.x * 0.45 + 2), hip + 10 - Math.round(far.up * 0.3), true);
+    leg('near', (walking ? -1.5 : -3) + lean, near);
+    if (p.casks > 1) cask(sheet, Math.round(near.x * 0.45 - 3), hip + 10 - Math.round(near.up * 0.3), false);
   }
+  // Whatever of his jacket is not done up goes with the wind.
+  if (windy) {
+    const way = p.face < 0 ? -1 : 1;
+    const tip = way * (18 + p.beat);
+    body.paint(sheet, body.poly([way * 4, up + 7], [tip, hip - 7 - p.beat * 2], [way * 11, hip], [way * 3, hip + 3]), MUSTARD, { lying: true });
+  }
+  jacket(sheet, walking, trunk);
+  if (!pose.over && forward) farArm();
+
   const rows = rowsOf(HEAD);
   if (p.wet || p.sky === 'rain') rows.splice(0, WET.length, ...WET);
   if (p.sky === 'wind') rows.splice(0, 6, ...BLOWN[p.face > 0 ? 'behind' : 'before'][p.beat]);
@@ -524,23 +555,28 @@ function buildPaco(p: PacoLook): Picture {
     rows[9] = rows[9].replace(/[wk]/g, 'l');
   }
   if (p.act === 'frazzled' && p.into >= 3) rows.splice(0, 6, ...FRIZZ);
-  const tilt = windy ? lean - p.face : lean;
   const [aside, down, nose] = (acts && pose.head) || [0, 0, 0];
-  const [left, top] = [-6 + tilt + over + Math.round(aside), up - rows.length + 2 + Math.round(down)];
+  const [left, top] = [neck - 7 - (windy ? p.face : 0) + Math.round(aside), up - rows.length + Math.round(down)];
+  // Where the near knee is up, it is in front of all of him but that.
+  if (sand) {
+    body.leg(sheet, { hip: [3, -5], knee: [15, -14], ankle: [21, -3], cloth: DENIM, widths: [6, 4.8, 4] });
+    body.shoe(sheet, 'flat', 21, 0, BROWN);
+  }
   draw(sheet, PAINT, rows, left, top, nose ? i => Math.round((i - 7) * nose) : undefined);
   // It leaves when he does, and a little ahead of him.
-  if (p.hat) hatOn(sheet, left + 7, top + (p.pose === 'thrown' ? -7 : 3));
+  if (p.hat) hatOn(sheet, left + 7, top + (p.pose === 'thrown' ? -6 : 4));
   // From the end of his nose to his shoe, a drop at a time.
   if (p.sky === 'rain' && p.beat) {
-    sheet.next();
-    sheet.box(8 + tilt + over, up - 2 + [0, 0, 3, 8][p.beat], 1, p.beat === 1 ? 1 : 2, [190, 226, 244]);
+    sheet.piece();
+    const y = top + [0, 12, 27, 47][p.beat];
+    for (let i = 0; i < (p.beat === 1 ? 1 : 2); i++) sheet.dot(left + 15, y + i, [190, 226, 244]);
   }
 
-  if (pose.over) farArm();
-  if (p.pose === 'thrown') arm('near', [-6, -3, -9, -11, 'open']);
+  if (pose.over || sand) farArm();
+  if (p.pose === 'thrown') arm('near', [-6, -3, -8.5, -13, 'open']);
   else if (acts) arm('near', waved(pose.near, pose.waves?.[0] ?? 0));
   else if (sand) arm('near', RESTS[0]);
-  else arm('near', [-1 - swing * 3.4, 6, -swing * 7.5, 11.5 - Math.abs(swing) * 1.6]);
+  else arm('near', walking ? swung(-swing) : HANGS[0]);
   return sheet.finish();
 }
 

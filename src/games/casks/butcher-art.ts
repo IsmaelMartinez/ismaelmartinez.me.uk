@@ -16,6 +16,7 @@ import { drawBalcony } from './choir';
 import { fisher, quim } from './crew';
 import { DUSK, figure, ramp, rgb, Sheet, SUN, towards, type Look, type Picture, type Pose, type Ramp } from './figure';
 import { late } from './beats';
+import { CYCLE } from './paco';
 import { crease, facet, tonesOf } from './limbs';
 import type { LineKey } from './lines/en';
 import { CAST, drawPaco, passer, person } from './people';
@@ -819,7 +820,7 @@ function comes(ctx: Ctx, f: Frame, sky: readonly string[], says: Says): void {
   // He gets up for it, and he has the length of the shop to come.
   const age = f.line?.key === 'tue.ten' && !f.still ? f.line.age : 9;
   const x = Math.max(LEAVES, W + 40 - age * COMES);
-  drawPaco(ctx, x, 326, { ...f.paco, face: -1, walking: x > LEAVES, stride: x, sitting: false, casks: 2, clock: f.still && !says('paco') ? 0 : f.clock });
+  drawPaco(ctx, x, 326, { ...f.paco, face: -1, walking: x > LEAVES, stride: (x * Math.PI * 2) / CYCLE, sitting: false, casks: 2, clock: f.still && !says('paco') ? 0 : f.clock });
 }
 
 /** Quim under the steak, looking for the catch. In a frame of its own, at the edge of the picture. */

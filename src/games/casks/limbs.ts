@@ -7,6 +7,8 @@
  * round them is their own colour where they are lit and ink where they are not.
  *
  * The light is where it is in the drawings: from the left and above, for somebody who faces right.
+ *
+ * OLD: the bodies are now in `body.ts`. This stays for the modules that have not moved yet, and goes with the last of them.
  */
 import { DUSK, towards, type Paint, type Ramp, type Sheet } from './figure';
 import { rowsOf } from './puppet';

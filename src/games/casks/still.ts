@@ -4,7 +4,7 @@ import type { Act } from './acting';
 import { angelLook, aside, attitude, COMES, DRAM, DRAM_PAINT, drawBundle, drawHalo, dust, feather, SEATED } from './angels';
 import { dot, glow, masonry, oval, poly, slab, stroke, tone, under, within, words, type Ctx } from './brush';
 import { board, BRASS, corners, light, near, type Tint } from './inside';
-import { POSTURES } from './paco';
+import { handOf } from './paco';
 import { drawCask, person } from './people';
 import { inked, paned, paneOf, PIXEL, weave } from './pixels';
 import { H, WIDTH } from './places';
@@ -987,7 +987,7 @@ function dram(ctx: Ctx, rows: readonly string[], x: number, y: number): void {
   picture(ctx, rows, DRAM_PAINT, x, y);
 }
 /** Paco is given it on the end of a string, since nobody up there is coming down. */
-const CUP = [24, 58] as const;
+const CUP = [24, 74] as const;
 
 /** How far each of the casks has got into his trousers. */
 function packing(f: Frame): readonly [number, number] {
@@ -1046,7 +1046,7 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
   const hung = !!flags.hung || (packs && two === 0);
   tackle(ctx, Math.max(0, open), HOOK[0] + (HOOK[1] - HOOK[0]) * (hung ? open : 0), t, hung ? notYet : null);
   if (packs) {
-    const [low, high] = [f.paco.y - 32, f.paco.y - 96];
+    const [low, high] = [f.paco.y - 44, f.paco.y - 122];
     for (const [k, x, y, says_] of [[one, RING[0], RING[1] + 4, ''], [two, WHEEL[0] + 12, HOOK[1] + 74, notYet]] as const) {
       if (k <= 0 || k >= 1) continue;
       const up = k < 0.6 ? y + (high - y) * Math.sin((k / 0.6) * Math.PI * 0.5) : high + (low + 40 - high) * ((k - 0.6) / 0.4) ** 2;
@@ -1129,11 +1129,8 @@ export function drawStill(ctx: Ctx, f: Frame, weather: Weather, t: number, says:
 const HOLDS: Partial<Record<string, Act>> = { 'drink.petrol': 'frazzled', 'drink.pause': 'inspect', 'drink.good': 'give' };
 /** Where a glass goes that is in his hand, in whichever hand it is in, for something that he is doing. */
 export function glassAt(f: Frame, act: Act): readonly [x: number, y: number] {
-  const pose = POSTURES[act];
-  const hand = pose.holds === 'near' ? pose.near : pose.far;
-  const x = (pose.holds === 'near' ? -1.5 : 5) + (pose.lean ?? 0) + hand[2];
   const breath = !f.still && Math.sin(f.clock * 1.9) > 0.2 ? 1 : 0;
-  const y = -28 + (pose.dip ?? 0) - breath + 4 + hand[3];
+  const [x, y] = handOf(act, breath);
   return [f.paco.x + (f.paco.face > 0 ? x + 1 : -x - 5) * 2, f.paco.y + Math.round(y - 5) * 2];
 }
 export function drawDram(ctx: Ctx, f: Frame): void {
@@ -1144,7 +1141,7 @@ export function drawDram(ctx: Ctx, f: Frame): void {
     const since = line ? (f.line?.age ?? 0) + 1 : f.still ? 1 : f.cued!.age - DOWN;
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
       const k = since * 1.1 - i * 0.22;
-      if (k > 0 && k < 1) oval(ctx, i % 2 ? '#d8ccd6' : '#fffaf2', f.paco.x + s * (24 + k * 30), f.paco.y - 74 - k * 12, 6 * Math.sin(k * 2.6 + 0.4), 5 * Math.sin(k * 2.6 + 0.4));
+      if (k > 0 && k < 1) oval(ctx, i % 2 ? '#d8ccd6' : '#fffaf2', f.paco.x + s * (24 + k * 30), f.paco.y - 92 - k * 12, 6 * Math.sin(k * 2.6 + 0.4), 5 * Math.sin(k * 2.6 + 0.4));
     }
   }
   if (!act || f.paco.act !== act) return;

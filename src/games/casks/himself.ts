@@ -5,7 +5,7 @@ type Box = readonly [x: number, y: number, w: number, h: number];
 
 /** How far he reaches to either side, and how tall he is, sitting down or not. */
 const HALF = 20;
-const TALL = 84;
+const TALL = 108;
 /** Anything no wider than this is smaller than he is, and a press on it is for it. */
 const SMALL = 60;
 

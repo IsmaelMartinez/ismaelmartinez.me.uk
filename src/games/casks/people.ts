@@ -6,8 +6,7 @@ import { hamish, nuria, piper } from './fiesta';
 import { boots, captain, dolors, fisher, quim } from './crew';
 import { avia, ferran, granny, lawyer } from './elders';
 import { FACES, HATS } from './faces';
-import { figure, headPaint, HELD, trunkPaint, type Dressed, type Look, type Moment, type Pose } from './figure';
-import { TRUNKS } from './folk';
+import { figure, headPaint, HELD, type Dressed, type Look, type Moment, type Pose } from './figure';
 import { GERALD } from './gerald';
 import { paco } from './paco';
 import { stamp } from './pixels';
@@ -16,6 +15,7 @@ import type { Item, Weather } from './story';
 import { mix } from './tones';
 
 export type { Look, Pose };
+export { cycleOf, strideOf } from './figure';
 export { drawCask, drawCat, drawCrab, drawCushion, drawGull, drawHat, drawPancetta, drawSteak, drawTin, drawTowel } from './animals';
 export { smudgeOf } from './animals';
 export { drawCow, drawLeaving } from './cow';
@@ -50,9 +50,9 @@ export interface PacoPose {
 }
 
 export function drawPaco(ctx: Ctx, x: number, y: number, p: PacoPose, turn = 0, wet = false, sky: Weather | null = null): void {
-  if (!turn) oval(ctx, 'rgba(30,20,40,0.28)', x + (p.sitting ? 18 * p.face : 2), y, p.sitting ? 34 : 17, 4);
+  if (!turn) oval(ctx, 'rgba(30,20,40,0.28)', x + (p.sitting ? 20 * p.face : 2), y, p.sitting ? 38 : 18, 4);
   const { canvas, ox, oy } = paco(p, turn ? 'thrown' : p.sitting ? 'sand' : 'stand', wet, sky);
-  if (turn) stamp(ctx, canvas, x, y - 40, ox, oy - 20, turn);
+  if (turn) stamp(ctx, canvas, x, y - 52, ox, oy - 26, turn);
   else stamp(ctx, canvas, x, y, ox, oy);
 }
 
@@ -138,7 +138,7 @@ export const CAST = {
 
 /** Twelve people with somewhere to be. */
 const PASSERS: readonly Dressed[] = [
-  { tall: 0.68, wide: 0.9, trunk: 'jumper', top: ['#4f86a8', '#386480'], trim: '#e8dcc0', legs: ['#5a5068', '#3f3850'], shoes: '#7a4a30', hair: '#4a332b', face: 'lad' },
+  { tall: 0.68, wide: 0.9, trunk: 'jumper', top: ['#4f86a8', '#386480'], trim: '#e8dcc0', legs: ['#5a5068', '#3f3850'], shoes: '#7a4a30', hair: '#4a332b', face: 'lad', stance: 'pocket' },
   { tall: 0.62, wide: 0.94, trunk: 'blouse', top: ['#d9695c', '#a8443f'], trim: '#f6ead0', belt: '#7a3a34', buttons: '#f6ead0', skirt: ['#e6b64e', '#b8852e'], hem: 0.62, legs: ['#7a5a6a', '#5a4052'], shoes: '#5a3a34', feet: 'boot', hair: '#dcae58', face: 'long', skin: ['#f2c8a8', '#d39a7a'] },
   { tall: 0.6, wide: 1.05, trunk: 'cardigan', top: ['#6fa86a', '#4a7d4c'], trim: '#8fc07a', under: '#f6ead0', skirt: ['#8a6aa8', '#654c80'], hem: 0.78, legs: ['#5a4a5a', '#43384a'], shoes: '#6a3a30', feet: 'pump', hair: '#cf6a30', face: 'topknot', skin: ['#f4cdb0', '#d59f80'], holds: 'glass' },
   { tall: 0.56, wide: 1.25, trunk: 'jersey', top: ['#e6b445', '#b8842a'], hoops: '#f6f2e6', under: '#f6f2e6', legs: ['#6a5a4a', '#4d4136'], shoes: '#3a2c2a', hair: '#6a4028', hat: 'cap', hatColour: '#75634c', face: 'man', holds: 'glass' },
@@ -147,7 +147,7 @@ const PASSERS: readonly Dressed[] = [
   { tall: 0.58, wide: 1.2, trunk: 'dress', top: ['#3f86b0', '#2c5f86'], trim: '#f0c04c', skirt: ['#3f86b0', '#2c5f86'], hem: 0.72, legs: ['#8a5a3c', '#6a4028'], bare: true, shoes: '#d9564a', feet: 'pump', hair: '#3a2830', band: '#f6cf5a', face: 'curls', skin: ['#a86e48', '#7f4c34'] },
   { tall: 0.5, wide: 1.1, trunk: 'shawl', top: ['#6a5a78', '#4c405a'], trim: '#b8685a', apron: '#ece4d4', skirt: ['#4f4660', '#393248'], hem: 0.86, legs: ['#4a4048', '#383038'], shoes: '#33272b', hair: '#ddd6ce', beard: '#ddd6ce', face: 'scarf', hatColour: '#4f8a86', band: '#3a6a68', skin: ['#ecbd9c', '#c99274'], stoop: 1, holds: 'stick' },
   { tall: 0.6, wide: 1.4, trunk: 'braces', top: ['#8fb07a', '#648656'], trim: '#a8443f', rolled: true, legs: ['#4f5672', '#3a3f58'], belt: '#5a3826', shoes: '#4a3026', feet: 'boot', hair: '#c9642c', face: 'burly', skin: ['#eeb290', '#c98466'], holds: 'glass' },
-  { tall: 0.58, wide: 1, trunk: 'tweed', top: ['#b58a4e', '#856034'], under: '#f0e6cc', trim: '#7a3a4a', buttons: '#5a4028', legs: ['#6f6a5c', '#524c44'], shoes: '#5a3626', hair: '#a59c98', hat: 'cap', hatColour: '#8a6a44', face: 'jowls', skin: ['#e6ab88', '#bd7c60'], stoop: 1 },
+  { tall: 0.58, wide: 1, trunk: 'tweed', top: ['#b58a4e', '#856034'], under: '#f0e6cc', trim: '#7a3a4a', buttons: '#5a4028', legs: ['#6f6a5c', '#524c44'], shoes: '#5a3626', hair: '#a59c98', hat: 'cap', hatColour: '#8a6a44', face: 'jowls', skin: ['#e6ab88', '#bd7c60'], stoop: 1, stance: 'behind' },
   { tall: 0.4, wide: 0.9, trunk: 'dungarees', top: ['#f3e6c8', '#cdb692'], trim: '#d9564a', rolled: true, legs: ['#4f7fae', '#365c86'], shoes: '#d9443f', hair: '#8a4a2a', band: '#f0c04c', face: 'pigtails', skin: ['#f2c8a8', '#d39a7a'] },
   { tall: 0.64, wide: 1.1, trunk: 'waistcoat', top: ['#4a5f52', '#33463d'], under: '#f3ecdc', trim: '#a83a4c', sleeve: ['#f3ecdc', '#cbbfaa'], rolled: true, skirt: ['#4f9474', '#356b56'], tartan: '#e6b64e', hem: 0.5, legs: ['#e9b48c', '#c98d68'], bare: true, socks: '#ece2ca', shoes: '#33272b', hair: '#b5562c', face: 'jaw' }
 ];
@@ -170,6 +170,8 @@ export function stranger(i: number): Dressed {
   const dull = (v: unknown): unknown => (Array.isArray(v) ? v.map(dull) : typeof v === 'string' && v[0] === '#' ? mix(v, '#b4a698', 0.5) : v);
   const look = PASSERS[i % PASSERS.length];
   const made = Object.fromEntries(Object.entries({ skin: ['#e9b48c', '#c98d68'], ...look }).map(([k, v]) => [k, dull(v)])) as unknown as Dressed;
+  // Farther off, and so smaller.
+  made.tall = look.tall * 0.86;
   quiet.set(i, made);
   return made;
 }
@@ -186,10 +188,10 @@ export function fan(i: number): Dressed {
   return made;
 }
 
-/** Every head, hat and trunk on whoever wears it, and what they hold, for the test. */
+/** Every head and hat on whoever wears it, and what they hold, for the test. */
 export const FOLK: readonly Drawing[] = [
   ...([...PASSERS, CAST.drummer, CAST.horn, CAST.brolly] as readonly Dressed[]).flatMap(look => [
-    ...drawings(headPaint(look), FACES[look.face], ...(look.hat ? [HATS[look.hat]] : [])), ...drawings(trunkPaint(look), TRUNKS[look.trunk ?? 'jumper'].rows)
+    ...drawings(headPaint(look), FACES[look.face], ...(look.hat ? [HATS[look.hat]] : []))
   ]),
   ...Object.values(HELD)
 ];

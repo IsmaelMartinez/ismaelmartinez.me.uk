@@ -13,7 +13,7 @@ import { atWork, type Task } from './butcher-paco';
 import { bell, butcherNear, butcherRoom, chalked, cut, ham, HAMS, knife, needle, openDoor, outside, PANE, RAIL, shopFront, SPARE, spareHook, sunlit, theSteak, turning } from './butcher-room';
 import { CARME } from './carme';
 import { drawBalcony } from './choir';
-import { fisher, quim } from './crew';
+import { CREW_CYCLE, fisher, quim } from './crew';
 import * as body from './body';
 import { figure, Sheet, type Look, type Picture, type Pose } from './figure';
 import { late } from './beats';
@@ -36,6 +36,9 @@ const WIDE = WIDTH.butcher;
 export const HOOKED = 146;
 type Says = (who: Speaker) => boolean;
 type Arms = Pose['arms'];
+
+/** The stride of any of them who has come so far. */
+const walked = (x: number): number => (x / CREW_CYCLE) * Math.PI * 2;
 
 /** Jaume with his cap in his hands, out of respect for the hams. */
 const BARE: Look = { own: m => fisher(m, { combed: true }), tall: 0.62, wide: 1.15 };
@@ -194,7 +197,7 @@ function caller(ctx: Ctx, f: Frame, says: Says, t: number): void {
   const dusts = who === 'dolors' && (key === 'ham.cloth' || key === 'ham.fat' || key === 'ham.kilt');
   const looks = who === 'hamish' && key === 'own.tear';
   person(ctx, x, 304 - (tiptoe ? 2 : 0), who === 'fisher' ? BARE : who === 'quim' ? DRY : CAST[who], {
-    face, clock: f.still && !says(who) ? 0 : f.clock, talking: says(who) && !dusts, stride: tiptoe ? x : undefined,
+    face, clock: f.still && !says(who) ? 0 : f.clock, talking: says(who) && !dusts, stride: tiptoe ? walked(x) : undefined,
     arms: dusts ? 'up' : tiptoe ? (who === 'hamish' ? 'hold' : 'down') : looks ? 'down' : who === 'quim' && key?.startsWith('ham.five') ? 'wide' : handsOf(who, f) ?? 'down'
   });
   if (dusts) duster(ctx, x + 32, 204, t);
@@ -344,7 +347,7 @@ function party(ctx: Ctx, f: Frame, says: Says): void {
     if (comes < 1) x = 44 + (x - 44) * comes;
     const at = speaker !== null && speaker !== x ? speaker : mine && f.paco.x < 420 ? f.paco.x : key?.startsWith('air.') ? 444 : f.paco.x;
     const face = at < x ? -1 : 1;
-    const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? handsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? x : undefined };
+    const p: Pose = { face, clock: f.still && !says(who) ? 0 : f.clock + x, talking: says(who), arms: ARMS[key!]?.[who] ?? handsOf(who, f) ?? (key?.startsWith('air.upset') && who === 'hamish' ? 'fold' : 'down'), stride: comes < 1 ? walked(x) : undefined };
     if (fed && who === 'carme') person(ctx, x, 306, CARME.floor, { ...p, face: says(who) ? face : -1 });
     else if (fed) floored(ctx, x - 8, 308, CAST.nuria, 'nuria', { ...p, face: says(who) ? face : 1 });
     else if (who === 'granny') enthroned(ctx, x, RING.granny, p);
@@ -526,7 +529,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
   // Under the lamp, on the block.
   if (settling(f, 'captain') < 1) {
     const x = PARTY.captain - age * 330;
-    if (x > 40) person(ctx, x, 298, herLook(f.story), { face: -1, clock: f.clock, stride: x });
+    if (x > 40) person(ctx, x, 298, herLook(f.story), { face: -1, clock: f.clock, stride: walked(x) });
   }
   for (const who of ['hamish', 'granny', 'fisher', 'lawyer', 'dolors', 'quim', 'carme', 'nuria'] as const) {
     if (who === 'carme' && opens) continue;
@@ -534,7 +537,7 @@ function tea(ctx: Ctx, f: Frame, says: Says, t: number): void {
     const come = settling(f, who);
     if (come < 1) {
       const at = PARTY[who] + (x - PARTY[who]) * come;
-      const p: Pose = { face: x > PARTY[who] ? 1 : -1, clock: f.clock + x, stride: come > 0 ? at : undefined, arms: 'down' };
+      const p: Pose = { face: x > PARTY[who] ? 1 : -1, clock: f.clock + x, stride: come > 0 ? walked(at) : undefined, arms: 'down' };
       // She does not go anywhere without it, and nobody has offered to carry it.
       if (who === 'granny') chair(ctx, at - 22, 292, 1);
       person(ctx, at, RING[who] + (304 - RING[who]) * come, LOOKS[who], p);

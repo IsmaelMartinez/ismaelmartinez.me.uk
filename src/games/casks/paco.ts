@@ -296,7 +296,7 @@ const THIGH = 11.2;
 const SHIN = 11;
 /** Where his hips are when he stands up straight, and how far a foot goes to either side of them in a step. */
 const HIP = -24;
-const STEP = 11;
+const STEP = 12;
 /** How much road two steps of his cover, in units of a place, so that his feet stay where he puts them. */
 export const CYCLE = 4 * STEP * 2;
 /** From his hips to the top of his shoulders. */

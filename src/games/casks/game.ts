@@ -1455,8 +1455,8 @@ export function initCasksGame(): void {
         } else {
           put([x + (dx / gap) * step, y + (dy / gap) * step]);
           const before = Math.floor(stride / Math.PI);
-          // His feet stay where he puts them; at a trot they slide a little rather than blur.
-          stride += step * ((Math.PI * 2) / CYCLE) / Math.sqrt(pace);
+          // His feet all but stay where he puts them: they slide a little, and more at a trot, rather than scurry.
+          stride += step * ((Math.PI * 2) / CYCLE) / (1.1 * Math.sqrt(pace));
           if (Math.floor(stride / Math.PI) !== before) sound.step(story.place);
         }
       }

@@ -101,10 +101,11 @@ node scripts/grandprix/film.js '{"circuit":"montmelo","broken":{"frontWing":0},"
 The others want a server started first. Each has a port of its own in its header. To start one, use it and stop it:
 
 ```bash
-node node_modules/vite/bin/vite.js --config scripts/grandprix/hudcover/vite.config.mjs --port 5198 --strictPort & SERVER=$!; sleep 3; node scripts/grandprix/hudcover.js http://localhost:5198/ /tmp/hud; kill $SERVER
+node node_modules/vite/bin/vite.js --config scripts/grandprix/hudcover/vite.config.mjs --port 5198 --strictPort & SERVER=$!
+sleep 3; kill -0 $SERVER && node scripts/grandprix/hudcover.js http://localhost:5198/ /tmp/hud; kill $SERVER
 ```
 
-That one takes about five minutes and says little until the end. Start the server this way and not with `npx vite`: killing `npx` leaves the server running, and the next tool then looks at the old game without a word.
+That one takes about five minutes and says little until the end. `kill -0` asks whether the server is really up: `--strictPort` stops it where the port is taken, and the tool would then look at whatever else answers there. Start the server this way and not with `npx vite`: killing `npx` leaves the server running, and the next tool then looks at the old game without a word.
 
 Two identical films differ by about 0.01 in their flicker, so a difference of a tenth is one. Remove the checkout when done: `git worktree remove ../before`.
 

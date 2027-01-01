@@ -92,10 +92,11 @@ export function career(o: Setting): Raced[] {
     let last = 0;
     while (s.phase !== 'done') {
       tickSession(s, drive(s), STEP);
+      // The game spares a newcomer's tyres until their first stop, and no longer.
+      if (me.stops) s.nursed = nursed = false;
       if (!last && s.cars.some(q => q.dist >= (o.laps - 1) * track.length)) last = classification(s).indexOf(s.player) + 1;
       if (s.time > STUCK) throw new Error(`${o.hands} with seed ${o.seed} never came home at ${id}`);
     }
-    if (me.stops) nursed = false;
     const gaps = gapsOf(s);
     const own = gaps.find(g => g.car === s.player)!;
     const foe = gaps.find(g => g.car === s.foe);

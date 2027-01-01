@@ -23,8 +23,8 @@ let s: Session;
 let me: Racer;
 let frames = 0;
 
-/** One in eight is a long one: enough to keep the picture from climbing to a sharper rung, and too few to make it drop one. */
-const beat = (): number => (++frames % 8 ? 1 / 60 : 1 / 40);
+/** One in twelve is a long one: enough to keep the picture from climbing to a sharper rung, and too few to make it drop one, which one in eight did. */
+const beat = (): number => (++frames % 12 ? 1 / 60 : 1 / 40);
 
 function draw(dt: number): void {
   const stopped = me.pit?.phase === 'stop';
@@ -106,10 +106,8 @@ window.page = {
     };
     if (pictured) {
       const steps = begin();
-      painting(false);
-      for (let k = 0; k < 110; k++) steps.next();
-      painting(true);
-      for (let k = 0; k < 8; k++) steps.next();
+      // Painted all the way, since what stands still throws its shadow into a map that is kept from one frame to the next.
+      for (let k = 0; k < 36; k++) steps.next();
       out.picture = canvas.toDataURL('image/jpeg', 0.9);
     }
     painting(false);

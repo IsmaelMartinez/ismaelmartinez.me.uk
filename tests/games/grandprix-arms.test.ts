@@ -18,8 +18,8 @@ beforeAll(async () => {
 
 const dt = 1 / 60;
 const stand: Pose = { x: 0, y: 0, z: 0, a: 0, hip: 0.93, lean: 0.03, step: 0, run: 0, left: null, right: null };
-/** Where the right shoulder, elbow and wrist were in each picture, and the way the hand went on from the wrist. Ahead is +x. */
-interface Frame { s: THREE.Vector3; e: THREE.Vector3; w: THREE.Vector3; hand: THREE.Vector3 }
+/** Where the right shoulder, elbow and wrist were in each picture, the way the hand went on from the wrist, and what the trunk and a foot were at. Ahead is +x. */
+interface Frame { s: THREE.Vector3; e: THREE.Vector3; w: THREE.Vector3; hand: THREE.Vector3; hips: THREE.Vector3; neck: THREE.Vector3; across: THREE.Vector3; foot: THREE.Vector3 }
 function film(long: number, script: (t: number) => Partial<Pose>): Frame[] {
   const people = createTroupe(figure, 1);
   const grey = new THREE.Color(0.2, 0.2, 0.2);
@@ -36,7 +36,8 @@ function film(long: number, script: (t: number) => Partial<Pose>): Frame[] {
   for (let t = 0; t < long; t += dt) {
     people.pose(0, { ...stand, dt, ...script(t) });
     const w = joint('hand.R');
-    out.push({ s: joint('upper.R'), e: joint('fore.R'), w, hand: moved('hand.R', new THREE.Vector3(0, figure.rest['hand.R'].long, 0).applyMatrix4(figure.rest['hand.R'].back.clone().invert())).sub(w).normalize() });
+    out.push({ s: joint('upper.R'), e: joint('fore.R'), w, hand: moved('hand.R', new THREE.Vector3(0, figure.rest['hand.R'].long, 0).applyMatrix4(figure.rest['hand.R'].back.clone().invert())).sub(w).normalize(),
+      hips: joint('hips'), neck: joint('head'), across: joint('upper.R').sub(joint('upper.L')), foot: joint('foot.L') });
   }
   people.dispose();
   return out;
@@ -103,5 +104,32 @@ describe('a hand with nothing to do', () => {
     const swing = film(3, t => ({ x: Math.max(0, t - 0.3) * 1.25, run: t > 0.3 ? 0.2 : 0 })).slice(90).map(p => (Math.atan2(p.w.x - p.s.x, p.s.y - p.w.y) * 180) / Math.PI);
     expect(Math.min(...swing)).toBeLessThan(-4);
     expect(Math.max(...swing)).toBeGreaterThan(6);
+  });
+});
+
+describe('the trunk behind the arms', () => {
+  it('is under way before the hands, gives at the knees, and ends up leaning back under them', () => {
+    const f = raise();
+    // The hands are asked for half a second in.
+    const ahead = f.map(p => p.neck.x - f[29].neck.x);
+    const started = ahead.findIndex((x, k) => k >= 30 && Math.abs(x) > 0.02);
+    const wrist = f.findIndex((p, k) => k >= 30 && p.w.y - f[29].w.y > 0.1);
+    expect(started).toBeGreaterThan(0);
+    expect(started).toBeLessThan(wrist - 5);
+    expect(Math.max(...ahead)).toBeGreaterThan(0.05);
+    expect(Math.min(...ahead.slice(90, 130))).toBeLessThan(-0.035);
+    expect(f[29].hips.y - Math.min(...f.map(p => p.hips.y))).toBeGreaterThan(0.04);
+    // And all without a jump, or a foot shifted.
+    expect(Math.max(...f.slice(30).map((p, k) => p.neck.distanceTo(f[k + 29].neck) / dt))).toBeLessThan(1.5);
+    expect(Math.max(...f.slice(30).map(p => p.foot.distanceTo(f[29].foot)))).toBeLessThan(0.005);
+  });
+  it('turns with a hand put out, that shoulder going with it', () => {
+    const f = film(2, t => (t > 0.5 ? { right: [0.55, 1.35, 0.2] } : {}));
+    expect(f[f.length - 1].across.x - f[29].across.x).toBeGreaterThan(0.08);
+  });
+  it('is left alone by hands that are at work on something', () => {
+    const f = film(2.5, t => (t > 0.5 ? { right: [0.12, 1.96, 0.26], flat: true } : {}));
+    expect(Math.max(...f.slice(30).map(p => Math.abs(p.neck.x - f[29].neck.x)))).toBeLessThan(0.01);
+    expect(Math.max(...f.slice(30).map(p => Math.abs(p.hips.y - f[29].hips.y)))).toBeLessThan(0.005);
   });
 });

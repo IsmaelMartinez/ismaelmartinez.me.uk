@@ -587,7 +587,7 @@ export function createRenderer(canvas: HTMLCanvasElement, page: Ctx, notYet: str
     if (f.splash !== null) {
       if (f.splash < DOWNPOUR) {
         // Head down, as far as the belt.
-        const { canvas: him, ox, oy } = paco({ ...f.paco, face: 1, walking: true, talking: false, stride: f.still ? 1.6 : f.splash * 22 }, 'stand');
+        const { canvas: him, ox, oy } = paco({ ...f.paco, face: 1, walking: true, run: 0, talking: false, stride: f.still ? 1.6 : f.splash * 22 }, 'stand');
         const [x, foot] = [SPLASH[0] + 30, SPLASH[1] - 12];
         within(ctx, x - 60, 0, 120, foot, () => stamp(ctx, him, x, foot - 38, ox, oy, Math.PI));
         churned(ctx, f.splash);

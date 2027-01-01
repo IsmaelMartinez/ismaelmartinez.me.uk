@@ -11,7 +11,7 @@ import type { Look, Moment } from './figure';
 import { GERALD } from './gerald';
 import { wideOf } from './letters';
 import type { LineKey } from './lines/en';
-import { CAST, drawDonkey, drawSheep, HAMISH, passer, person } from './people';
+import { CAST, drawDonkey, drawSheep, HAMISH, passer, person, strideOf } from './people';
 import { H, WIDTH } from './places';
 import { PIXEL, weave, within } from './pixels';
 import { drawVan } from './plumbing';
@@ -286,7 +286,7 @@ function scene(c: Ctx, key: LineKey, { t, age, talking }: Scene): void {
     nearer(c, [-52, 26], c => {
       const x = -104 + run * 118;
       const skid = run === 1;
-      if (!skid) person(c, x, FEET, GERALD.shop, { face: 1, clock: t, stride: age * 15, talking });
+      if (!skid) person(c, x, FEET, GERALD.shop, { face: 1, clock: t, stride: strideOf(GERALD.shop, x + 104), talking });
       else person(c, x, FEET, GERALD.shop, { face: 1, clock: t, talking });
       for (let i = 0; i < 4; i++) {
         const k = skid && age < 2 ? (age - 1.3) / 0.7 : skid ? 1 : (t * 2 + i / 4) % 1;

@@ -169,7 +169,7 @@ export function hamish(m: Moment, caber?: Caber): Picture {
       const swing = m.phase === null ? 0 : Math.sin(turn) * on;
       const lift = m.phase === null ? 0 : Math.round(Math.max(0, Math.cos(turn) * on) * 3);
       // His weight is on the near one, unless there is a tree in his arms.
-      const x = m.phase === null ? (near ? -7 : 8) * (up || bent || caber === 'heaves' ? 1.3 : 1) : (near ? -2 : 2) + swing * 7;
+      const x = m.phase === null ? (near ? -7 : 8) * (up || bent || caber === 'heaves' ? 1.3 : 1) : (near ? -2 : 2) + swing * 8;
       const hip: Spot = [near ? -5 : 6, waist + 9];
       const ankle: Spot = [x, -2 - lift];
       const knee: Spot = [(hip[0] + x) / 2 + (bent ? 4 : m.phase === null && near ? 0 : 1), bent ? -12 : -13 - lift * 0.6];

@@ -341,7 +341,17 @@ export function buildTrack(id: CircuitId, wet = false): Track {
   // Tyres where a car would arrive fastest: two samples to a stack, as `world.ts` sets them down.
   const belt = (trap: Uint8Array, wall: Float32Array): Float32Array => {
     const stood = new Float32Array(n);
-    for (let i = 0; i < n; i += 2) if (trap[i] && wall[i] - half > 8) for (let q = 0; q < 3; q++) stood[wrap(i + q, n)] = BELT;
+    const wants = (i: number): boolean => Boolean(trap[wrap(i, n)]) && wall[wrap(i, n)] - half > 8;
+    for (let i = 0; i < n; i += 2) {
+      if (!wants(i)) continue;
+      // How far into the bed: they stand where a car would come in, and the far end of it has the bare rail, but for a last few after a gap.
+      let [past, whole] = [0, 0];
+      while (past < n && wants(i - past - 2)) past += 2;
+      for (whole = past; whole < n && wants(i + whole - past + 2);) whole += 2;
+      const [share, more] = [0.5 + 0.16 * noise2(wrap(i - past, n) * 0.02 + whole, 3.1), whole > 60 ? 16 : 0];
+      if (past > whole * share && (past < whole * share + 14 || past > whole * share + 14 + more)) continue;
+      for (let q = 0; q < 3; q++) stood[wrap(i + q, n)] = BELT;
+    }
     // A car sliding along the rail is led off it before the first stack, not knocked sideways by it.
     return stood.map((_, i) => {
       let most = 0;

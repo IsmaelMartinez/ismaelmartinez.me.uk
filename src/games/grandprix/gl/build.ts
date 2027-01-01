@@ -70,8 +70,8 @@ export class Soup {
   }
 
   /** A quad with a colour of its own at each corner. */
-  shaded(p: [V3, V3, V3, V3] | V3[], c: V3[], rough = 0.9, metal = 0): void {
-    this.quad(p[0], p[1], p[2], p[3], [1, 1, 1], rough, metal);
+  shaded(p: [V3, V3, V3, V3] | V3[], c: V3[], rough = 0.9, metal = 0, uv?: number[]): void {
+    this.quad(p[0], p[1], p[2], p[3], [1, 1, 1], rough, metal, uv);
     for (let k = 0; k < 4; k++) this.list.set(c[k], (this.n - 4 + k) * CORNER + 8);
   }
 
@@ -107,6 +107,11 @@ export class Soup {
   lid(x: number, y: number, z: number, r: number, color: V3, rough = 0.85, sides = 8): void {
     const p = (k: number): V3 => [x + Math.cos((k / sides) * Math.PI * 2) * r, y, z + Math.sin((k / sides) * Math.PI * 2) * r];
     for (let k = 0; k < sides; k += 2) this.quad([x, y, z], p(k + 2), p(k + 1), p(k), color, rough, 0);
+  }
+
+  /** How many quads there are so far. */
+  get quads(): number {
+    return this.n >> 2;
   }
 
   get empty(): boolean {
@@ -331,25 +336,42 @@ export function wall(soup: Soup, a: number[], b: number[], lo: [number, number],
   }
 }
 
-/** The stone foot of a building: a course that follows the ground along the wall from `p` to `q`, `up` high, so that no window is ever cut off by a slope. */
-export function plinth(soup: Soup, p: number[], q: number[], groundAt: (x: number, z: number) => number, up: number, color: V3, turn = 1): void {
+/** The stone foot of a building: a course that follows the ground along the wall from `p` to `q`, `up` high, so that no window is ever cut off by a slope. With a `level` it goes up to that, to the floor of a house that stands level. `piece` metres of it go to one flat stone. */
+export function plinth(soup: Soup, p: number[], q: number[], groundAt: (x: number, z: number) => number, up: number, color: V3, turn = 1, level = -Infinity, piece = 4): void {
   const long = Math.hypot(q[0] - p[0], q[1] - p[1]);
   if (long < 0.3) return;
   const [dx, dz] = [(q[0] - p[0]) / long, (q[1] - p[1]) / long];
   const [nx, nz] = [dz * turn, -dx * turn];
   const thick = 0.14;
-  const parts = Math.max(1, Math.ceil(long / 4));
+  const parts = Math.max(1, Math.ceil(long / piece));
   const at = (e: number, out: number): [number, number, number] => {
     const f = Math.min(long + 0.12, Math.max(-0.12, (long * e) / parts + (e === 0 ? -0.12 : e === parts ? 0.12 : 0)));
     const [x, z] = [p[0] + dx * f, p[1] + dz * f];
     return [x + nx * out, groundAt(x + nx * 0.5, z + nz * 0.5), z + nz * out];
   };
+  const over = (p: number[]): number => Math.max(p[1] + (level > -Infinity ? 0.12 : up), level);
   for (let e = 0; e < parts; e++) {
     const a = at(e, thick);
     const b = at(e + 1, thick);
     const c = at(e + 1, 0);
     const d = at(e, 0);
-    soup.quad([a[0], a[1] - 2.5, a[2]], [b[0], b[1] - 2.5, b[2]], [b[0], b[1] + up, b[2]], [a[0], a[1] + up, a[2]], color, 0.9, 0, undefined, [[nx, 0, nz], [nx, 0, nz], [nx, 0, nz], [nx, 0, nz]]);
-    soup.quad([a[0], a[1] + up, a[2]], [b[0], b[1] + up, b[2]], [c[0], b[1] + up, c[2]], [d[0], a[1] + up, d[2]], color, 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
+    soup.quad([a[0], a[1] - 2.5, a[2]], [b[0], b[1] - 2.5, b[2]], [b[0], over(b), b[2]], [a[0], over(a), a[2]], color, 0.9, 0, undefined, [[nx, 0, nz], [nx, 0, nz], [nx, 0, nz], [nx, 0, nz]]);
+    soup.quad([a[0], over(a), a[2]], [b[0], over(b), b[2]], [c[0], over(b), c[2]], [d[0], over(a), d[2]], color, 0.9, 0, undefined, [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]);
   }
+}
+
+/** A square bar between two points. */
+export function bar(soup: Soup, a: V3, b: V3, r: number, c: V3, metal = 0.3): void {
+  const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+  const l = Math.hypot(dx, dy, dz) || 1;
+  // Across it and level, then across both.
+  const flat = Math.hypot(dx, dz);
+  const [ux, uz] = flat / l < 0.01 ? [1, 0] : [dz / flat, -dx / flat];
+  const [vx, vy, vz] = [(dy * uz) / l, (dz * ux - dx * uz) / l, (-dy * ux) / l];
+  const at = (p: V3, k: number): V3 => {
+    const e = k % 4 === 0 || k % 4 === 3 ? r : -r;
+    const f = k % 4 < 2 ? r : -r;
+    return [p[0] + ux * e + vx * f, p[1] + vy * f, p[2] + uz * e + vz * f];
+  };
+  for (let k = 0; k < 4; k++) soup.quad(at(a, k), at(a, k + 1), at(b, k + 1), at(b, k), c, 0.5, metal);
 }

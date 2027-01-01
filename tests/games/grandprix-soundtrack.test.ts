@@ -1,7 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import type { GameAudio } from '../../src/games/engine/audio';
-import { createSoundtrack, MUSIC_CREDIT, TUNES } from '../../src/games/grandprix/soundtrack';
+/** @vitest-environment jsdom */
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createGameAudio, type GameAudio } from '../../src/games/engine/audio';
+import type { Order } from '../../src/games/engine/records';
+import { createJukebox } from '../../src/games/grandprix/jukebox';
+import { DEFAULTS } from '../../src/games/grandprix/records';
+import { options, pause } from '../../src/games/grandprix/screens';
+import { ALIKE, artistOf, createOrder, createSoundtrack, MUSIC_CREDITS, TUNES, type Mood } from '../../src/games/grandprix/soundtrack';
+import { STRINGS } from '../../src/games/grandprix/strings';
 
 /** Just enough of a browser's audio to see what is playing and how loud. */
 function deck() {
@@ -26,7 +32,13 @@ function deck() {
   return { played, gains, filters, audio, mute: (on: boolean) => { muted = on; } };
 }
 const settle = () => new Promise(r => setTimeout(r, 0));
-const make = (d: ReturnType<typeof deck>) => createSoundtrack(d.audio, async url => url as unknown as ArrayBuffer);
+/** One after another as they stand, so that a test knows what to expect. */
+const asListed = (): Order<Mood> => {
+  const at = { menu: 0, race: 0, podium: 0 };
+  return { next: mood => TUNES[mood][at[mood] % TUNES[mood].length], took: mood => void at[mood]++ };
+};
+const make = (d: ReturnType<typeof deck>) => createSoundtrack(d.audio, async url => url as unknown as ArrayBuffer, asListed());
+beforeEach(() => localStorage.clear());
 
 describe('the soundtrack', () => {
   it('plays a different track each race, goes on to the next when one ends, and lets the podium finish', async () => {
@@ -43,7 +55,76 @@ describe('the soundtrack', () => {
     m.play('menu'); await settle();
     expect(d.played.at(-1)!.url).toBe(TUNES.podium[0].url);
     d.played.at(-1)!.end(); await settle();
-    expect(d.played.at(-1)!.url).toBe(TUNES.menu[0].url);
+    expect(d.played.at(-1)!.url).toBe(TUNES.menu[1].url);
+  });
+
+  it('has the next track in hand before one ends, and fetches it no more than once', async () => {
+    const d = deck();
+    const asked: string[] = [];
+    const m = createSoundtrack(d.audio, async url => (asked.push(url), url as unknown as ArrayBuffer), asListed());
+    m.play('race'); await settle();
+    expect(asked).toEqual([TUNES.race[0].url, TUNES.race[1].url]);
+    d.played[0].end(); await settle();
+    expect(d.played[1].url).toBe(TUNES.race[1].url);
+    expect(asked).toEqual([0, 1, 2].map(k => TUNES.race[k].url));
+    // Had for the race, and not wanted: the menu's own comes, and the race's is still next when there is one.
+    m.play('menu'); await settle();
+    m.play('race'); await settle();
+    expect(d.played.at(-1)!.url).toBe(TUNES.race[2].url);
+  });
+
+  it('fetches it again if it did not arrive the first time', async () => {
+    const d = deck();
+    let tries = 0;
+    const m = createSoundtrack(d.audio, async url => {
+      if (url === TUNES.race[1].url && !tries++) throw new Error('no line');
+      return url as unknown as ArrayBuffer;
+    }, asListed());
+    m.play('race'); await settle();
+    d.played[0].end(); await settle();
+    expect(d.played[1].url).toBe(TUNES.race[1].url);
+  });
+
+  it('goes on to the next when asked, lets go of what was still coming, and is heard clearly behind the pause menu', async () => {
+    const d = deck();
+    const gone: boolean[] = [];
+    const m = createSoundtrack(d.audio, (url, signal) => {
+      signal.addEventListener('abort', () => gone.push(true));
+      return url === TUNES.race[1].url ? new Promise(() => {}) : Promise.resolve(url as unknown as ArrayBuffer);
+    }, asListed());
+    expect(m.now()).toBeNull();
+    m.skip(); await settle();
+    expect(d.played).toHaveLength(0);
+    m.play('race'); await settle(); m.update();
+    const full = d.gains[0].gain.value;
+    expect(m.now()).toBe(TUNES.race[0]);
+    m.pause(true); m.update();
+    expect(d.gains[0].gain.value).toBeLessThan(full);
+    m.skip();
+    // Its name at once, while it is on its way.
+    expect(m.now()).toBe(TUNES.race[1]);
+    expect(d.played[0].stopped).toBe(true);
+    m.skip(); await settle(); m.update();
+    expect(gone.length).toBeGreaterThan(0);
+    expect(d.played.at(-1)!.url).toBe(TUNES.race[2].url);
+    expect([d.gains[0].gain.value, d.filters[0].frequency.value]).toEqual([full, 20000]);
+    m.pause(false); m.pause(true); m.update();
+    expect(d.gains[0].gain.value).toBeLessThan(full);
+  });
+
+  it('can be asked for another after one that would not load', async () => {
+    const d = deck();
+    let line = false;
+    const m = createSoundtrack(d.audio, async url => {
+      if (!line) throw new Error('no line');
+      return url as unknown as ArrayBuffer;
+    }, asListed());
+    m.play('race'); await settle();
+    expect(m.now()).toBeNull();
+    line = true;
+    m.skip(); await settle();
+    expect(m.now()).toBe(TUNES.race[1]);
+    expect(d.played).toHaveLength(1);
   });
 
   it('starts only the last thing asked for when a slow download is overtaken', async () => {
@@ -90,12 +171,110 @@ describe('the soundtrack', () => {
     expect(desk.value).toBeGreaterThan(full);
   });
 
-  it('credits every track, in the game and beside the files', () => {
-    const notes = readFileSync('src/games/grandprix/CREDITS.md', 'utf8');
-    for (const q of Object.values(TUNES).flat()) {
-      expect(MUSIC_CREDIT.text).toContain(q.title);
-      expect(notes).toContain(q.title);
-      expect(existsSync(`.${q.url.split('?')[0]}`)).toBe(true);
+  it('credits every track by its artist and licence, in the game, beside the files and in the notices', () => {
+    const files = ['CREDITS.md', 'NOTICES.txt'].map(f => readFileSync(`src/games/grandprix/${f}`, 'utf8'));
+    const all = Object.values(TUNES).flat();
+    expect(MUSIC_CREDITS.flatMap(q => q.titles).sort()).toEqual(all.map(q => q.title).sort());
+    for (const { name, link, licence, titles } of MUSIC_CREDITS) for (const text of files) for (const owed of [name, link, licence[1], ...titles.map(q => `“${q}”`)]) expect(text, owed).toContain(owed);
+  });
+
+  it('is all there, and all of it under 34 MB', () => {
+    const files = Object.values(TUNES).flat().map(q => `.${q.url.split('?')[0]}`);
+    expect(new Set(files).size).toBe(files.length);
+    for (const f of files) expect(existsSync(f), f).toBe(true);
+    expect(files.reduce((sum, f) => sum + statSync(f).size, 0)).toBeLessThan(34e6);
+  });
+});
+
+describe('the order of the tracks', () => {
+  /** What so many races play, with the page closed and opened again after each of them. */
+  const visits = (n: number, mood: Mood = 'race'): string[] => Array.from({ length: n }, () => {
+    const order = createOrder();
+    const it = order.next(mood);
+    expect(order.next(mood)).toBe(it);
+    order.took(mood, it);
+    return it.title;
+  });
+
+  it.each(['menu', 'race', 'podium'] as const)('%s: plays every one before any twice, over visit after visit, and in another order each time', mood => {
+    const n = TUNES[mood].length;
+    const rounds = Array.from({ length: 12 }, () => visits(n, mood));
+    for (const r of rounds) expect(new Set(r).size).toBe(n);
+    expect(new Set(rounds.map(r => r.join())).size).toBeGreaterThan(1);
+    const all = rounds.flat();
+    all.forEach((q, k) => expect(k && all[k - 1]).not.toBe(q));
+  });
+
+  it('keeps apart the ones that sound most alike', () => {
+    const titles = TUNES.race.map(q => q.title);
+    for (const q of ALIKE.flat()) expect(titles).toContain(q);
+    const all = visits(titles.length * 40);
+    for (let k = 1; k < all.length; k++) expect(ALIKE.some(p => p.includes(all[k]) && p.includes(all[k - 1])), `${all[k - 1]}, ${all[k]}`).toBe(false);
+  });
+
+  it('goes on without storage, and takes no notice of what it cannot read', () => {
+    for (const bad of ['nonsense', 'null', '[]', '{"race":7}', '{"race":{"round":7}}', '{"race":{"round":"x"}}', '{"race":null}', '{"race":{"round":["a track long gone"],"last":"a track long gone"}}']) {
+      localStorage.setItem('arcade-gp-heard', bad);
+      expect(TUNES.race, bad).toContain(createOrder().next('race'));
     }
+    const shut = [vi.spyOn(Storage.prototype, 'getItem'), vi.spyOn(Storage.prototype, 'setItem')];
+    shut.forEach(q => q.mockImplementation(() => {
+      throw new Error('private');
+    }));
+    const order = createOrder();
+    const heard = TUNES.race.map(() => {
+      const it = order.next('race');
+      order.took('race', it);
+      return it;
+    });
+    expect(new Set(heard).size).toBe(TUNES.race.length);
+    shut.forEach(q => q.mockRestore());
+  });
+
+  it('is what the game plays by', async () => {
+    const firsts = new Set<string>();
+    for (let k = 0; k < TUNES.menu.length; k++) {
+      const d = deck();
+      createSoundtrack(d.audio, async url => url as unknown as ArrayBuffer).play('menu');
+      await settle();
+      firsts.add(d.played[0].url);
+    }
+    expect(firsts.size).toBe(TUNES.menu.length);
+  });
+});
+
+describe('the setting for the music', () => {
+  it('is on for whoever has never touched it, and is remembered', () => {
+    expect(createGameAudio({ tracks: [] }).isMusicMuted()).toBe(false);
+    createGameAudio({ tracks: [] }).toggleMusicMute();
+    expect(createGameAudio({ tracks: [] }).isMusicMuted()).toBe(true);
+  });
+
+  it('has its place in the options and on the pause menu', () => {
+    const [T, go] = [STRINGS.en, () => {}];
+    for (const el of [options(T, { ...DEFAULTS }, go, go), options(T, { ...DEFAULTS }, go, go, go), pause(T, '', true, go, go, go, go)]) expect(el.querySelectorAll('.gp-music')).toHaveLength(1);
+  });
+
+  it.each(Object.entries(STRINGS))('%s: says whether it is on and what is playing, and keeps up with the button in the corner', (_, T) => {
+    let on = true;
+    let tune = TUNES.race[0];
+    const box = createJukebox(T, { music: { now: () => tune, skip: () => void (tune = TUNES.race[5]) }, on: () => on, flip: () => void (on = !on) });
+    const [flag, next] = box.el.querySelectorAll('button');
+    const deck = box.el.querySelector<HTMLElement>('.gp-tune')!;
+    expect(flag.textContent).toBe(T.musicCredit);
+    expect(flag.getAttribute('aria-checked')).toBe('true');
+    expect(deck.textContent).toContain(TUNES.race[0].title);
+    expect(next.textContent).toBe(T.nextTrack);
+    next.click();
+    expect(deck.textContent).toContain(TUNES.race[5].title);
+    expect(deck.textContent).toContain(artistOf(TUNES.race[5]));
+    flag.click();
+    expect([on, flag.getAttribute('aria-checked'), deck.hidden]).toEqual([false, 'false', true]);
+    // Switched by the other button, and a track that has ended by itself.
+    on = true;
+    tune = TUNES.race[2];
+    box.update();
+    expect([flag.getAttribute('aria-checked'), deck.hidden]).toEqual(['true', false]);
+    expect(deck.textContent).toContain(TUNES.race[2].title);
   });
 });

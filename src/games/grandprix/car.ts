@@ -27,20 +27,26 @@ export interface CarSpec {
   downforce: number;
   /** Air drag per (m/s)². */
   drag: number;
+  /** What this car has over others out of a slow corner, as a share of the traction there, and at the end of a straight, as a share of its power: nothing if left out. */
+  low?: number;
+  top?: number;
 }
 
 export const BASE: CarSpec = { power: 905, grip: 16.4, downforce: 0.0039, drag: 0.00122 };
 export const WET_GRIP = 0.72;
 
 export const scaleSpec = (s: CarSpec, power: number, grip: number): CarSpec => ({
-  power: s.power * power, grip: s.grip * grip, downforce: s.downforce * grip, drag: s.drag
+  power: s.power * power, grip: s.grip * grip, downforce: s.downforce * grip, drag: s.drag, low: s.low, top: s.top
 });
 
 export const lateralGrip = (s: CarSpec, v: number): number => s.grip + s.downforce * v * v;
 export const brakeForce = (s: CarSpec, v: number): number => (s.grip + s.downforce * v * v) * 0.92;
 /** Drive before drag, held down by traction out of slow corners. */
-export const driveForce = (s: CarSpec, v: number): number => Math.min(s.grip * 0.8 + s.downforce * v * v * 0.6, s.power / Math.max(v, 6));
-export const topSpeed = (s: CarSpec): number => Math.cbrt(s.power / s.drag);
+export const driveForce = (s: CarSpec, v: number): number => Math.min(traction(s, v), powerAt(s, v) / Math.max(v, 6));
+/** What the driven wheels can put down, m/s². Below what is driven in the pits, and on the grid, all of them are alike: a stop is measured to the tenth. */
+const traction = (s: CarSpec, v: number): number => s.grip * 0.8 * (1 + (s.low ?? 0) * clamp((v - 18) / 6, 0, 1) * clamp(2 - v / 24, 0, 1)) + s.downforce * v * v * 0.6;
+const powerAt = (s: CarSpec, v: number): number => s.power * (1 + (s.top ?? 0) * clamp((v - 50) / 15, 0, 1));
+export const topSpeed = (s: CarSpec): number => Math.cbrt(powerAt(s, 99) / s.drag);
 
 /**
  * The fastest a car can be at every sample of the racing line: the cornering
@@ -85,7 +91,9 @@ export function profileTime(t: Track, v: Float32Array): number {
 export const GEARS = [24, 36, 49, 62, 76, 94];
 export const REDLINE = 13800;
 export const IDLE = 4200;
-const SHIFT_TIME = 0.11;
+export const SHIFT_TIME = 0.11;
+/** How quickly the revs follow the road, a second. */
+export const REVS = 22;
 
 export interface DriveInput {
   /** -1 left to 1 right. */
@@ -160,20 +168,34 @@ export interface Footing {
   rough: number;
   /** Stability help: the car is kept from swapping ends. */
   help: boolean;
+  /** Which car it is. */
+  feel: Readonly<Feel>;
+}
+
+/** How a car answers its driver on a dry road; in the rain they are all alike. What none of it touches is how fast a bend can be taken. */
+export interface Feel {
+  /** How hard it is to turn, m²: the square of the radius the weight stands at. A long engine is a slow nose. */
+  turn: number;
+  /** What the rear axle holds beyond its share, and what takes out the turning that is not the car's path, as `FIRM` says. */
+  rear: number;
+  settle: number;
+  /** How far the front tyres have to be turned for what they hold, as a share of the usual: over 1 is a lazier nose. */
+  front: number;
+  /** How much of the rear tyres' hold on the bend goes with the throttle down, as a share of the usual, and with the foot off it. */
+  power: number;
+  lift: number;
 }
 
 /** A short, hard shove: m/s² of it, which the tyres have no part in so that it never spins the car, what it takes off the air, and how much of the bar goes in a second. */
 export const BOOST = { shove: 7, air: 0.35, burn: 0.36 };
 
-export const newFooting = (): Footing => ({ grip: [1, 1, 1, 1], mud: [0, 0, 0, 0], float: [0, 0, 0, 0], grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0, wet: 0, rough: 0, help: false });
+export const newFooting = (): Footing => ({ grip: [1, 1, 1, 1], mud: [0, 0, 0, 0], float: [0, 0, 0, 0], grade: 0, dip: 0, tow: 0, boost: 0, front: 1, tail: 0, wet: 0, rough: 0, help: false, feel: PLAIN });
 
 /** Axles ahead of and behind the middle of the car, and half the distance between the wheels of one. */
 export const NOSE = 1.42;
 export const TAIL = 1.5;
 export const TREAD = 0.83;
 const BASE_LENGTH = NOSE + TAIL;
-/** How hard it is to turn, m²: the square of the radius the weight stands at. */
-const TURN = 1.9;
 /** The slip angle a tyre holds best at, radians. */
 const PEAK = 0.085;
 /** Furthest the front wheels turn. */
@@ -188,6 +210,8 @@ const LOCK = 0.42;
  * far round, and hits half as many walls for it. The figures behind both are in `docs/plans/2026-12-28-super-paddock-dry-handling.md`.
  */
 const FIRM = { rear: 0.13, settle: 5, grass: 0.35 };
+/** The car all of this was found with, and what every car is in the rain. */
+export const PLAIN: Readonly<Feel> = Object.freeze({ turn: 1.9, rear: FIRM.rear, settle: FIRM.settle, front: 1, power: 1, lift: 0 });
 
 /**
  * What the stability help puts in the place of that on a wet road, where there is none of it: as a share of `FIRM.settle`. Without it the
@@ -222,7 +246,9 @@ const ease = (at: number, to: number, k: number, dt: number): number => at + (to
 export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, manual: boolean, dt: number): void {
   const v = Math.max(0, b.vx);
   const speed = Math.hypot(b.vx, b.vy);
-  const { wet, mud } = f;
+  const { wet, mud, feel } = f;
+  const dry = 1 - wet;
+  const inertia = PLAIN.turn + (feel.turn - PLAIN.turn) * dry;
 
   // Steering wheel: quick to come back to straight, slower to wind on at speed.
   const back = Math.abs(input.steer) < Math.abs(b.steer) || input.steer * b.steer < 0;
@@ -244,7 +270,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const launch = v < 14 ? b.gas * (1 - v / 14) * 0.35 : 0;
   // Spinning wheels take the revs up with them.
   const goal = clamp(IDLE + (REDLINE - IDLE) * Math.max(ratio * 1.02 - 0.02 + b.spin * 0.35 * b.gas, launch), IDLE, REDLINE * 1.03);
-  b.rpm += (goal - b.rpm) * Math.min(1, dt * 22);
+  b.rpm += (goal - b.rpm) * Math.min(1, dt * REVS);
   // The engine pulls hardest near the top of a gear, so short-shifting costs.
   const pull = b.shift || ratio > 1.03 ? 0 : manual ? 0.72 + 0.28 * Math.sin(clamp(ratio, 0, 1) * 1.75) : 1;
 
@@ -265,14 +291,14 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   const shift = clamp(-b.ax * 0.0038, -0.07, 0.13);
   const lat = lateralGrip(spec, v) * load;
   const holdF = lat * ((1.03 * TAIL) / BASE_LENGTH) * gf * (1 + shift);
-  const holdR = lat * (((1.12 + FIRM.rear * firm) * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1));
+  const holdR = lat * (((1.12 + feel.rear * firm) * NOSE) / BASE_LENGTH) * gr * (1 - shift) * (1 - 0.16 * f.tail * clamp(v / 45, 0, 1)) * (1 - feel.lift * dry * (1 - b.gas) * clamp(v / 20, 0, 1));
 
   // Along the car.
   const way = clamp(b.vx / 0.6, -1, 1);
   const air = spec.drag * speed * b.vx * (1 - 0.42 * f.tow) * (1 - BOOST.air * f.boost);
-  const bite = (spec.grip * 0.8 + spec.downforce * v * v * 0.6) * load;
+  const bite = traction(spec, v) * load;
   // What the engine asks of the rear tyres against what they have to give. On the wet it has more than they can use.
-  const asked = Math.min(bite * (1 + 0.1 * wet), spec.power / Math.max(v, 6)) * b.gas * pull;
+  const asked = Math.min(bite * (1 + 0.1 * wet), powerAt(spec, v) / Math.max(v, 6)) * b.gas * pull;
   const push = asked / Math.max(0.5, bite * gr * 1.14);
   const spin = clamp((push - 0.97) / 0.7, 0, 1);
   const drive = bite * gr * 1.14 * Math.min(push, 1) * (1 - 0.22 * spin);
@@ -290,8 +316,8 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   // Across it. What a tyre spends on going or stopping it has not got for turning.
   const share = 0.56 + 0.12 * soft;
   const usedF = Math.sqrt(1 - share * Math.min(1, stopF) ** 2) * (1 - 0.55 * lockF);
-  const usedR = Math.sqrt(1 - share * Math.min(1, b.stop > 0.05 ? stopR * 0.92 : push * 0.92) ** 2) * (1 - 0.42 * Math.max(spin, lockR));
-  const peak = PEAK * (1 + 0.25 * wet + 0.7 * (1 - Math.min(1, gf)));
+  const usedR = Math.sqrt(1 - share * Math.min(1, b.stop > 0.05 ? stopR * 0.92 : push * 0.92 * (1 + (feel.power - 1) * dry)) ** 2) * (1 - 0.42 * Math.max(spin, lockR));
+  const peak = PEAK * (1 + (feel.front - 1) * dry) * (1 + 0.25 * wet + 0.7 * (1 - Math.min(1, gf)));
   const peakR = PEAK * (1 + 0.25 * wet + 0.7 * (1 - Math.min(1, gr)));
   const over = Math.max(4, Math.abs(b.vx));
   const alongF = Math.atan2(b.vy + NOSE * b.r, over);
@@ -306,10 +332,10 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
 
   const ax = drive + BOOST.shove * f.boost * b.gas * Math.min(1, gr) - air - way * (brakes + coast + boggy) - fyF * Math.sin(b.wheel) * 0.6 - G * f.grade;
   const ay = fyF + fyR;
-  let turn = (NOSE * fyF - TAIL * fyR) / TURN;
+  let turn = (NOSE * fyF - TAIL * fyR) / inertia;
   // One side in the grass drags the car that way, and brakes less there; rolling backwards, the other way round.
-  turn += (way * (mud[1] + mud[3] - mud[0] - mud[2]) * sink * 0.5 * TREAD) / TURN;
-  turn += (way * force * b.stop * clamp((g1 + g3 - g0 - g2) / 4, -0.2, 0.2) * TREAD * 0.5) / TURN;
+  turn += (way * (mud[1] + mud[3] - mud[0] - mud[2]) * sink * 0.5 * TREAD) / inertia;
+  turn += (way * force * b.stop * clamp((g1 + g3 - g0 - g2) / 4, -0.2, 0.2) * TREAD * 0.5) / inertia;
   turn += f.rough * clamp(v / 26, 0, 1.3) * (Math.sin(b.x * 0.9 + b.z * 0.35) + Math.sin(b.z * 1.23 - b.x * 0.5)) * 1.5;
   /** On grass, and most of all wet grass, there is not enough to hold to save the car from its own driver. */
   const catchable = clamp(gr * 1.6 - 0.6, 0.04, 1);
@@ -320,7 +346,7 @@ export function stepBody(b: Body, spec: CarSpec, input: DriveInput, f: Footing, 
   turn += gone * (f.help ? 95 : (42 + 40 * hands) * catchable) * clamp(v / 12, 0, 1);
   // A slide has weight in it: it comes round and settles rather than wagging.
   turn -= (b.r - ay / Math.max(8, speed)) * clamp((Math.abs(alongR) - peakR) / 0.12, 0, 1) * (f.help ? 5 : (4.5 + 0.5 * hands) * catchable);
-  turn -= (b.r - ay / Math.max(8, speed)) * (f.help ? Math.max(firm, STEADY * wet) : firm) * FIRM.settle * clamp(v / 12, 0, 1);
+  turn -= (b.r - ay / Math.max(8, speed)) * (f.help ? Math.max(firm, STEADY * wet) : firm) * (FIRM.settle + (feel.settle - FIRM.settle) * dry) * clamp(v / 12, 0, 1);
 
   const rolling = clamp(speed / 6, 0, 1);
   b.slide = ease(b.slide, clamp((Math.abs(sR) - 1.05) * 0.85, 0, 1) * rolling, 12, dt);

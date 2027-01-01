@@ -124,9 +124,14 @@ const DRIVERS: Record<string, [face: number, hair: P3]> = {
   naka: [5, BLACK], moden: [8, HAIR[5]], boutet: [2, HAIR[6]], comte: [3, HAIR[3]], cesari: [1, HAIR[3]], gachon: [9, HAIR[2]], martin: [8, HAIR[3]], morbi: [2, HAIR[1]]
 };
 
-/** A driver with the helmet off and a team cap on. The player is nobody's face, and keeps the helmet. */
-export function driverLook(d: Driver): Look | undefined {
-  const it = DRIVERS[d.id];
-  if (!it) return undefined;
-  return { face: it[0], hair: it[1], cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.94 + 0.07 * lot(d.number, 2), wide: 0.94 + 0.06 * lot(d.number, 3) };
+/** The player, who is nobody's face and whom nobody else has: neither another driver nor, since he goes with no team, anybody he stands beside for long. */
+const PLAYER_LOOK = [4, BLACK] as const;
+
+/** A driver with the helmet off and a team cap on. */
+export function driverLook(d: Driver): Look {
+  const it = DRIVERS[d.id] ?? PLAYER_LOOK;
+  // Small men and tall ones, thin and thickset, as they come.
+  return { face: it[0], hair: it[1] as P3, cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.93 + 0.13 * lot(d.number, 2), wide: 0.9 + 0.2 * lot(d.number, 3) ** 1.4 };
 }
+/** The same man with his helmet on, for the minute between his car and the podium: whoever takes it off there is whoever had it on here. */
+export const helmeted = (d: Driver, gloves: P3): Look => ({ ...driverLook(d), cap: false, gloves });

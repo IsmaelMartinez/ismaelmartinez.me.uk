@@ -30,7 +30,9 @@ const image = new URL('/og-image.png', Astro.site).href;
 <html lang={localeMeta[lang].tag}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     {/* The layout's own policy; keep the two the same. */}
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cloud.umami.is; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://cloud.umami.is https://gateway.umami.is https://raw.githubusercontent.com https://ismaelmartinezmeuk.vercel.app; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests" />
@@ -75,10 +77,13 @@ const image = new URL('/og-image.png', Astro.site).href;
   body {
     margin: 0;
     height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
     background: #0b0c0f;
   }
   #grandprix {
     width: 100vw;
+    height: 100vh;
     height: 100dvh;
   }
   noscript {

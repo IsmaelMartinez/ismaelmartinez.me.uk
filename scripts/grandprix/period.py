@@ -93,12 +93,33 @@ def green(name, head, data):
 
 
 def mark(name, head, data, kind, x, z, h):
-    """Something the circuit is known by, for `landmarks` in `gl/around.ts`; nothing else is left standing inside it."""
+    """Something the circuit is known by, for `landmarks` in `gl/landmarks.ts`; nothing else is left standing inside it."""
     head['marks'] = [m for m in head['marks'] if np.hypot(m['x'] - x, m['z'] - z) > 40] + [{'kind': kind, 'x': x, 'z': z, 'h': h}]
 
 
 def unmark(name, head, data, x, z):
     head['marks'] = [m for m in head['marks'] if np.hypot(m['x'] - x, m['z'] - z) > 40]
+
+
+def squat(name, head, data, over, tall):
+    """Nothing in town over so many metres but `tall` ones: the towers of today are not those of then, which have a line each in `gl/houses.ts`."""
+    data['buildings'] = packed([(h if h[1] <= over * 10 else [h[0], tall * 10, h[2]], q) for h, q in items(data['buildings'], 3, 1)])
+
+
+def paths(name, head, data):
+    """No scraps of path that lead from nowhere to nowhere, and one line where the map has a path along both sides of another."""
+    roads = list(items(data['roads'], 2, 1))
+    long = lambda q: np.hypot(*np.diff(q, axis=0).T).sum()
+    fine = lambda q: np.concatenate([np.linspace(a, b, max(2, int(np.hypot(*(b - a)) / 5) + 1)) for a, b in zip(q[:-1], q[1:])])
+    keep, laid = [], []
+    for h, q in sorted(roads, key=lambda r: -abs(r[0][1]) * 1e6 - long(r[1])):
+        dots = fine(q)
+        if h[1] == 30:
+            near = [e for e in laid if (np.abs(e - dots.mean(0)).max(1) < 400).any()]
+            by = away(dots, np.vstack(near)) if near else np.full(len(dots), 1e9)
+            if (by < 12).mean() > 0.8 or (long(q) < 40 and not (by[0] < 6 and by[-1] < 6)): continue
+        keep.append(id(q)); laid.append(dots)
+    data['roads'] = packed([(h, q) for h, q in roads if id(q) in keep])
 
 
 STEPS = {
@@ -107,14 +128,20 @@ STEPS = {
     # The sports palace of 1968 under its copper dome, and none of the ballpark of 2019.
     'mexico': [(gone, -1061, -281, 60), (mark, 'dome', -1061, -281, 41), (gone, 422, -171, 130, True)],
     'interlagos': [(green,)],
+    # What `gl/landmarks.ts` builds in full: the prince's palace and the museum on the Rock, and the pavilion of the fair; and its churches, here and at Imola.
+    'monaco': [(gone, -416, 644, 20), (gone, 14, 713, 12), (gone, 23, 692, 4), (gone, -208, 748, 6)],
+    'montreal': [(gone, 46, -124, 40), (gone, 992, 481, 4)],
+    # The east end of the city was three and four storeys high; the blocks of flats beside the park came after 2005.
+    'adelaide': [(squat, 45, 15)],
     # The road drops into the wooded park of the Acque Minerali and climbs out of it; and two floodlight poles of today, one of them at the rail.
-    'imola': [(forest, 2330, 2920, 95), (unmark, 859, -483), (unmark, 729, -421)],
+    'imola': [(forest, 2330, 2920, 95), (unmark, 859, -483), (unmark, 729, -421), (gone, 300, -814, 5), (gone, 632, -14, 4), (gone, -284, -1130, 5)],
 }
 
 
 def patch(name, head, data):
     data['cover'] = data['cover'].ravel().copy()
     for step, *told in STEPS.get(name, []): step(name, head, data, *told)
+    paths(name, head, data)
 
 
 def read(name):
@@ -139,7 +166,7 @@ def write(name, head, data):
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:] or STEPS:
+    for name in sys.argv[1:] or sorted(os.path.splitext(f)[0] for f in os.listdir(LAND)):
         head, data = read(name)
         before = {k: len(v) for k, v in data.items()}
         patch(name, head, data)

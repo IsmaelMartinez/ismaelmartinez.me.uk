@@ -115,7 +115,7 @@ const [STROLL, NEAR, GONE] = [1.25, 75, 45];
  * One of the player's own people leaves what he is at when the car comes down the lane, stands on the threshold for as long as
  * it is worked on, sends it off with a fist and a clap, and walks back: from where he works, round by a corner, to the last place.
  */
-export function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number][], up: number): void {
+function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number][], up: number): void {
   const { pose, act: works } = mate;
   const board = mate.look.board;
   // A curve, not a corner: feet that are down cannot turn on the spot.
@@ -197,7 +197,7 @@ export interface Pair {
 }
 const pair = (seed: number): Pair => ({ of: [null, null], free: [false, false], seed });
 /** Whose word it is, 0 or 1, and for how long he has had it; -1 while there is nothing to say. They talk for some seven seconds in thirteen, and take turns. */
-export function wordOf(p: Pair, time: number): readonly [who: number, since: number] {
+function wordOf(p: Pair, time: number): readonly [who: number, since: number] {
   const every = 12 + 3 * lot(p.seed, 71);
   const v = time + 40 * lot(p.seed, 72);
   const at = v % every;

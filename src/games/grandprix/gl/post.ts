@@ -4,6 +4,7 @@
  * light, into a multisampled half-float target; everything here is screen-space.
  */
 import * as THREE from 'three';
+import { MIRRORED } from '../layout';
 import { wakeOf } from './camera';
 import type { SkyRig } from './sky';
 
@@ -49,7 +50,10 @@ varying vec2 vUv;
 uniform sampler2D map; uniform sampler2D depth; uniform sampler2D bloom; uniform sampler2D shafts;
 uniform mat4 back; uniform float blur; uniform vec3 sunColor; uniform vec2 grade; uniform float exposure;
 uniform vec2 res; uniform float flash; uniform float rush; uniform float fade;
-uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; ${PART}
+uniform sampler2D rear; uniform vec4 glass; uniform float close; uniform sampler2D lens; uniform sampler2D soft; ${PART}
+#ifdef HEAT
+uniform vec4 heat; uniform float time; const float TAU = 6.2831853;
+#endif
 vec3 film(vec3 x) {
   // Narkowicz's fit of the ACES curve, with the shoulder eased for skies.
   x *= 0.78;
@@ -57,6 +61,12 @@ vec3 film(vec3 x) {
 }
 /** How bright it will look, near enough, while it is still light: a lamp is no more of an edge than white paint. */
 float seen(vec3 c) { float l = dot(min(c, vec3(8.0)), vec3(0.3, 0.6, 0.1)); return l / (0.5 + l); }
+/**
+ * Light is mixed along an edge as the eye will have it: added up as it is, a tenth of something bright already looks like half of it, and the
+ * softened edge still goes in steps. The one way and back again.
+ */
+vec3 level(vec2 u) { vec3 c = min(texture2D(map, held(u)).rgb, vec3(16.0)); return c / (0.25 + max(c.r, max(c.g, c.b))); }
+vec3 unlevel(vec3 c) { return c * 0.25 / max(1.0 - max(c.r, max(c.g, c.b)), 0.01); }
 /**
  * The steps taken off an edge (after Lottes' FXAA): where the four corners of a pixel differ, it is read again along the way the edge runs.
  * What moves needs none of it, for the smear along an edge does the same. It costs no pass and no memory.
@@ -69,14 +79,28 @@ vec3 eased(vec2 u, vec3 mid) {
   if (hi - lo < max(0.012, hi * 0.08)) return mid;
   vec2 way = vec2(c + d - a - b, a + c - b - d);
   way = clamp(way / (min(abs(way.x), abs(way.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * o;
-  vec3 near = 0.5 * (texture2D(map, held(u - way / 6.0)).rgb + texture2D(map, held(u + way / 6.0)).rgb);
-  vec3 wide = near * 0.5 + 0.25 * (texture2D(map, held(u - way * 0.5)).rgb + texture2D(map, held(u + way * 0.5)).rgb);
+  vec3 near = 0.5 * (level(u - way / 6.0) + level(u + way / 6.0));
+  vec3 wide = near * 0.5 + 0.25 * (level(u - way * 0.5) + level(u + way * 0.5));
+  near = unlevel(near); wide = unlevel(wide);
   // Reaching past the end of the edge would bring in something else.
   float l = seen(wide);
   return l < lo || l > hi ? near : wide;
 }
 void main() {
   vec2 uv = vUv;
+#ifdef HEAT
+  // The air over an engine that stands and runs: what is behind it wavers, by a pixel or two and no more, or every bright edge in it comes apart. Slow, smooth waves that go up.
+  if (heat.w > 0.0) {
+    vec2 h = (uv - heat.xy) * vec2(res.x / res.y, 1.0) / heat.z;
+    float much = (1.0 - smoothstep(0.25, 1.0, length(vec2(h.x, h.y * 0.62 - 0.25)))) * smoothstep(-0.12, 0.3, h.y);
+    if (much > 0.0 && texture2D(depth, held(uv)).r > heat.w) {
+      float up = h.y * 2.6 - time * 0.9;
+      vec2 off = vec2(sin(TAU * up + h.x * 7.0) + 0.6 * sin(TAU * up * 1.7 - h.x * 11.0 + 2.0), 0.5 * sin(TAU * (up * 0.8 + h.x * 1.3))) * vec2(res.y / res.x, 1.0) * 0.0013 * much;
+      // Never the car itself, drawn into the air beside it.
+      if (texture2D(depth, held(uv + off)).r > heat.w) uv += off;
+    }
+  }
+#endif
   // Even all over and never the same beside itself, and it needs no more of a number than a phone has.
   float stir = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec4 here = texture2D(map, held(uv));
@@ -108,13 +132,10 @@ void main() {
     // Laid over the picture and not bent out of it, or the edge of a drop drags half the view through a pixel and lights up like a soap bubble.
     vec4 bead = texture2D(lens, uv);
     vec2 into = uv + bead.xy / max(bead.w, 0.004) * vec2(res.y / res.x, 1.0);
-    vec2 a = clamp(dFdx(into), -0.02, 0.02), b = clamp(dFdy(into), -0.02, 0.02);
-    if (bead.w > 0.004) {
-      // A whole view in a few pixels: read across all that each of them covers, or it sparkles.
-      vec3 sum = vec3(0.0);
-      for (int i = 0; i < 16; i++) sum += min(texture2D(map, held(clamp(into + a * (float(i % 4) - 1.5) * 0.3 + b * (float(i / 4) - 1.5) * 0.3, 0.002, 0.998))).rgb, vec3(4.0));
-      col = mix(col, sum / 16.0 * (1.0 - bead.z / bead.w), min(bead.w, 1.0));
-    }
+    // A whole view in a few pixels: out of a small, soft copy of it, or the trunks and crowns of a dark wood come out as black splinters.
+    vec2 a = clamp(dFdx(into), -0.02, 0.02) * 2.0, b = clamp(dFdy(into), -0.02, 0.02) * 2.0;
+    vec3 view = min(textureGrad(soft, clamp(into, 0.01, 0.99), a, b).rgb, vec3(4.0));
+    col = mix(col, view * (1.0 - bead.z / max(bead.w, 0.004)), min(bead.w, 1.0) * step(0.004, bead.w));
   }
 #endif
   vec2 q = uv - 0.5;
@@ -130,7 +151,8 @@ void main() {
     float away = length(max(abs(m) - b + r, 0.0)) - r;
     behind = (1.0 - smoothstep(-0.7, 0.7, away));
     edge = (1.0 - smoothstep(b.y * 0.12 - 0.8, b.y * 0.12 + 0.8, away)) * (1.0 - behind);
-    col = mix(col, texture2D(rear, vec2(0.5) + m / b * 0.5).rgb * 1.05, behind) * (1.0 - 0.94 * edge);
+    vec2 p = m / b;
+    col = mix(col, texture2D(rear, ${MIRRORED}).rgb * 1.05, behind) * (1.0 - 0.94 * edge);
   }
   col *= exposure * (1.0 + flash);
   col = film(col);
@@ -194,7 +216,7 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
   mesh.frustumCulled = false;
   const scene = new THREE.Scene();
   scene.add(mesh);
-  interface Drop { x: number; y: number; r: number; age: number; last: number; seed: number; hold: number; speed: number; way: [number, number] }
+  interface Drop { x: number; y: number; r: number; age: number; last: number; seed: number; hold: number; speed: number; wayX: number; wayY: number }
   let drops: Drop[] = [];
   let due = 0;
   let sat = false;
@@ -207,7 +229,7 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
     if (Math.abs(x - 0.5) < 0.17 && y > 0.34 && y < 0.72) fat = false;
     return {
       x, y, r: fat ? 0.009 + Math.random() ** 2 * 0.013 : 0.0022 + Math.random() * 0.0042,
-      age: 0, last: fat ? 2 + Math.random() * 3 : 1 + Math.random() * 2.4, seed: Math.random() * 40, hold: Math.random() * 0.7, speed: 0, way: [0, -1]
+      age: 0, last: fat ? 2 + Math.random() * 3 : 1 + Math.random() * 2.4, seed: Math.random() * 40, hold: Math.random() * 0.7, speed: 0, wayX: 0, wayY: -1
     };
   };
   return {
@@ -228,31 +250,35 @@ function createDrops(): { mesh: THREE.Scene; step(dt: number, rush: number, aspe
         fresh = false;
       }
       for (due += dt * rate; due > 1; due--) if (drops.length < BEADS) drops.push(land(seated, wake));
-      const [mx, my] = [0.5, seated ? 0.3 : 0.44];
+      // Some dozens of them in every frame, so nothing is made for one here, and those that are left close up.
+      const my = seated ? 0.3 : 0.44;
       let n = 0;
-      drops = drops.filter(d => {
+      for (let q = 0; q < drops.length; q++) {
+        const d = drops[q];
         d.age += dt;
         // Under the hand, or where it has been.
-        if (wiped && (wiped > 0 ? 1 - d.x < wiped : d.x < -wiped)) return false;
-        const [ox, oy] = [(d.x - mx) * aspect, d.y - my];
+        if (wiped && (wiped > 0 ? 1 - d.x < wiped : d.x < -wiped)) continue;
+        const ox = (d.x - 0.5) * aspect, oy = d.y - my;
         const off = Math.hypot(ox, oy) || 1e-3;
         // The wind has to get hold of it first, and a fat one goes sooner. Standing still, the fat ones creep down.
         const blow = clamp01((d.age - d.hold) * 3) * Math.max(0, rush - 0.12) ** 1.5 * (0.35 + off) * (0.4 + d.r * 70);
         const sag = d.r > 0.014 ? 0.03 * (1 - Math.min(1, rush * 4)) * clamp01(d.age - 1) : 0;
         d.speed += (blow + sag - d.speed) * Math.min(1, dt * 6);
-        const [wx, wy] = [(ox / off) * blow, (oy / off) * blow - sag];
+        const wx = (ox / off) * blow, wy = (oy / off) * blow - sag;
         const w = Math.hypot(wx, wy);
-        if (w > 1e-4) d.way = [wx / w, wy / w];
-        d.x += (d.way[0] * d.speed * dt) / aspect;
-        d.y += d.way[1] * d.speed * dt;
+        if (w > 1e-4) {
+          d.wayX = wx / w;
+          d.wayY = wy / w;
+        }
+        d.x += (d.wayX * d.speed * dt) / aspect;
+        d.y += d.wayY * d.speed * dt;
         d.r *= Math.exp(-dt * d.speed * 1.3);
-        const k = clamp01(d.age * 14) * clamp01((d.last - d.age) * 2.5);
-        if (d.age > d.last || d.r < 0.0012 || d.x < -0.1 || d.x > 1.1 || d.y > 1.1 || d.y < (seated ? 0.6 : -0.1)) return false;
-        spot.array.set([d.x, d.y, ...d.way], n * 4);
-        form.array.set([d.r, Math.min(7, d.speed * 9), d.seed, k], n * 4);
-        n++;
-        return true;
-      });
+        if (d.age > d.last || d.r < 0.0012 || d.x < -0.1 || d.x > 1.1 || d.y > 1.1 || d.y < (seated ? 0.6 : -0.1)) continue;
+        spot.setXYZW(n, d.x, d.y, d.wayX, d.wayY);
+        form.setXYZW(n, d.r, Math.min(7, d.speed * 9), d.seed, clamp01(d.age * 14) * clamp01((d.last - d.age) * 2.5));
+        drops[n++] = d;
+      }
+      drops.length = n;
       g.instanceCount = n;
       look.uniforms.aspect.value = aspect;
       spot.needsUpdate = form.needsUpdate = true;
@@ -275,7 +301,9 @@ export interface Post {
   size(w: number, h: number): void;
   /** Draws the scene at this share of the size from the next frame on. Costs nothing: the targets stay as they are. */
   share(scale: number): void;
-  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null }): void;
+  /** Smooths with this many samples from the next frame on. The old target is let go of, so it is for a change of place and not for a race. */
+  smooth(samples: number): void;
+  render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, o: { time: number; dt: number; rush: number; flash: number; fade: number; blur: number; /** Under a roof: no rain on the lens, whatever it was compiled for. */ dry?: boolean; seated?: boolean; /** How much of the visor the hand has been over, from the right, or less than nought from the left. */ wiped?: number; glass?: THREE.Vector4 | null; /** Where hot air stands on the screen, how far it reaches in heights of it, and what is behind it by depth. */ heat?: THREE.Vector4 | null }): void;
   /** Before `size`, which makes what only the rain needs. */
   sky(sky: SkyRig, wet: boolean): void;
   /** Forget the last frame, after a cut. */
@@ -306,8 +334,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     map: { value: target.texture }, depth: { value: target.depthTexture }, bloom: { value: chain[0].texture }, shafts: { value: shaftTarget.texture },
     back: { value: new THREE.Matrix4() }, blur: { value: 1 }, sunColor: { value: new THREE.Color() }, grade: { value: new THREE.Vector2(1, 0) },
     exposure: { value: 1 }, res: { value: new THREE.Vector2(1, 1) }, flash: { value: 0 }, rush: { value: 0 }, fade: { value: 1 },
-    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, part, rim
-  }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}) } });
+    rear: { value: rear }, glass: { value: new THREE.Vector4() }, close: { value: 0.1 }, lens: { value: null }, soft: { value: null }, heat: { value: new THREE.Vector4() }, time: { value: 0 }, part, rim
+  }, { defines: { ...(lite ? { LOOKS: '8.0', GAP: '2.0', STIR: '0.35', FILL: '1.0', BLOOM: '0.14' } : { LOOKS: '14.0', GAP: '2.0', STIR: '0.8', FILL: '1.6', BLOOM: '0.085' }), ...(fancy ? { SHAFTS: '' } : {}), ...(lite ? {} : { HEAT: '' }) } });
   let rainy = false;
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -325,12 +353,35 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
     renderer.autoClear = true;
   };
 
+  /** One size smaller, or two with `far` 2. `bright`: only what is bright enough to bloom. */
+  const halve = (from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, far: number, bright: boolean): void => {
+    down.uniforms.map.value = from.texture;
+    down.uniforms.part = from === target ? part : whole;
+    down.uniforms.rim = from === target ? rim : open;
+    down.uniforms.px.value.set(far / (from.width * down.uniforms.part.value.x), far / (from.height * down.uniforms.part.value.y));
+    down.uniforms.first.value = bright ? 1 : 0;
+    draw(down, to);
+  };
+
   const drops = createDrops();
   const lens = half(false);
   last.uniforms.lens.value = lens.texture;
+  /** The picture at a quarter and all the way down from there, for what is seen in a drop: only in the rain. */
+  const soft = new THREE.WebGLRenderTarget(4, 4, { ...LIGHT, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  last.uniforms.soft.value = soft.texture;
   const none = new THREE.Color(0, 0, 0);
   const held = new THREE.Color();
   const from = new THREE.Vector3();
+  /** Whether the lens has been wiped for a picture under a roof. */
+  let wiped = false;
+  const overLens = (work: () => void): void => {
+    const alpha = renderer.getClearAlpha();
+    renderer.getClearColor(held);
+    renderer.setClearColor(none, 0);
+    renderer.setRenderTarget(lens);
+    work();
+    renderer.setClearColor(held, alpha);
+  };
   let wind = 0;
   const was = new THREE.Matrix4();
   const now = new THREE.Matrix4();
@@ -354,6 +405,11 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       scale = s;
       lay();
     },
+    smooth(n) {
+      if (target.samples === n) return;
+      target.samples = n;
+      target.dispose();
+    },
     size(w, h) {
       target.setSize(w, h);
       lay();
@@ -361,9 +417,11 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaftTarget.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2));
       const rain = rainy;
       lens.setSize(rain ? Math.max(2, w >> 1) : 2, rain ? Math.max(2, h >> 1) : 2);
+      soft.setSize(rain ? Math.max(2, w >> 2) : 2, rain ? Math.max(2, h >> 2) : 2);
       last.uniforms.res.value.set(w, h);
       shaft.uniforms.aspect.value = w / h;
       fresh = true;
+      wiped = false;
     },
     sky(s, wet) {
       sun.copy(s.sun);
@@ -398,17 +456,8 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       // The shutter is open for the same time whatever the frame rate.
       last.uniforms.blur.value = o.dt > 0 ? Math.min(1.6, (1 / 60 / Math.max(o.dt, 1 / 240)) * 0.5) * o.blur : 0;
 
-      chain.forEach((c, k) => {
-        const from = k ? chain[k - 1] : target;
-        down.uniforms.map.value = from.texture;
-        down.uniforms.part = k ? whole : part;
-        down.uniforms.rim = k ? open : rim;
-        // Four to one at the first step where it begins at a quarter, so it looks twice as far.
-        const far = k ? 1 : FIRST;
-        down.uniforms.px.value.set(far / (from.width * down.uniforms.part.value.x), far / (from.height * down.uniforms.part.value.y));
-        down.uniforms.first.value = k ? 0 : 1;
-        draw(down, c);
-      });
+      // Four to one at the first step where it begins at a quarter, so it looks twice as far.
+      chain.forEach((c, k) => halve(k ? chain[k - 1] : target, c, k ? 1 : FIRST, !k));
       for (let k = LEVELS - 1; k > 0; k--) {
         up.uniforms.map.value = chain[k].texture;
         up.uniforms.px.value.set(1 / chain[k].width, 1 / chain[k].height);
@@ -421,14 +470,17 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       shaft.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
       if (fancy) draw(shaft, shaftTarget);
 
-      if (rainy) {
+      if (rainy && o.dry) {
+        if (!wiped) {
+          drops.clear();
+          overLens(() => renderer.clear());
+        }
+        wiped = true;
+      } else if (rainy) {
+        wiped = false;
         drops.step(Math.min(o.dt, 0.1), wind, last.uniforms.res.value.x / last.uniforms.res.value.y, Boolean(o.seated), o.seated ? o.wiped ?? 0 : 0, wakeOf(camera));
-        const alpha = renderer.getClearAlpha();
-        renderer.getClearColor(held);
-        renderer.setClearColor(none, 0);
-        renderer.setRenderTarget(lens);
-        renderer.render(drops.mesh, flat);
-        renderer.setClearColor(held, alpha);
+        overLens(() => renderer.render(drops.mesh, flat));
+        halve(target, soft, 2, false);
       }
       last.uniforms.rush.value = o.rush;
       last.uniforms.flash.value = o.flash;
@@ -436,11 +488,14 @@ export function createPost(renderer: THREE.WebGLRenderer, samples: number, fancy
       last.uniforms.close.value = camera.near;
       if (o.glass) last.uniforms.glass.value.copy(o.glass);
       else last.uniforms.glass.value.set(0, 0, 0, 0);
+      if (o.heat) last.uniforms.heat.value.copy(o.heat);
+      else last.uniforms.heat.value.set(0, 0, 0, 0);
+      last.uniforms.time.value = o.time % 1000;
       draw(last, null);
     },
     dispose() {
       target.depthTexture?.dispose();
-      for (const t of [target, shaftTarget, lens, ...chain]) t.dispose();
+      for (const t of [target, shaftTarget, lens, soft, ...chain]) t.dispose();
       for (const m of [down, up, shaft, last]) m.dispose();
       tri.dispose();
       drops.dispose();

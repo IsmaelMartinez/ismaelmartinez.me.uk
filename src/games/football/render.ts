@@ -42,6 +42,7 @@ import {
   type View,
   attackDir,
   attackGoalY,
+  carryLead,
   stepCamera,
   type Camera,
   type Side
@@ -86,7 +87,7 @@ import {
   type Team
 } from './teams';
 import type { MatchState, PlayerState } from './match';
-import { SHOOT_RANGE, VOLLEY_Z, canAirStrike, scorerList, throwTarget } from './match';
+import { GOAL_PAUSE, SHOOT_RANGE, VOLLEY_Z, canAirStrike, passTarget, scorerList, shotPower, throwTarget } from './match';
 import { partyFocus, revellerAt } from './party';
 import { pickedMarker } from './setpieces';
 import { DIVE_WINDOW, SHOOTOUT_ZONES, type ShootoutState } from './shootout';
@@ -473,6 +474,12 @@ function frame(
   fill(ctx, x + w - t, y, t, h, colour);
 }
 
+/** Seconds the word stands over a goal. */
+const GOAL_WORD = 1.6;
+
+/** Who the stick and the buttons belong to: the man under it, or the keeper while he has the ball. */
+const underStick = (m: MatchState): number => (m.owner?.side === 0 && m.owner.idx === 0 ? 0 : m.controlled);
+
 /** Seconds of flicker at the end of a floater's life, in place of a fade. */
 const FLOATER_FLICKER = 0.3;
 
@@ -729,6 +736,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
   let radar = RADAR;
   /** What `cameraFor` steps; `camera` is this plus the lean over the edges. */
   const follow: Camera = { x: 0, y: 0 };
+  /** What the run of whoever is on the ball adds to it. */
+  let carried = { x: 0, y: 0 };
   const camera: Camera = { x: 0, y: 0 };
   /** The same before it is rounded to the pixel. */
   const exact: Camera = { x: 0, y: 0 };
@@ -828,7 +837,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
       case 'kickoff':
         return text.kickoff;
       case 'goal':
-        return text.goal;
+        // Then it gets out of the way of the celebration.
+        return m.phaseTimer > GOAL_PAUSE - GOAL_WORD ? text.goal : null;
       case 'halfTime':
         return text.halfTime;
       case 'over':
@@ -1162,19 +1172,41 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
 
   /** The ring on the turf round the man under the stick. */
   function drawRing(m: MatchState, cue: ACue): void {
-    const p = m.players[0][m.controlled];
-    const a = actors[0][m.controlled];
+    const idx = underStick(m);
+    const p = m.players[0][idx];
+    const a = actors[0][idx];
     if (!p) return;
     const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const ring = sprites.ring(cue);
-    ctx.drawImage(ring, sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2));
+    const at = [sx - Math.floor(ring.width / 2), sy - Math.floor(ring.height / 2)] as const;
+    ctx.drawImage(ring, ...at);
+    // How hard it would be hit if A were let go now.
+    if (m.charging) ctx.drawImage(sprites.charge((shotPower(m.charge, m.ease) - 0.35) / 0.65), ...at);
+  }
+
+  /** Dots round the man C would find, or a mark on the edge of the picture on his side of it. */
+  function drawPassTarget(m: MatchState, foot: number): void {
+    if (m.restart || m.phase !== 'play') return;
+    const idx = passTarget(m, 0);
+    if (idx < 0) return;
+    const mate = m.players[0][idx];
+    const a = actors[0][idx];
+    const [sx, sy] = onScreen(mate.x + a.asideX, mate.y + a.asideY, a.v > 25);
+    if (sx > 6 && sx < shown.w - 6 && sy > 3 && sy < foot - 3) {
+      ctx.drawImage(sprites.dots, sx - Math.floor(sprites.dots.width / 2), sy - Math.floor(sprites.dots.height / 2));
+      return;
+    }
+    const ex = Math.round(clamp(sx, 5, shown.w - 6));
+    const ey = Math.round(clamp(sy, 5, foot - 6));
+    for (let i = -3; i <= 3; i++) fill(ctx, ex - (3 - Math.abs(i)), ey + i, 7 - 2 * Math.abs(i), 1, PALETTE.white);
   }
 
   /** And the pointer over his head, last of all, for when he is in a crowd. */
   function drawPointer(m: MatchState, cue: ACue): void {
     if (m.phase === 'goal' || m.phase === 'over') return;
-    const p = m.players[0][m.controlled];
-    const a = actors[0][m.controlled];
+    const idx = underStick(m);
+    const p = m.players[0][idx];
+    const a = actors[0][idx];
     const [sx, sy] = onScreen(p.x + a.asideX, p.y + a.asideY, a.v > 25);
     const mark = sprites.pointer(cue);
     // It drops onto a man just switched to and rides a little high until the
@@ -1402,7 +1434,9 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     // pitch.ts owns the camera maths; the renderer only owns the state it
     // scrolls, and rounds it to whole framebuffer pixels when it draws.
     const lead = m.phase === 'goal' && !calm ? partyFocus(m, goalClock) : null;
-    const cam = stepCamera(follow, lead ? { x: lead.x, y: lead.y, vx: 0, vy: 0 } : m.ball, view.dt, shown);
+    const runner = m.owner && !m.restart && m.phase === 'play' ? m.players[m.owner.side][m.owner.idx] : null;
+    carried = carryLead(carried, runner ? runner.fx * runner.speed : 0, runner ? runner.fy * runner.speed : 0, view.dt);
+    const cam = stepCamera(follow, lead ? { x: lead.x, y: lead.y, vx: 0, vy: 0 } : m.owner ? { x: m.ball.x, y: m.ball.y, vx: carried.x, vy: carried.y } : m.ball, view.dt, shown);
     follow.x = cam.x;
     follow.y = cam.y;
     placeCamera();
@@ -1461,6 +1495,8 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     layer = 'both';
     drawBall(m, true);
     if (m.phase !== 'goal') drawRing(m, cue);
+    // Clear of the words for the buttons.
+    drawPassTarget(m, view.prompts ? shown.h - 18 : shown.h);
     if (net === 'top') drawBall(m);
     drawGoal(ctx, camera, shown, true, net === 'top' ? bulge : null);
 
@@ -2579,6 +2615,7 @@ export function createRenderer(options: RendererOptions = {}): Renderer {
     view: shown,
     setTall,
     resetCamera(m) {
+      carried = { x: 0, y: 0 };
       follow.x = Math.round(clamp(m.ball.x - shown.w / 2, CAMERA_MIN_X, cameraMax(shown).x));
       follow.y = Math.round(clamp(m.ball.y - shown.h / 2, CAMERA_MIN_Y, cameraMax(shown).y));
       placeCamera();

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { createRig, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
+import { attend, createRig, OPENING, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
 import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
@@ -9,18 +9,21 @@ import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/
 import { knocks } from '../../src/games/grandprix/pitsound';
 import { TEAMS } from '../../src/games/grandprix/teams';
 import { lineDriver } from './grandprix-policies';
-import { buildTrack } from '../../src/games/grandprix/track';
+import { buildTrack, DS, gapTo, groundY } from '../../src/games/grandprix/track';
+import { canOf, FROM, rideHome, seesAlong, takeAt, wayHome, type Beat } from '../../src/games/grandprix/home';
 import { createSession, HOME, lateFor, MARKS, putOnTrack, tickSession, type PitStop, type Racer } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
-import type { CircuitId } from '../../src/games/grandprix/circuits';
+import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
 
 const DT = 1 / 60;
 const NO = { steer: 0, throttle: 0, brake: 0, boost: false };
-const field = (id: CircuitId, demo: boolean, alone = false) => createSession(buildTrack(id), { mode: 'race', laps: 99, entries: entriesOf(newCareer()).filter(e => e.player || !alone), difficulty: 'rookie', seed: 3, demo });
+const field = (id: CircuitId, demo: boolean, alone = false, seed = 3) => createSession(buildTrack(id), { mode: 'race', laps: 99, entries: entriesOf(newCareer()).filter(e => e.player || !alone), difficulty: 'rookie', seed, demo });
+
+const gapOf = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 describe('the director', () => {
-  it.each(['monza', 'monaco', 'suzuka'] as const)('holds its shots at %s, and only jumps when it says so', id => {
-    const s = field(id, true);
+  it.each([['monza', 3], ['monaco', 3], ['monaco', 4001], ['monaco', 8007], ['suzuka', 3]] as const)('holds its shots at %s (%i), and only jumps when it says so', (id, seed) => {
+    const s = field(id, true, false, seed);
     s.phase = 'live';
     const rig = createRig();
     const me = s.cars[s.player];
@@ -46,6 +49,27 @@ describe('the director', () => {
     expect(shortest).toBeGreaterThan(1);
   });
 
+  it('sees down a straight and not round a corner', () => {
+    const s = field('monza', true, true);
+    const me = s.cars[s.player];
+    const { track } = s;
+    putOnTrack(track, me, 20, 0);
+    for (const d of [-8, 0, 8]) expect(seesAlong(track, 150, d, me)).toBe(true);
+    // The tightest corner there is, from well before it to well after.
+    let i = 0;
+    track.k.forEach((k, n) => Math.abs(k) > Math.abs(track.k[i]) && (i = n));
+    putOnTrack(track, me, (i * DS - 80 + track.length) % track.length, 0);
+    expect(seesAlong(track, (i * DS + 120) % track.length, 0, me)).toBe(false);
+    // To the right is to the right: a line laid just outside the wall on either side is told from one just inside.
+    for (const side of [-1, 1]) {
+      putOnTrack(track, me, 20, 0);
+      const wall = side < 0 ? track.wallL : track.wallR;
+      const least = Math.min(...Array.from({ length: Math.floor(130 / DS) }, (_, n) => wall[Math.floor(20 / DS) + n]));
+      expect(seesAlong(track, 150, side * (least - 1), me)).toBe(true);
+      expect(seesAlong(track, 150, side * (least + 60), me)).toBe(false);
+    }
+  });
+
   it('salutes a winner in one shot', () => {
     const s = field('monza', true);
     s.phase = 'live';
@@ -60,7 +84,167 @@ describe('the director', () => {
     expect(cuts).toBe(1);
   });
 
-  it.each(['monaco', 'monza'] as const)('opens a race at %s with one cut, clear of every car, and lands on the driving view', id => {
+  it.each(['monaco', 'monza', 'suzuka', 'montreal', 'spa'] as const)('goes home with them at %s in the pictures of the plan, with the head and the raised hands in all that are of the driver', id => {
+    const t = buildTrack(id);
+    // Somebody to look at on either side of the road, and a post every so often.
+    const seats = new Float32Array(Array.from({ length: 60 }, (_, k) => k).flatMap(k => {
+      const i = Math.round((60 + k * 12) / DS);
+      const side = k % 20 < 10 ? 1 : -1;
+      return [t.x[i] - t.tz[i] * side * 24, t.z[i] + t.tx[i] * side * 24, 7];
+    }));
+    const posts = Array.from({ length: 12 }, (_, k) => ({ i: Math.round((40 + k * 55) / DS), side: (k % 2 ? 1 : -1) as 1 | -1 }));
+    const all = new Set<string>();
+    for (const aspect of [16 / 9, 390 / 844]) for (let race = 0; race < 12; race++) {
+      const s = field(id, true, true);
+      const me = s.cars[s.player];
+      s.phase = 'live';
+      putOnTrack(t, me, 1, 0);
+      me.vx = 72;
+      me.finished = s.time = 90;
+      s.home = { mate: -1, side: 1, weave: race % 3 === 0 };
+      const { plan, sights, lasts } = rideHome(t, me, race % 3 ? 2 : 3, race * 7919 + 5, race, seats, posts, [...all]);
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      const [was, now] = [new THREE.Vector3(), new THREE.Vector3()];
+      const cuts: number[] = [];
+      for (let u = FROM; u < lasts; u += DT) {
+        const from = now.set(me.x, me.y, me.z).clone();
+        tickSession(s, NO, DT);
+        was.copy(rig.camera.position);
+        const as = plan[takeAt(plan, u)].as;
+        const still = as === 'wall' || as === 'stand' || as === 'post';
+        if (rig.salute(t, me, u, DT, plan, sights[takeAt(plan, u)])) {
+          rig.snap();
+          cuts.push(u);
+          all.add(as);
+        } else {
+          const moved = still ? was : was.sub(from).add(now.set(me.x, me.y, me.z));
+          expect(rig.camera.position.distanceTo(moved), `${as} at ${u.toFixed(2)}`).toBeLessThan(as === 'air' || as === 'afar' ? 0.8 : 0.25);
+        }
+        if (as === 'wall') continue;
+        const { camera } = rig;
+        camera.updateProjectionMatrix();
+        camera.updateMatrixWorld();
+        const where = `${id} ${race} ${aspect.toFixed(2)} ${as} at ${u.toFixed(2)}`;
+        const [dx, dz] = [camera.position.x - me.x, camera.position.z - me.z];
+        const [ahead, right] = [dx * Math.cos(me.a) + dz * Math.sin(me.a), dz * Math.cos(me.a) - dx * Math.sin(me.a)];
+        // Clear of the car, and of the walls.
+        expect(Math.abs(right) < 1.1 && Math.abs(ahead) < 2.9 && camera.position.y - me.y < 0.9, where).toBe(false);
+        if (!still && as !== 'afar') {
+          const out = -(dx * t.tz[me.place.i]) + dz * t.tx[me.place.i] + me.place.d;
+          if (as !== 'air') expect(out, where).toBeGreaterThan(-t.wallL[me.place.i] + 0.3);
+          if (as !== 'air') expect(out, where).toBeLessThan(t.wallR[me.place.i] - 0.3);
+          // Nor from so far behind that the wing is before his head.
+          expect(Math.atan2(Math.abs(right), ahead), where).toBeLessThan(2.45);
+        }
+        // The helmet, and as high as either glove goes.
+        if (u - cuts[cuts.length - 1] < 0.6) continue;
+        for (const [x, y, z] of [[-0.09, 0.74, 0], [0.07, 1.18, 0.27], [0.07, 1.18, -0.27]]) {
+          const p = new THREE.Vector3(me.x + x * Math.cos(me.a) - z * Math.sin(me.a), me.y + y, me.z + x * Math.sin(me.a) + z * Math.cos(me.a)).project(camera);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${where}: ${[x, y, z]}`).toBeLessThan(1);
+          expect(p.z, where).toBeLessThan(1);
+        }
+      }
+      expect(cuts).toHaveLength(plan.length);
+    }
+    expect(all.size).toBeGreaterThan(7);
+  });
+
+  it('films them before a stand only from where no wall is between, and is with them at the end of it and not a long way on', () => {
+    const wrong: string[] = [];
+    let shown = 0;
+    for (const id of SEASON) {
+      const t = buildTrack(id);
+      for (const people of [-1, 1] as const) for (const [at, to] of [[3.8, 6], [8, 10]] as const) {
+        const s = field(id, true, true);
+        const me = s.cars[s.player];
+        s.phase = 'live';
+        putOnTrack(t, me, 1, 0);
+        me.vx = 72;
+        me.finished = s.time = 90;
+        s.home = { mate: -1, side: 1, weave: false };
+        const way = wayHome(t, me.place.s, me.vx, me.profile);
+        const seats = new Float32Array(Array.from({ length: 60 }, (_, k) => Math.round((20 + k * 12) / DS) % t.n).flatMap(i => [t.x[i] - t.tz[i] * people * 24, t.z[i] + t.tx[i] * people * 24, 7]));
+        if (!canOf(t, way, seats, [])('stand', at, to)) continue;
+        shown++;
+        const rig = createRig();
+        rig.camera.aspect = 16 / 9;
+        const on = gapTo(way.at[Math.round(at * 10)].s, way.at[Math.round(to * 10)].s, t.length);
+        const plan: Beat[] = [{ at: FROM, as: 'wall' }, { at, as: 'stand' }];
+        let [hid, least] = [0, 99];
+        let stands: number | undefined;
+        for (let u = FROM; u < to; u += DT) {
+          tickSession(s, NO, DT);
+          rig.salute(t, me, u, DT, plan, { stand: people, on });
+          if (u < at + 0.1) continue;
+          const { x, z } = rig.camera.position;
+          stands ??= Array.from({ length: 400 }, (_, k) => (me.place.i + k) % t.n).sort((a, b) => Math.hypot(t.x[a] - x, t.z[a] - z) - Math.hypot(t.x[b] - x, t.z[b] - z))[0];
+          const d = (z - t.z[stands]) * t.tx[stands] - (x - t.x[stands]) * t.tz[stands];
+          const off = gapTo(me.place.s, stands * DS, t.length);
+          if (off > 6 && !seesAlong(t, stands * DS, d, me)) hid += DT;
+          least = Math.min(least, Math.abs(off));
+        }
+        if (hid > 0.3 || least > 18) wrong.push(`${id} ${people} ${at}: behind the wall for ${hid.toFixed(1)} s, never nearer than ${least.toFixed(0)} m off along the road`);
+      }
+    }
+    expect(shown).toBeGreaterThan(25);
+    expect(wrong).toEqual([]);
+  });
+
+  it('looks at a winner from far up a straight, and only with nobody between them and a road without a bend', () => {
+    const far = (id: CircuitId, at: number, ahead: boolean, aspect: number): number => {
+      const s = field(id, true, !ahead);
+      const me = s.cars[s.player];
+      s.phase = 'live';
+      if (ahead) s.cars.forEach((c, k) => c !== me && putOnTrack(s.track, c, at + 900 + k * 30, 0));
+      putOnTrack(s.track, me, at, 1);
+      if (ahead) putOnTrack(s.track, s.cars[s.player ? 0 : 1], at + 14, 0);
+      me.vx = 45;
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      attend(rig.camera, s.cars);
+      rig.salute(s.track, me, 0, DT, [{ at: 0, as: 'afar' }]);
+      const off = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
+      const was = off;
+      for (let f = 1; f < 180 && off > 20; f++) {
+        tickSession(s, NO, DT);
+        expect(rig.salute(s.track, me, f * DT, DT, [{ at: 0, as: 'afar' }])).toBe(false);
+        const now = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
+        expect(Math.abs(now - was)).toBeLessThan(3.5);
+        rig.camera.updateProjectionMatrix();
+        rig.camera.updateMatrixWorld();
+        for (const [y, z] of [[0.74, 0], [1.18, 0.27], [1.18, -0.27], [0.3, 1.05], [0.3, -1.05]]) {
+          const p = new THREE.Vector3(me.x - z * Math.sin(me.a), me.y + y, me.z + z * Math.cos(me.a)).project(rig.camera);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(0.97);
+        }
+      }
+      return off;
+    };
+    for (const aspect of [16 / 9, 390 / 844]) {
+      expect(far('monza', 200, false, aspect)).toBeGreaterThan(24);
+      expect(far('monza', 200, true, aspect)).toBeLessThan(6);
+      expect(far('monaco', 130, false, aspect)).toBeLessThan(6);
+    }
+  });
+
+  it('salutes them from the side on which nobody drives into the picture', () => {
+    for (const hand of [1, -1]) {
+      const s = field('monza', true);
+      const [me, other] = [s.cars[s.player], s.cars[s.player ? 0 : 1]];
+      s.cars.forEach((c, k) => putOnTrack(s.track, c, 2000 + k * 30, 0));
+      putOnTrack(s.track, me, 400, 0.2 * hand);
+      // A little ahead, and on the side with more road.
+      putOnTrack(s.track, other, 407, -2.6 * hand);
+      me.vx = other.vx = 30;
+      const rig = createRig();
+      attend(rig.camera, s.cars);
+      rig.salute(s.track, me, 0, DT);
+      const [dx, dz] = [rig.camera.position.x - me.x, rig.camera.position.z - me.z];
+      expect((dz * Math.cos(me.a) - dx * Math.sin(me.a)) * hand).toBeGreaterThan(1);
+    }
+  });
+
+  it.each(['monaco', 'monza'] as const)('opens a race at %s with four pictures, clear of every car, and lands on the driving view', id => {
     const s = field(id, false);
     const rig = createRig();
     const me = s.cars[s.player];
@@ -80,10 +264,64 @@ describe('the director', () => {
         expect(along < 2.6 && beside < 1.15).toBe(false);
       }
     }
-    expect(cuts).toBe(2);
+    expect(cuts).toBe(4);
     was.copy(rig.camera.position);
     rig.follow(s.track, me, DT, false);
     expect(rig.camera.position.distanceTo(was)).toBeLessThan(0.05);
+  });
+});
+
+describe('the opening of a race', () => {
+  it.each(SEASON.map((id, n) => [id, n] as const))('has four pictures at %s, none of them out of a wall, a car or the ground, wherever the player stands', (id, n) => {
+    const t = buildTrack(id);
+    for (const [k, place] of [2, 1, 16, 5, 9, 15].entries()) {
+      const rest = entriesOf(newCareer()).filter(e => !e.player);
+      const field = [...rest.slice(0, place - 1), entriesOf(newCareer()).find(e => e.player)!, ...rest.slice(place - 1)];
+      const s = createSession(t, { mode: 'race', laps: 3, entries: field, difficulty: 'pro', seed: 1, toll: 'none' });
+      const me = s.cars[s.player];
+      const foe = k % 3 ? s.cars[(place + 3) % 16 === s.player ? 0 : (place + 3) % 16] : null;
+      for (const aspect of [390 / 844, 844 / 390]) for (const luck of n % 2 ? [k, k + 4] : [k + 2, k + 6]) {
+        const rig = createRig();
+        rig.camera.aspect = aspect;
+        const cuts: number[] = [];
+        for (let f = 0; f <= 330; f++) {
+          if (rig.intro(t, me, f / 330, { cars: s.cars, luck, foe })) {
+            cuts.push(f);
+            rig.snap();
+          }
+          const { x, y, z } = rig.camera.position;
+          const name = `from ${place}, luck ${luck}, at ${f}`;
+          if (f === 200) {
+            // The player's own car from all but beside it, cockpit and three wheels of it at the least, on a phone held upright as well.
+            rig.camera.updateMatrixWorld();
+            const seen = [[1.45, 0.8], [1.45, -0.8], [-1.3, 0.8], [-1.3, -0.8], [0, 0]].map(([ahead, out]) => new THREE.Vector3(me.x + Math.cos(me.a) * ahead - Math.sin(me.a) * out, me.y + 0.4, me.z + Math.sin(me.a) * ahead + Math.cos(me.a) * out).project(rig.camera));
+            expect(Math.abs(seen[4].x), name).toBeLessThan(0.5);
+            expect(seen.slice(0, 4).filter(p => Math.abs(p.x) < 1).length, name).toBeGreaterThanOrEqual(3);
+          }
+          for (const c of s.cars) {
+            const [dx, dz] = [x - c.x, z - c.z];
+            const along = Math.abs(dx * Math.cos(c.a) + dz * Math.sin(c.a)) - 2.4;
+            const beside = Math.abs(-dx * Math.sin(c.a) + dz * Math.cos(c.a)) - 1.1;
+            // Its own chase view stands closer to a car behind it than a film may.
+            if (f < 330 * OPENING[2]) expect(Math.hypot(Math.max(0, along), Math.max(0, beside)), name).toBeGreaterThan(0.6);
+          }
+          let i = 0;
+          let near = Infinity;
+          for (let j = -120; j < 60; j++) {
+            const m = (j + 2 * t.n) % t.n;
+            const far = Math.hypot(x - t.x[m], z - t.z[m]);
+            if (far < near) [i, near] = [m, far];
+          }
+          const d = (z - t.z[i]) * t.tx[i] - (x - t.x[i]) * t.tz[i];
+          expect(d, name).toBeGreaterThan(-t.wallL[i] + 0.3);
+          expect(d, name).toBeLessThan(t.wallR[i] - 0.3);
+          expect(y - groundY(t, i * DS, d), name).toBeGreaterThan(0.25);
+        }
+        expect(cuts, `from ${place}`).toHaveLength(4);
+        // None of them a glimpse, at five and a half seconds for the lot.
+        [...cuts.slice(1), 330].forEach((f, q) => expect(f - cuts[q]).toBeGreaterThan(55));
+      }
+    }
   });
 });
 
@@ -179,6 +417,45 @@ describe('the pictures of a stop', () => {
       } else if (parts.fl === 0) expect.unreachable(`a front wheel gone and nobody seen to mend it: ${name}`);
     }
     expect(HOME).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each(['fl', 'fr', 'rl', 'rr'] as const)('open on the bare hub of a car that has lost its %s wheel, in the middle of the picture and past nobody', w => {
+    for (const id of ['montmelo', 'interlagos'] as const) for (const aspect of [1.78, 0.46]) {
+      const s = field(id, false);
+      const me = s.cars[s.player];
+      const hand = pitSide(s.track);
+      me.health.parts[w] = 0;
+      const list = jobs(me.health);
+      const total = stopTime(list);
+      const p: PitStop = (me.pit = { phase: 'stop', left: total, total, jobs: list, off: 0, late: 0, held: false });
+      Object.assign(me, { x: 0, y: 0, z: 0, a: 0 });
+      const rig = createRig();
+      rig.camera.aspect = aspect;
+      const hub = HUBS[cornerOf(planOf(me.health, hand < 0))];
+      let seen = 0;
+      for (let e = 0; e < 1.4; e += DT) {
+        p.left = total - e;
+        rig.box(me, e / total, hand, s.track, DT);
+        if (takeOf(p, aspect < 0.75, planOf(me.health, hand < 0)) === 'own') continue;
+        rig.camera.updateMatrixWorld();
+        rig.camera.updateProjectionMatrix();
+        const eye = rig.camera.position.clone();
+        const at = new THREE.Vector3(hub[0], hub[1], hub[2] * hand);
+        const far = at.distanceTo(eye);
+        const on = at.clone().project(rig.camera);
+        expect(Math.max(Math.abs(on.x), Math.abs(on.y)), `${id} at ${e.toFixed(2)}`).toBeLessThan(0.6);
+        // Near enough for a bare hub to be told from a wheel.
+        expect(far * Math.tan((rig.camera.fov * Math.PI) / 360)).toBeLessThan(2);
+        const line = at.clone().sub(eye).normalize();
+        const clear = heads(now(me, hand)).every(([x, y, z]) => {
+          const off = new THREE.Vector3(x, y, z * hand).sub(eye);
+          const f = off.dot(line);
+          return f < 0 || f > far - 0.1 || off.sub(line.clone().multiplyScalar(f)).length() > 0.14;
+        });
+        if (clear) seen += DT;
+      }
+      expect(seen, `${id} at ${aspect}`).toBeGreaterThan(0.8);
+    }
   });
 
   it('show the lid in the engine opened and shut wherever the engine has a picture, and a snag for as long as it lasts', () => {
@@ -631,6 +908,7 @@ describe('the pictures of a stop', () => {
     const rig = createRig();
     rig.camera.aspect = 1.78;
     let [worst, when, seen] = [0, 0, 0];
+    const him = stand(14);
     for (let e = Math.max(0.4, done - 7); e < done - 1.4; e += 0.05) {
       me.pit = { phase: 'stop', left: total - e, total, jobs: list, off: 0, late: 0, held: false };
       rig.box(me, e / total, 1, s.track);
@@ -643,6 +921,12 @@ describe('the pictures of a stop', () => {
       const mid = world(q.board.tip).project(rig.camera);
       if (Math.max(Math.abs(mid.x), Math.abs(mid.y)) > 0.95) continue;
       seen++;
+      // Nor does he put his own free hand over the word.
+      walk([him], [q.asks[14]], 0.05);
+      const [palm, tip] = [him.right!, q.board.tip].map(v => world(v));
+      const sight = tip.clone().sub(eye);
+      const f = palm.clone().sub(eye).dot(sight) / sight.lengthSq();
+      if (e > 1.3 && f < 1 && gapOf(him.right!, q.board.grip) > 0.3) expect(palm.distanceTo(eye.clone().addScaledVector(sight, f)), `his hand at ${e.toFixed(2)}`).toBeGreaterThan(0.27);
       // The wing from end to end, a hand's breadth thick, and everybody's head and shoulders.
       const ends = Array.from({ length: 15 }, (_, k) => (k - 7) * 0.1).map(z => world([fresh[0] + Math.sin(fresh[3]) * z, fresh[1], fresh[2] + Math.cos(fresh[3]) * z]));
       const things = [...ends.map(v => [v, 0.1] as const), ...heads(q).filter((_, i) => i !== 14).flatMap(h => [[world(h), 0.13], [world([h[0], h[1] - 0.32, h[2]]), 0.2]] as const)];
@@ -827,6 +1111,21 @@ describe('the pictures of a stop', () => {
       for (const to of looks) for (const x of [GANTRY.x, -GANTRY.x]) for (let q = 0; q <= 1; q += 0.01) {
         const p = from.map((v, k) => v + (to[k] - v) * q);
         if (p[2] > -1.35) expect(Math.hypot(p[0] - x, p[1] - 3.2), `${name} to ${to}`).toBeGreaterThan(0.2);
+      }
+    }
+  });
+
+  it('and none at the edge of one either, whatever the phone', () => {
+    const v = new THREE.Vector3();
+    for (const size of [390 / 700, 390 / 844, 360 / 640]) for (const name of ['nose', 'tail'] as const) for (const u of [0, 1]) {
+      const { from, by, to, fov } = TALL[name];
+      const camera = new THREE.PerspectiveCamera(fov[u], size);
+      camera.position.set(from[0] + by[0] * u, from[1] + by[1] * u, from[2] + by[2] * u);
+      camera.lookAt(...to);
+      camera.updateMatrixWorld();
+      for (const x of [GANTRY.x, -GANTRY.x]) for (let z = -2.4; z <= 2.4; z += 0.2) for (const y of [GANTRY.y, GANTRY.y + 0.5]) {
+        v.set(x, y, z).project(camera);
+        expect(v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1, `${name} on ${size.toFixed(2)}: ${x}, ${y}, ${z.toFixed(1)}`).toBe(false);
       }
     }
   });

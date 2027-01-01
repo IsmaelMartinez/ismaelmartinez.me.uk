@@ -60,16 +60,20 @@ const typesOf = (log: string[], kind: string) =>
 
 describe('the strike stream', () => {
   it('hands out a strike for the touches of a whole match, and every shot with it', () => {
-    const m = fresh();
-    const policy = competent();
-    const events: MatchEvent[] = [];
-    for (let i = 0; i < 60 * 240 && m.phase !== 'over'; i++) events.push(...tickMatch(m, DT, policy(m, DT)));
-    const kinds = new Set(events.flatMap(e => (e.type === 'strike' ? [e.kind] : [])));
+    const kinds = new Set<string>();
+    // Four of them, because one match in ten or twenty has no throw-in at all.
+    for (let seed = 1; seed <= 4; seed++) {
+      const m = fresh(seed * 7919);
+      const policy = competent();
+      const events: MatchEvent[] = [];
+      for (let i = 0; i < 60 * 240 && m.phase !== 'over'; i++) events.push(...tickMatch(m, DT, policy(m, DT)));
+      for (const e of events) if (e.type === 'strike') kinds.add(e.kind);
+      // The shots used to stay in the log, so nothing listening to the tick heard one.
+      const shots = events.filter(e => e.type === 'shot').length;
+      expect(shots).toBe(m.stats.shots[0] + m.stats.shots[1]);
+      expect(shots).toBeGreaterThan(0);
+    }
     for (const kind of ['pass', 'loft', 'shot', 'clear', 'throw'] as const) expect(kinds, kind).toContain(kind);
-    // The shots used to stay in the log, so nothing listening to the tick heard one.
-    const shots = events.filter(e => e.type === 'shot').length;
-    expect(shots).toBe(m.stats.shots[0] + m.stats.shots[1]);
-    expect(shots).toBeGreaterThan(0);
   });
 
   it('calls a strike off the deck a shot and one met in the air a header', () => {

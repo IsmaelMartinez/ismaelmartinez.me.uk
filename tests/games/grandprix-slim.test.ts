@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Soup, type V3 } from '../../src/games/grandprix/gl/build';
+import { unpacked } from '../../src/games/grandprix/gl/pack';
 import { enough, painted, plain, sent } from '../../src/games/grandprix/gl/slim';
 import { seededRng } from '../../src/games/engine/math';
 
@@ -187,6 +190,17 @@ describe('what the page lets go of once the card has it', () => {
     expect(p.array).toHaveLength(12);
   });
 
+  it('keeps one dot of a sheet painted in the page, which can be sent again without the card refusing it', () => {
+    vi.stubGlobal('HTMLCanvasElement', class {});
+    vi.stubGlobal('HTMLImageElement', class {});
+    vi.stubGlobal('ImageData', class { constructor(public width: number, public height: number) {} });
+    const t = painted(new THREE.Texture(new ImageData(1024, 1024) as unknown as HTMLImageElement));
+    t.onUpdate!(t);
+    expect(t.image).toBeInstanceOf(ImageData);
+    const { width, height } = t.image;
+    expect([width, height]).toEqual([1, 1]);
+  });
+
   it('is a picture from a file, but for its size', () => {
     class Picture { width = 64; height = 32; src = 'x'; }
     vi.stubGlobal('HTMLImageElement', Picture);
@@ -195,5 +209,19 @@ describe('what the page lets go of once the card has it', () => {
     t.onUpdate!(t);
     expect(t.image).toEqual({ width: 64, height: 32 });
     expect(t.image).not.toBeInstanceOf(Picture);
+  });
+});
+
+describe('the car on its way to a phone', () => {
+  it('is packed, comes out as a model again, and is no larger than the cars of eight teams may be', async () => {
+    const file = readFileSync(new URL('../../src/games/grandprix/assets/car.glb', import.meta.url));
+    expect(file.length).toBeLessThan(2.2e6);
+    for (const body of [file, gunzipSync(file)]) {
+      vi.stubGlobal('fetch', async () => new Response(new Uint8Array(body)));
+      const all = await unpacked('car.glb');
+      expect(new TextDecoder().decode(new Uint8Array(all, 0, 4)), 'whether or not a server unpacked it').toBe('glTF');
+      expect(all.byteLength).toBe(new DataView(all).getUint32(8, true));
+    }
+    vi.unstubAllGlobals();
   });
 });

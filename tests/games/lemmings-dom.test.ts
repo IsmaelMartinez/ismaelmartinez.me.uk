@@ -4,7 +4,7 @@
  * real game loop.
  *
  * The headless playthrough harness in lemmings.test.ts re-implements the loop
- * so it can play thirty-five levels in milliseconds, which means it proves the
+ * so it can play fifty levels in milliseconds, which means it proves the
  * levels are escapable but proves nothing about game.ts — the module that
  * actually decides when a level is over and when the player is told they look
  * stuck. That gap is what let a level hang in the browser while the whole suite
@@ -555,7 +555,7 @@ describe('game loop — no level is ever unescapable', () => {
 
 /**
  * The shared board is the one every visitor sees, and until now a Critter
- * Rescue run could only reach it by failing or by clearing all thirty-five
+ * Rescue run could only reach it by failing or by clearing all fifty
  * levels: `board.show` was called from nowhere else, and the `board.hide` on a
  * mid-run clear commits nothing because nothing was ever pending. A player who
  * cleared a few levels and stopped banked a personal best and never appeared on

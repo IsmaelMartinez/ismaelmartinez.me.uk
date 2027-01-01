@@ -100,7 +100,7 @@ export const STEPS = [1, 1.125, 1.26, 1.5] as const;
 /** The board is heard a moment before the engine is let go, or it is not heard at all: it is flat steel, high and dry. */
 export const LETS = 0.045;
 /** Claps wait until the car is out of its own noise. */
-export const CLAPS = 0.9;
+const CLAPS = 0.9;
 /** Seconds after a perfect stop has gone that they are heard over the radio, and for how long the engine makes room for it. */
 const RADIO = [1.5, 0.45] as const;
 /**
@@ -200,9 +200,9 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
       add(noise, at + LAG, wide, rate * up * 1.07, level);
     };
     // An air ratchet at either pin, as it comes off and as it goes on.
-    bites.forEach(([at], n) => {
-      // Once the stub is off, whoever is on the garage side has his hands full of it.
-      if (lost && n && at < home) add('ratchet', at, -0.3, rate * 1.1, level);
+    bites.forEach(([at]) => {
+      // Once the old one is off, whoever is on the garage side has his hands full of that, or of the new one.
+      if (at > off && at < home) add('ratchet', at, -0.3, rate * 1.1, level);
       else pair('ratchet', at, 0.3, 1.1);
     });
     add('free', off + 0.01, 0, rate, level);
@@ -613,7 +613,7 @@ export const NOISES = Object.keys(MAKE) as Noise[];
 export const levelOf = (n: Noise): number => MAKE[n].level;
 
 /** The few things sounds are made of, each adding itself to what is there. Times and decays in seconds. */
-interface Desk {
+export interface Desk {
   /** Something struck, `bend` being how far its pitch falls. */
   ring(at: number, hz: number, decay: number, level: number, bend?: number): void;
   /** Air, or anything rough, through a band. */
@@ -720,12 +720,16 @@ function deskOf(out: Float32Array, rate: number, seed: number): Desk {
 }
 
 /** Samples a second they are made with: there is little in them above what that can hold, and it is half the work. */
-const RATE = 24000;
+export const RATE = 24000;
 /** One of them, as loud as it can be, or another recording of the same. Pure. */
 export function bake(noise: Noise, rate = RATE, take = 0): Float32Array<ArrayBuffer> {
   const { last, make } = MAKE[noise];
+  return struck(last, make, 100 + NOISES.indexOf(noise) + 9973 * take, rate);
+}
+/** Whatever `make` does at such a desk, for so many seconds and with that luck: the podium has noises of its own. Pure. */
+export function struck(last: number, make: (d: Desk) => void, seed: number, rate = RATE): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.ceil(last * rate));
-  make(deskOf(out, rate, 100 + NOISES.indexOf(noise) + 9973 * take));
+  make(deskOf(out, rate, seed));
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   // The tops of the blows are rounded off, and the end is always nought.

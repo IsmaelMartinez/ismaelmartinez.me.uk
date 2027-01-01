@@ -11,7 +11,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     return {
       gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
+      load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
   }
 }));
@@ -102,7 +102,8 @@ describe('the races with stops in them', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     return root().querySelector<HTMLElement>('.gp-brief')!;
   };
@@ -150,7 +151,8 @@ describe('the races with stops in them', () => {
     press(T.single);
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-garage .gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     await vi.advanceTimersByTimeAsync(1500);
@@ -164,7 +166,7 @@ describe('the races with stops in them', () => {
     };
     const up = (): boolean => root().querySelector('.gp-side') !== null;
     flag = true;
-    for (let k = 0; k < 60 && !up(); k++) await stab();
+    for (let k = 0; k < 110 && !up(); k++) await stab();
     expect(up()).toBe(true);
     for (let k = 0; k < 15; k++) await stab();
     expect(up()).toBe(true);

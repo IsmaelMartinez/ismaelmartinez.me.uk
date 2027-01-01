@@ -3,8 +3,10 @@
  * five off-ball teammates and the whole CPU side.
  *
  * The speed ledger lives here and it is a hard rule, asserted by a unit test:
- * `cpuSpeed(d) < HUMAN_SPEED` for every d in [0, 1], and a carrier is slower
- * than a free runner. The player is never out-run and never out-tackled;
+ * `cpuSpeed(d) < HUMAN_SPEED` for every d in [0, 1], for every pairing of sides
+ * once their speed ratings are in it (`cpuPace` in ratings.ts), and a carrier is slower
+ * than a free runner. The player is never out-run and never out-tackled
+ * (`tackleBase` in match.ts);
  * difficulty buys the CPU better decisions, not faster legs.
  */
 import { clamp } from '../engine/math';
@@ -24,22 +26,27 @@ import {
   type Side
 } from './pitch';
 import { RESTART_GAP, supportSpot } from './setpieces';
+import { feetOf, passLove, pressOf, touchOf, wingFrom } from './ratings';
 import { finishEase, thinkEase } from './ease';
 import { ASSIST_WINDOW, airMeetPoint, padOf, type MatchState, type PlayerState } from './match';
 
-/** Top speed of the player under the stick. Nothing in the game exceeds it. */
+/** Top speed of the player under the stick, in a side of middling speed (`paceOf` in ratings.ts). */
 export const HUMAN_SPEED = 108;
 /** Carrying the ball costs 15% of your pace, so dribbling is never the plan. */
 export const DRIBBLE_FACTOR = 0.85;
 /** Off-ball AI runs a shade below top speed, human side and CPU side alike. */
 export const OFFBALL_FACTOR = 0.95;
 
-/** CPU pace: 88.5 at d=0.25, 99.3 at d=0.85, always under HUMAN_SPEED. */
+/**
+ * CPU pace: 88.5 at d=0.25, 99.3 at d=0.85, always under HUMAN_SPEED. Not the
+ * place to make it easier: with legs that grew by 13 and not by 18, running with
+ * the ball beat passing it, and a pass was worth 0.05 points a match and not 0.2.
+ */
 export function cpuSpeed(d: number): number {
   return 84 + 18 * clamp(d, 0, 1);
 }
 
-/** Base slide-tackle success. The human's is fixed; the CPU's tops out below. */
+/** Base slide-tackle success. The human's is fixed; the CPU's tops out below. Both before the sides' defence ratings. */
 export const HUMAN_TACKLE_BASE = 0.6;
 export function cpuTackleBase(d: number): number {
   return 0.28 + 0.24 * clamp(d, 0, 1);
@@ -417,7 +424,7 @@ export function offBallTarget(m: MatchState, side: Side, idx: number): Point {
   // The second man's commitment is graded rather than switched on at a
   // threshold: at d = 0.25 he mostly holds the covering position and at d =
   // 0.85 he is in the carrier's face alongside the first.
-  const backing = padOf(m, side) ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25), 0, 1) * (1 - m.ease);
+  const backing = padOf(m, side) ? HUMAN_BACKING : clamp(0.45 * (m.difficulty - 0.25) + pressOf(m.teams[side]), 0, 1) * (1 - m.ease);
   // Nobody has transferred onto the new man yet: hold the covering position
   // for the moment it takes to react to the ball having moved.
   const commit =
@@ -489,6 +496,9 @@ export function laneBlockers(m: MatchState, side: Side, p: PlayerState): number 
   return blockers;
 }
 
+/** What giving the ball straight back costs an option, in points of `passScore`. */
+const RETURN_COST = 90;
+
 /** Score a teammate as a pass option: forward, open and not too far. */
 function passScore(m: MatchState, side: Side, from: PlayerState, idx: number): number {
   const mate = m.players[side][idx];
@@ -496,6 +506,8 @@ function passScore(m: MatchState, side: Side, from: PlayerState, idx: number): n
   const d = dist(from.x, from.y, mate.x, mate.y);
   if (d < 26 || d > 260) return -Infinity;
   let score = (mate.y - from.y) * dir * 0.6 - d * 0.2;
+  // Straight back to the man it came from is how two of them kept it between them.
+  if (idx === m.giver) score -= RETURN_COST;
   for (let o = 1; o < TEAM_SIZE; o++) {
     const opp = m.players[1 - side][o];
     const t = clamp(
@@ -509,6 +521,33 @@ function passScore(m: MatchState, side: Side, from: PlayerState, idx: number): n
     if (dist(opp.x, opp.y, mate.x, mate.y) < 24) score -= 40;
   }
   return score;
+}
+
+/** Where a man is out on the wing, how near the goal line he crosses from, and the box he aims at. */
+const WING_X = 70;
+const CROSS_DEPTH = 185;
+const CROSS_BOX_X = 90;
+const CROSS_BOX_Y = 105;
+
+/** The man in the box a cross from the wing is for, the one furthest from anybody, or -1. */
+function crossFor(m: MatchState, side: Side, idx: number): number {
+  const p = m.players[side][idx];
+  const goalY = attackGoalY(side, m.swapped);
+  if (Math.abs(p.x - CENTRE_X) < WING_X || Math.abs(goalY - p.y) > CROSS_DEPTH) return -1;
+  let best = -1;
+  let room = -1;
+  for (let i = 1; i < TEAM_SIZE; i++) {
+    const mate = m.players[side][i];
+    if (i === idx || mate.down > 0) continue;
+    if (Math.abs(mate.x - CENTRE_X) > CROSS_BOX_X || Math.abs(goalY - mate.y) > CROSS_BOX_Y) continue;
+    const marker = nearestOpponentTo(m, side, mate.x, mate.y);
+    const free = marker ? dist(marker.x, marker.y, mate.x, mate.y) : 0;
+    if (free > room) {
+      room = free;
+      best = i;
+    }
+  }
+  return best;
 }
 
 /**
@@ -553,13 +592,21 @@ export function planCarrier(m: MatchState, side: Side, idx: number): CarrierPlan
     // a third of the way to the post was not being handicapped, it was being
     // bad at football.
     const aim = clamp(
-      away * (0.32 + 0.22 * d) + (m.rng() * 2 - 1) * (0.12 + 0.38 * (1 - d)),
+      away * (0.32 + 0.22 * d) + (m.rng() * 2 - 1) * ((0.12 + 0.38 * (1 - d)) / feetOf(m.teams[side])),
       -0.78,
       0.78
     ) * (side === 1 ? finishEase(m.ease) : 1);
     const power = clamp(0.45 + goalDist / 320 + 0.15 * d, 0.35, 1);
     return { action: 'shoot', aim, power, target: -1 };
   }
+
+  // He brings it under control first: passed on at the first touch, as it was
+  // nine times in ten in a final, the ball was a pinball and nobody could be
+  // near the man who had it.
+  if (m.held < touchOf(m.teams[side])) return { action: 'dribble', aim: 0, power: 0, target: -1 };
+
+  const cross = crossFor(m, side, idx);
+  if (cross > 0) return { action: 'loft', aim: 0, power: 0.7, target: cross };
 
   let best = -1;
   let bestScore = -Infinity;
@@ -576,7 +623,7 @@ export function planCarrier(m: MatchState, side: Side, idx: number): CarrierPlan
   // A hard CPU backs itself: it only lets go of the ball when the pass is
   // clearly better than carrying it, which is what gets it into shooting
   // positions against a side that presses with two all match.
-  const wantsPass = best >= 0 && (pressed || bestScore > 24 + 50 * d);
+  const wantsPass = best >= 0 && (pressed || bestScore > 24 + 50 * d - passLove(m.teams[side]));
   if (wantsPass) {
     const mate = m.players[side][best];
     const far = dist(p.x, p.y, mate.x, mate.y) > 150;
@@ -590,12 +637,20 @@ export function planCarrier(m: MatchState, side: Side, idx: number): CarrierPlan
   return { action: 'dribble', aim: 0, power: 0, target: -1 };
 }
 
+/** How far from the middle a winger runs. */
+const WING_LANE = 112;
+/** How near the goal line he gives up waiting for somebody to cross to and cuts in. */
+const WING_END = 50;
+
 /** Where a dribbling CPU carrier steers: at goal, drifting to the open lane. */
 export function dribbleTarget(m: MatchState, side: Side, idx: number): Point {
   const p = m.players[side][idx];
   const goalY = attackGoalY(side, m.swapped);
   const goalDist = Math.abs(goalY - p.y);
-  const lane = p.x < CENTRE_X ? CENTRE_X - GOAL_HALF : CENTRE_X + GOAL_HALF;
+  // With the ball out wide he stays there until he can cross.
+  const outside = Math.abs(p.x - CENTRE_X) > wingFrom(m.teams[side]) && goalDist > WING_END;
+  const flank = p.x < CENTRE_X ? -1 : 1;
+  const lane = CENTRE_X + flank * (outside ? WING_LANE : GOAL_HALF);
   // Running *at* the nearest defender is what a bad carrier does. Stepping
   // round him is decision quality, so how far the CPU bothers is one of 6.8's
   // difficulty channels — and it is what opens the shooting lane its own gate
@@ -615,10 +670,10 @@ export function dribbleTarget(m: MatchState, side: Side, idx: number): Point {
   if (nearest >= 0 && nearestD < 70) {
     const opp = m.players[1 - side][nearest];
     const away = opp.x <= p.x ? 1 : -1;
-    evade = away * 46 * m.difficulty * (1 - nearestD / 70);
+    evade = away * 30 * m.difficulty * feetOf(m.teams[side]) * (1 - nearestD / 70);
   }
   return {
-    x: clamp((goalDist < 170 ? CENTRE_X + (lane - CENTRE_X) * 0.35 : lane) + evade, 16, PITCH_W - 16),
+    x: clamp((goalDist < 170 && !outside ? CENTRE_X + (lane - CENTRE_X) * 0.35 : lane) + evade, 16, PITCH_W - 16),
     y: goalY
   };
 }

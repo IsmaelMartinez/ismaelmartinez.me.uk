@@ -233,7 +233,7 @@ describe('small things', () => {
   it('of a crew throw no shadow, and a wheel that of its light one', () => {
     const [gun, jack, wheel] = [part('crewkit', 0.2), part('crewkit', 0.6), part('trim', 0.3)];
     const whole = wheel.geometry.index!.count;
-    wheel.geometry.userData.real = whole - 6;
+    Object.assign(wheel.geometry.userData, { real: [0, whole - 6], proxy: [whole - 6, 6] });
     wheel.geometry.setDrawRange(0, whole - 6);
     thrift(new THREE.Group().add(gun, jack, wheel));
     expect([gun, jack, wheel].map(m => m.castShadow)).toEqual([false, true, true]);
@@ -281,16 +281,18 @@ describe('where the lists are looked at from', () => {
     const l = read(new Uint8Array(readFileSync(fileOf('monaco'))).buffer);
     const row = rowAt(t, l, t.x[2037 / DS | 0], t.y[2037 / DS | 0] + 1.6, t.z[2037 / DS | 0]);
     let seen = 0;
-    l.things.forEach((_, k) => void (seen += Number(seenIn(l, row, k))));
-    expect(seen).toBeGreaterThan(60);
+    // As the watch goes by them, with the lists on either side.
+    l.things.forEach((_, k) => void (seen += Number([row, ...beside(l, row)].some(e => seenIn(l, e, k)))));
+    expect(seen).toBeGreaterThan(80);
   });
 });
 
 describe('the shadows of the near cars', () => {
   const shape = (): THREE.BufferGeometry => {
     const g = new THREE.SphereGeometry(0.3, 6, 4);
-    g.userData.real = g.index!.count - 12;
-    g.setDrawRange(0, g.userData.real);
+    const real = g.index!.count - 12;
+    Object.assign(g.userData, { real: [0, real], proxy: [real, 12] });
+    g.setDrawRange(0, real);
     return g;
   };
   const wheel = shape();
@@ -314,12 +316,17 @@ describe('the shadows of the near cars', () => {
     expect(all).toHaveLength(1);
     expect(shades.group.visible).toBe(false);
     expect(where()).toEqual([0, 10, 20]);
-    expect(all[0].geometry.drawRange).toEqual({ start: wheel.userData.real, count: 12 });
+    expect(all[0].geometry.drawRange).toEqual({ start: wheel.userData.real[1], count: 12 });
     expect(shades.group.visible).toBe(true);
     // None is thrown twice, and what only one car wears it throws by itself.
     expect(cars.map(c => c.children.map(o => o.castShadow))).toEqual([[false, true], [false, true], [false, true]]);
     shades.rest();
     expect(shades.group.visible).toBe(false);
+  });
+  it('wear a look of their own, since the cars\' wants a colour and a finish that they have not got', () => {
+    expect(Object.keys(all[0].geometry.attributes)).toEqual(['position']);
+    expect(cars.flatMap(c => c.children.map(o => (o as THREE.Mesh).material))).not.toContain(all[0].material);
+    expect(all[0].material).toBeInstanceOf(THREE.MeshBasicMaterial);
   });
   it('are only those of the cars that are to be seen', () => {
     cars[1].visible = false;
@@ -335,5 +342,16 @@ describe('the shadows of the near cars', () => {
     mesh.geometry = wheel;
     expect(where()).toEqual([0, 10, 20]);
     expect(mesh.castShadow).toBe(false);
+  });
+  it('take nothing of the cars\' along when they go, since the shapes are kept for the next field and the page has no copy of them', () => {
+    const light = all[0].geometry;
+    // What the renderer does then: whatever hangs on a shape as it says goodbye is wiped off the card.
+    const wiped: unknown[] = [];
+    let gone = 0;
+    light.addEventListener('dispose', () => (gone++, wiped.push(...[light.index, ...Object.values(light.attributes)].filter(Boolean))));
+    shades.dispose();
+    expect(gone).toBe(1);
+    expect(wiped).toEqual([]);
+    expect(wheel.index!.count + wheel.getAttribute('position').count).toBeGreaterThan(0);
   });
 });

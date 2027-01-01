@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { pieceOf, reelOf, type Piece } from '../../src/games/grandprix/mp3';
+import { pieceOf, reelOf, type Piece } from '../../src/games/engine/mp3';
 import type { GameAudio } from '../../src/games/engine/audio';
 import { createSoundtrack, TUNES } from '../../src/games/grandprix/soundtrack';
 
@@ -67,7 +67,7 @@ describe('playing it', () => {
     const m = createSoundtrack(audio, async url => {
       asked.push(url);
       return read(url.split('/').at(-1)!.split('?')[0]).slice().buffer as ArrayBuffer;
-    });
+    }, { next: mood => TUNES[mood][0], took() {} });
     return { laid, asked, m, clock: ctx, breakAt: (k: number) => void (broken = k) };
   }
   const settle = () => new Promise(r => setTimeout(r, 5));
@@ -77,6 +77,7 @@ describe('playing it', () => {
     d.m.play('podium');
     await settle();
     const all = pieces(read('pump.mp3'));
+    expect(all.length).toBeGreaterThan(5);
     for (let k = 0; k < all.length; k++) {
       expect(d.laid).toHaveLength(Math.min(all.length, k + 2));
       expect(d.laid[k].at - d.laid[0].at).toBeCloseTo(all[k].at, 6);
@@ -87,7 +88,8 @@ describe('playing it', () => {
       const { at, fades } = d.laid[k];
       expect(fades.slice(0, 2)).toEqual(k ? [[0, at], [1, at + all[k].rise]] : [[1, at + all[k].long - all[k].fall], [0, at + all[k].long]]);
       if (k && all[k].fall) expect(fades.at(-1)).toEqual([0, at + all[k].long]);
-      expect(d.asked).toHaveLength(1);
+      // The next song is fetched with half a minute left, and that one time does for when it begins.
+      expect(d.asked).toHaveLength(k + 4 < all.length ? 1 : 2);
       d.laid[k].end();
       await settle();
     }

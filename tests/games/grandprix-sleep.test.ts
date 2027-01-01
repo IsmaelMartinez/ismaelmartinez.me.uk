@@ -25,7 +25,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
         };
         if (!slow) end(true);
       }),
-      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
+      recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
       dispose: () => { s.gone = true; }, done: (ok = true) => end?.(ok)
     };
     stages.push(s);
@@ -144,11 +144,12 @@ describe('a tab out of sight', () => {
     await vi.advanceTimersByTimeAsync(500);
     press(T.single);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();
-    root().querySelector<HTMLElement>('.gp-ride')!.click();
+    root().querySelector<HTMLElement>('.gp-swatch')!.click();
+    root().querySelector<HTMLElement>('.gp-show .way')!.click();
     await vi.advanceTimersByTimeAsync(200);
     root().querySelector<HTMLElement>('.gp-row .way')!.click();
     won = true;
-    await vi.advanceTimersByTimeAsync(16000);
+    await vi.advanceTimersByTimeAsync(24000);
     expect(root().querySelector('.gp-scene')).not.toBeNull();
     const up = stages.length;
     await see(false);

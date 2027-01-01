@@ -8,6 +8,7 @@ import { TEAMS } from '../teams';
 import { DS, groundY, PITS_END, sampleAt, waterAt, wrap, type Track } from '../track';
 import { bares, BOX as SPARES, lands, LID, lidSide, UNDONE, workClock } from '../change';
 import { kerbOf } from '../feel';
+import { steps, touches } from '../ride';
 import { planOf, WHEELS } from '../damage';
 import { mendsAt } from '../story';
 import { clamp } from '../../engine/math';
@@ -21,6 +22,15 @@ const QUADS = AID * 2;
 type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry' | 'launch' | 'veil' | 'ring' | 'fan' | 'steam' | 'streak' | 'boil' | 'wake';
 /** Wheels as the marks and the smoke want them: ahead, to the right, and half the tread. */
 const AT = [[1.42, -0.86, 0.15], [1.42, 0.86, 0.15], [-1.5, -0.8, 0.21], [-1.5, 0.8, 0.21]] as const;
+
+/** Where the pipes end on the right, by the cylinders: ahead, up and out (`pipes` in car.py, and the ends of the flames a little beyond). */
+export const PIPES: Record<number, readonly (readonly [number, number, number])[]> = { 8: [[-1.85, 0.398, 0.284]], 10: [[-1.89, 0.376, 0.284]], 12: [[-1.88, 0.406, 0.284], [-1.88, 0.342, 0.296]] };
+/** A flame out of one of the pipes on that side. */
+function spit(fx: Pick<Fx, 'flame'>, c: Racer, cos: number, sin: number, side: number, vx: number, vz: number, blue: boolean): void {
+  const ends = PIPES[TEAMS[c.entry.team].engine];
+  const [x, y, z] = ends[Math.floor(Math.random() * ends.length)];
+  fx.flame(c.x + cos * x - sin * z * side, c.y + y, c.z + sin * x + cos * z * side, vx, vz, blue);
+}
 
 /**
  * Whether the pits lie in the shade `u` metres from the line, with the sun that way: of their own building, or of the stand
@@ -52,6 +62,8 @@ export interface Fx {
   chip(x: number, y: number, z: number, kind: 'stone' | 'blade' | 'soil' | 'drop', vx: number, vz: number): void;
   /** A lick of fire out of an exhaust. */
   flame(x: number, y: number, z: number, vx: number, vz: number, blue?: boolean): void;
+  /** Coloured smoke let off among the people in a stand, a few seconds of it from one place: `drift` is the way it goes. */
+  flare(p: readonly number[], drift: readonly number[], colour: readonly number[], dt: number): void;
   /** Per frame: emits for the cars, then moves everything. `seated` is the view from the cockpit, which nothing outside gets into. */
   update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean, there?: (k: number) => boolean): void;
   clear(): void;
@@ -90,7 +102,14 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           vec2 dir = (viewMatrix * vec4(aVel.xyz, 0.0)).xy; float l = length(dir);
           dir = l > 0.01 ? dir / l : vec2(1.0, 0.0);
           c.xy += dir * q.x * (aPos.w + l * (aVel.w > 2.5 ? 0.0 : aVel.w > 1.5 ? 0.003 : 0.022)) + vec2(-dir.y, dir.x) * q.y * aPos.w;
-        } else c.xy += q * aPos.w * (lies ? vec2(1.7, 0.62) : vec2(1.0));
+        } else if (lies) c.xy += q * aPos.w * vec2(1.7, 0.62);
+        else {
+          // Drawn out along its way while it is young and quick, and as much thinner for it.
+          vec2 dir = (viewMatrix * vec4(aVel.xyz, 0.0)).xy; float l = length(dir);
+          dir = l > 0.01 ? dir / l : vec2(1.0, 0.0);
+          float far = 1.0 + min(0.9, 0.035 * l / aPos.w);
+          c.xy += (dir * q.x * far + vec2(-dir.y, dir.x) * q.y / far) * aPos.w;
+        }
         // Smoke carries the height of its ground, and thins out before it would be cut by it.
         vUp = aPos.y + (vec4(c.xyz - (viewMatrix * vec4(aPos.xyz, 1.0)).xyz, 0.0) * viewMatrix).y - (aVel.w + (lies ? 9000.0 : 5000.0));
         vLow = lies ? 0.09 : 0.55;
@@ -315,7 +334,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   /** With fewer of them to go round, each is bigger and thicker. */
   const few = density < 0.8;
   const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05], drop: [0.95, 1, 1.06] };
-  const seen: { throttle: number; gear: number; flat: number; bend: number; worked: number; pushed: number }[] = [];
+  const seen: { throttle: number; gear: number; flat: number; worked: number; pushed: number }[] = [];
   /** How much each kind of getaway throws up. A slow one turns no wheel, so there is next to nothing. */
   const LAUNCH = { perfect: 0.8, slow: 0.16, wild: 1.3 };
   /** Seconds in this frame, and how much of what is thrown up is drawn for the car in hand. */
@@ -325,6 +344,13 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
   /** As many this frame as the rate asks for, each put somewhere (`back`, in seconds) along the way the car has come since the last. */
   const count = (perSecond: number): number => Math.floor(perSecond * step * density * share + Math.random());
   const back = (): number => Math.random() * step;
+  /** One spark of the plank's: torn off along the road, and hardly off it. */
+  const grind = (x: number, y: number, z: number, vx: number, vz: number): void => {
+    const hot = 6 + Math.random() * 14;
+    const f = 0.45 + Math.random() * 0.4;
+    floor = y - 0.02;
+    emit(x, y, z, 0.008 + Math.random() ** 3 * 0.015, hot, hot * (0.4 + Math.random() * 0.25), hot * 0.1, 1, vx * f - vz * (Math.random() - 0.5) * 0.05, 0.3 + Math.random() ** 2 * 2.1, vz * f + vx * (Math.random() - 0.5) * 0.05, 1, 0.14 + Math.random() * 0.3, 0);
+  };
   const loosened = (c: Racer, w: number): boolean => c.under[w] === 'grass' || c.under[w] === 'gravel';
 
   /** An end of the car comes down between `before` and `e` on the crew's clock. By itself, since what it needs would otherwise be kept aside for every car in every frame. */
@@ -405,6 +431,16 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
 
   const fx: Fx = {
     group,
+    flare([x, y, z], [wx, wz], [r, g, b], dt) {
+      // Few large puffs that grow as they go up and along.
+      if (Math.random() < dt * (few ? 1.6 : 2.6)) {
+        // Most stands have a roof, and smoke in full sun under one is a lamp: no more light than gets in there. Drawn out along the rows, or it is a ball.
+        const k = 0.55 + Math.random() * 0.3;
+        const on = 1.6 + Math.random() * 2.2;
+        shade = OPEN;
+        emit(x, y, z, 0.7, r * k, g * k, b * k, few ? 0.72 : 0.6, wx * on, 0.5 + Math.random() * 0.9, wz * on, 0, 3.4 + Math.random() * 1.6, 7);
+      }
+    },
     chip(x, y, z, kind, vx, vz) {
       const k = 0.6 + Math.random() * 0.7;
       const [r, g, b] = CHIP[kind];
@@ -478,7 +514,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         const way = speed > 3 ? Math.atan2(wz, wx) : c.a;
         share = dist < 60 ? 1 : 0.5;
         const mine = k === player;
-        const memo = (seen[k] ??= { throttle: 0, gear: c.gear, flat: 0, bend: 0, worked: 0, pushed: 0 });
+        const memo = (seen[k] ??= { throttle: 0, gear: c.gear, flat: 0, worked: 0, pushed: 0 });
         const soft = loosened(c, 0) || loosened(c, 1) || loosened(c, 2) || loosened(c, 3);
         // Only the player's tyres are worked out; everybody else locks one now and then under heavy braking, and hard when they get a bend wrong.
         const hard = c.ax < -18 && c.brake > 0.5;
@@ -504,6 +540,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
           }
           memo.worked = e;
         } else memo.worked = Infinity;
+        const out = mine ? 0 : steps(t, c, k);
         for (let w = 0; w < 4; w++) {
           const ax = AT[w][0];
           const az = AT[w][1];
@@ -542,7 +579,17 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             if (wet && c.vx > (c.pit ? 5 : 12) && w > 1) {
               // The one or two the player is right behind trail a wall of it: thick and not many, since a phone pays for every pixel of each, and those nobody is following have less.
               const led = !mine && dist < 48 && (c.x - me.x) * Math.cos(me.a) + (c.z - me.z) * Math.sin(me.a) > 6;
-              if (chance(42 * clamp(c.vx / 60, 0.2, 1.2) * (led ? 0.75 : mine ? 0.9 : dist < 48 ? 0.7 : 0.4))) fx.puff(x - cos * 0.45 - wx * Math.random() * 0.02, c.y + (led ? 0.45 : 0.35), z - sin * 0.45 - wz * Math.random() * 0.02, led ? 'wake' : 'spray', wx * (led ? 0.5 : 0.42), wz * (led ? 0.5 : 0.42), led ? 1.2 : 0.7);
+              for (let n = count(42 * clamp(c.vx / 60, 0.2, 1.2) * (led ? 0.95 : mine ? 1.2 : dist < 48 ? 0.9 : 0.8)); n > 0; n--) {
+                // Off the back of the tread, anywhere from the road to the top of it, and still small there.
+                const q = back();
+                const b = 0.22 + Math.random() * 0.2;
+                fx.puff(x - cos * b - wx * q, c.y + 0.12 + Math.random() * (led ? 0.5 : 0.34), z - sin * b - wz * q, led ? 'wake' : 'spray', wx * (led ? 0.5 : 0.42), wz * (led ? 0.5 : 0.42), led ? 0.85 : 0.45);
+              }
+              // And drops, flung up off it where they can be made out.
+              if (dist < 26) for (let n = count(60 * clamp(c.vx / 50, 0.2, 1)); n > 0; n--) {
+                const q = back();
+                fx.chip(x - cos * 0.28 - wx * q, c.y + 0.2 + Math.random() * 0.4, z - sin * 0.28 - wz * q, 'drop', wx * (0.5 + Math.random() * 0.3) - sin * (Math.random() - 0.5) * 3, wz * (0.5 + Math.random() * 0.3) + cos * (Math.random() - 0.5) * 3);
+              }
               // Through a puddle it goes up in a sheet to either side.
               if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
             }
@@ -594,6 +641,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
                 }
               }
             }
+            // A rival whose tail steps out: a wisp from the outer tyre.
+            else if (!wet && !mine && w === (out > 0 ? 2 : 3) && Math.abs(out) > 0.02 && dist < 70) for (let n = count(900 * Math.abs(out)); n > 0; n--) {
+              const q = back();
+              fx.puff(x - cos * 0.2 - wx * q, c.y + 0.08, z - sin * 0.2 - wz * q, 'tyre', wx * 0.2, wz * 0.2, 0.3);
+            }
             else if (!wet && loose > 0.22) for (let n = count(70 * loose * clamp(speed / 18, 0.6, 1.3)); n > 0; n--) {
               const q = back();
               fx.puff(x - cos * 0.2 - wx * q, c.y + 0.1, z - sin * 0.2 - wz * q, 'tyre', wx * 0.24 - sin * s * 0.8, wz * 0.24 + cos * s * 0.8, 0.34 + loose * 0.4);
@@ -633,14 +685,20 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         const down = c.gear < memo.gear && c.throttle < 0.3 && c.vx > 15;
         memo.throttle = c.throttle;
         memo.gear = c.gear;
-        if ((shut || down) && dist < 80 && c.health.parts.engine > 0.2) for (let s = -1; s < 2; s += 2) if (Math.random() < 0.75) fx.flame(c.x - cos * 1.86 - sin * 0.28 * s, c.y + 0.37, c.z - sin * 1.86 + cos * 0.28 * s, wx, wz);
+        if ((shut || down) && dist < 80 && c.health.parts.engine > 0.2) for (let s = -1; s < 2; s += 2) if (Math.random() < 0.75) spit(fx, c, cos, sin, s, wx, wz, false);
         // And the boost burns in them: a burst as it comes on, and a lick now and then while it lasts. In front it says why somebody is going by.
         const lights = c.boosting && dist < 110 && (!memo.pushed || Math.random() < dt * (memo.pushed < 0.3 ? 26 : 9));
         memo.pushed = c.boosting ? memo.pushed + dt : 0;
-        if (lights) for (let s = -1; s < 2; s += 2) fx.flame(c.x - cos * 1.86 - sin * 0.28 * s, c.y + 0.37, c.z - sin * 1.86 + cos * 0.28 * s, wx, wz, true);
-        // The floor touches down where the road drives it there.
-        const bend = t.dip?.[c.place.i] ?? 0;
-        if (dist < 100 && !wet && !soft && c.vx > 62 && ((kerbOf(c) && Math.random() < dt * 9) || (bend > 0.0009 && Math.random() < dt * 14 * (c.vx / 80)))) fx.spark(c.x - cos * 1.1, c.y + 0.05, c.z - sin * 1.1, wx, wz, 7);
+        if (lights) for (let s = -1; s < 2; s += 2) spit(fx, c, cos, sin, s, wx, wz, true);
+        // The floor strikes a kerb here and there, and on the road it lies where that drives it down: titanium, in a sheet that goes out behind the car.
+        if (dist < 100 && !wet && !soft && c.vx > 62 && kerbOf(c) && Math.random() < dt * 9) fx.spark(c.x - cos * 1.1, c.y + 0.05, c.z - sin * 1.1, wx, wz, 7);
+        const low = dist < 130 && !soft ? touches(t, c) : 0;
+        if (low) for (let n = count(130 + 380 * low); n > 0; n--) {
+          const q = back();
+          const ax = Math.random() < 0.6 ? -0.95 : 0.55;
+          const az = (Math.random() < 0.5 ? -1 : 1) * (0.1 + Math.random() * 0.12);
+          grind(c.x + cos * ax - sin * az - wx * q, c.y + 0.03, c.z + sin * ax + cos * az - wz * q, wx, wz);
+        }
         // A sick engine smokes, and a hub without its wheel draws a line of sparks. At walking pace the smoke is a grey wisp, and it is
         // gone a second into the stop, or nothing would be seen of what is done about it.
         const sick = 1 - c.health.parts.engine;
@@ -678,12 +736,12 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         } else {
           const lies = kinds[k] === 4 || kinds[k] === 5;
           if (kinds[k] === 6) v[o + 1] -= 7 * dt;
-          const slow = Math.exp(-dt * (lies ? 4 : kinds[k] === 2 ? 1.6 : 2.4));
+          const slow = Math.exp(-dt * (lies ? 4 : kinds[k] === 2 ? 1.6 : kinds[k] === 7 ? 0.3 : 2.4));
           v[o] *= slow;
           v[o + 1] *= slow;
           v[o + 2] *= slow;
-          p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : kinds[k] === 5 ? 1.5 : lies ? 1.1 : kinds[k] === 6 ? 1.5 : 2.3) * (1 - f * 0.5);
-          col.array[o + 3] = base[k] * (1 - f) ** (kinds[k] === 5 ? 0.75 : 1.3) * Math.min(1, f * (lies ? 40 : 9));
+          p[o + 3] += dt * (kinds[k] === 2 ? 3.4 : kinds[k] === 3 ? 2.9 : kinds[k] === 5 ? 1.5 : lies ? 1.1 : kinds[k] === 6 ? 1.5 : kinds[k] === 7 ? 1.9 : 2.3) * (1 - f * 0.5);
+          col.array[o + 3] = base[k] * (1 - f) ** (kinds[k] === 5 ? 0.75 : 1.3) * Math.min(1, f * (lies ? 40 : kinds[k] === 2 ? 26 : 9));
         }
         if (lit[k]) {
           lit[k] = 0;

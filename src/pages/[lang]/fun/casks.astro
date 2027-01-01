@@ -1,0 +1,1851 @@
+---
+import Layout from '../../../layouts/Layout.astro';
+import '../../../styles/arcade.css';
+import SoundToggles from '../../../components/SoundToggles.astro';
+import { useTranslations, getLocalizedPath } from '../../../i18n/translations';
+import { workshopPaths } from '../../../data/release';
+import type { Locale } from '../../../i18n/translations';
+import { LINES } from '../../../games/casks/lines';
+import { written } from '../../../games/casks/lines/spoken';
+import { TUNES } from '../../../games/casks/soundtrack';
+import { VERBS } from '../../../games/casks/story';
+import { creditFor } from '../../../games/engine/records';
+
+// Not in the unlock chain and not on the public site: dev and previews only.
+export function getStaticPaths() {
+  return workshopPaths();
+}
+
+const lang = Astro.params.lang as Locale;
+const t = useTranslations(lang);
+const lines = LINES[lang];
+const credit = creditFor(TUNES);
+// What is written on the page before anybody speaks. The rest of this language, and nothing of the others, comes after the first picture.
+const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
+---
+
+<Layout title={lines['ui.title']} lang={lang}>
+  <section class="casks-section">
+    <div class="container">
+      <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>
+
+      <div id="casks-root" class="game-container">
+        <div class="game-header">
+          <h1><canvas class="icon" data-icon="full" aria-hidden="true"></canvas> {lines['ui.title']}</h1>
+          <SoundToggles lang={lang} />
+        </div>
+
+        <div class="game-area">
+          <div id="stage" class="stage">
+            <canvas id="above" class="above" width="1" height="1" aria-hidden="true"></canvas>
+            <canvas id="game-canvas"></canvas>
+            <div id="spots" class="spots" role="group" aria-label={lines['ui.scene']}></div>
+            <p id="speech" class="speech" role="status" tabindex="-1"></p>
+            <canvas id="tail" class="tail" aria-hidden="true" hidden></canvas>
+            <canvas id="title" class="title" aria-hidden="true"></canvas>
+          </div>
+        </div>
+
+        <!-- The cards stand where the verbs go, so that the picture is never under them. -->
+        <div id="start-overlay" class="sheet">
+          <p id="start-lead" class="lead">{lines['ui.intro']}</p>
+          <div class="card-buttons">
+            <button type="button" id="resume-btn" class="btn btn-primary btn-large" hidden>{lines['ui.resume']}</button>
+            <button type="button" id="start-btn" class="btn btn-primary btn-large">{lines['ui.start']}</button>
+            <p id="start-sure" class="sure" role="status"></p>
+          </div>
+          <details class="how">
+            <summary>{lines['ui.howTitle']}</summary>
+            <ul>{lines['ui.how'].split(/(?<=[.!?]) /).map(rule => <li>{rule}</li>)}</ul>
+          </details>
+        </div>
+        <div id="half-overlay" class="sheet" role="group" aria-labelledby="half-title" aria-describedby="half-text" style="display: none;">
+          <h2 id="half-title">{lines['ui.halfTitle']}</h2>
+          <div class="spoils" aria-hidden="true">
+            {['empty', 'pancetta', 'full'].map(item => <canvas class="icon" data-icon={item} />)}
+          </div>
+          <p id="half-text" class="lead">{lines['ui.halfText']}</p>
+          <div class="card-buttons">
+            <button type="button" id="on-btn" class="btn btn-primary btn-large">{lines['ui.on']}</button>
+          </div>
+        </div>
+
+        <div id="end-overlay" class="sheet" role="group" aria-labelledby="end-title" aria-describedby="end-text" style="display: none;">
+          <h2 id="end-title">{lines['ui.endTitle']}</h2>
+          <p id="end-text" class="lead">{lines['ui.endText']}</p>
+          <!-- What there is to go back for comes first, since that is what the first of the buttons is about. -->
+          <p id="end-sums" class="sums"></p>
+          <p id="end-rest" class="rest"></p>
+          <ul id="album" class="album" aria-label={lines['ui.album']}></ul>
+          <dl id="tally" class="tally"></dl>
+          <div class="card-buttons">
+            <button type="button" id="down-btn" class="btn btn-primary btn-large">{lines['ui.down']}</button>
+            <button type="button" id="again-btn" class="btn btn-primary btn-large">{lines['ui.again']}</button>
+            <p id="end-sure" class="sure" role="status"></p>
+          </div>
+        </div>
+
+        <div class="help">
+          <button type="button" id="hint-btn" aria-describedby="sentence"><canvas class="icon" data-icon="hint" aria-hidden="true"></canvas><span>{lines['ui.hint']}</span></button>
+          <p id="sentence" class="sentence">&nbsp;</p>
+          <span id="score" class="score" role="img" hidden></span>
+          <button type="button" id="here-btn" aria-pressed="false" aria-describedby="sentence"><canvas class="icon" data-icon="here" aria-hidden="true"></canvas><span>{lines['ui.here']}</span></button>
+          <button type="button" id="skip-btn"><span>{lines['ui.skip']} ▸▸</span></button>
+        </div>
+        <div class="panel">
+          <div id="verbs" class="verbs" role="group" aria-label={lines['ui.verbs']}>
+            {VERBS.map(verb => <button type="button" data-verb={verb} aria-pressed="false">{lines[`verb.${verb}`]}</button>)}
+          </div>
+          <div id="pockets" class="pockets" role="group" aria-label={lines['ui.pockets']}></div>
+          <div id="choices" class="choices" role="group" aria-label={lines['ui.say']} aria-describedby="sentence score" hidden></div>
+        </div>
+        <script is:inline type="application/json" id="casks-lines" data-lang={lang} set:html={island} />
+      </div>
+      <!-- The licence of the music asks for this wherever it is played. -->
+      <p class="credits">{lines['ui.music']}: {credit.text}, <a href={credit.licence} target="_blank" rel="noopener">CC BY 4.0</a>, {lines['ui.cut']}<br />{lines['ui.workshop']}</p>
+    </div>
+  </section>
+</Layout>
+
+<script>
+  import { initCasksGame } from '../../../games/casks';
+  initCasksGame();
+  document.addEventListener('astro:after-swap', initCasksGame);
+</script>
+
+<style>
+  .casks-section {
+    padding: var(--space-md) 0 var(--space-xl);
+  }
+
+  .back-link {
+    margin-bottom: var(--space-sm);
+    font-size: 0.9rem;
+  }
+
+  .game-container {
+    --ink: #241a30;
+    --plum: #2c2039;
+    --edge: #4c3a63;
+    --gold: #ffd76e;
+    --paper: #fff3d6;
+    --shade: #e3c99b;
+    /* The picture, the sentence and the verbs together, on one screen. */
+    max-width: min(960px, max(26rem, (100vh - 24.5rem) * 16 / 9));
+  }
+
+  .game-header {
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+  }
+
+  .game-header h1 {
+    margin-right: auto;
+    font-size: 1.4rem;
+  }
+
+  .icon {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  .game-area {
+    background: var(--ink);
+    border-color: var(--ink);
+    border-radius: 0;
+  }
+
+  .stage {
+    --dot: 2px;
+    position: relative;
+    container-type: inline-size;
+    /* Clipped and not scrollable, or focusing something far along the beach would shift the picture. */
+    overflow: clip;
+    user-select: none;
+  }
+
+  /* The morning he wakes up to, until there is a picture of it. */
+  #casks-root:not(:global(.is-playing), :global(.is-over)) .stage {
+    background: linear-gradient(#ccd8d6, #d6dcd9);
+  }
+
+  /* Opened over the whole screen it is as large as the play area lets it be. */
+  .is-full .stage {
+    width: min(100cqw, 100cqh * 16 / 9);
+  }
+
+  #game-canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    transform-origin: 0 100%;
+  }
+
+  /* What is over a wide picture in a tall frame: more of its sky, and of its ceiling. */
+  .above {
+    display: none;
+  }
+
+  .title {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+
+  /* As wide as the place, and moved along behind the frame with the camera. */
+  .spots {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: 0 100%;
+  }
+
+  .spots[hidden],
+  .tail[hidden],
+  .title[hidden] {
+    display: none;
+  }
+
+  /* Made by the script, so they carry no scope of their own. */
+  .spots :global(button) {
+    position: absolute;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .spots :global(button:focus-visible) {
+    outline: 3px solid var(--gold);
+    outline-offset: -2px;
+  }
+
+  /* Everything here with its name on, for whoever cannot find it. */
+  .spots.is-shown :global(button) {
+    background: rgba(255, 215, 110, 0.16);
+    box-shadow: inset 0 0 0 2px var(--gold), 0 0 0 2px rgba(36, 26, 48, 0.8);
+  }
+
+  .spots.is-shown :global(button)::after {
+    content: attr(aria-label);
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    z-index: 1;
+    width: max-content;
+    padding: 0.05em 0.4em;
+    font-family: var(--font-sans);
+    font-size: clamp(0.55rem, 1.55cqw, 0.85rem);
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--paper);
+    background: var(--ink);
+    transform: translateX(-50%);
+  }
+
+  /* Neighbours' names on three levels, or on a phone they lie over each other. */
+  .spots.is-shown :global(button:nth-child(3n + 2))::after {
+    bottom: 1.5em;
+  }
+
+  .spots.is-shown :global(button:nth-child(3n))::after {
+    bottom: 3em;
+  }
+
+  /* Shoulder to shoulder at the butcher's, so his is over everybody's. */
+  .spots.is-shown :global(button[data-spot='lawyer'])::after {
+    bottom: 5.2em;
+  }
+
+  /* Three frames in a row on the wall of the pub, and none of them as wide as its name. */
+  .spots.is-shown :global(button[data-spot='team'])::after {
+    bottom: 100%;
+  }
+
+  .spots.is-shown :global(button[data-spot='trout'])::after {
+    bottom: -1.3em;
+  }
+
+  .spots.is-shown :global(button[data-spot='loch'])::after {
+    bottom: -2.8em;
+  }
+
+  /* The gull sits in the hat, so one is named on the left and the other on the right. */
+  .spots.is-shown :global(button[data-spot='gull'])::after {
+    bottom: 0;
+    left: 0;
+    transform: translateX(-100%);
+  }
+
+  .spots.is-shown :global(button[data-spot='hat'])::after {
+    bottom: 0;
+    left: 100%;
+    transform: none;
+  }
+
+  /* The sky is as wide as the place, and its name stays where the picture is. */
+  .spots.is-shown :global(button[data-spot='sky']) {
+    background: none;
+    box-shadow: none;
+  }
+
+  .spots.is-shown :global(button[data-spot='sky'])::after {
+    top: 0.4em;
+    bottom: auto;
+    left: var(--middle, 50%);
+  }
+
+  .spots :global(button.is-lit) {
+    background: rgba(255, 215, 110, 0.18);
+    animation: lit 0.8s ease-in-out infinite alternate;
+  }
+
+  /* A frame round the sky is only a frame round the picture, so what is to be pressed is its name, up there. */
+  .spots :global(button.is-lit[data-spot='sky']) {
+    background: rgba(255, 215, 110, 0.12);
+    box-shadow: none;
+    animation: none;
+  }
+
+  .spots :global(button.is-lit[data-spot='sky'])::after {
+    content: attr(aria-label);
+    position: absolute;
+    top: 34%;
+    bottom: auto;
+    left: var(--middle, 50%);
+    width: max-content;
+    padding: 0.25em 0.9em;
+    font-family: var(--font-sans);
+    font-size: clamp(0.95rem, 2.4cqw, 1.35rem);
+    font-weight: 700;
+    line-height: 1.35;
+    color: #241a30;
+    background: var(--gold);
+    transform: translateX(-50%);
+    animation: lit 0.8s ease-in-out infinite alternate;
+  }
+
+  @keyframes lit {
+    from { box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px #241a30; }
+    to { box-shadow: 0 0 0 5px var(--gold), 0 0 0 9px rgba(36, 26, 48, 0.75); }
+  }
+
+  .is-busy .spots :global(button),
+  .is-busy .help :global(button),
+  .is-busy .panel :global(button) {
+    cursor: pointer;
+  }
+
+  /* Paper with an inked edge, a pixel of the picture at a time: shadows shifted by
+     one leave the corners out, and shifted by two put the ink round what is left. */
+  .speech {
+    --o: var(--dot);
+    --t: calc(var(--dot) * 2);
+    position: absolute;
+    z-index: 1;
+    width: max-content;
+    max-width: min(27rem, 62%);
+    margin: 0;
+    padding: 0.1em 0.5em 0.15em;
+    font-size: clamp(0.8rem, 2.35cqw, 1.3rem);
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    text-wrap: balance;
+    color: #2a1a2e;
+    background: var(--paper);
+    box-shadow:
+      0 calc(-1 * var(--o)) var(--paper), 0 var(--o) var(--shade), calc(-1 * var(--o)) 0 var(--paper), var(--o) 0 var(--paper),
+      0 calc(-1 * var(--t)) var(--ink), 0 var(--t) var(--ink), calc(-1 * var(--t)) 0 var(--ink), var(--t) 0 var(--ink),
+      var(--o) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink);
+    transform: translate(-50%, calc(-100% - 5 * var(--dot)));
+    pointer-events: none;
+  }
+
+  .tail {
+    position: absolute;
+    z-index: 2;
+    width: calc(9 * var(--dot));
+    height: calc(7 * var(--dot));
+    image-rendering: pixelated;
+    transform: translate(-50%, calc(-4 * var(--dot))) scaleX(var(--way, 1));
+    pointer-events: none;
+  }
+
+  .speech[data-who='fernando'] + .tail {
+    transform: translate(-50%, calc(-6 * var(--dot))) scaleX(var(--way, 1));
+  }
+
+  /* Beside whoever speaks, or under them, it comes out of that side. */
+  .stage .tail[data-side='top'] { transform: translate(-50%, -50%) scale(var(--way, 1), -1); }
+  .stage .tail[data-side='right'] { transform: translate(-50%, -50%) rotate(-90deg); }
+  .stage .tail[data-side='left'] { transform: translate(-50%, -50%) rotate(90deg) scaleX(-1); }
+
+  /* Always there, so that a screen reader hears it change. */
+  .speech:empty {
+    visibility: hidden;
+  }
+
+  .speech:focus {
+    outline: none;
+  }
+
+  /* It waits to be sent on its way. */
+  .speech::after {
+    content: '';
+    display: inline-block;
+    width: 0.6em;
+    height: 0.36em;
+    margin-left: 0.45em;
+    vertical-align: 0.12em;
+    background: currentColor;
+    clip-path: polygon(0 0, 100% 0, 100% 34%, 80% 34%, 80% 67%, 60% 67%, 60% 100%, 40% 100%, 40% 67%, 20% 67%, 20% 34%, 0 34%);
+    animation: wait 0.9s steps(2, jump-none) infinite;
+  }
+
+  /* There is still something to be seen in the picture. The room for it is kept, and a click goes on all the same. */
+  .speech:global(.is-acting)::after {
+    opacity: 0;
+    animation: none;
+  }
+
+  @keyframes wait {
+    to { opacity: 0.2; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    /* The site makes every change take a hundredth of a millisecond, in which whatever is measured is still its old size. */
+    #casks-root#casks-root :global(*) { transition: none !important; }
+
+    .speech::after,
+    .help #hint-btn.is-calling,
+    .verbs :global(button.is-called) { animation: none; }
+    .spots :global(button.is-lit) { animation: none; box-shadow: 0 0 0 4px var(--gold), 0 0 0 6px #241a30; }
+    .spots :global(button.is-lit[data-spot='sky']) { box-shadow: none; }
+    .spots :global(button.is-lit[data-spot='sky'])::after { animation: none; }
+  }
+
+  .speech[data-who='captain'],
+  .speech[data-who='quim'],
+  .speech[data-who='piper'] { color: #874600; }
+  .speech[data-who='fisher'],
+  .speech[data-who='mum'],
+  .speech[data-who='ferran'] { color: #115478; }
+  .speech[data-who='gull'] { color: #46505c; }
+  .speech[data-who='cow'],
+  .speech[data-who='donkey'],
+  .speech[data-who='dog'],
+  .speech[data-who='hamish'] { color: #9c3a12; }
+  .speech[data-who='last'],
+  .speech[data-who='crowd'],
+  .speech[data-who='crab'],
+  .speech[data-who='tower'] { color: #a32020; }
+  .speech[data-who='dolors'],
+  .speech[data-who='nuria'] { color: #99196a; }
+  .speech[data-who='granny'],
+  .speech[data-who='avia'] { color: #5c3a9c; }
+  .speech[data-who='lawyer'] { color: #2c661c; }
+
+  /* Nobody says these: they are told. */
+  .speech[data-who='title'] {
+    --paper: #3a2b4c;
+    --shade: #2f2240;
+    color: #fff3d6;
+  }
+
+  /* A voice in his own head, in a rounder and a darker cloud. */
+  .speech[data-who='fernando'] {
+    --paper: #4a3a66;
+    --shade: #3c2e55;
+    --r: calc(var(--dot) * 5);
+    font-style: italic;
+    color: #ffd9a0;
+    transform: translate(-50%, calc(-100% - 8 * var(--dot)));
+    box-shadow:
+      0 calc(-1 * var(--o)) var(--paper), 0 var(--o) var(--shade), calc(-1 * var(--o)) 0 var(--paper), var(--o) 0 var(--paper),
+      0 calc(-1 * var(--r)) 0 calc(var(--dot) * -3) var(--paper), 0 var(--r) 0 calc(var(--dot) * -3) var(--shade),
+      calc(-1 * var(--r)) 0 0 calc(var(--dot) * -3) var(--paper), var(--r) 0 0 calc(var(--dot) * -3) var(--paper),
+      0 calc(-1 * var(--t)) var(--ink), 0 var(--t) var(--ink), calc(-1 * var(--t)) 0 var(--ink), var(--t) 0 var(--ink),
+      0 calc(-1 * var(--r)) 0 calc(var(--dot) * -2) var(--ink), 0 var(--r) 0 calc(var(--dot) * -2) var(--ink),
+      calc(-1 * var(--r)) 0 0 calc(var(--dot) * -2) var(--ink), var(--r) 0 0 calc(var(--dot) * -2) var(--ink),
+      var(--o) var(--o) var(--ink), var(--o) calc(-1 * var(--o)) var(--ink), calc(-1 * var(--o)) var(--o) var(--ink), calc(-1 * var(--o)) calc(-1 * var(--o)) var(--ink);
+  }
+
+  .is-busy {
+    cursor: pointer;
+  }
+
+  .credits {
+    max-width: 60rem;
+    margin: var(--space-md) auto 0;
+    font-size: 0.8rem;
+    text-align: center;
+    opacity: 0.8;
+  }
+
+  /* --- What stands under the picture: a card, or the sentence and the verbs --- */
+  #casks-root#casks-root#casks-root:not(:global(.is-playing)) .help,
+  #casks-root#casks-root#casks-root:not(:global(.is-playing)) .panel {
+    display: none;
+  }
+
+  .sheet,
+  .help,
+  .panel {
+    color: #ece4f5;
+    background: var(--plum);
+    border: 2px solid var(--ink);
+  }
+
+  .sheet {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: 0.7rem;
+    min-height: 12rem;
+    padding: 0.9rem var(--space-md);
+    border-top: 0;
+    text-align: center;
+  }
+
+  .sheet > * {
+    margin: 0;
+  }
+
+  #end-overlay {
+    gap: 0.55rem;
+    padding-block: 0.6rem;
+  }
+
+  .sheet h2 {
+    font-size: 1.3rem;
+    line-height: 1.2;
+    color: var(--gold);
+  }
+
+  .sheet .lead {
+    max-width: 44rem;
+    font-size: 1.05rem;
+    line-height: 1.4;
+    text-wrap: balance;
+    color: #ffffff;
+  }
+
+  .rest {
+    font-size: 0.92rem;
+    line-height: 1.3;
+    text-wrap: balance;
+    color: #cfe9ff;
+  }
+
+  /* A line to itself for each of them: they are riddles, and want room. */
+  .rest :global(span) {
+    display: block;
+  }
+
+  /* What he has come away with, between two rules. */
+  .spoils {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9rem;
+    width: min(100%, 26rem);
+  }
+
+  .spoils::before,
+  .spoils::after {
+    content: '';
+    flex: 1;
+    height: 6px;
+    background: linear-gradient(var(--gold) 0 2px, transparent 2px 4px, var(--edge) 4px);
+  }
+
+  .spoils .icon:nth-child(2) {
+    width: 60px;
+    height: 60px;
+  }
+
+  #half-overlay h2 {
+    font-size: 1.5rem;
+    text-wrap: balance;
+  }
+
+  /* Asked over the buttons and not in them, so that nothing moves from under a thumb. */
+  .sure {
+    position: absolute;
+    inset: auto 0 100%;
+    z-index: 2;
+    padding: 0.3rem 0.6rem 0.4rem;
+    font-weight: 600;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--gold);
+    background: var(--plum);
+  }
+
+  .sure:empty {
+    display: none;
+  }
+
+  /* One thing at a time is said there. */
+  #start-overlay:has(.sure:not(:empty)) .lead {
+    visibility: hidden;
+  }
+
+  .card-buttons {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+  }
+
+  .card-buttons [hidden] {
+    display: none;
+  }
+
+  .sheet .btn.btn-large {
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.4rem 1.6rem calc(0.3rem + 5px);
+    font-family: var(--font-sans);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  .sheet #resume-btn:not([hidden]) + #start-btn,
+  .sheet #down-btn:not([hidden]) + #again-btn {
+    color: #ece4f5;
+    background: #4b3a62;
+  }
+
+  .how {
+    font-size: 0.9rem;
+    line-height: 1.4;
+    color: #d8d0e2;
+  }
+
+  .how summary {
+    padding: 0.35rem 0.6rem;
+    font-weight: 600;
+    color: #cfe9ff;
+    cursor: pointer;
+  }
+
+  .how ul {
+    max-width: 34rem;
+    margin: 0.2rem 0 0;
+    padding-left: 1.2rem;
+    text-align: left;
+  }
+
+  /* What he has to show for it, in a line, before anything else is said about it. */
+  .sums {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 0.9rem;
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+    color: #d8d0e2;
+  }
+
+  .sums :global(b) {
+    color: var(--gold);
+  }
+
+  .album {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 76px));
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .album :global(canvas) {
+    display: block;
+    width: 100%;
+    image-rendering: pixelated;
+  }
+
+  .album :global(li:nth-child(odd)) {
+    transform: rotate(-1.5deg);
+  }
+
+  .album :global(li:nth-child(3n + 2)) {
+    transform: translateY(1px) rotate(1.5deg);
+  }
+
+  .tally {
+    display: grid;
+    /* A line to each, so that the two of them stay in sight up there. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.2rem 0.3rem;
+    width: 100%;
+    max-width: 58rem;
+  }
+
+  .tally :global(div) {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.1rem 0.4rem;
+    text-align: left;
+    background: #3a2b4c;
+  }
+
+  .tally :global(dt) {
+    font-size: 0.78rem;
+    line-height: 1.15;
+    color: #d8d0e2;
+  }
+
+  .tally :global(dd) {
+    flex: none;
+    min-width: 2.1rem;
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: right;
+    color: var(--gold);
+  }
+
+  .help {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr) 9.5rem;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem;
+    border-block: 0;
+  }
+
+  /* As tall as its longest sentence from the start: were it to grow as a thumb
+     came down on an item, the item would move out from under it. */
+  .sentence {
+    --size: 1rem;
+    display: grid;
+    align-content: safe center;
+    height: 2.5rem;
+    margin: 0;
+    font-size: calc(var(--size) * var(--fit, 1));
+    font-weight: 600;
+    line-height: 1.25;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--gold);
+  }
+
+  .panel {
+    position: relative;
+    display: grid;
+    grid-template-columns: 18rem minmax(0, 1fr);
+    gap: 0.6rem;
+    height: 11rem;
+    padding: 0.4rem;
+  }
+
+  .verbs,
+  .pockets,
+  .choices {
+    display: grid;
+    gap: 0.35rem;
+    min-height: 0;
+  }
+
+  .verbs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  /* They scroll by themselves and never take room from the picture. */
+  .pockets,
+  .choices {
+    grid-auto-rows: max-content;
+    align-content: start;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
+  }
+
+  .pockets {
+    grid-auto-rows: var(--row, max-content);
+    grid-template-columns: repeat(auto-fill, minmax(4.7rem, 1fr));
+  }
+
+  .choices {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .verbs[hidden],
+  .pockets[hidden],
+  .choices[hidden] {
+    display: none;
+  }
+
+  /* The list is longer than its room: an arrow and how many more there are, in a strip of their own that lies over nothing. A press on it goes on down. */
+  .panel::after {
+    content: attr(data-more);
+    position: absolute;
+    right: 0.2rem;
+    bottom: 0.4rem;
+    width: 1.7rem;
+    padding-block: 0.1rem;
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--gold);
+    background: #3a2b4c;
+    border-radius: 0.2rem;
+    cursor: pointer;
+    visibility: hidden;
+  }
+
+  .panel:global(.is-long) {
+    padding-right: 2.2rem;
+  }
+
+  .panel:global(.is-long)::after {
+    visibility: visible;
+  }
+
+  .panel:global(.is-long.has-more)::after {
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  :global(.is-long) .pockets,
+  :global(.is-long) .choices {
+    scroll-snap-type: y mandatory;
+  }
+
+  :global(.is-long) .pockets :global(button),
+  :global(.is-long) .choices :global(button) {
+    scroll-snap-align: start;
+  }
+
+  .sheet .btn.btn-large,
+  .help button,
+  .panel :global(button) {
+    --c: 3px;
+    /* The dark edge along the foot of it, which whatever is written on it stands over. */
+    --lip: 5px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: inset 0 calc(-1 * var(--lip)) rgba(0, 0, 0, 0.22);
+    /* The corners are taken off in one step, like everything else's. */
+    clip-path: polygon(0 var(--c), var(--c) var(--c), var(--c) 0, calc(100% - var(--c)) 0, calc(100% - var(--c)) var(--c), 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, var(--c) calc(100% - var(--c)), 0 calc(100% - var(--c)));
+  }
+
+  .help button,
+  .panel :global(button) {
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.3rem calc(0.2rem + var(--lip));
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: #ece4f5;
+    background: #433258;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .help button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    color: #cfe9ff;
+    background: #2f4364;
+  }
+
+  /* What has to be answered needs the room, and nobody looks round in the middle of a conversation. */
+  :global(.is-asked) .help #here-btn {
+    display: none;
+  }
+
+  :global(.is-asked) .help {
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  }
+
+  /* The way past an ending that has been seen before has the place of what is here, at sea. */
+  .help #skip-btn,
+  :global(.is-skippable) .help #here-btn {
+    display: none;
+  }
+
+  #casks-root:global(.is-skippable) .help #skip-btn {
+    display: flex;
+    opacity: 1;
+  }
+
+  /* The last round of the bout: one answer has its place at the foot of the list, and the rest go by behind it. */
+  .panel .choices:global(.is-last) {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+  }
+
+  .panel .choices:global(.is-last[hidden]) {
+    display: none;
+  }
+
+  .panel .choices:global(.is-last) :global(button) {
+    flex: 1 0 calc(50% - 0.35rem);
+    height: var(--row, auto);
+  }
+
+  .panel .choices:global(.is-last) :global(button:last-child) {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-basis: 100%;
+    height: auto;
+    clip-path: none;
+    box-shadow: 0 0.35rem var(--plum), 0 -0.35rem var(--plum);
+  }
+
+  .sentence :global(b) {
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  /* How a round has gone, while it is being said. */
+  .sentence:global([data-verdict]) {
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .sentence:global([data-verdict='hit']) {
+    color: var(--gold);
+  }
+
+  .sentence:global([data-verdict='miss']) {
+    color: #ff9a8e;
+  }
+
+  .sentence:global([data-verdict='free']) {
+    color: #8fd4ff;
+  }
+
+  /* A mark for each as well, so that none of it hangs on the colour or on the reading of it. */
+  .sentence:global([data-verdict]) {
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0 0.5rem;
+  }
+
+  .sentence:global([data-verdict])::before {
+    content: '✓';
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 1.1rem;
+    line-height: 1;
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  .sentence:global([data-verdict='miss'])::before {
+    content: '✗';
+    background: #ff6a5c;
+  }
+
+  .sentence:global([data-verdict='free'])::before {
+    content: '?';
+    font-weight: 700;
+    background: #8fd4ff;
+  }
+
+  /* How a bout stands: what is won on top, and what is lost under it. */
+  .score {
+    display: grid;
+    gap: 2px;
+    padding: 0 0.4rem 0 0.1rem;
+  }
+
+  .score[hidden] {
+    display: none;
+  }
+
+  .score :global(span) {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+
+  .score :global(canvas) {
+    width: 18px;
+    height: 20px;
+    margin-right: 2px;
+    image-rendering: pixelated;
+  }
+
+  .score :global(i) {
+    width: 10px;
+    height: 10px;
+    background: #17101f;
+    box-shadow: inset 0 0 0 2px var(--edge);
+  }
+
+  .score :global(span:first-child i.is-on) {
+    background: #fff3b8;
+    box-shadow: inset -2px -2px #c98a2a, inset 0 0 0 2px var(--gold);
+  }
+
+  /* Crossed out, so that it does not hang on the colour. */
+  .score :global(span:last-child i.is-on) {
+    background: #ff6a5c;
+    clip-path: polygon(0 20%, 20% 0, 50% 30%, 80% 0, 100% 20%, 70% 50%, 100% 80%, 80% 100%, 50% 70%, 20% 100%, 0 80%, 30% 50%);
+    box-shadow: none;
+  }
+
+  .help .icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .help #here-btn[aria-disabled='true'] {
+    opacity: 0.4;
+  }
+
+  .help #hint-btn.is-calling {
+    color: var(--ink);
+    background: var(--gold);
+    animation: calling 0.7s ease-in-out infinite alternate;
+  }
+
+  .verbs :global(button.is-called) {
+    color: var(--gold);
+    animation: called 0.6s ease-in-out 6 alternate;
+  }
+
+  @keyframes called {
+    to {
+      color: var(--ink);
+      background: var(--gold);
+    }
+  }
+
+  @keyframes calling {
+    to { background: #c99a3c; }
+  }
+
+  .pockets :global(button) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 4.75rem;
+    padding: 0.2rem 0.1rem calc(0.1rem + var(--lip));
+    font-size: 0.75rem;
+    line-height: 1.1;
+    color: #ffe7b8;
+    background: #644633;
+  }
+
+  .pockets :global(.icon) {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    image-rendering: pixelated;
+  }
+
+  .pockets :global(span) {
+    display: grid;
+    flex: 1 0 auto;
+    align-content: center;
+  }
+
+  .choices :global(button) {
+    min-height: 2.25rem;
+    padding: 0.3rem 0.6rem calc(0.25rem + var(--lip));
+    font-size: 0.9rem;
+    text-align: left;
+    background: #3a2b4c;
+  }
+
+  /* A bout in verse: two lines to an insult, broken where it breathes, and the word it rhymes on in gold. */
+  .panel:global(.is-verse) .choices {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* All of one height, so that whole rows come round at either end of the list. */
+    grid-auto-rows: var(--row, max-content);
+    grid-auto-flow: dense;
+  }
+
+  .panel:global(.is-verse) .choices :global(button) {
+    --lip: 3px;
+    grid-column: span 2;
+    padding-block: 0.25rem calc(0.2rem + var(--lip));
+    text-wrap: balance;
+  }
+
+  .panel:global(.is-verse) .choices :global(button.is-short) {
+    grid-column: span 1;
+  }
+
+  /* The last word he has is none: it is set apart from everything he might say, and has a line of its own. */
+  .panel .choices :global(button.is-hush.is-hush) {
+    flex-basis: 100%;
+    grid-column: 1 / -1;
+    padding-block: 0.6rem calc(0.6rem + var(--lip));
+    font-style: italic;
+    text-align: center;
+    color: #cfe9ff;
+    background: #17101f;
+    box-shadow: inset 0 0 0 2px #6b8fb8;
+  }
+
+  /* What is no answer to anything does not look like one. */
+  .choices :global(button.is-aside) {
+    font-style: italic;
+    opacity: 0.8;
+  }
+
+  .choices :global(button.is-aside:is(:hover, :focus-visible)) {
+    opacity: 1;
+  }
+
+  .choices :global(b) {
+    font-weight: 700;
+    color: var(--gold);
+  }
+
+  .panel:global(.is-tight) .pockets :global(button) {
+    --lip: 4px;
+    min-height: 4.4rem;
+    padding-block: 0.1rem calc(0.1rem + var(--lip));
+  }
+
+  /* On a phone as well, whose own size for a picture came out on top of this one and cost the list a whole row. */
+  .panel .pockets :global(button.is-wordy.is-wordy.is-wordy .icon) {
+    width: 20px;
+    height: 20px;
+  }
+
+  .panel:global(.is-tight) .choices {
+    gap: 0.25rem;
+  }
+
+  .panel:global(.is-tight) .choices :global(button) {
+    --lip: 3px;
+    min-height: 2rem;
+    padding-block: 0.25rem calc(0.2rem + var(--lip));
+    font-size: 0.84rem;
+    line-height: 1.1;
+  }
+
+  .help button:focus-visible,
+  .panel :global(button:focus-visible) {
+    /* Where the keyboard is, which is never to be taken for what has been chosen: that is gold all over. */
+    outline: 3px solid #8fd4ff;
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 4px var(--ink);
+  }
+
+  @media (hover: hover) {
+    .help button:hover,
+    .panel :global(button:hover) {
+      box-shadow: inset 0 0 0 2px var(--gold);
+    }
+  }
+
+  /* Said twice, to outrank the pockets' and the help's own colours. */
+  .help button[aria-pressed='true'][aria-pressed='true'],
+  .panel :global(button[aria-pressed='true'][aria-pressed='true'][aria-pressed='true']) {
+    color: var(--ink);
+    background: var(--gold);
+  }
+
+  .is-busy .help :global(button),
+  .is-busy .panel :global(button) {
+    opacity: 0.55;
+  }
+
+  /* The one thing there is always something to be done with. */
+  #casks-root:global(.is-serene) .verbs :global(button[data-verb='moan']) {
+    opacity: 1;
+  }
+
+  /* The way on is always in sight, with an arrow over it for as long as there is more of the card under it. */
+  .sheet:not(#start-overlay) .card-buttons {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    align-self: stretch;
+    padding-block: 0.4rem;
+    background: var(--plum);
+    box-shadow: 0 0.6rem var(--plum);
+  }
+
+  .sheet:global(.has-more) .card-buttons::before {
+    content: '▾';
+    position: absolute;
+    inset: auto 0 100%;
+    height: 2.2rem;
+    font-size: 1.1rem;
+    line-height: 3.3rem;
+    text-align: center;
+    color: var(--gold);
+    /* All of a line is gone before the arrow, which used to lie on the words of it. */
+    background: linear-gradient(transparent, var(--plum) 48%);
+    pointer-events: none;
+  }
+
+  /* The end of it in one look: the whole of the picture, what there is to say, a row of the sums and the way on. */
+  @media (min-width: 601px) and (min-height: 501px) {
+    #casks-root#casks-root:not(:global(.is-full)):has(#end-overlay:not([style*='none'])) .stage {
+      width: min(100%, max(24rem, (100svh - 31rem) * 16 / 9));
+      margin-inline: auto;
+    }
+  }
+
+  .casks-section :global(.is-coming .btn-large) {
+    cursor: progress;
+    opacity: 0.6;
+  }
+
+  /* What it does is written on it. */
+  #casks-root#casks-root :global(.full-btn) {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
+    width: auto;
+    padding-inline: 0.7rem;
+  }
+
+  #casks-root#casks-root :global(.full-btn)::after {
+    content: attr(aria-label);
+    font-size: 0.85rem;
+    line-height: 1.05;
+    text-align: left;
+  }
+
+  #casks-root#casks-root :global(.full-btn svg) {
+    flex: none;
+  }
+
+  /* Over the whole screen, with a mouse. */
+  .is-full .help,
+  .is-full .panel,
+  .is-full .sheet {
+    width: min(100%, 75rem);
+    margin-inline: auto;
+  }
+
+  /* Where they stand under the picture and not beside it, the colour of each goes on to either edge. */
+  @media (min-width: 64rem) and (min-height: 601px) {
+    .is-full .game-area,
+    .is-full .help,
+    .is-full .panel,
+    .is-full .sheet {
+      box-shadow: 0 0 0 100vmax var(--plum);
+      clip-path: inset(0 -100vmax);
+    }
+
+    .is-full .game-area {
+      box-shadow: 0 0 0 100vmax var(--ink);
+    }
+  }
+
+  .is-full.game-container {
+    gap: 0;
+  }
+
+  #casks-root#casks-root .game-area {
+    border-radius: 0;
+  }
+
+  /* --- A phone: the game has the window to itself, the lists scroll by
+     themselves, and the picture stays the size it is whatever is in them. --- */
+  @media (max-width: 600px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
+    :global(:root) {
+      --nav-position: static;
+    }
+
+    .casks-section {
+      padding: var(--space-xs) 0 var(--space-lg);
+    }
+
+    .casks-section .container {
+      padding: 0 var(--space-xs);
+    }
+
+    .back-link {
+      margin: 0 0 0 var(--space-sm);
+      font-size: 0.8rem;
+    }
+
+    /* Its name is over the picture. */
+    .game-header h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .game-header {
+      justify-content: center;
+    }
+
+    .help button {
+      flex-direction: column;
+      gap: 0.1rem;
+      padding-block: 0.1rem calc(0.1rem + var(--lip));
+      font-size: 0.68rem;
+      line-height: 1;
+    }
+
+    /* A drag that starts on the picture is a missed tap, and does not take the page away. */
+    :global(.is-playing) .stage,
+    :global(.is-playing) .spots :global(button) {
+      touch-action: pinch-zoom;
+    }
+
+    /* There is no room to spare beside the list, but there is under it. */
+    #casks-root#casks-root .panel:global(.is-long) {
+      padding-right: 0.25rem;
+      padding-bottom: 1.6rem;
+    }
+
+    .panel::after {
+      right: calc(50% - 1.75rem);
+      bottom: 0.15rem;
+      width: 3.5rem;
+    }
+
+    .speech {
+      max-width: 88%;
+    }
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) {
+    #casks-root#casks-root {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+    }
+
+    #casks-root#casks-root:is(:global(.is-playing), :global(.is-over)):not(:global(.is-full)) {
+      height: max(100svh, 36rem);
+    }
+
+    #casks-root#casks-root .game-header {
+      flex: none;
+      flex-wrap: nowrap;
+      margin: 0 0 0.3rem;
+    }
+
+    /* In one row whatever the language, or it takes a row from the picture. */
+    #casks-root#casks-root .game-header > :global(:has(> .full-btn)) {
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+
+    #casks-root#casks-root .game-area {
+      display: block;
+      flex: none;
+      min-height: 0;
+      container-type: normal;
+    }
+
+    /* As tall as there is room for over the sentence, the verbs and two rows of his trousers, and never by what is in any of them. The picture stands at the foot of it (view.ts), and steps of this size keep its dots even. */
+    #casks-root#casks-root .stage {
+      --step: 45px;
+      width: 100%;
+      height: clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw);
+      height: round(down, clamp(56.25vw, max(100svh, 36rem) - 23rem, 96vw), var(--step));
+    }
+
+    /* As wide as it is going to be, before there is anything to say so. */
+    #game-canvas {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: auto;
+      height: 100%;
+    }
+
+    /* Standing on the top edge of the picture, wherever that is, and as much smaller as it is. */
+    .stage:global(.is-wide) .above {
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+      transform-origin: 0 var(--foot);
+    }
+
+    /* There is more of it on this side, for a thumb to slide into sight. */
+    .stage::before,
+    .stage::after {
+      position: absolute;
+      top: 42%;
+      z-index: 1;
+      font-size: 1.1rem;
+      line-height: 1;
+      color: var(--gold);
+      text-shadow: 0 0 3px var(--ink), 0 0 2px var(--ink), 0 0 2px var(--ink);
+      pointer-events: none;
+    }
+
+    .stage:global([data-west])::before {
+      content: '◂';
+      left: 0.2rem;
+    }
+
+    .stage:global([data-east])::after {
+      content: '▸';
+      right: 0.2rem;
+    }
+
+    .title {
+      object-fit: contain;
+      object-position: 50% 6%;
+    }
+
+    .speech {
+      font-size: clamp(0.85rem, 3.7cqw, 1.1rem);
+    }
+
+    .help {
+      flex: none;
+      grid-template-columns: 4.6rem minmax(0, 1fr) 4.6rem;
+    }
+
+    :global(.is-asked) .help {
+      grid-template-columns: 4.6rem minmax(0, 1fr) auto;
+    }
+
+    .sentence {
+      --size: 0.9rem;
+      height: 3.5rem;
+    }
+
+    #casks-root#casks-root .panel {
+      display: flex;
+      flex: 1 1 0;
+      flex-direction: column;
+      gap: 0.4rem;
+      height: auto;
+      min-height: 0;
+    }
+
+    .verbs {
+      flex: none;
+    }
+
+    .pockets,
+    .choices {
+      flex: 1 1 0;
+    }
+
+    .pockets {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .choices {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.25rem;
+    }
+
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .panel :global(button) {
+      font-size: 0.88rem;
+    }
+
+    .choices :global(button) {
+      min-height: 2.1rem;
+    }
+
+    .pockets :global(button) {
+      min-height: 4.4rem;
+      font-size: 0.7rem;
+    }
+
+    .panel:global(.is-tight) .pockets {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(button) {
+      min-height: 3.7rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(.icon) {
+      width: 30px;
+      height: 30px;
+    }
+
+    #casks-root#casks-root:is(:global(.is-over), :global(.is-full)) .sheet {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    #end-overlay {
+      justify-content: flex-start;
+      gap: 0.5rem;
+      padding: 0.5rem;
+    }
+
+    #end-overlay .lead {
+      font-size: 0.95rem;
+    }
+
+    /* All of it over the button in one look: it used to lose the feet of its last line behind that. */
+    #half-overlay {
+      gap: 0.45rem;
+      padding-block: 0.5rem 0;
+    }
+
+    #half-overlay h2 {
+      font-size: 1.3rem;
+    }
+
+    #half-overlay .lead {
+      font-size: 0.98rem;
+      line-height: 1.35;
+    }
+
+    #half-overlay .spoils .icon:nth-child(2) {
+      width: 40px;
+      height: 40px;
+    }
+
+    #end-overlay .card-buttons {
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+
+    #end-overlay .btn.btn-large {
+      flex: 1 1 0;
+      padding-inline: 0.4rem;
+      font-size: 0.95rem;
+    }
+
+    .tally {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.15rem 0.2rem;
+    }
+
+    .tally :global(div) {
+      gap: 0.35rem;
+      padding: 0.05rem 0.3rem 0.05rem 0.1rem;
+    }
+
+    .tally :global(dt) {
+      font-size: 0.72rem;
+      line-height: 1.1;
+    }
+
+    .tally :global(dd) {
+      min-width: 1.8rem;
+      font-size: 0.95rem;
+    }
+  }
+
+  /* On a short phone the second row of his trousers was a quarter of a finger short of its room. */
+  @media (max-width: 600px) and (orientation: portrait) and (max-height: 690px) {
+    .sentence {
+      height: 3rem;
+    }
+
+    #casks-root#casks-root .panel .verbs :global(button) {
+      min-height: 2.55rem;
+    }
+
+    #casks-root#casks-root .panel:global(.is-long) {
+      padding-bottom: 1.25rem;
+    }
+
+    .panel::after {
+      bottom: 0.05rem;
+    }
+  }
+
+  @media (max-width: 600px) and (orientation: portrait) and (min-resolution: 2.5dppx) {
+    #casks-root#casks-root .stage {
+      --step: 30px;
+    }
+  }
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root :global(.full-btn) {
+      padding-inline: 0.4rem;
+    }
+
+    #casks-root#casks-root :global(.full-btn)::after {
+      font-size: 0.68rem;
+    }
+  }
+
+  /* On its side: the sentence under the picture and the rest beside it. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(11rem, 26vw, 14.5rem);
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: 0.25rem;
+      max-width: none;
+      /* Under the site's bar until it begins, and then all of the window. */
+      height: calc(100svh - var(--nav-height) - 2rem);
+      min-height: 15rem;
+      padding: 0;
+    }
+
+    #casks-root#casks-root:is(:global(.is-playing), :global(.is-over), :global(.is-full)) {
+      height: 100svh;
+      padding: 0.2rem;
+    }
+
+    #casks-root#casks-root > * {
+      min-width: 0;
+      margin: 0;
+    }
+
+    #casks-root#casks-root .game-header {
+      grid-area: 1 / 2;
+      flex-wrap: nowrap;
+      gap: 0.3rem;
+    }
+
+    #casks-root#casks-root .game-header :global(.sound-btn) {
+      min-height: 38px;
+    }
+
+    #casks-root#casks-root .game-area {
+      display: grid;
+      grid-area: 1 / 1 / 4 / 2;
+      place-items: center;
+      position: static;
+      height: auto;
+      min-height: 0;
+      container-type: size;
+      background: var(--ink);
+      border: 0;
+    }
+
+    #casks-root#casks-root:global(.is-playing) .game-area {
+      grid-row-end: 3;
+    }
+
+    #casks-root#casks-root .stage {
+      width: min(100cqw, 100cqh * 16 / 9);
+    }
+
+    #casks-root#casks-root .help {
+      grid-area: 3 / 1;
+      grid-template-columns: 5rem minmax(0, 1fr) 5rem;
+      padding: 0.15rem;
+      border: 0;
+    }
+
+    #casks-root#casks-root:global(.is-asked) .help {
+      grid-template-columns: 5rem minmax(0, 1fr) auto;
+    }
+
+    /* One height in every language, or the picture would go by the words. */
+    .help button {
+      height: 2.75rem;
+      min-height: 0;
+      padding-block: 0 var(--lip);
+      font-size: 0.62rem;
+    }
+
+    .sentence {
+      --size: 0.85rem;
+      height: 2.2rem;
+    }
+
+    #casks-root#casks-root .panel,
+    #casks-root#casks-root .sheet {
+      grid-area: 2 / 2 / 4 / 3;
+      width: auto;
+      height: auto;
+      min-height: 0;
+      padding: 0.25rem;
+      border: 0;
+    }
+
+    #casks-root#casks-root .panel {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .verbs,
+    .pockets,
+    .choices {
+      gap: 0.25rem;
+    }
+
+    .verbs {
+      flex: none;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pockets,
+    .choices {
+      flex: 1 1 0;
+    }
+
+    .pockets {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .choices {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel:is(:global(.is-verse), :global(.is-two)) .choices {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .panel:global(.is-verse) .choices :global(button.is-short) {
+      grid-column: span 2;
+    }
+
+    .panel .choices:global(.is-last) :global(button) {
+      flex-basis: 100%;
+    }
+
+    .panel :global(button) {
+      --lip: 4px;
+      min-height: 2.2rem;
+      padding: 0.1rem 0.1rem calc(0.1rem + var(--lip));
+      font-size: 0.8rem;
+    }
+
+    .pockets :global(button) {
+      min-height: 4.1rem;
+      padding: 0.1rem 0 calc(0.1rem + var(--lip));
+      font-size: 0.65rem;
+    }
+
+    .choices :global(button) {
+      min-height: 2.1rem;
+      padding: 0.25rem 0.4rem calc(0.2rem + var(--lip));
+      font-size: 0.78rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(button) {
+      min-height: 3.2rem;
+    }
+
+    .panel:global(.is-tight) .pockets :global(.icon) {
+      width: 30px;
+      height: 30px;
+    }
+
+    .panel:global(.is-tight) .choices :global(button) {
+      font-size: 0.74rem;
+    }
+
+
+    #casks-root#casks-root .sheet {
+      gap: 0.4rem;
+      padding: 0.4rem;
+      overflow-y: auto;
+    }
+
+    .sheet h2 {
+      font-size: 1rem;
+    }
+
+    .sheet .lead {
+      font-size: clamp(0.7rem, 1.6vw, 0.8rem);
+      line-height: 1.3;
+    }
+
+    .sheet .btn.btn-large {
+      min-height: 2.4rem;
+      padding: 0.3rem 0.8rem calc(0.2rem + 5px);
+      font-size: 0.95rem;
+    }
+
+    .how {
+      font-size: 0.75rem;
+    }
+
+    .rest {
+      font-size: 0.8rem;
+      line-height: 1.25;
+    }
+
+    .album {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.25rem;
+    }
+
+    .tally {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1px;
+    }
+
+    .tally :global(div) {
+      gap: 0.3rem;
+      padding: 0 0.35rem;
+    }
+
+    .tally :global(dt) {
+      font-size: 0.7rem;
+    }
+
+    .tally :global(dd) {
+      min-width: 1.7rem;
+      font-size: 0.85rem;
+    }
+
+    #end-overlay .card-buttons {
+      flex-wrap: nowrap;
+      gap: 0.25rem;
+      width: 100%;
+    }
+
+    #end-overlay .btn.btn-large {
+      flex: 1 1 auto;
+      padding-inline: 0.3rem;
+      font-size: 0.74rem;
+    }
+
+    .spoils .icon:nth-child(2) {
+      width: 40px;
+      height: 40px;
+    }
+
+    #half-overlay h2 {
+      font-size: 1.15rem;
+    }
+  }
+</style>

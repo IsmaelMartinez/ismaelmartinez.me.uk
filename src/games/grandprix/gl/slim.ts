@@ -187,6 +187,23 @@ export function sent<T extends THREE.BufferGeometry>(g: T): T {
   return g;
 }
 
+/** A shape that has the corners of another one, all but `own`, which are still to come. When it goes, theirs stay on the card: they are not its own to throw away, unless they were `given` to it. */
+export function over(shape: THREE.BufferGeometry, ...own: string[]): THREE.BufferGeometry {
+  const g = new THREE.BufferGeometry();
+  const lent = Object.entries(shape.attributes).filter(([name]) => !own.includes(name));
+  g.setIndex(shape.index);
+  for (const [name, a] of lent) g.setAttribute(name, a);
+  g.boundingSphere = shape.boundingSphere;
+  Object.assign(g.userData, shape.userData);
+  g.setDrawRange(shape.drawRange.start, shape.drawRange.count);
+  if (!shape.userData.given) g.dispose = () => {
+    g.setIndex(null);
+    for (const [name] of lent) g.deleteAttribute(name);
+    THREE.BufferGeometry.prototype.dispose.call(g);
+  };
+  return g;
+}
+
 /** Lets go of a picture that came by way of `picture`. False if it is some other. */
 export function closed(image: unknown): boolean {
   if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap)) return false;
@@ -211,7 +228,8 @@ export function painted<T extends THREE.Texture>(t: T): T {
       const image = t.image as unknown;
       const { width, height } = image as { width: number; height: number };
       if (closed(image)) t.image = { width, height };
-      else if (image instanceof HTMLImageElement || (typeof ImageData !== 'undefined' && image instanceof ImageData)) t.image = { width: image.width, height: image.height };
+      else if (typeof ImageData !== 'undefined' && image instanceof ImageData) t.image = new ImageData(1, 1);
+      else if (image instanceof HTMLImageElement) t.image = { width: image.width, height: image.height };
     }
   };
   return t;

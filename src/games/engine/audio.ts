@@ -399,6 +399,15 @@ export interface GameAudioOptions {
    * fixed pitches they have always had.
    */
   tonic?: number;
+  /**
+   * For a cabinet that plays recordings and asks no reflexes of anybody. Its
+   * sound is worked out further ahead, so that a page busy drawing cannot
+   * starve it, which is heard as crackling. And it sees by itself to the page
+   * being hidden and left, `dispose` included, since a context that is stopped
+   * in the middle of a sound clicks, and only the cabinet can bring that down
+   * first.
+   */
+  unhurried?: boolean;
 }
 
 /**
@@ -620,6 +629,11 @@ function getAudioContextCtor(): AudioCtor | null {
     webkitAudioContext?: AudioCtor;
   };
   return w.AudioContext || w.webkitAudioContext || null;
+}
+
+/** Asks a context that is not running to run. An iPhone has a state the standard does not, `interrupted`, for one that a phone call has silenced, and until the call is over it refuses. */
+function rouse(context: AudioContext): void {
+  if (context.state !== 'running' && context.state !== 'closed') void Promise.resolve(context.resume()).catch(() => {});
 }
 
 function getOfflineContextCtor(): OfflineCtor | null {
@@ -2035,7 +2049,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     const Ctor = getAudioContextCtor();
     if (!Ctor) return null;
     try {
-      ctx = new Ctor();
+      ctx = options.unhurried ? new Ctor({ latencyHint: 'balanced' }) : new Ctor();
       const graph = buildMusicGraph(ctx, volume, options.echo);
       musicMaster = graph.master;
       musicBus = graph.bus;
@@ -2169,7 +2183,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     const context = ensureContext();
     if (!context || !musicBus || !musicMaster) return;
     // Resuming is needed when the context starts suspended (autoplay policy).
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     running = true;
     if (ending) {
       // A restart inside an ending phrase: the phrase goes, and the lane cut
@@ -2310,7 +2324,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     if (sfxMuted) return;
     const context = ensureContext();
     if (!context) return;
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     const now = context.currentTime;
     const lastPlayed = lastSfx[name];
     if (lastPlayed !== undefined && now - lastPlayed < (SFX_MIN_INTERVAL[name] ?? SFX_DEFAULT_INTERVAL)) return;
@@ -2371,7 +2385,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
   function effectsBus(): EffectsBus | null {
     const context = ensureContext();
     if (!context) return null;
-    if (context.state === 'suspended') void context.resume();
+    rouse(context);
     if (!effectsOut) {
       effectsOut = context.createGain();
       effectsOut.gain.value = sfxMuted ? 0 : 1;
@@ -2413,7 +2427,7 @@ export function createGameAudio(options: GameAudioOptions): GameAudio {
     }
   }
 
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && !options.unhurried) {
     document.addEventListener('visibilitychange', onVisibilityChange);
     // Astro's ClientRouter swaps the DOM in place on navigation (including the
     // browser back button) instead of unloading the page, so without this the

@@ -258,8 +258,8 @@ describe('the pit wall', () => {
   const put = (s: Session, k: number, laps: number): void => void Object.assign(s.cars[k], { dist: laps * LENGTH, lap: Math.floor(laps) });
 
   /** A whole race of the player's, in at the end of the lap given: everything that is said, with the lap it is said on. `gap` is seconds to the car ahead. */
-  const heard = (laps: number, stop: number, gap?: number, position = 1): string[] => {
-    const s = paper(gap === undefined ? ['you'] : ['you', 'them']);
+  const heard = (laps: number, stop: number, gap?: number, position = 1, rival: string | null = null, nursed = false): string[] => {
+    const s = Object.assign(paper(gap === undefined ? ['you'] : ['you', 'them']), { nursed });
     const radio = pitRadio(laps);
     const all: string[] = [];
     let since = 0;
@@ -271,7 +271,7 @@ describe('the pit wall', () => {
       if (stop && at >= stop && since < stop) since = at;
       s.cars[0].pit = stop && at >= stop && at < stop + 0.05 ? ({ phase: 'stop' } as never) : null;
       s.cars[0].health.tyres = Math.max(0, 1 - (at - since) / lifeOf(laps));
-      const w = radio(s, null);
+      const w = radio(s, rival);
       if (w) all.push(`${w.say} ${Math.floor(at) + 1}`);
     }
     return all;
@@ -283,10 +283,13 @@ describe('the pit wall', () => {
     expect(heard(10, 0)).toEqual(['goodLap 4', 'softNow 6', 'tyresGoing 7', 'tyresGoing 8', 'tyresDone 10']);
   });
 
-  it('offers whoever is stuck behind somebody the way round them, once, on the first lap that is any good', () => {
-    expect(heard(3, 0, 0.8, 2)).toEqual(['undercut 1', 'softNow 2', 'tyresDone 3']);
-    expect(heard(5, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 2', 'softNow 3']);
-    expect(heard(10, 0, 0.8, 6).slice(0, 2)).toEqual(['undercut 4', 'softNow 6']);
+  it('offers whoever is stuck behind their rival the way round them, once, on the first lap that is any good', () => {
+    expect(heard(3, 0, 0.8, 2, 'them')).toEqual(['undercut 1', 'softNow 2', 'tyresDone 3']);
+    expect(heard(5, 0, 0.8, 6, 'them').slice(0, 2)).toEqual(['undercut 2', 'softNow 3']);
+    expect(heard(10, 0, 0.8, 6, 'them').slice(0, 2)).toEqual(['undercut 4', 'softNow 6']);
+    // Behind anybody else it is no news, and the lit button says it; but not to somebody who has yet to make a stop.
+    expect(heard(3, 0, 0.8, 2)).toEqual(['softNow 2', 'tyresDone 3']);
+    expect(heard(3, 0, 0.8, 2, null, true)[0]).toBe('undercut 1');
     // Nobody is stuck three seconds behind; down the field there is still no reason to call it a gamble.
     expect(heard(3, 0, 3, 2)[0]).toBe('stopEarly 1');
     expect(heard(3, 0, 3, 9)[0]).toBe('stopOrNext 1');
@@ -367,7 +370,13 @@ describe('the pit wall', () => {
     at([0.3, 0.31]);
     s.cars[0].health.tyres = 0.6;
     at([0.99, 1.0], [1]);
-    expect(all.map(w => w.say)).toEqual(['foeCover']);
+    // With this lap all but over there is only the next one to answer on.
+    expect(all.map(w => w.say)).toEqual(['foeCoverNext']);
+    const now = race(['you', 'foe'], 3);
+    now.at([0.8, 0.88]);
+    now.s.cars[0].health.tyres = 0.6;
+    now.at([0.89, 0.95], [1]);
+    expect(now.all.map(w => w.say)).toEqual(['foeCover']);
     const late = race(['you', 'foe'], 3);
     late.at([1.3, 1.31]);
     late.s.cars[0].health.tyres = 0.1;
@@ -421,24 +430,29 @@ describe('the pit wall', () => {
 
 describe('a first race of somebody who never hears of the pits', () => {
   /** Laps of a short race at the keys, never lifting for worn tyres, and the place at the end of it. */
-  const drive = (nursed: boolean): { laps: number[]; place: number; left: number } => {
+  const drive = (nursed: boolean, seed = 1): { laps: number[]; place: number; left: number } => {
     const track = buildTrack('kyalami', false);
     const entries = entriesOf(newCareer());
     entries.splice(11, 0, entries.splice(entries.findIndex(e => e.player), 1)[0]);
-    const s = createSession(track, { mode: 'race', laps: 3, entries, difficulty: 'rookie', pace: newForm().rookie, seed: 104736, toll: 'tyres', nursed });
-    const hands = keyboardDriver({ lag: 0.22, tap: 0.11, pace: 0.85, hold: 0.4, seed: 1 });
+    const s = createSession(track, { mode: 'race', laps: 3, entries, difficulty: 'rookie', pace: newForm().rookie, seed: 104736 + (seed - 1) * 7919, toll: 'tyres', nursed });
+    const hands = keyboardDriver({ lag: 0.22, tap: 0.11, pace: 0.85, hold: 0.4, seed });
     const me = s.cars[s.player];
     const laps: number[] = [];
     for (let k = 0; k < 120 * 900 && !me.finished; k++) for (const e of tickSession(s, hands(s), 1 / 120)) if (e.type === 'lap' && e.car === s.player) laps.push(e.time);
     return { laps, place: me.position, left: me.health.tyres };
   };
   it('is slower for want of a stop, and still a race to the flag', () => {
-    const [soft, hard] = [drive(true), drive(false)];
-    expect(hard.left).toBe(0);
+    // The middle one of five: whichever car it is, one such race in four has a spin and a long slide in it.
+    const races = [1, 2, 3, 4, 5];
+    const softs = races.map(n => drive(true, n));
+    const hards = races.map(n => drive(false, n));
+    const middle = (of: number[]): number => of.sort((a, b) => a - b)[2];
+    const last = (r: { laps: number[] }): number => r.laps[2] / r.laps[1];
+    for (const r of hards) expect(r.left).toBe(0);
     // On tyres that are gone altogether the last lap is one long slide.
-    expect(hard.laps[2]).toBeGreaterThan(hard.laps[1] * 1.3);
-    expect(soft.left).toBeGreaterThan(0.1);
-    expect(soft.laps[2]).toBeLessThan(soft.laps[1] * 1.2);
-    expect(soft.place).toBeLessThan(hard.place);
-  }, 60000);
+    expect(middle(hards.map(last))).toBeGreaterThan(1.3);
+    for (const r of softs) expect(r.left).toBeGreaterThan(0.1);
+    expect(middle(softs.map(last))).toBeLessThan(1.2);
+    expect(middle(softs.map(r => r.place))).toBeLessThan(middle(hards.map(r => r.place)));
+  }, 120000);
 });

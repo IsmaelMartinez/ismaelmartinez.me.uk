@@ -106,11 +106,11 @@ export const FINAL_DIFFICULTY = 0.85;
  * How far each match leans the player's way (`ease.ts`): all the way in the
  * opener, so that a first match is there to be won, and less every time after.
  */
-const STAGE_EASE = [1, 0.85, 0.7];
-// Lower than they were (0.55 and 0.45) since a pass finds its man: at those a
-// player who passes won the cup nine times in ten.
-const SEMI_EASE = 0.35;
-const FINAL_EASE = 0.15;
+const STAGE_EASE = [1, 0.85, 0.6];
+// Set so that each match takes about the same off a first-timer's chances: at
+// 0.7, 0.35 and 0.15 he won three third matches in five and then one semi in four.
+const SEMI_EASE = 0.5;
+const FINAL_EASE = 0.25;
 
 function freshRow(code: string, rng: () => number): TableRow {
   return {

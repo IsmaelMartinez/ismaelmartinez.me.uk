@@ -5,6 +5,7 @@ import * as damage from '../../src/games/grandprix/damage';
 import { jobs, newCondition, stopTime, WHEELS, type Condition, type Part } from '../../src/games/grandprix/damage';
 import { PIT_LIMIT } from '../../src/games/grandprix/pits';
 import { bake, bakeAll, createFollower, createPitSound, cues, spell, due, goneOf, LETS, levelOf, limited, NOISES, played, RECORDINGS, roomAt, VOICES, type Cue, type Noise, type Stop } from '../../src/games/grandprix/pitsound';
+import { browser, type Node, type Param, type Played } from './grandprix-speaker';
 import { besideGo, createRaceSound, goOf, tuneOf } from '../../src/games/grandprix/sound';
 import type { GameAudio } from '../../src/games/engine/audio';
 import type { PitStop, Session } from '../../src/games/grandprix/race';
@@ -429,44 +430,6 @@ describe('the sounds themselves', () => {
   });
 });
 
-/** Enough of a browser's audio to see what plays, and through what. */
-interface Param { value: number; setTargetAtTime(v: number): void; setValueAtTime(v: number): void; linearRampToValueAtTime(v: number): void; exponentialRampToValueAtTime(v: number): void; cancelScheduledValues(): void }
-interface Node { kind: string; to: Set<unknown>; connect<T>(to: T): T; disconnect(): void; [k: string]: unknown }
-interface Played { at: number; until: number; gain: Param; pan: Param; desk: Node; cut: boolean; length: number }
-function browser() {
-  const param = (value = 0): Param => ({ value, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; }, cancelScheduledValues() {} });
-  const nodes: Node[] = [];
-  const made: Played[] = [];
-  const count = { buffers: 0 };
-  const node = (kind: string): Node => {
-    const n: Node = {
-      kind, to: new Set(), connect(to) { n.to.add(to); return to; }, disconnect() { n.to.clear(); },
-      ...Object.fromEntries(['frequency', 'Q', 'pan', 'threshold', 'ratio', 'attack', 'release', 'detune'].map(k => [k, param()])), gain: param(1), playbackRate: param(1), start() {}, stop() {}
-    };
-    nodes.push(n);
-    return n;
-  };
-  const next = (n: Node): Node => [...n.to][0] as Node;
-  const ctx = {
-    currentTime: 0, sampleRate: 8000, createBiquadFilter: () => node('filter'), createStereoPanner: () => node('pan'), createGain: () => node('gain'),
-    createOscillator: () => node('tone'), createDynamicsCompressor: () => node('squash'),
-    createBuffer: (_: number, length: number, rate: number) => { count.buffers++; return { length, rate, copyToChannel() {}, getChannelData: () => new Float32Array(length) }; },
-    decodeAudioData: () => Promise.reject(new Error('no recordings here')),
-    createBufferSource: () => {
-      const src = node('source');
-      let me: Played;
-      src.start = (at = 0) => {
-        const b = src.buffer as { length: number; rate: number };
-        const [gain, pan] = [next(src), next(next(src))];
-        // The crew's are the only ones made with so many samples a second.
-        if (b.rate === 24000) made.push(me = { at, until: at + b.length / 24000 / (src.playbackRate as Param).value, gain: gain.gain as Param, pan: pan.pan as Param, desk: next(pan), cut: false, length: b.length });
-      };
-      src.stop = () => { if (me) me.cut = true; };
-      return src;
-    }
-  };
-  return { made, nodes, count, ctx, node };
-}
 function room() {
   const b = browser();
   const out = b.node('out');
@@ -633,8 +596,8 @@ describe('the desk they share with the engine', () => {
     const audio = { effectsBus: () => ({ ctx: b.ctx, out, level: 0.3 }) } as unknown as GameAudio;
     const sound = createRaceSound(audio, () => Promise.reject(new Error('none')));
     const pit = { ...pitOf(WORK.tyres), phase: 'in' as PitStop['phase'] };
-    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: PIT_LIMIT, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { s: 60 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop | null, health: WORK.tyres };
-    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, def: { pit: [-300, -200, 260] } } } as unknown as Session;
+    const me = { x: 0, z: 0, a: 0, entry: { team: 'didcot' }, shift: 0, throttle: 0.3, rpm: 9000, boosting: false, gear: 1, vx: PIT_LIMIT, ax: 0, surface: 'road', under: ['road', 'road', 'road', 'road'], place: { i: 0, s: 60, d: 0 }, tow: 0, slide: 0, scrub: 0, spin: 0, lock: 0, brake: 0, pit: pit as PitStop | null, health: WORK.tyres };
+    const s = { cars: [me], player: 0, pits: true, phase: 'live', track: { length: 5000, n: 2500, dip: [0], corners: [], def: { pit: [-300, -200, 260] } } } as unknown as Session;
     const tick = (): void => {
       sound.update(s, 1 / 60, false);
       b.ctx.currentTime += 1 / 60;

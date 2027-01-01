@@ -2,6 +2,7 @@
 /** Where the way on and the way back are on every screen, and what the screens offer next: the grid nobody qualified for, the title, another level, the gaps. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
+import { EDGE } from '../../src/games/grandprix/form';
 import { gapsOf } from '../../src/games/grandprix/gaps';
 import { RIVAL_PACE, createSession, tickSession, wonBy, type Session } from '../../src/games/grandprix/race';
 import { DEFAULTS, loadRungs, loadSettings, saveRungs, saveSettings } from '../../src/games/grandprix/records';
@@ -21,7 +22,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     return {
       gone: false, busy: false, lost: false, beat: 1, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
-      load: async () => laying.until ?? undefined, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
+      load: async () => laying.until ?? undefined, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
   }
 }));
@@ -56,7 +57,7 @@ describe('the championship in a line', () => {
   it('is measured against the next above, or against the second by whoever leads', () => {
     const c = newCareer();
     round(c, 2);
-    expect(fightOf(c)).toMatchObject({ place: 2, points: 6, by: 4 });
+    expect(fightOf(c)).toMatchObject({ place: 2, points: 6, by: -4 });
     round(c, 1);
     round(c, 1);
     expect(fightOf(c)).toMatchObject({ place: 1, points: 26 });
@@ -94,9 +95,13 @@ describe('the offer of other rivals', () => {
     return { offers, rungs };
   };
   it('comes after two easy wins in three, and after three in four further up', () => {
-    expect(signOf(1, 16, 5.1)).toBe('won');
-    expect(signOf(1, 16, 5)).toBe('');
-    expect(signOf(16, 16, 40)).toBe('last');
+    const at = (level: 'rookie' | 'pro', place: number, by: number, raised = false, best = false): Sign => signOf(level, place, 16, by, raised, best);
+    expect(at('pro', 1, 5.1)).toBe('won');
+    expect(at('pro', 1, 5)).toBe('');
+    expect(at('pro', 16, 40)).toBe('last');
+    // From rivals who were made quicker long ago to keep it close, any win counts; and on easy a podium does for whoever has the best car already.
+    expect([at('pro', 1, 0.3, true), at('pro', 2, 0.3, true)]).toEqual(['won', '']);
+    expect([at('rookie', 3, 2, false, true), at('rookie', 4, 2, false, true), at('rookie', 3, 2), at('pro', 3, 2, false, true)]).toEqual(['won', '', '', '']);
     expect(run('rookie', ['won', '', 'won']).offers).toEqual([null, null, 'pro']);
     expect(run('rookie', ['won', '', '', 'won']).offers).toEqual([null, null, null, null]);
     expect(run('pro', ['won', 'won', '', 'won']).offers).toEqual([null, null, null, 'ace']);
@@ -108,7 +113,7 @@ describe('the offer of other rivals', () => {
     expect(run('rookie', ['won', 'won', '', 'won'], left).offers).toEqual([null, null, null, null]);
   });
   it('is the other way about for whoever is at the very back twice in three races, except on the easiest', () => {
-    expect([14, 15, 16].map(n => signOf(n, 16, 40))).toEqual(['', 'last', 'last']);
+    expect([14, 15, 16].map(n => signOf('pro', n, 16, 40, false, false))).toEqual(['', 'last', 'last']);
     expect(run('pro', ['last', 'last']).offers).toEqual([null, 'rookie']);
     expect(run('ace', ['last', '', 'last']).offers).toEqual([null, null, 'pro']);
     expect(run('pro', ['last', '', '', 'last']).offers).toEqual([null, null, null, null]);
@@ -184,7 +189,7 @@ describe('the foot of a screen', () => {
       results: screens.results(T, 'monza', rows, null, null, null, [screens.button('a', go, 'back'), [], screens.button('b', go, 'main')], { level: 'rookie' }),
       end: screens.seasonEnd(T, c, 'rookie', go, go),
       how: screens.howTo(T, 'touch', go, { label: 'x', go, drill: go }),
-      pause: screens.pause(T, '', true, go, go, go, go),
+      pause: screens.pause(T, '', true, go, go, go, go, go),
       held: screens.options(T, set, go, go, go)
     };
   };
@@ -397,6 +402,8 @@ describe('from one race to the next', () => {
     await press('.gp-row .way');
     await after(root);
     expect(grids.at(-1)).toBe(12);
+    // The rival came in five seconds and more behind, and is the quicker for it next time.
+    expect(JSON.parse(localStorage.getItem('arcade-gp-career')!).edge).toBeGreaterThan(EDGE);
     await press('.gp-row .way');
     await vi.advanceTimersByTimeAsync(3000);
     expect(ids.slice(-2)).toEqual(SEASON.slice(0, 2));

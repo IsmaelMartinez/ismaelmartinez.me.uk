@@ -7,7 +7,7 @@ import { smooth } from './change';
 import { gapTo, type Track } from './track';
 import type { Racer } from './race';
 
-/** Metres of kerb to one knock for the ear, and to one for the eye, which is a red block and a white one: `kerb` in `gl/materials.ts` paints them that long. */
+/** Metres of kerb to one knock for the ear, and to one for the eye, which is a red block and a white one: 3 to 5 m as painted (`TRACKSIDE`), one figure for all. */
 const RIB = 1;
 const BLOCK = 4;
 /** No faster than this can a picture show it, sixty of them a second and often fewer: beyond it only the sound goes on climbing. */

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
-import { joined, lies, merge, shod, sidewall, withProxy, type CarView } from '../../src/games/grandprix/gl/cars';
+import { joined, leaned, withProxy, type Ranges } from '../../src/games/grandprix/gl/bodies';
+import { behind, caked, lies, shod, type CarView } from '../../src/games/grandprix/gl/cars';
+import { merge } from '../../src/games/grandprix/gl/makes';
+import { inHand, shapesFor } from '../../src/games/grandprix/gl/shapes';
+import { over } from '../../src/games/grandprix/gl/slim';
 import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
 /** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
@@ -28,6 +32,53 @@ it('lies on the road as that does under it, uphill, across the camber and sidewa
     expect(nose.dot(side)).toBeCloseTo(0, 6);
     expect(side.y).toBeCloseTo(across * Math.cos(askew) - sampleAt(t, t.grade, s) * Math.sin(askew), 2);
   }
+});
+
+it('has everybody in its mirrors but those who are well in front, whichever way it goes', () => {
+  const car = new THREE.Object3D();
+  car.position.set(300, 20, -80);
+  for (const a of [0, 1.1, 2.9, -2]) {
+    car.rotation.y = -a;
+    car.updateMatrixWorld();
+    const at = (ahead: number, aside: number): boolean => behind(car, new THREE.Vector3(300 + Math.cos(a) * ahead - Math.sin(a) * aside, 20, -80 + Math.sin(a) * ahead + Math.cos(a) * aside));
+    expect([at(-30, 2), at(-3, -4), at(4, 3), at(8, 0), at(40, -5)]).toEqual([true, true, true, false, false]);
+  }
+});
+
+it('puts clean tyres on a car that has been over the grass, and carries the muddy ones away', () => {
+  const four = (): THREE.Vector4[] => Array.from({ length: 4 }, () => new THREE.Vector4());
+  const v = { dirt: { body: new THREE.Vector4(), wheels: four() }, changed: [false, false, false, false], work: null, spun: { front: { value: 0 }, rear: { value: 0 } } } as unknown as CarView;
+  const c = { soil: [1, 1, 1, 1], vx: 0, pit: { phase: 'in' } } as unknown as { soil: [number, number, number, number]; vx: number; pit: { phase: string } | null };
+  const worn = four().map(dirt => ({ dirt }));
+  const step = (): void => caked(v, c as unknown as Parameters<typeof caked>[1], 1 / 60, true, worn);
+  const mud = (list: readonly THREE.Vector4[]): number[] => list.map(q => Math.min(q.x, q.y));
+  step();
+  c.pit = { phase: 'stop' };
+  v.work = off();
+  for (let n = 0; n < 60; n++) step();
+  expect(Math.min(...mud(v.dirt.wheels))).toBeGreaterThan(0.85);
+  // One corner is quicker than the rest: it is clean from the moment the old wheel is off, and theirs are as they were.
+  v.work = off(1);
+  step();
+  v.work = off();
+  step();
+  expect(Math.max(v.dirt.wheels[1].x, v.dirt.wheels[1].y)).toBe(0);
+  for (const w of [0, 2, 3]) expect(mud(v.dirt.wheels)[w]).toBeGreaterThan(0.85);
+  expect(mud(worn.map(q => q.dirt))[1]).toBeGreaterThan(0.85);
+  v.work = off(0, 2, 3);
+  step();
+  v.work = off();
+  step();
+  // The rules have the old ones until it goes, and then it goes.
+  c.soil = [0, 0, 0, 0];
+  c.pit = { phase: 'out' };
+  step();
+  expect(v.dirt.wheels.map(q => q.x + q.y)).toEqual([0, 0, 0, 0]);
+  // What lies there does not pick up what the car picks up later on.
+  c.soil = [0.5, 0, 0, 0];
+  step();
+  expect(v.dirt.wheels[0].x).toBe(0.5);
+  expect(mud(worn.map(q => q.dirt))[0]).toBeGreaterThan(0.85);
 });
 
 describe('the ring of the softer tyres', () => {
@@ -88,20 +139,6 @@ describe('the ring of the softer tyres', () => {
     wear(v, c, false);
     expect(v.soft).toEqual([true, true, true, true]);
   });
-  it('is the same shape, with the lettering where it was', () => {
-    const [plain, soft] = [sidewall(0.33, 0.2), sidewall(0.33, 0.2, true)];
-    expect([...soft.getAttribute('position').array]).toEqual([...plain.getAttribute('position').array]);
-    const [a, b] = [plain.getAttribute('uv'), soft.getAttribute('uv')];
-    let least = Infinity;
-    for (let k = 0; k < a.count; k++) {
-      const by = b.getX(k) - a.getX(k);
-      expect(by).toBeCloseTo(Math.round(by), 5);
-      expect(b.getY(k)).toBe(a.getY(k));
-      least = Math.min(least, b.getX(k) - Math.max(0, a.getX(k)));
-    }
-    // Told apart in the shader from anything the plain one has.
-    expect(least).toBeGreaterThan(4);
-  });
 });
 
 describe('a shape made out of others', () => {
@@ -119,7 +156,29 @@ describe('a shape made out of others', () => {
     expect(mine.every(a => a.byteLength === 0)).toBe(true);
     expect(kept.every(a => a.byteLength > 0)).toBe(true);
     expect(arrays(both).every(a => a.byteLength > 0)).toBe(true);
-    expect(both.index!.count).toBeGreaterThan(both.userData.real);
+    expect(both.index!.count).toBeGreaterThan(both.userData.real[1]);
+  });
+  it('is laid three times over on a phone: whole, with fewer triangles between the same corners, and as a shadow', () => {
+    const wheel = (): THREE.BufferGeometry => merge([{ geometry: new THREE.TorusGeometry(0.3, 0.12, 20, 60).setAttribute('color', new THREE.BufferAttribute(new Float32Array(21 * 61 * 3).fill(0.8), 3)), material: 'tyre' }], [])!;
+    const whole = wheel().index!.count;
+    const both = withProxy(leaned(wheel(), 0.05), wheel());
+    const { real, lean, proxy } = both.userData as Ranges;
+    expect(real).toEqual([0, whole]);
+    expect(lean[0]).toBe(whole);
+    expect(lean[1]).toBeLessThan(whole / 2);
+    expect(lean[1]).toBeGreaterThan(whole / 20);
+    expect(proxy[0]).toBe(lean[0] + lean[1]);
+    expect(proxy[0] + proxy[1]).toBe(both.index!.count);
+    expect(both.drawRange).toEqual({ start: 0, count: whole });
+    // Each corner of the lighter one is one of the whole one's own, so nothing of it is off the shape.
+    const at = both.getAttribute('position');
+    const reach = Math.max(...Array.from({ length: lean[1] }, (_, k) => both.index!.getX(lean[0] + k)));
+    expect(reach).toBeLessThan(21 * 61);
+    const p = new THREE.Vector3();
+    for (let k = 0; k < lean[1]; k++) {
+      p.fromBufferAttribute(at as THREE.BufferAttribute, both.index!.getX(lean[0] + k));
+      expect(Math.hypot(Math.hypot(p.x, p.y) - 0.3, p.z)).toBeCloseTo(0.12, 4);
+    }
   });
   it('leaves the asset it was made of whole, and makes no copy of it on the way', () => {
     const parts = [{ geometry: box(), material: 'carbon' }, { geometry: box(), material: 'white' }];
@@ -153,5 +212,34 @@ describe('a shape made out of others', () => {
     }
     expect(joined([b]).index!.array).toBeInstanceOf(Uint32Array);
     expect(() => joined([a, box()])).toThrow('cannot be joined');
+  });
+});
+
+describe('a shape that draws from the corners of another', () => {
+  /** What goes off the card with a shape: the renderer wipes whatever is on it at that moment. */
+  const wiped = (g: THREE.BufferGeometry): string[] => {
+    const names: string[] = [];
+    g.addEventListener('dispose', () => names.push(...Object.keys(g.attributes)));
+    g.dispose();
+    return names;
+  };
+  it('leaves them on the card when it goes, and takes them with it when nobody else is to have them', () => {
+    const lent = new THREE.BoxGeometry();
+    const mine = over(lent, 'uv');
+    mine.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(48), 2));
+    expect(wiped(mine)).toEqual(['uv']);
+    expect(Object.keys(lent.attributes)).toContain('position');
+    const given = new THREE.BoxGeometry();
+    given.userData.given = true;
+    expect(wiped(over(given))).toEqual(Object.keys(lent.attributes));
+  });
+  it('is one car\'s alone before there is a circuit, whose shapes go for good, and whose model is put away again even if it is given up', async () => {
+    let out = 0;
+    const kit = { car: new Map(), unpack: async () => void out++, putAway: () => void out-- } as unknown as Parameters<typeof shapesFor>[0];
+    await expect(shapesFor(kit, true, 'didcot', async () => {
+      throw new Error('overtaken');
+    })).rejects.toThrow();
+    expect(out).toBe(0);
+    expect(inHand(kit as never, true)).toBeNull();
   });
 });

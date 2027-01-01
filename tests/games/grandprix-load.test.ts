@@ -48,25 +48,31 @@ vi.mock('../../src/games/grandprix/gl/sky', async () => {
 });
 vi.mock('../../src/games/grandprix/gl/cars', async () => {
   const { Group } = await import('three');
-  return { createFleet: (_: unknown, kit: { figure: object }) => (void kit.figure, { group: new Group(), views: [], later: () => [], dispose: () => void log.push('fleet') }) };
+  return { createFleet: (_: unknown, shapes: string, wear: string) => (log.push(`field of ${shapes} and ${wear}`), { group: new Group(), views: [], later: () => [], update: () => {}, small: () => {}, dispose: () => void log.push('fleet') }) };
 });
+vi.mock('../../src/games/grandprix/gl/shapes', () => ({ shapesOf: async (_: object, __: boolean, ___: number, breath: () => Promise<void>) => (await breath(), log.push('shapes'), 'shapes') }));
+vi.mock('../../src/games/grandprix/gl/wear', () => ({
+  wearOf: async (_: object, entries: { team: string }[], __: number, ___: number, breath: () => Promise<void>, ahead = false) => (await breath(), log.push(`paint ${entries[0].team}${ahead ? ' ahead' : ''}`), `${entries[0].team}'s paint`)
+}));
 vi.mock('../../src/games/grandprix/gl/crew', async () => {
   const { Group } = await import('three');
-  return { createCrews: (_: unknown, __: unknown, figure: object) => (log.push(figure ? 'crew' : 'nobody'), { group: new Group(), dispose: () => {} }) };
+  return { createCrews: (_: unknown, __: unknown, figure: object) => (log.push(figure ? 'crew' : 'nobody'), { group: new Group(), update: () => {}, dispose: () => {} }) };
 });
 vi.mock('../../src/games/grandprix/gl/fx', async () => {
   const { Group } = await import('three');
-  return { createFx: () => ({ group: new Group(), dispose: () => {}, clear: () => {} }) };
+  return { createFx: () => ({ group: new Group(), update: () => {}, dispose: () => {}, clear: () => {} }) };
 });
 vi.mock('../../src/games/grandprix/gl/slim', () => ({ shadowTarget: () => null }));
 vi.mock('../../src/games/grandprix/gl/warm', () => ({ warm: async () => {} }));
 vi.mock('../../src/games/grandprix/gl/mirror', () => ({ REAR_ASPECT: 4, createRear: () => dull({ texture: null }) }));
 vi.mock('../../src/games/grandprix/gl/shine', () => ({ createShine: () => dull() }));
-vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull() }));
+vi.mock('../../src/games/grandprix/gl/post', () => ({ createPost: () => dull({ smooth: (n: number) => void log.push(`smooth ${n}`) }) }));
 vi.mock('../../src/games/grandprix/gl/camera', async () => {
   const { PerspectiveCamera } = await import('three');
   return { createRig: () => dull({ camera: new PerspectiveCamera(), leafy: () => false }) };
 });
+const parlour = vi.hoisted(() => ({ busy: false, dispose: () => {} }));
+vi.mock('../../src/games/grandprix/gl/studio', () => ({ createStudio: () => parlour }));
 vi.mock('../../src/games/grandprix/gl/podium', () => ({ createPodium: () => dull(), atBox: () => null }));
 
 const at = (id: string): Track => ({ id, def: { sky: id, wet: false } }) as unknown as Track;
@@ -90,6 +96,23 @@ describe('the next circuit', () => {
       expect(log.indexOf(gone), gone).toBeLessThan(first);
     }
     expect(up.most).toBe(1);
+  });
+  it('has what a new seat needs painted during the ride home, with the field that is out there going on', async () => {
+    const stage = make();
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    log.length = 0;
+    const ahead = stage.prepare([{ team: 'albion' }] as never, 0);
+    expect(stage.busy).toBe(false);
+    await ahead;
+    expect(stage.busy).toBe(false);
+    expect(log).toEqual(['shapes', 'paint albion ahead']);
+    // And only that field goes up, once it is asked for, and the old one goes no sooner than there is something to put in its place.
+    log.length = 0;
+    const cast = stage.recast([{ team: 'albion' }] as never, 0);
+    expect(stage.busy).toBe(true);
+    await cast;
+    expect(stage.busy).toBe(false);
+    expect(log.filter(l => /paint|fleet|field/.test(l))).toEqual(['paint albion', 'fleet', "field of shapes and albion's paint"]);
   });
   it('waits for one that is still being built, and takes that down as well', async () => {
     const stage = make();
@@ -117,6 +140,28 @@ describe('the next circuit', () => {
     up.finish.forEach(f => f());
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
+  });
+  it('waits with its next stretch while somebody is having a car made, and goes on without being asked', async () => {
+    const stage = make();
+    up.asks = true;
+    parlour.busy = true;
+    stage.studio();
+    const one = stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await vi.waitFor(() => expect(log).toContain('build one'));
+    await new Promise(r => setTimeout(r, 80));
+    expect(log).not.toContain('crew');
+    parlour.busy = false;
+    await one;
+    expect(log).toContain('crew');
+  });
+  it('smooths the picture for the one car in the studio, however it is raced, and no longer', async () => {
+    const stage = make();
+    stage.studio();
+    stage.studio();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2']);
+    stage.leave();
+    stage.leave();
+    expect(log.filter(l => l.startsWith('smooth'))).toEqual(['smooth 2', 'smooth 0']);
   });
   it.each([true, false])('is let go of when the stage goes while it is being built, before its end if it still asks (%s)', async asks => {
     const stage = make();

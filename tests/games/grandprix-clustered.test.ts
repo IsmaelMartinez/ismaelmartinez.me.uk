@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { clustered } from '../../src/games/grandprix/gl/cars';
+import { clustered } from '../../src/games/grandprix/gl/bodies';
 
 /** A strip of small squares, each in its own colour. */
 function strip(colours: [number, number, number][]): THREE.BufferGeometry {

@@ -106,7 +106,7 @@ export function effectsOf(c: Condition, into = {} as Effects): Effects {
   return into;
 }
 
-export const hurtSpec = (s: CarSpec, e: Effects): CarSpec => ({ power: s.power * e.power, grip: s.grip * e.grip, downforce: s.downforce * e.grip * e.downforce, drag: s.drag * e.drag });
+export const hurtSpec = (s: CarSpec, e: Effects): CarSpec => ({ power: s.power * e.power, grip: s.grip * e.grip, downforce: s.downforce * e.grip * e.downforce, drag: s.drag * e.drag, low: s.low, top: s.top });
 
 export interface Job {
   part: Part | 'tyres';

@@ -88,8 +88,9 @@ describe('the way in', () => {
   });
 
   it('leans on whoever is far too fast for the bends of a long slip road, and leaves the line to them', () => {
-    const got = [1, 2, 3, 4, 5, 6].map(seed => come('montmelo', false, seed, 0.85));
-    expect(got.filter(q => q.wall || q.nose).length, JSON.stringify(got)).toBeLessThan(2);
+    // Many of them, since a handful says nothing: it is one in seven, and three in four without what leans on them.
+    const got = Array.from({ length: 60 }, (_, n) => come('montmelo', false, n * 7 + 1, 0.85));
+    expect(got.filter(q => q.wall || q.nose).length).toBeLessThan(17);
   });
 
   it.each(ALL)('frees whoever is caught on the end of the pit wall at %s, still called in, within five seconds', id => {

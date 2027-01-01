@@ -3,6 +3,7 @@
  * beside a corner for somebody to leave the road: a crane, a car with a lamp on it, cones, and photographers.
  */
 import * as THREE from 'three';
+import { claps, CUPPED, lot } from '../claps';
 import { FLAG } from '../flags';
 import type { Track } from '../track';
 import type { Trackside } from '../trackside';
@@ -19,7 +20,10 @@ const ORANGE: V3 = [0.70, 0.20, 0.03];
 const CLOTHS: Record<number, V3> = { [FLAG.blue]: [0.02, 0.11, 0.60], [FLAG.yellow]: [0.80, 0.55, 0.02], [FLAG.waved]: [0.80, 0.55, 0.02] };
 /** Metres from which a flag is still worth drawing, and how many of them there may be in one picture. */
 const REACH = 330;
-const MOST = 4;
+/** What they wave for whoever comes home, a colour to a hand: whatever is in the tin. */
+const HOMES: readonly (readonly [V3, V3])[] = [
+  [[0.80, 0.55, 0.02], [0.02, 0.11, 0.60]], [[0.62, 0.03, 0.03], [0.74, 0.74, 0.70]], [[0.02, 0.11, 0.60], [0.62, 0.03, 0.03]], [[0.03, 0.34, 0.09], [0.80, 0.55, 0.02]]
+];
 
 export interface Post { i: number; side: 1 | -1; corner: number }
 interface Kit {
@@ -232,10 +236,10 @@ export function cone(soup: Soup, p: V3): void {
 /** The flags that are out, near enough to be seen: one draw for all of them, and none while nobody is in trouble. */
 export interface Cloths {
   mesh: THREE.InstancedMesh;
-  /** `pose` is told of everybody whose hand has moved. */
-  update(shown: Uint8Array, time: number, eye: THREE.Vector3, pose: (k: number) => void): void;
+  /** `pose` is told of everybody whose hands have moved: at which post, and which of its men. */
+  update(shown: Uint8Array, time: number, eye: THREE.Vector3, pose: (k: number, n: number) => void): void;
 }
-export function createCloths(t: Track, posts: readonly Post[], men: readonly Pose[], heading: (i: number) => number, clock: { value: number }): Cloths {
+export function createCloths(t: Track, posts: readonly Post[], men: readonly (readonly Pose[])[], heading: (i: number) => number, clock: { value: number }, most = 10): Cloths {
   const [LONG, TALL, ACROSS, UP] = [1.15, 0.95, 8, 3];
   const [pos, uv, index]: number[][] = [[], [], []];
   const panel = (nx: number, ny: number, at: (u: number, v: number) => number[], out: number): void => {
@@ -271,9 +275,9 @@ export function createCloths(t: Track, posts: readonly Post[], men: readonly Pos
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vStick;').replace('#include <color_fragment>', '#include <color_fragment>\nif (vStick < 0.5) diffuseColor.rgb = vec3(0.05);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * 0.22 * vStick;');
   };
-  const mesh = new THREE.InstancedMesh(geo, cloth, MOST);
+  const mesh = new THREE.InstancedMesh(geo, cloth, most);
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (let k = 0; k < MOST; k++) mesh.setColorAt(k, new THREE.Color(1, 1, 1));
+  for (let k = 0; k < most; k++) mesh.setColorAt(k, new THREE.Color(1, 1, 1));
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.matrixAutoUpdate = false;
@@ -283,41 +287,89 @@ export function createCloths(t: Track, posts: readonly Post[], men: readonly Pos
   const held = posts.map(() => false);
   const [m, q, swing, hand, one, up, away] = [new THREE.Matrix4(), new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(1, 1, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
   const colour = new THREE.Color();
+  let out = 0;
+  /** A hand of his with a flag in it: `right` is the one, `x` and `z` the place on the ground it is over, `tilt` how far the stick leans over, `way` the one the cloth flies. */
+  const flies = (man: Pose, right: boolean, x: number, y: number, z: number, way: number, tilt: number, c: V3): void => {
+    const at = (man[right ? 'right' : 'left'] ??= [0, 0, 0]);
+    [at[0], at[1], at[2]] = [x, y, z];
+    if (out >= most) return;
+    q.setFromAxisAngle(up, way);
+    swing.setFromAxisAngle(away, tilt);
+    mesh.setMatrixAt(out, m.compose(hand.set(x, y, z), q.multiply(swing), one));
+    mesh.setColorAt(out++, colour.setRGB(...c));
+  };
+  /**
+   * For whoever comes home: a flag in either hand, high up and across, to a beat of his own; and the one beside him claps, or has both arms up.
+   * Neither leaves the post.
+   */
+  const cheers = (k: number, time: number, h: number, pose: (k: number, n: number) => void): void => {
+    const { side } = posts[k];
+    const tempo = 4.6 + 1.5 * lot(k, 7);
+    const [man, other] = men[k];
+    const two = HOMES[(k * 3) % HOMES.length];
+    for (let e = 0; e < 2; e++) {
+      const by = e ? 1 : -1;
+      const beat = Math.sin(time * tempo + k * 1.9 + (lot(k, 8) < 0.5 ? 0 : e * Math.PI));
+      const wide = 0.36 + 0.12 * beat * by;
+      // Across his own front: his left and right.
+      flies(man, e === 1, man.x - Math.sin(man.a) * wide * by + Math.cos(man.a) * 0.26, man.y + 1.72 + 0.1 * Math.cos(2 * time * tempo + k), man.z + Math.cos(man.a) * wide * by + Math.sin(man.a) * 0.26,
+        -h + (side * Math.PI) / 2 + (e ? 0 : Math.PI), -0.15 + 0.7 * beat, two[e]);
+    }
+    pose(k, 0);
+    if (!other) return;
+    other.fold = false;
+    // Round to the road, and to whoever comes.
+    other.a = h + Math.PI + side * 0.75;
+    const [c, s] = [Math.cos(other.a), Math.sin(other.a)];
+    const arms = lot(k, 9) < 0.35;
+    const wide = arms ? 0.3 + 0.05 * Math.sin(time * tempo) : claps(time, k);
+    const [fore, high] = arms ? [0.12, 1.92 + 0.09 * Math.sin(time * tempo * 1.7)] : [0.36, 1.42];
+    for (const by of [-1, 1]) {
+      const at = (other[by > 0 ? 'right' : 'left'] ??= [0, 0, 0]);
+      [at[0], at[1], at[2]] = [other.x + c * fore - s * wide * by, other.y + high + (by < 0 && !arms ? CUPPED : 0), other.z + s * fore + c * wide * by];
+    }
+    pose(k, 1);
+  };
+  /** How the second of them stands while nothing is on. */
+  const stood = men.map(m => m[1]?.a ?? 0);
   return {
     mesh,
     update(shown, time, eye, pose) {
-      let out = 0;
+      out = 0;
       for (let k = 0; k < posts.length; k++) {
-        const man = men[k];
+        const [man, other] = men[k];
         const { side } = posts[k];
         const far = Math.hypot(man.x - eye.x, man.z - eye.z);
-        if (!shown[k] || far > REACH || out >= MOST) {
+        if (!shown[k] || far > REACH || out >= most) {
           if (held[k]) {
             held[k] = false;
             man.left = man.right = null;
-            pose(k);
+            pose(k, 0);
+            if (other) {
+              other.left = other.right = null;
+              other.fold = true;
+              other.a = stood[k];
+              pose(k, 1);
+            }
           }
           continue;
         }
         held[k] = true;
         const h = heading(posts[k].i);
+        if (shown[k] === FLAG.home) {
+          cheers(k, time, h, pose);
+          continue;
+        }
         const waved = shown[k] === FLAG.waved || shown[k] === FLAG.blue;
         const beat = waved ? Math.sin(time * 5.6 + k) : 0.12 * Math.sin(time * 1.9 + k);
         // Held out over the barrier towards the road, and swung across there.
         const over = 0.46 + 0.10 * beat;
         const near = 0.24;
-        hand.set(man.x - Math.cos(h) * near + Math.sin(h) * side * over, man.y + 1.42 + (waved ? 0.12 * Math.cos(time * 11.2 + 2 * k) : 0), man.z - Math.sin(h) * near - Math.cos(h) * side * over);
-        const at = (man[side > 0 ? 'right' : 'left'] ??= [0, 0, 0]);
-        at[0] = hand.x;
-        at[1] = hand.y;
-        at[2] = hand.z;
-        pose(k);
         // The cloth flies towards the road, square to whoever is coming.
-        q.setFromAxisAngle(up, -h + (side * Math.PI) / 2);
-        swing.setFromAxisAngle(away, waved ? -0.25 + 0.8 * beat : -0.5 + 0.1 * beat);
-        mesh.setMatrixAt(out, m.compose(hand, q.multiply(swing), one));
-        mesh.setColorAt(out, colour.setRGB(...CLOTHS[shown[k]]));
-        out++;
+        man[side > 0 ? 'left' : 'right'] = null;
+        flies(man, side > 0, man.x - Math.cos(h) * near + Math.sin(h) * side * over, man.y + 1.42 + (waved ? 0.12 * Math.cos(time * 11.2 + 2 * k) : 0), man.z - Math.sin(h) * near - Math.cos(h) * side * over,
+          -h + (side * Math.PI) / 2, waved ? -0.25 + 0.8 * beat : -0.5 + 0.1 * beat, CLOTHS[shown[k]]);
+        pose(k, 0);
       }
       mesh.count = out;
       mesh.visible = out > 0;

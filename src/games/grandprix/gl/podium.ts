@@ -6,12 +6,18 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createEnsigns } from './ensigns';
+import { CAR, picture } from './feastfilms';
 import { createTroupe, type Figure, type P3 } from './figure';
 import type { Lacquer } from './finish';
 import { VISOR, wrapHelmet } from './helmets';
 import { SPONSOR } from './livery';
-import { driverLook, lookOf, type Look } from './looks';
-import { BOTTLE, celebrates, cheers, createCeremony, createFans, CUPS, LIFT, roundOf, shotAt, STEPS, stirOf, type Winner } from '../ceremony';
+import { driverLook, lookOf } from './looks';
+import { createShower } from './shower';
+import { buildStage, DRESSINGS } from './staging';
+import { celebrates, createCeremony, CUPS, DEEP, PLAIN, hushOf, roundOf, STEPS, stirOf, type Cue, type Story, type View } from '../ceremony';
+import { cheers, createFans, homesOf, HOSTS } from '../fans';
+import { pitSide } from '../pits';
 import type { Racer } from '../race';
 import { TEAM_IDS, TEAMS, type Driver, type TeamId } from '../teams';
 import { DS, groundY, sampleAt, type Track } from '../track';
@@ -19,10 +25,7 @@ import { clamp } from '../../engine/math';
 
 /** How far past the line it stands: clear of the gantry, with a straight behind it either way. */
 const AT = 46;
-const DEEP = 1.5;
-/** Where the player's car stands, whichever step the player is on: side on, its nose to the left. */
-const CAR = { x: -1.25, z: 3.1 } as const;
-const FANS = 16;
+const FANS = 14;
 /** Where the middle of a helmet is on the figure as it was modelled. */
 const LID: P3 = [0, 1.665, 0.015];
 /** The winner with his feet apart, the second on one leg, the third leaning back. */
@@ -40,6 +43,11 @@ const hash = (n: number): number => {
 
 export interface Podium {
   group: THREE.Group;
+  /** What is to be heard and when, and how long the scene has been on. */
+  readonly cues: readonly Cue[];
+  readonly time: number;
+  /** How much of the noise of the stands is let through: they hold their breath for the flags. */
+  readonly hush: number;
   /** The field as it is by now, with the player's car parked here. */
   readonly cars: Racer[];
   update(dt: number, eye: THREE.Vector3): void;
@@ -47,6 +55,8 @@ export interface Podium {
   stir(): number;
   /** Whether the camera is somewhere else altogether since the last picture. */
   view(camera: THREE.PerspectiveCamera): boolean;
+  /** Gives back what it borrowed, once it is over. */
+  strike?(): void;
   dispose(): void;
 }
 
@@ -61,9 +71,15 @@ export function helmetIn(car: THREE.Object3D): Helmet | null {
 /** How high its lower edge is on the car, and the middle of it. */
 export const RIM: P3 = [-0.1, 0.613, 0];
 
-/** `top` is the first three, as places in `field`. `title` goes on the board behind them. What they do is drawn from `seed`, and `crowned` is for the season's champion. */
-export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, crowned = false, helmets: (k: number) => Helmet | null = () => null): Podium {
-  const plan = createCeremony(seed, crowned);
+/** `top` is the first three, as places in `field`. `title` goes on the wall behind them. What they do is drawn from `seed` and from `told`, which is what there is to say of the race. */
+export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmets: (k: number) => Helmet | null = () => null): Podium {
+  const looks = top.slice(0, 3).map(k => driverLook(field[k].entry.driver));
+  const teams = top.slice(0, 3).map(k => field[k].entry.team);
+  const mates = ([[0, 1], [0, 2], [1, 2]] as const).find(([a, b]) => teams[a] && teams[a] === teams[b]) ?? null;
+  const story: Story = { ...PLAIN, mine: top.indexOf(mine), mates, wet: Boolean(t.def.wet), tall: [0, 1, 2].map(n => looks[n]?.high ?? 1) as [number, number, number], ...told };
+  const plan = createCeremony(seed, story);
+  const lite = figure.most < 12;
+  const dress = DRESSINGS[t.id];
   const group = new THREE.Group();
   group.name = 'podium';
   const made: { dispose(): void }[] = [];
@@ -72,8 +88,8 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     return o;
   };
   const i0 = Math.round(AT / DS);
-  // Faces whichever way along the road has the sun on their faces.
-  const way = t.tx[i0] * sun.x + t.tz[i0] * sun.z > 0 ? 1 : -1;
+  // Faces whichever way along the road has the sun on their faces, unless this place has a better reason.
+  const way = dress.way ?? (t.tx[i0] * sun.x + t.tz[i0] * sun.z > 0 ? 1 : -1);
   const face = Math.atan2(t.tz[i0] * way, t.tx[i0] * way);
   group.position.set(t.x[i0], groundY(t, AT, 0), t.z[i0]);
   group.rotation.y = Math.PI / 2 - face;
@@ -94,14 +110,11 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   };
 
   // ---- the steps ------------------------------------------------------------
-  const white = keep(new THREE.MeshStandardMaterial({ color: 0xcfccc2, roughness: 0.55 }));
-  const red = keep(new THREE.MeshStandardMaterial({ color: 0xa3150f, roughness: 0.92 }));
   const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
-  const base = 0.7;
-  solid(mergeGeometries(STEPS.map(s => box(s.w - 0.02, s.h + base, DEEP, s.x, (s.h - base) / 2, 0)))!, white);
-  // Carpet on the treads, and out over the road in front.
-  solid(mergeGeometries([...STEPS.map(s => box(s.w - 0.02, 0.03, DEEP + 0.03, s.x, s.h + 0.012, 0))])!, red);
-  const rug = new THREE.PlaneGeometry(6.4, 1.5, 1, 6).rotateX(-Math.PI / 2).translate(0, 0, DEEP / 2 + 0.72);
+  const built = buildStage(dress, lite, floor);
+  solid(built.solid, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })));
+  const red = keep(new THREE.MeshStandardMaterial({ color: dress.carpet, roughness: 0.92 }));
+  const rug = new THREE.PlaneGeometry(6.4, 1.15, 1, 6).rotateX(-Math.PI / 2).translate(0, 0, DEEP / 2 + 0.55);
   const rp = rug.getAttribute('position');
   for (let k = 0; k < rp.count; k++) rp.setY(k, floor(rp.getX(k), rp.getZ(k)) + 0.02);
   solid(rug, red).castShadow = false;
@@ -147,73 +160,79 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   });
   solid(mergeGeometries(numbers)!, keep(new THREE.MeshStandardMaterial({ map: figures, roughness: 0.55 }))).castShadow = false;
 
-  // ---- the board behind them --------------------------------------------------
-  const WIDE = 8.4;
-  const TALL = 3.9;
+  // ---- the wall behind them, no higher than their chests -------------------------
   const winner = TEAMS[team(0)];
-  const board = print(1536, 713, c => {
-    c.fillStyle = '#28508f';
-    c.fillRect(0, 0, 1536, 713);
-    c.save();
-    c.transform(1, 0, -0.35, 1, 0, 0);
-    [winner.base, winner.second, '#f1efe8'].forEach((ink, k) => {
-      c.fillStyle = ink;
-      c.fillRect(1390 + k * 86, -10, 62, 740);
-      c.fillRect(-60 + k * 86, -10, 62, 740);
-    });
-    c.restore();
+  const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
+  const board = print(1536, 400, c => {
+    c.fillStyle = dress.wall;
+    c.fillRect(0, 0, 1536, 400);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillStyle = '#f1efe8';
-    // Either side of the winner, whose cup goes up between the two.
-    fit(c, 'GRAND PRIX', 452, 84, 92, 430);
-    c.fillStyle = '#f3c21b';
-    fit(c, title.toUpperCase(), 1080, 84, 92, 430);
-    // The backers, over and over, as behind any podium.
-    const names = Object.values(SPONSOR).map(p => p[0]).filter((n, k, all) => all.indexOf(n) === k);
-    for (let row = 0; row < 5; row++) for (let q = 0; q < 4; q++) {
-      c.fillStyle = (row + q) % 2 ? '#a9bde2' : '#f1efe8';
-      fit(c, names[(row * 3 + q) % names.length], 408 + q * 240 + (row % 2) * 40 - 20, 204 + row * 86, 36, 190);
+    for (const half of [0, 1]) {
+      c.fillStyle = dress.stripe;
+      c.fillRect(half * 768, 116, 768, 8);
+      c.fillStyle = dress.ink;
+      fit(c, half ? title.toUpperCase() : 'GRAND PRIX', half * 768 + 384, 62, 84, 640);
+      // The backers, over and over, as behind any podium.
+      for (let row = 0; row < 3; row++) for (let q = 0; q < 3; q++) fit(c, names[(row * 3 + q + half * 4) % names.length], half * 768 + 134 + q * 250 + (row % 2) * 24 - 12, 170 + row * 82, 40, 205);
     }
   });
-  const back = -DEEP / 2 - 0.55;
-  const panel = solid(new THREE.PlaneGeometry(WIDE, TALL).translate(0, 0.62 + TALL / 2, back + 0.07), keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.7 })));
-  panel.castShadow = false;
+  const wall = keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.7 }));
+  solid(built.walls, wall).castShadow = false;
   const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
-  solid(mergeGeometries([
-    box(WIDE + 0.16, TALL + 0.16, 0.1, 0, 0.62 + TALL / 2, back),
-    ...[-WIDE / 2, -WIDE / 6, WIDE / 6, WIDE / 2].flatMap(x => [box(0.1, 5.1, 0.1, x, 1.85, back - 0.1), box(0.08, 0.08, 1.5, x, 0.12, back - 0.8)])
-  ])!, dark);
 
   // ---- cups and a wreath --------------------------------------------------------
   const P = (list: number[][]): THREE.Vector2[] => list.map(([x, y]) => new THREE.Vector2(x, y));
   const cup = (h: number): THREE.BufferGeometry => {
-    const bowl = new THREE.LatheGeometry(P([[0, 0], [0.34, 0], [0.34, 0.07], [0.27, 0.1], [0.1, 0.16], [0.07, 0.26], [0.1, 0.36], [0.24, 0.44], [0.33, 0.6], [0.36, 0.86], [0.41, 1], [0.38, 1], [0.32, 0.84], [0.2, 0.52], [0, 0.5]].map(([x, y]) => [x * h, y * h])), 28);
+    // Three ways to turn one, all with the same rim, the same foot and a band for the words: a deep bowl, a bell on a long stem, and an urn.
+    const foot = [[[0.34, 0], [0.34, 0.07], [0.27, 0.1], [0.1, 0.16], [0.07, 0.26], [0.1, 0.36], [0.24, 0.44]], [[0.31, 0], [0.31, 0.05], [0.13, 0.09], [0.06, 0.2], [0.09, 0.28], [0.06, 0.4], [0.2, 0.49]], [[0.3, 0], [0.32, 0.1], [0.22, 0.13], [0.11, 0.17], [0.12, 0.22], [0.2, 0.27], [0.31, 0.4]]][Math.abs(Math.floor(seed / 7)) % 3];
+    const bowl = new THREE.LatheGeometry(P([[0, 0], ...foot, [0.33, 0.6], [0.36, 0.86], [0.41, 1], [0.38, 1], [0.32, 0.84], [0.2, 0.52], [0, 0.5]].map(([x, y]) => [x * h, y * h])), lite ? 20 : 32);
     const ears = [-1, 1].map(s => new THREE.TorusGeometry(0.17 * h, 0.026 * h, 8, 18, Math.PI * 1.25).rotateZ(s > 0 ? -Math.PI * 0.6 : Math.PI * 0.35).translate(s * 0.37 * h, 0.7 * h, 0));
     for (const e of ears) (e.getAttribute('uv').array as Float32Array).fill(0);
     return mergeGeometries([bowl, ...ears])!;
   };
   /** Polished: a light tent of its own to shine with, drawn as a photographer lights a cup, and a line of names round the bowl. */
-  const metal = (hex: number, roughness = 0.2): THREE.Material => {
-    const m = keep(new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0.86 }));
+  const engraved = print(1024, 128 * 3, c => {
+    c.fillStyle = '#fff';
+    c.fillRect(0, 0, 1024, 384);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    for (let n = 0; n < 3; n++) {
+      const y = n * 128;
+      c.fillStyle = '#111';
+      for (const q of [6, 116]) c.fillRect(0, y + q, 1024, 6);
+      fit(c, title.toUpperCase(), 400, y + 66, 74, 600);
+      fit(c, String(n + 1), 870, y + 68, 92, 80);
+      // Two sprays of leaves round the number.
+      for (const side of [-1, 1]) for (let k = 0; k < 7; k++) {
+        const a = side * (0.5 + k * 0.36);
+        c.beginPath();
+        c.ellipse(870 + Math.sin(a) * 74, y + 64 + Math.cos(a) * 44, 15, 6, side * (0.9 - k * 0.42), 0, 7);
+        c.fill();
+      }
+    }
+  });
+  const metal = (hex: number, n: number, roughness: number): THREE.Material => {
+    const m = keep(new THREE.MeshStandardMaterial({ color: hex, roughness, metalness: 0.9 }));
     m.name = 'cup';
     m.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { engraved: { value: engraved }, place: { value: n } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\ncentroid varying vec2 vBand;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBand = uv;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\ncentroid varying vec2 vBand;').replace('#include <emissivemap_fragment>', /* glsl */ `
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\ncentroid varying vec2 vBand; uniform sampler2D engraved; uniform float place;').replace('#include <emissivemap_fragment>', /* glsl */ `
         vec3 back_ = (vec4(reflect(-normalize(vViewPosition), normal), 0.0) * viewMatrix).xyz;
         float strip = smoothstep(0.12, 0.2, abs(back_.x)) * (1.0 - smoothstep(0.42, 0.55, abs(back_.x))) * smoothstep(-0.2, 0.1, back_.y);
-        float tent = 0.02 + 0.14 * smoothstep(0.3, 0.8, back_.y) + 0.75 * strip + 0.05 * (1.0 - smoothstep(-0.75, -0.25, back_.y));
-        // The dark of the crowd and the board round it is what makes it look like metal.
+        float tent = 0.02 + 0.16 * smoothstep(0.3, 0.8, back_.y) + 0.75 * strip + 0.05 * (1.0 - smoothstep(-0.75, -0.25, back_.y));
+        // The dark of the crowd and the wall round it is what makes it look like metal.
         diffuseColor.rgb *= 0.32 + 0.68 * smoothstep(-0.05, 0.35, abs(back_.y - 0.12));
-        float row_ = (vBand.y - 0.605) / 0.055, col_ = vBand.x * 46.0;
-        float cut_ = step(0.0, row_) * step(row_, 1.0) * step(0.22, abs(row_ - 0.5) < 0.36 ? fract(sin(dot(floor(vec2(col_ * 3.0, row_ * 5.0)), vec2(12.9, 78.2))) * 43758.5) - 0.3 : 0.0);
-        cut_ = max(cut_, step(abs(abs(row_ - 0.5) - 0.56), 0.05));
-        diffuseColor.rgb *= 1.0 - 0.6 * cut_;
-        totalEmissiveRadiance += diffuseColor.rgb * tent * (1.0 - 0.5 * cut_);`);
+        // The place, a wreath and which of the three it was, twice round the bowl, and between two lines: too far off to be read they are a shade and nothing else.
+        vec2 at_ = vec2(vBand.x * 2.0 + 0.25, (vBand.y - 0.578) / 0.058);
+        float cut_ = step(0.0, at_.y) * step(at_.y, 1.0) * (1.0 - texture2D(engraved, vec2(fract(at_.x), 1.0 - (place + 1.0 - at_.y) / 3.0), -0.5).r) * (1.0 - smoothstep(0.004, 0.012, fwidth(vBand.x * 2.0)) * 0.6);
+        diffuseColor.rgb *= 1.0 - 0.72 * cut_;
+        totalEmissiveRadiance += diffuseColor.rgb * tent * (1.0 - 0.6 * cut_);`);
     };
     return m;
   };
-  const cups = [solid(cup(CUPS[0].tall), metal(0xffc64a)), solid(cup(CUPS[1].tall), metal(0xe8ecf2)), solid(cup(CUPS[2].tall), metal(0xb07a3c, 0.28))];
+  const cups = [solid(cup(CUPS[0].tall), metal(0xffc64a, 0, 0.13)), solid(cup(CUPS[1].tall), metal(0xe8ecf2, 1, 0.17)), solid(cup(CUPS[2].tall), metal(0xb07a3c, 2, 0.2))];
   const wreath = solid(laurel([winner.base, winner.second]), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })));
   // On the winner's shoulders, whatever those do.
   wreath.geometry.translate(0, 1.47, -0.012);
@@ -233,9 +252,9 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
   const bottles = STEPS.map(() => solid(shape(), glass));
 
   // ---- the people -----------------------------------------------------------------
-  const folk = keep(createTroupe(figure, 3 + FANS));
+  const folk = keep(createTroupe(figure, 3 + FANS + HOSTS, true, false, true));
   group.add(folk.mesh);
-  /** Drivers in a team cap, but the player in the helmet, and everybody else as they come. */
+  const capped = new THREE.Color();
   const wear = (n: number, id: TeamId, driver?: Driver): void => {
     const paint = TEAMS[id];
     const suit = new THREE.Color(paint.base);
@@ -244,46 +263,62 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     if (sum < 0.16) suit.addScalar(0.05);
     const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
     if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
-    const face = driver && (driverLook(driver) ?? UNDER);
-    folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), driver ? face && { ...face, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false }, false, driver ? 0.42 : 0.2);
+    const look = driver ? { ...looks[n]!, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false };
+    // Nobody down there has the player's face.
+    if (!driver && look.face === 4) look.face = 2;
+    folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), look, false, driver ? 0.42 : 0.2);
+    capped.copy(second);
   };
-  // The helmet that came off stands on the step beside its owner's feet.
-  let worn = -1;
+  const cap = figure.cap.getAttribute('position');
+  let [low, mid] = [9, 0];
+  for (let k = 0; k < cap.count; k++) {
+    low = Math.min(low, cap.getY(k));
+    mid += cap.getZ(k) / cap.count;
+  }
+  /** What came off somebody's head: the player's own, worn until then, and those of the others, which are the ones they had on in the car. */
+  const lids: { at: THREE.Object3D; worn: boolean }[] = [];
+  const caps: THREE.Mesh[] = [];
+  const wreathed = wreath.material as THREE.Material;
   top.slice(0, 3).forEach((k, n) => {
     const { driver } = field[k].entry;
     wear(n, field[k].entry.team, driver);
-    // The player has his on still, the visor up.
-    if (!driverLook(driver)) return void (worn = n);
+    const hat = new THREE.Mesh(figure.cap, keep(new THREE.MeshStandardMaterial({ color: capped, roughness: 0.88, side: THREE.DoubleSide })));
+    hat.castShadow = hat.receiveShadow = true;
+    hat.matrixAutoUpdate = false;
+    hat.name = 'cap';
+    caps[n] = hat;
+    group.add(hat);
     const it = helmets(k);
     if (!it) return;
-    const s = STEPS[n];
-    const lid = new THREE.Mesh(it.shape, it.paint);
-    lid.name = 'helmet';
-    lid.castShadow = lid.receiveShadow = true;
-    // Out of the way of feet, cup and bottle, and looking at whoever is looking, a little to one side.
-    const a = 0.35 * (n - 1) - Math.PI / 2;
-    lid.rotation.y = a;
-    lid.position.set(s.x + (n === 2 ? 0.7 : -0.7) - RIM[0] * Math.cos(a), s.h + 0.02 - RIM[1], 0.4 + RIM[0] * Math.sin(a));
-    group.add(lid);
-  });
-  const fans = Array.from({ length: FANS }, (_, n) => {
-    const side = n % 2 ? 1 : -1;
-    const row = Math.floor(n / 2);
-    // Mostly the winner's people, and the others on their own man's side.
-    const own = row % 3 === 2 ? 0 : n % 4 < 2 ? 0 : side < 0 ? 1 : 2;
-    wear(3 + n, team(own));
-    const x = side * (3.55 + (row % 4) * 0.72 + hash(n) * 0.2);
-    const z = 0.95 - Math.floor(row / 4) * 0.9 + (row % 4) * 0.22 + hash(n + 40) * 0.25;
-    return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) };
+    if (n === story.mine) {
+      const own = new THREE.Group();
+      own.add(new THREE.Mesh(keep(shellOf()), it.paint), new THREE.Mesh(keep(liningOf()), wreathed));
+      for (const o of own.children) o.castShadow = o.receiveShadow = true;
+      own.name = 'worn';
+      own.matrixAutoUpdate = false;
+      lids[n] = { at: own, worn: true };
+    } else {
+      const lid = new THREE.Mesh(it.shape, it.paint);
+      lid.name = 'helmet';
+      lid.castShadow = lid.receiveShadow = true;
+      lids[n] = { at: lid, worn: false };
+    }
+    group.add(lids[n].at);
   });
   const glad = createFans(plan, FANS, seed);
-  const paint = worn < 0 ? null : helmets(top[worn])?.paint;
-  const on = paint ? [solid(shellOf(), paint), solid(liningOf(), wreath.material as THREE.Material)] : [];
-  for (const o of on) {
-    o.name = 'worn';
-    o.matrixAutoUpdate = false;
-    o.frustumCulled = false;
+  const homes = homesOf(glad);
+  const fans = homes.map(({ x, z }, n) => {
+    wear(3 + n, team(glad[n].own));
+    return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) };
+  });
+  // Whoever hands the cups up, in the blazer of the club.
+  for (let n = 0; n < HOSTS; n++) {
+    const k = 3 + FANS + n;
+    const navy = new THREE.Color(0x141c33);
+    folk.wear(k, navy, navy, navy, -1, { ...lookOf(null, n * 4 + (Math.abs(seed) % 3), 'marshal'), helmet: false, cap: false, ears: 0, coat: true, open: 0.5, worn: 0, slacks: [0.16, 0.155, 0.15], shoes: [0.03, 0.02, 0.015], gloves: undefined, pads: false }, false, 0.2);
   }
+  const cloths = keep(createEnsigns([0, 1, 2].map(n => (top[n] === undefined ? null : field[top[n]].entry.driver.nation)), TEAMS[team(Math.max(0, story.mine))], seed % 2 ? 1 : -1));
+  group.add(cloths.hung, cloths.carried);
   // The small cameras of those who film it.
   const film = solid(mergeGeometries([box(0.075, 0.1, 0.17, 0, 0, 0), new THREE.CylinderGeometry(0.034, 0.03, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.012, 0.11), box(0.05, 0.05, 0.06, -0.055, 0.03, -0.05)].map(g => (g.index ? g.toNonIndexed() : g)))!, dark);
   const films = [film, ...Array.from({ length: 3 }, () => {
@@ -292,151 +327,129 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
     return m;
   })];
 
-  // Contact under feet, which the sun cannot give those standing in the board's shade.
-  const blot = print(64, 64, c => {
-    const g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
-    g.addColorStop(0, 'rgba(0,0,0,.62)');
-    g.addColorStop(0.45, 'rgba(0,0,0,.3)');
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 64, 64);
-  });
-  const under = [...STEPS.map(s => [s.x, s.h + 0.034, 0]), ...fans.map(f => [f.x, f.y + 0.025, f.z])].map(([x, y, z]) => new THREE.PlaneGeometry(0.95, 0.8).rotateX(-Math.PI / 2).translate(x, y, z));
-  solid(mergeGeometries(under)!, keep(new THREE.MeshBasicMaterial({ map: blot, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))).castShadow = false;
-
-  // ---- paper ------------------------------------------------------------------------
-  const PAPER = 340;
-  const flakes = new THREE.InstancedBufferGeometry();
-  const card = keep(new THREE.PlaneGeometry(0.055, 0.085));
-  flakes.index = card.index;
-  flakes.setAttribute('position', card.getAttribute('position'));
-  const seeds = new Float32Array(PAPER * 4);
-  const inks = new Float32Array(PAPER * 3);
-  const palette = [winner.base, winner.second, '#f3c21b', '#f1efe8'].map(q => new THREE.Color(q));
-  for (let k = 0; k < PAPER; k++) {
-    seeds.set([hash(k), hash(k + 300), hash(k + 600), hash(k + 900)], k * 4);
-    const ink = palette[k % 4];
-    inks.set([ink.r + 0.03, ink.g + 0.03, ink.b + 0.03], k * 3);
-  }
-  flakes.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
-  flakes.setAttribute('aInk', new THREE.InstancedBufferAttribute(inks, 3));
-  flakes.instanceCount = PAPER;
-  const clock = { value: 0 };
-  const paper = new THREE.Mesh(keep(flakes), keep(new THREE.ShaderMaterial({
-    name: 'confetti', side: THREE.DoubleSide, uniforms: { clock },
-    vertexShader: /* glsl */ `
-      attribute vec4 aSeed; attribute vec3 aInk; uniform float clock; varying vec3 vInk;
-      void main() {
-        float speed = 0.8 + aSeed.w * 0.55;
-        // Each falls, and is thrown again from above; none is there before the cup goes up.
-        float run = clock - aSeed.y * 1.8;
-        float y = 5.6 + aSeed.z * 2.6 - mod(run, 7.0 + aSeed.y * 4.0) * speed;
-        vec3 turn = vec3(run * (1.6 + aSeed.x * 2.0), run * (0.7 + aSeed.z), aSeed.w * 6.0);
-        vec3 c = cos(turn), s = sin(turn);
-        vec3 p = position;
-        p.yz = mat2(c.x, s.x, -s.x, c.x) * p.yz;
-        p.xz = mat2(c.y, s.y, -s.y, c.y) * p.xz;
-        vec3 at = vec3((aSeed.x - 0.5) * 13.0 + sin(run * 1.3 + aSeed.z * 9.0) * 0.35, y, (aSeed.z - 0.35) * 8.0 + cos(run * 1.1) * 0.3);
-        // The two sides catch the light differently.
-        vInk = aInk * (0.55 + 0.75 * abs(c.x * c.y));
-        float there = step(0.0, run) * step(0.02, y);
-        // None of it so near the lens that it would hide a face.
-        there *= step(1.6, -(modelViewMatrix * vec4(at, 1.0)).z);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(at + p * there, 1.0);
-      }`,
-    fragmentShader: 'varying vec3 vInk; void main() { gl_FragColor = vec4(vInk, 1.0); }'
-  })));
-  paper.frustumCulled = false;
-  group.add(paper);
-
-  // ---- what comes out of the bottles: thrown on the card, from where the neck was when each drop left it
-  const FOAM = 660;
-  const drops = new THREE.InstancedBufferGeometry();
-  const leaf = keep(new THREE.PlaneGeometry(1, 1));
-  drops.index = leaf.index;
-  drops.setAttribute('position', leaf.getAttribute('position'));
-  const [from, thrown] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(FOAM * 4).fill(-99), 4).setUsage(THREE.DynamicDrawUsage));
-  drops.setAttribute('aFrom', from);
-  drops.setAttribute('aThrown', thrown);
-  drops.instanceCount = FOAM;
-  const since = { value: 0 };
-  const spray = new THREE.Mesh(keep(drops), keep(new THREE.ShaderMaterial({
-    name: 'foam', transparent: true, depthWrite: false, uniforms: { clock: since },
-    vertexShader: /* glsl */ `
-      attribute vec4 aFrom; attribute vec4 aThrown; uniform float clock; varying vec2 vAt; varying float vThick; varying float vSoft;
-      void main() {
-        // Foam is light: the air has most of its speed within a few metres.
-        float age = clock - aFrom.w, k = 1.7, slowed = (1.0 - exp(-k * age)) / k, there = step(0.0, age) * step(age, 1.15);
-        vec4 at = modelViewMatrix * vec4(aFrom.xyz + aThrown.xyz * slowed - vec3(0.0, 3.4 * age * age, 0.0), 1.0);
-        vec3 goes = mat3(modelViewMatrix) * (aThrown.xyz * exp(-k * age) - vec3(0.0, 6.8 * age, 0.0));
-        vec2 along = normalize(goes.xy + vec2(1e-4));
-        // Most of it flies as drops, long while they are fast; the rest is mist, less than nought in the sheet.
-        bool mist = aThrown.w < 0.0;
-        float size = mist ? -aThrown.w * (0.3 + 2.4 * age) : aThrown.w * (0.7 + 0.6 * age);
-        vec2 q = position.xy * size; q.x *= 1.0 + (mist ? 0.1 : 0.75) * length(goes.xy);
-        at.xy += there * mat2(along, vec2(-along.y, along.x)) * q;
-        vAt = position.xy * 2.0; vSoft = mist ? 1.0 : 0.0; vThick = (mist ? 0.1 : 0.95) * (1.0 - smoothstep(0.5, 1.15, age)) * step(1.2, -at.z);
-        gl_Position = projectionMatrix * at;
-      }`,
-    fragmentShader: 'varying vec2 vAt; varying float vThick; varying float vSoft; void main() { float r = 1.0 - dot(vAt, vAt); if (r < 0.02) discard; gl_FragColor = vec4(vec3(0.62, 0.61, 0.57) + 0.12 * vAt.y, vThick * mix(min(1.0, r * 1.6), r * r, vSoft)); }'
-  })));
-  spray.frustumCulled = false;
-  group.add(spray);
-  let [next, owed, wetted] = [0, 0, -9];
-  /** As much of it as belongs into so many seconds. */
-  const foam = (n: number, b: Winner['bottle'], dt: number): void => {
-    owed += dt * 190 * b.open;
-    for (; owed >= 1; owed--) {
-      const k = next++ % FOAM;
-      const [p, q, r] = [hash(next), hash(next + 0.37), hash(next + 0.71)];
-      const speed = (n ? 5.2 : 6.6) * (0.75 + 0.5 * p) * (0.4 + 0.6 * b.open);
-      const wide = q > 0.85 ? 0.12 : 0.16;
-      from.setXYZW(k, ...(b.at.map((v, i) => v + b.way[i] * BOTTLE.long) as P3), time - dt * r);
-      thrown.setXYZW(k, (b.way[0] + (q - 0.5) * wide) * speed, (b.way[1] + (r - 0.5) * wide) * speed, (b.way[2] + (hash(next + 0.13) - 0.5) * wide) * speed, q > 0.85 ? -0.13 : 0.012 + 0.022 * q * q);
+  // ---- what lies where the winner stood in the foam: it spreads, and darkens the carpet
+  const pool = print(128, 128, c => {
+    for (let k = 0; k < 26; k++) {
+      const [a, d, r] = [hash(k) * 7, hash(k + 40) * 34, 9 + 17 * hash(k + 80)];
+      const g = c.createRadialGradient(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r * 0.55, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r);
+      g.addColorStop(0, 'rgba(8,6,6,.5)');
+      g.addColorStop(1, 'rgba(8,6,6,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 128, 128);
     }
-    from.needsUpdate = thrown.needsUpdate = true;
-    wetted = time;
-  };
+  });
+  const wetGround = keep(new THREE.MeshStandardMaterial({ map: pool, transparent: true, depthWrite: false, roughness: 0.42, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const puddle = solid(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), wetGround);
+  puddle.castShadow = false;
+  puddle.position.set(0, STEPS[0].h + 0.032, 0.05);
+
+  // ---- paper, and what comes out of the bottles
+  const shower = keep(createShower({
+    bursts: plan.bursts, wet: story.wet, lite, gold: story.title, road: new THREE.Vector3(floor(0, 2), (floor(1, 2) - floor(-1, 2)) / 2, (floor(0, 4) - floor(0, 0)) / 4),
+    inks: story.title ? ['#f3c21b', '#d99a12', '#ffe38a', winner.base] : [...[winner.base, winner.second, winner.accent].filter(q => new THREE.Color(q).getHSL({ h: 0, s: 0, l: 0 }).l > 0.12), '#f3c21b', '#f1efe8']
+  }));
+  group.add(shower.group);
+  const [soaked, foamed] = [[0, 0, 0], [0, 0, 0]];
+  const counted = [0, 0, 0];
+  const heads: (P3 | null)[] = [null, null, null];
+  const stick = solid(new THREE.CylinderGeometry(0.012, 0.014, 1.7, 6).translate(0, 0.55, 0), dark);
+  stick.matrixAutoUpdate = false;
+  const stands: -1 | 1 = pitSide(t) * way > 0 ? 1 : -1;
   const UP = new THREE.Vector3(0, 1, 0);
   const ahead = new THREE.Vector3();
 
   let time = 0;
-  let shot = 0;
+  let was = -1;
+  let shot: View | '' = '';
   const eyeHere = new THREE.Vector3();
   const spot = new THREE.Vector3();
   const goal = new THREE.Vector3();
+  const [turnBy, moved] = [new THREE.Matrix4(), new THREE.Matrix4()];
+  const euler = new THREE.Euler();
+  /** What stands with the middle of its lower edge at `at`, turned and tipped, and was made at that height on a head at rest. */
+  const stood = (to: THREE.Matrix4, at: P3, turn: number, tip: number, low: number, mid: number): THREE.Matrix4 => to.makeTranslation(...at).multiply(turnBy.makeRotationFromEuler(euler.set(tip, turn, 0, 'YXZ'))).multiply(turnBy.makeTranslation(0, -low, -mid));
   return {
     group,
+    cues: plan.cues,
+    get time() {
+      return time;
+    },
+    get hush() {
+      return hushOf(plan, time);
+    },
     get cars() {
       return park();
     },
     update(dt, eye) {
       time += dt;
-      clock.value = time - LIFT - 0.25;
-      since.value = time;
+      const u = roundOf(plan, time);
+      shower.update(time);
+      cloths.update(time, plan.flags[1] ? smooth(...plan.flags, u) : 1);
+      let thrown = -1;
       for (let n = 0; n < 3; n++) {
-        if (!top[n] && top[n] !== 0) {
+        if (top[n] === undefined) {
           folk.pose(n, { x: 0, y: -50, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
           cups[n].visible = bottles[n].visible = false;
           continue;
         }
-        const { pose, cup: c, bottle: b } = celebrates(plan, n, time);
+        const { pose, cup: c, bottle: b, lid, cap: hat } = celebrates(plan, n, time);
         pose.dt = dt;
         folk.pose(n, pose);
         cups[n].position.set(...c.at);
         cups[n].rotation.set(0, c.turn, c.tilt, 'YXZ');
         bottles[n].position.set(...b.at);
         bottles[n].quaternion.setFromUnitVectors(UP, ahead.set(...b.way));
-        if (b.open > 0) foam(n, b, dt);
+        shower.foam(n, b, dt, time, heads);
+        folk.skull(n, moved);
+        spot.set(...LID).applyMatrix4(moved);
+        heads[n] = [spot.x, spot.y, spot.z];
+        // ---- his helmet
+        const it = lids[n];
+        if (it?.worn) {
+          const m = it.at.matrix;
+          stood(m, lid.at, lid.turn, lid.tip, LID[1] - 0.135, LID[2]);
+          // It leaves his head without a jump.
+          if (lid.off < 0.25) for (let q = 0; q < 16; q++) m.elements[q] = moved.elements[q] + (m.elements[q] - moved.elements[q]) * smooth(0, 0.25, lid.off);
+        } else if (it) {
+          const a = lid.turn - Math.PI / 2;
+          it.at.rotation.y = a;
+          it.at.position.set(lid.at[0] - RIM[0] * Math.cos(a), lid.at[1] - RIM[1], lid.at[2] + RIM[0] * Math.sin(a));
+        }
+        // ---- and his cap: on his head it is part of him
+        const on = hat.on > 0.93;
+        folk.capped(n, on);
+        caps[n].visible = !on;
+        if (hat.gone === 2) thrown = n;
+        else if (!on) {
+          stood(caps[n].matrix, hat.at, hat.turn, hat.tip, low, mid);
+          if (hat.on > 0) for (let q = 0; q < 16; q++) caps[n].matrix.elements[q] += (moved.elements[q] - caps[n].matrix.elements[q]) * smooth(0, 0.93, hat.on);
+        }
+        // ---- how wet he is by now, and what still lies on him
+        const more = shower.hits[n] - counted[n];
+        counted[n] = shower.hits[n];
+        soaked[n] += (1 - soaked[n]) * (1 - Math.exp(-more / 90));
+        foamed[n] += (1 - foamed[n]) * (1 - Math.exp(-more / 110));
+        foamed[n] *= Math.exp(-dt / 9);
+        folk.drench(n, soaked[n], foamed[n], 0.75);
       }
+      const wide = 0.7 + 1.15 * soaked[0];
+      puddle.visible = soaked[0] > 0.02;
+      puddle.scale.set(wide, 1, Math.min(1.4, wide));
+      wetGround.opacity = 0.8 * Math.min(1, soaked[0] * 1.6);
       folk.chest(0, wreath.matrix);
-      spray.visible = time - wetted < 1.5;
-      for (const o of on) folk.skull(worn, o.matrix);
       let shot = 0;
-      for (let n = 0; n < FANS; n++) {
-        const pose = cheers(plan, glad, fans, n, time);
+      cloths.carried.visible = false;
+      for (let n = 0; n < FANS + HOSTS; n++) {
+        const pose = cheers(plan, glad, fans, n, time, floor);
         pose.dt = dt;
         folk.pose(3 + n, pose);
+        if (pose.cap && thrown >= 0) stood(caps[thrown].matrix, [pose.cap[0], pose.cap[1] - 0.02, pose.cap[2]], 0.6, 0.5, low, mid);
+        if (pose.flies) {
+          // The stick is in his right hand, and the cloth on it.
+          cloths.carried.visible = true;
+          cloths.carried.matrix.makeTranslation(...(pose.right as P3)).multiply(turnBy.makeRotationFromEuler(euler.set(0.12, 0, pose.flies)));
+          stick.matrix.copy(cloths.carried.matrix);
+        }
         if (!pose.films || shot >= films.length) continue;
         // In the hand that is at his eye.
         const m = films[shot++];
@@ -444,91 +457,21 @@ export function createPodium(t: Track, figure: Figure, sun: THREE.Vector3, field
         m.position.addScaledVector(ahead.set(Math.cos(pose.a), 0, Math.sin(pose.a)), 0.02);
         m.rotation.set(-0.22, Math.PI / 2 - pose.a, 0, 'YXZ');
       }
+      stick.visible = cloths.carried.visible;
       films.forEach((m, k) => (m.visible = k < shot));
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
     stir: () => stirOf(plan, time),
     view(camera) {
-      const tall = camera.aspect < 1;
-      const { what: now, from: since_, to: until } = shotAt(plan, time, tall);
-      const cut = now !== shot;
-      shot = now;
-      const u = roundOf(plan, time);
-      const frames = (from: P3, to: P3, fov: number): boolean => {
-        camera.up.set(0, 1, 0);
-        camera.position.copy(group.localToWorld(spot.set(...from)));
-        camera.lookAt(group.localToWorld(goal.set(...to)));
-        camera.fov = fov;
-        camera.near = 0.3;
-        camera.updateProjectionMatrix();
-        return cut;
-      };
-      const opens = (half: number, away: number): number => (Math.atan(half / away) * 360) / Math.PI;
-      const { h } = STEPS[0];
-      if (now > 0 && now < 4 && tall) {
-        // One at a time, from a little under his chin, his cup in the picture with him.
-        const { x, h } = STEPS[now - 1];
-        const lone = now === 1 ? 1.98 : 1.86;
-        const v = clamp((u - since_) / 4, 0, 1.5) - 0.4;
-        return frames([x + (now === 2 ? 0.95 : -0.95) + 0.25 * v, h + 1.05, 4.3], [x + (now === 1 ? 0 : now === 2 ? -0.08 : 0.08), h + (now === 1 ? 1.52 : 1.38), 0.05], clamp(opens(Math.max(lone / 2, 0.62 / camera.aspect), 4.35), 18, 46));
-      }
-      if (now === 1 || now === 11) {
-        // From below and to one side, close enough for faces, and round to the other side while they shake hands.
-        const v = now === 1 ? smooth(Math.max(since_, until - 6), until, u) : 0.1 * smooth(since_, until, u);
-        return frames([-1.8 + v * 2.3, h + 0.55 + 0.25 * v, 5.6 - v * 0.7], [-0.02, h + 1.22 - 0.1 * v, 0], clamp(opens(3 / Math.min(camera.aspect, 1.78), 5.6), 24, 60));
-      }
-      if (now === 8) {
-        // All three on the one step, from the front and a little to one side.
-        const v = smooth(since_, until, u);
-        return frames([-0.8 + 1.5 * v, h + 0.75, 5.2 - 0.5 * v], [0, h + 1.12, 0], clamp(opens(1.35 / Math.min(camera.aspect, 1.78) + (tall ? 0 : 0.45), 5.1), 20, 60));
-      }
-      if (now > 8) {
-        // Their people, from the step they are looking up at.
-        const side = now === 9 ? -1 : 1;
-        const v = smooth(since_, since_ + 5, u);
-        return frames([side * (0.9 + 0.3 * v), 2.55 - 0.15 * v, 2.9 - 0.4 * v], [side * 4.7, 1.12, 0.4], clamp(opens(1.75 / Math.min(camera.aspect, 1.78), 4.4), 30, 62));
-      }
-      if (now > 5) {
-        // The two who shake hands, over the car.
-        const side = now === 6 ? -1 : 1;
-        const v = (u - since_ - 0.8) / 2;
-        // Far enough round to the second man that the winner's cup, on the other side of him, is not cut by the edge; with the third it stands between them.
-        const to = now === 6 ? -1.03 : 0.86;
-        return frames([side * (0.55 + 0.25 * v), h + 0.7, 5], [to, h + 0.98, 0], clamp(opens((now === 6 ? 1.02 : 1.16) / camera.aspect, 5), 18, 56));
-      }
-      if (now === 5) {
-        // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
-        const v = smooth(since_, until, u);
-        return frames([1.9 - 1.1 * v, h + 0.35, tall ? 9.2 : 5.7], [0.22, h + (tall ? 0.8 : 0.93), 0], clamp(opens((tall ? 2.75 : 3.1) / Math.min(camera.aspect, 1.78), tall ? 9.3 : 5.8), 24, 66));
-      }
-      if (now === 4 && tall) {
-        // The three of them from low down among those who clap, creeping in and past: tall enough for the cups and for whoever is in front.
-        const v = 1 - Math.exp(-Math.max(0, u - since_) / 5);
-        group.localToWorld(spot.set(1.1 - 0.9 * v + 0.1 * Math.sin(time * 0.3), 1.05 + 0.08 * v, 8.2 - 0.6 * v));
-        // Aimed low, since a card covers the foot of the screen.
-        group.localToWorld(goal.set(0.05, 1.05, 0));
-        camera.up.set(0, 1, 0);
-        camera.position.copy(spot);
-        camera.lookAt(goal);
-        // Opened as it comes nearer, so that the outer two and their cups never leave the picture.
-        camera.fov = clamp((Math.atan(2.75 / spot.distanceTo(goal) / camera.aspect) * 360) / Math.PI, 24, 80);
-        camera.near = 0.3;
-        camera.updateProjectionMatrix();
-        return cut;
-      }
-      // One long move in, which comes to rest and then only breathes.
-      const near = now ? 1 : 1 - Math.exp(-time / 2.6);
-      const a = -0.5 + near * 0.4 + Math.sin(time * 0.16) * 0.13 * near;
-      const far = 16.5 - near * 4.7;
-      group.localToWorld(spot.set(Math.sin(a) * far, 3.5 - near * 1.15, Math.cos(a) * far));
-      // Aimed low, so that the car stands clear of the names along the foot of the screen.
-      group.localToWorld(goal.set(tall ? -0.25 : 0, 0.7, 0.4));
+      const p = picture(plan, roundOf(plan, time), time, camera.aspect, stands);
+      // The same picture asked for a second time is a cut as well, if another was meant to come between.
+      const cut = p.what !== shot || p.since !== was;
+      [shot, was] = [p.what, p.since];
       camera.up.set(0, 1, 0);
-      camera.position.copy(spot);
-      camera.lookAt(goal);
-      // Ten metres across; on a phone held upright no more than the steps and the car, or they are a stripe between sky and road.
-      camera.fov = clamp((Math.atan((tall ? 3.8 : 6.3) / (far - 0.6) / Math.min(camera.aspect, 1.78)) * 360) / Math.PI, 24, 74);
-      camera.near = 0.5;
+      camera.position.copy(group.localToWorld(spot.set(...p.from)));
+      camera.lookAt(group.localToWorld(goal.set(...p.to)));
+      camera.fov = p.fov;
+      camera.near = 0.3;
       camera.updateProjectionMatrix();
       return cut;
     },
@@ -590,8 +533,6 @@ function laurel(ribbon: string[]): THREE.BufferGeometry {
   return g;
 }
 
-/** Whoever has his helmet on has this face in it, of which the eyes and the mouth are to be seen. */
-const UNDER: Look = { face: 3, high: 1, wide: 1, hair: [0.02, 0.02, 0.022] } as Look;
 /** Round the back and over the top all the way, and in front only above the eyes and below the mouth. */
 const [FROM, ROUND] = [Math.PI / 2 + 0.82, Math.PI * 2 - 1.64];
 const headed = (g: THREE.BufferGeometry): THREE.BufferGeometry => g.scale(0.138, 0.146, 0.158).translate(...LID);
@@ -611,7 +552,7 @@ export function shellOf(): THREE.BufferGeometry {
   return headed(mergeGeometries([shell, visor])!);
 }
 /** The dark inside of it, round the opening. */
-function liningOf(): THREE.BufferGeometry {
+export function liningOf(): THREE.BufferGeometry {
   const g = headed(new THREE.SphereGeometry(0.93, 30, 6, FROM, ROUND, 1.1, 1));
   return g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 3).fill(0.03), 3));
 }

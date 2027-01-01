@@ -9,7 +9,7 @@ import { DS, wrap, type Track } from '../track';
 import { regions, type Site } from './around';
 import { flatUv, stripUv, STRIPS } from './boards';
 import { FRONT, bar, wall, type frontage, type Soup, type V3 } from './build';
-import type { Aloft } from './crowd';
+import type { Aloft } from './aloft';
 import type { Terrace } from './land';
 import { seating, SHADED, SHEET } from './seats';
 
@@ -39,14 +39,16 @@ interface House {
   banks?: number;
   /** Metres of bank thrown up for them where the land is flat (`mounds` in `onlookers.ts`). */
   mounds?: number;
+  /** The colours of the smoke they let off there on the great occasions. */
+  smoke?: V3[];
 }
 const [RED, WHITE, NAVY, BLUE, GREEN, GOLD, GREY]: V3[] = [[0.46, 0.035, 0.03], [0.6, 0.6, 0.58], [0.04, 0.08, 0.26], [0.05, 0.17, 0.46], [0.03, 0.2, 0.1], [0.62, 0.42, 0.04], [0.32, 0.33, 0.35]];
 export const HOUSE: Record<CircuitId, House> = {
   kyalami: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [GREEN, GOLD], paint: [0.05, 0.24, 0.13], home: [GOLD, GREEN], warm: 0.3, banks: 600, mounds: 260 },
-  mexico: { main: 'slab', roofed: 'slab', open: 'bowl', seats: [GREEN, RED], paint: [0.5, 0.1, 0.12], home: [GREEN, RED], warm: 0.45, mounds: 160 },
-  interlagos: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [BLUE, GOLD], paint: [0.06, 0.3, 0.14], home: [GOLD, GREEN], share: 0.35, warm: 0.2, banks: 700, mounds: 200 },
+  mexico: { main: 'slab', roofed: 'slab', open: 'bowl', seats: [GREEN, RED], paint: [0.5, 0.1, 0.12], home: [GREEN, RED], warm: 0.45, mounds: 160, smoke: [[0.06, 0.28, 0.12], [0.62, 0.05, 0.04]] },
+  interlagos: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [BLUE, GOLD], paint: [0.06, 0.3, 0.14], home: [GOLD, GREEN], share: 0.35, warm: 0.2, banks: 700, mounds: 200, smoke: [[0.5, 0.38, 0.06], [0.06, 0.29, 0.12]] },
   montmelo: { main: 'mast', roofed: 'mast', open: 'bowl', seats: [GREY, RED], paint: [0.5, 0.06, 0.05], home: [GOLD, RED], warm: 0.2, banks: 600, mounds: 260 },
-  imola: { main: 'shed', roofed: 'slab', open: 'tubes', seats: [RED, GREY], paint: [0.5, 0.05, 0.04], home: [RED, GOLD], share: 0.35, banks: 600, mounds: 160 },
+  imola: { main: 'shed', roofed: 'slab', open: 'tubes', seats: [RED, GREY], paint: [0.5, 0.05, 0.04], home: [RED, GOLD], share: 0.35, banks: 600, mounds: 160, smoke: [[0.62, 0.05, 0.04], [0.62, 0.6, 0.56], [0.06, 0.28, 0.12]] },
   monaco: { main: 'tubes', roofed: 'tubes', open: 'tubes', seats: [NAVY, WHITE], paint: [0.5, 0.05, 0.05], home: [WHITE, RED], warm: 0.2, banks: 160 },
   montreal: { main: 'tubes', roofed: 'shed', open: 'tubes', seats: [GREY, BLUE], paint: [0.1, 0.22, 0.5], home: [RED, WHITE] },
   magnycours: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [BLUE, WHITE], paint: [0.07, 0.16, 0.5], home: [BLUE, WHITE], mounds: 260 },
@@ -54,7 +56,7 @@ export const HOUSE: Record<CircuitId, House> = {
   hockenheim: { main: 'shed', roofed: 'mast', open: 'bowl', seats: [GREY, BLUE], paint: [0.12, 0.13, 0.15], home: [GOLD, RED], mounds: 120 },
   hungaroring: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [RED, GREEN], paint: [0.5, 0.06, 0.05], home: [RED, GREEN], banks: 700, mounds: 200 },
   spa: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [RED, GOLD], paint: [0.13, 0.07, 0.045], home: [RED, GOLD], warm: -0.5, banks: 700, mounds: 160 },
-  monza: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [GREY, RED], paint: [0.44, 0.42, 0.37], home: [RED, GOLD], share: 0.32, mounds: 140 },
+  monza: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [GREY, RED], paint: [0.44, 0.42, 0.37], home: [RED, GOLD], share: 0.32, mounds: 140, smoke: [[0.62, 0.05, 0.04], [0.62, 0.6, 0.56], [0.06, 0.28, 0.12]] },
   estoril: { main: 'slab', roofed: 'slab', open: 'bowl', seats: [BLUE, WHITE], paint: [0.06, 0.2, 0.46], home: [GREEN, RED], warm: 0.35, banks: 400, mounds: 160 },
   suzuka: { main: 'mast', roofed: 'mast', open: 'bowl', seats: [BLUE, RED], paint: [0.62, 0.62, 0.6], home: [WHITE, RED], share: 0.25, banks: 400, mounds: 120 },
   adelaide: { main: 'tubes', roofed: 'tubes', open: 'tubes', seats: [GREEN, GOLD], paint: [0.04, 0.24, 0.13], home: [GOLD, GREEN], warm: 0.45, banks: 200 }

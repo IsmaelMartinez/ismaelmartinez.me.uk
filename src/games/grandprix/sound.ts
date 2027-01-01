@@ -1,17 +1,21 @@
 /**
  * What a Grand Prix sounds like: recorded engines (`engines.ts`), and tyres,
- * wind, kerbs, the crowd and the crew (`pitsound.ts`) synthesised. All of it goes through the effects
+ * wind, kerbs, the crowd (`crowdsound.ts`) and the crew (`pitsound.ts`) synthesised. All of it goes through the effects
  * channel, so the effects toggle silences it live.
  */
 import type { EffectsBus, GameAudio } from '../engine/audio';
+import type { Noise } from './arrival';
 import { clamp, seededRng } from '../engine/math';
 import { IDLE, REDLINE } from './car';
 import { createBarks, createEngines, turn, type Cylinders, type Engines, type Recording } from './engines';
 import { BESIDE, createBeside } from './beside';
 import { smooth } from './change';
+import { createCrowdSound, recordAll, type CrowdSound } from './crowdsound';
 import { airOver, bedsOf, closeBy, createPassing, LEAD, makesWay, revving, silent } from './feel';
 import { bakeAll, createPitSound, limited, roomAt, type PitSound } from './pitsound';
 import { pitSide } from './pits';
+import type { Uproar } from './gl/mood';
+import type { Cue } from './home';
 import type { Racer, Session } from './race';
 import { touches } from './ride';
 import { TEAMS, type TeamId } from './teams';
@@ -105,11 +109,6 @@ export function engineLoop(cylinders: number, rate: number, seed: number): Float
   return out;
 }
 
-/** The bed of the crowd's noise for how loud they are: hardly there out in the country, and nine decibels between a quiet stand and one on its feet. Pure. */
-export const crowdAt = (uproar: number): number => 0.03 + 0.17 * Math.min(uproar, 3) ** 1.15;
-/** Seconds in which it follows them, in the way of `setTargetAtTime`. */
-const ROUSED = 0.35;
-
 /** An engine started for somebody to hear: it settles, is opened up twice, higher the second time, and is off again. Revs, throttle and how loud, or nothing before and after. Pure. */
 export const SHOWN = 2.4;
 export function showOf(t: number): { rpm: number; gas: number; gain: number } | null {
@@ -123,12 +122,16 @@ export function showOf(t: number): { rpm: number; gas: number; gain: number } | 
 export interface RaceSound {
   /** Makes beforehand what would otherwise be made in the first frames of a race. To be waited for behind a loading screen; without it they still are. */
   prepare(): Promise<void>;
-  /** Every frame while a session is on screen. `uproar` is how loud the stands are here (`uproarOf` in `gl/crowd.ts`). */
-  update(s: Session, dt: number, inside: boolean, uproar?: number): void;
-  /** The stands alone, every frame of a scene in which nobody drives. */
-  stands(uproar: number): void;
+  /** Every frame while a session is on screen. `uproar` is how loud the stands are here (`uproarOf` in `gl/mood.ts`). */
+  update(s: Session, dt: number, inside: boolean, uproar?: Uproar): void;
+  /** The stands alone, every frame of a scene in which nobody drives, and how much of them is let through. */
+  stands(uproar: Uproar, left?: number): void;
   /** An engine on show, every frame: `t` seconds since it was started for whoever is looking. Nothing once it is off again. */
   show(team: TeamId, t: number): void;
+  /** The player's as it is brought to its board: revs, throttle and how loud, or nothing. */
+  runs(team: TeamId, now: { rpm: number; gas: number; gain: number } | null): void;
+  /** What people do and what they do it to, on the way home and at the end of it. `pan` is the side it is on, -1 to 1. */
+  heard(what: Cue['what'] | Noise, pan?: number): void;
   /** Holds or releases everything that sustains. */
   hush(on: boolean): void;
   beep(high: boolean): void;
@@ -192,6 +195,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let scraping = 0;
   let noise: AudioBuffer | null = null;
   let box: PitSound | null = null;
+  let crowd: CrowdSound | null = null;
   /** What the pit lane's limiter does to the player's engine: a gate, and how deep it cuts. */
   let stutter: { gate: GainNode; depth: GainNode } | null = null;
   const beds: Record<string, { gain: GainNode; filter: BiquadFilterNode }> = {};
@@ -199,6 +203,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let through: Voice | null = null;
   /** The same for the knocks of a kerb, which are as many a second as the car goes over. */
   let ribs: { beat: OscillatorNode; depth: GainNode; tone: GainNode } | null = null;
+  /** The people in the stands, from the first time that any are asked for. */
+  const people = (): CrowdSound => (crowd ??= createCrowdSound(bus!.ctx, master!));
   let hushed = false;
   let lift = 0;
   let gear = 1;
@@ -258,7 +264,6 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     bed(1, 'gravel', 'bandpass', 2300, 0.7);
     bed(0, 'brakes', 'bandpass', 480, 1.4);
     bed(0, 'rain', 'highpass', 3200, 0.5);
-    bed(1, 'crowd', 'bandpass', 900, 0.8);
     for (const tape of tapes) tape.start(0, rng() * 2);
     return bus;
   };
@@ -287,11 +292,6 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       },
       stop: at => source.stop(at)
     };
-  };
-  /** All of them together: louder and a little higher the more of them shout, and never from one moment to the next. */
-  const stands = (uproar: number, left: number, time: number): void => {
-    to(beds.crowd.gain.gain, bus!.level * BED * crowdAt(uproar) * left, time);
-    to(beds.crowd.filter.frequency, 760 + 260 * Math.min(uproar, 2.5), 0.4);
   };
   const voice = (cylinders: Cylinders, rpm: number, own: boolean, tone = ANYONE): Voice => {
     const { ctx } = bus!;
@@ -376,22 +376,28 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   const to = (p: AudioParam, v: number, time = 0.03): void => {
     p.setTargetAtTime(v, bus!.ctx.currentTime, time);
   };
-  const burst = (type: BiquadFilterType, hz: number, last: number, level: number, slide = 1, rises = 0): void => {
+  const burst = (type: BiquadFilterType, hz: number, last: number, level: number, slide = 1, rises = 0, side = 0, q = 1, delay = 0): void => {
     if (!ready() || hushed) return;
     const { ctx } = bus!;
-    const at = ctx.currentTime;
+    const at = ctx.currentTime + delay;
     const s = ctx.createBufferSource();
     s.buffer = noise;
     const f = ctx.createBiquadFilter();
     f.type = type;
+    f.Q.value = q;
     f.frequency.setValueAtTime(hz, at);
     f.frequency.exponentialRampToValueAtTime(Math.max(30, hz * slide), at + last);
     const g = ctx.createGain();
-    // A crowd takes breath first; what is struck does not.
+    // Whoever shouts takes breath first; what is struck does not.
     g.gain.setValueAtTime(rises ? 0 : level, at);
     if (rises) g.gain.linearRampToValueAtTime(level, at + rises);
     g.gain.exponentialRampToValueAtTime(0.0008, at + last);
-    s.connect(f).connect(g).connect(master!);
+    s.connect(f).connect(g);
+    if (side) {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = side;
+      g.connect(pan).connect(master!);
+    } else g.connect(master!);
     s.start(at, Math.random() * 2, last + 0.05);
   };
   /** Air parted by another car: up to its loudest as they are level, and away, from the side it is on. */
@@ -488,8 +494,11 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   };
 
   return {
-    prepare: bakeAll,
-    update(s, dt, inside, uproar = 0) {
+    prepare: async () => {
+      void recordAll();
+      await bakeAll();
+    },
+    update(s, dt, inside, uproar) {
       if (!ready()) return;
       const L = bus!.level;
       const me = s.cars[s.player];
@@ -615,14 +624,16 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       const floor = touches(s.track, me);
       to(beds.gravel.gain.gain, (off ? B * 0.7 * clamp(me.vx / 30, 0, 1) : wet ? B * 0.34 * pace : 0) + (scraping ? B * 1.5 * clamp(me.vx / 40, 0, 1) : 0) + B * 1.3 * floor, floor ? 0.015 : 0.05);
       to(beds.rain.gain.gain, wet ? B * 0.1 : 0, 0.3);
-      stands(uproar, othersLeft, othersLeft < 1 ? 0.05 : ROUSED);
+      if (uproar) people().update(uproar, L, othersLeft, Boolean(me.pit) || box!.radio(), s.track.def.country);
       if (!hushed) box!.update(s, dt, inside, L);
     },
-    stands(uproar) {
-      if (ready()) stands(uproar, 1, ROUSED);
+    stands(uproar, left) {
+      if (ready()) people().update(uproar, bus!.level, left);
     },
     show(team, t) {
-      const now = showOf(t);
+      this.runs(team, showOf(t));
+    },
+    runs(team, now) {
       // Another one starts afresh, and the last is let go of.
       if (mine && (!now || !fits(mine, team))) {
         drop(mine);
@@ -663,9 +674,53 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       (good ? [1047, 1568, 2093] : [1047, 1319]).forEach((hz, k) => tone(hz, 0.13, L, 'triangle', k * 0.055));
     },
     cheer(level) {
+      if (ready() && !hushed) people().cheer(level, bus!.level);
+    },
+    heard(what, pan = 0) {
       const L = bus?.level ?? 0.2;
-      burst('bandpass', 1100, 2.9, L * level * 0.8, 0.75, 0.3);
-      burst('bandpass', 1900, 2.1, L * level * 0.4, 0.8, 0.22);
+      switch (what) {
+        case 'shout':
+          for (const [hz, l, d] of [[620, 1, 0], [840, 0.8, 0.05], [1150, 0.5, 0.11]]) burst('bandpass', hz, 0.6, L * l * 0.9, 1.15, 0.05 + d, pan, 5);
+          break;
+        case 'claps':
+          for (let k = 0; k < 9; k++) burst('bandpass', 1300 + 700 * Math.random(), 0.05, L * (0.5 - 0.03 * k), 1, 0, pan, 1.4, k * 0.115 + 0.05 * Math.random());
+          break;
+        case 'horn':
+          // One of those out of a can, two notes that do not quite agree.
+          for (const hz of [466, 554]) tone(hz, 0.75, L * 0.1, 'sawtooth', 0, 0.985);
+          break;
+        case 'cut':
+          burst('lowpass', 240, 0.22, L * 1.1, 0.5);
+          break;
+        case 'tick':
+          // Hot metal, as it cools.
+          tone(3100 + 500 * Math.random(), 0.03, L * 0.05, 'triangle');
+          break;
+        case 'click':
+          burst('highpass', 2600, 0.03, L * 0.8);
+          tone(1900, 0.03, L * 0.12);
+          break;
+        case 'clunk':
+          burst('bandpass', 520, 0.1, L * 1.4, 0.8);
+          tone(210, 0.07, L * 0.2, 'triangle');
+          break;
+        case 'boot':
+          burst('lowpass', 420, 0.09, L * 1.3, 0.6);
+          break;
+        case 'land':
+          burst('lowpass', 210, 0.16, L * 1.8, 0.6);
+          burst('bandpass', 1500, 0.07, L * 0.4);
+          break;
+        case 'slap':
+          burst('bandpass', 900, 0.07, L * 1.3, 0.75);
+          burst('lowpass', 300, 0.08, L * 0.8);
+          break;
+        case 'roar':
+          this.cheer(1.9);
+          break;
+        case 'cheer':
+          this.cheer(1.4);
+      }
     },
     tick() {
       tone(880, 0.045, (bus?.level ?? 0.2) * 0.2, 'triangle');
@@ -678,6 +733,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     stop() {
       if (mine) drop(mine);
       box?.cut();
+      crowd?.stop();
       others.forEach(drop);
       field?.forEach(drop);
       mine = field = null;

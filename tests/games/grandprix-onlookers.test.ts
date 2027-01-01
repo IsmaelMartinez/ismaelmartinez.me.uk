@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
+import { nothingYet } from '../../src/games/grandprix/gl/aloft';
 import { beside, Chunks, Soup, type V3 } from '../../src/games/grandprix/gl/build';
 import { loadLand } from '../../src/games/grandprix/gl/land';
 import { aboard, balconies, banks, mounds, places, raised, row, yard } from '../../src/games/grandprix/gl/onlookers';
@@ -96,7 +97,7 @@ describe('the banks', () => {
     const free = (x: number, z: number): boolean => Math.hypot(x - at[0], z - at[2]) > 12;
     const crowd = (): Chunks => {
       const people = new Chunks(t);
-      const metres = banks({ t, lite: false, people, things: new Chunks(t), landAt, free });
+      const metres = banks({ t, lite: false, people, things: new Chunks(t), flags: nothingYet(), landAt, free });
       expect(metres).toBeGreaterThan(300);
       return people;
     };

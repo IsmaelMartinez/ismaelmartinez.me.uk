@@ -4,8 +4,8 @@
  */
 import { createLine, dice, shuffled, type Line } from './keys';
 
-/** 1 for a third place or a second, 2 for a win, 3 for a title. */
-export type Joy = 1 | 2 | 3;
+/** 1 for a third place or a second, 2 for a win, 3 for a title; 0 for points and -1 for none. */
+export type Joy = -1 | 0 | 1 | 2 | 3;
 /** Left and right, as the driver has them. */
 export type Hand = 0 | 1;
 
@@ -48,7 +48,7 @@ export interface Glad {
   pose: GladPose;
 }
 
-export type Act = 'pump' | 'punch' | 'wave' | 'one' | 'lid' | 'side' | 'shake' | 'arms' | 'claps' | 'hold' | 'point';
+export type Act = 'pump' | 'punch' | 'wave' | 'one' | 'lid' | 'side' | 'shake' | 'arms' | 'claps' | 'hold' | 'point' | 'thanks' | 'shakes' | 'nods';
 
 type Go = Partial<Record<keyof ArmPose, number>>;
 interface Pen {
@@ -240,11 +240,11 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     return end;
   },
   /** Applause over the wheel, for whoever is up there on the bank. */
-  claps(p, at) {
+  claps(p, at, side) {
     const n = 5 + Math.floor(p.roll() * 4);
     let t = at + 0.36 / p.pace;
     for (const h of [0, 1] as const) p.arm(h, at, { ...COCKED, px: 0.1, py: 0, pz: -1, ex: 0.6, ey: -0.5, ez: 0.8, open: 0.85, y: 0.94, x: 0.24, z: 0.17, lift: 0.7 }, 12, 0.9);
-    p.turn.to(at, p.roll() < 0.5 ? -0.35 : 0.35, 7, 0.9);
+    p.turn.to(at, mirror(side) * 0.38, 7, 0.9);
     for (let k = 0; k < n; k++) {
       for (const h of [0, 1] as const) {
         p.arm(h, t, { z: 0.043, y: 0.965, x: 0.225 }, 24, 1);
@@ -292,12 +292,46 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     p.turn.to(t, 0, 8, 0.9);
     p.nod.to(t, 0);
     return home(p, h, t);
+  },
+  /** An open hand, held up once and not for long: thank you, or well raced. */
+  thanks(p, at, h) {
+    p.arm(h, at, { ...COCKED, ...FIST, open: 0.6 }, 9, 0.95);
+    const t = at + 0.24 / p.pace;
+    p.arm(h, t, { ...OPEN, x: 0.13, y: 0.98 + 0.04 * p.size, z: 0.28, lift: 0.7 }, 9, 0.85);
+    p.turn.to(t, mirror(h) * 0.35, 6, 0.95);
+    p.nod.to(t + 0.2, -0.1, 7);
+    const holds = p.some(0.6, 1);
+    p.arm(h, t + 0.45, { side: mirror(h) * 0.1, y: 0.97 }, 8, 0.8);
+    p.turn.to(t + holds, 0, 6, 0.95);
+    p.nod.to(t + holds, 0, 7);
+    return home(p, h, t + holds);
+  },
+  /** Head down, up again, and a slow shake of it: so near, or nowhere near. Both hands stay where they are. */
+  shakes(p, at) {
+    p.nod.to(at, -0.3, 5, 1);
+    const t = at + p.some(0.7, 1.1);
+    p.nod.to(t, 0.02, 5, 1);
+    const n = 3 + Math.floor(p.roll() * 2);
+    for (let k = 0; k < n; k++) p.turn.to(t + 0.25 + k * 0.38, k === n - 1 ? 0 : k % 2 ? 0.2 : -0.22, 6.5, 0.9);
+    return t + 0.25 + n * 0.38;
+  },
+  /** That will do. */
+  nods(p, at) {
+    const n = 2 + Math.floor(p.roll() * 2);
+    for (let k = 0; k < n; k++) {
+      p.nod.to(at + k * 0.36, -0.16 + 0.03 * k, 11, 0.8);
+      p.nod.to(at + k * 0.36 + 0.17, 0.04, 11, 0.8);
+    }
+    p.nod.to(at + n * 0.36, 0);
+    return at + n * 0.36 + 0.1;
   }
 };
 const TWO: readonly Act[] = ['arms', 'claps', 'hold'];
 /** What it begins with, one after another from race to race, and what else there is, each kept for whom it suits. */
-const FIRST: Record<Joy, readonly Act[]> = { 1: ['pump', 'wave', 'side', 'shake'], 2: ['pump', 'arms', 'punch', 'shake'], 3: ['arms', 'hold', 'punch', 'pump'] };
+const FIRST: Record<Joy, readonly Act[]> = { [-1]: ['shakes', 'thanks', 'side', 'nods'], 0: ['pump', 'wave', 'thanks', 'side'], 1: ['pump', 'wave', 'side', 'shake'], 2: ['pump', 'arms', 'punch', 'shake'], 3: ['arms', 'hold', 'punch', 'pump'] };
 const REST: Record<Joy, readonly Act[]> = {
+  [-1]: ['thanks', 'shakes', 'side', 'nods', 'wave'],
+  0: ['wave', 'side', 'nods', 'pump', 'thanks'],
   1: ['wave', 'side', 'pump', 'point', 'claps', 'lid'],
   2: ['pump', 'wave', 'one', 'lid', 'side', 'punch', 'shake', 'arms', 'point', 'wave'],
   3: ['pump', 'arms', 'one', 'lid', 'hold', 'punch', 'shake', 'arms', 'wave', 'side', 'one', 'claps', 'point']
@@ -384,9 +418,18 @@ export function jointsOf(a: ArmPose): { root: V3; elbow: V3; hand: V3 } {
 }
 /** For how many seconds it is written down. */
 const LASTS = 32;
+/** How large it all is, how quick, and how long the rests are. */
+const SIZE: Record<Joy, number> = { [-1]: 0.35, 0: 0.5, 1: 0.7, 2: 1, 3: 1.05 };
+const PACE: Record<Joy, number> = { [-1]: 0.62, 0: 0.8, 1: 0.84, 2: 1, 3: 1.1 };
+const RESTS: Record<Joy, number> = { [-1]: 2.4, 0: 1.9, 1: 1.6, 2: 0.9, 3: 0.6 };
+/** What the road is like, for whoever has it before them: when the car needs no hand on the wheel, and whom there is to wave at, on which side, all in seconds from the first of it. */
+export interface Road { free?: readonly (readonly [number, number])[]; whom?: readonly { from: number; to: number; side: 1 | -1 }[] }
+/** The longest of what takes both hands, and of raising them; and those that are for somebody. */
+const [LONG, UPHELD] = [2.9, 2.1];
+const FOR: readonly Act[] = ['wave', 'point', 'claps', 'thanks'];
 
 /** `nth` is how many there have been before it: two in a row never begin alike. `stands` is the side of the road that most of the people are on, and `first` what it begins with. */
-export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 = 0, first: readonly Act[] = [FIRST[joy][nth % FIRST[joy].length]]): Glad {
+export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 = 0, first: readonly Act[] = [FIRST[joy][nth % FIRST[joy].length]], { free, whom = [] }: Road = {}): Glad {
   const roll = dice(seed);
   const lines = [0, 1].map(() => Object.fromEntries(PARTS.map(k => [k, createLine(FREE[k], ...WEIGHT[k])])) as Record<keyof ArmPose, Line>);
   const pen: Pen = {
@@ -394,29 +437,46 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
       for (const k in go) lines[h][k as keyof ArmPose].to(at, go[k as keyof ArmPose]!, k === 'x' || k === 'y' || k === 'z' || k === 'off' ? quick : undefined, k === 'x' || k === 'y' || k === 'z' || k === 'off' ? firm : undefined);
     },
     turn: createLine(0, 8, 0.8), nod: createLine(0, 10, 0.75), tip: createLine(0, 9, 0.8), roll, some: (a, b) => a + (b - a) * roll(),
-    size: [0, 0.7, 1, 1.05][joy], pace: ([0, 0.84, 1, 1.1][joy]) * (0.92 + 0.16 * roll())
+    size: SIZE[joy], pace: PACE[joy] * (0.92 + 0.16 * roll())
   };
   const acts: Glad['acts'] = [];
   let hand: Hand = roll() < 0.5 ? 0 : 1;
   let t = 0;
   let deck: Act[] = [...first];
   let was: Act | '' = '';
+  /** Whether both hands can be off from then on, all through it. */
+  const lets = (at: number, long = LONG): boolean => !free || free.some(([a, b]) => at >= a && at + long / pen.pace <= b);
+  /** Nothing twice running, nor both hands off the wheel twice, nor at all where it has to be held. */
+  const fits = (a: Act): boolean => a !== was && !(TWO.includes(a) && (TWO.includes(was as Act) || !lets(t, a === 'arms' ? UPHELD : LONG)));
+  /** What takes both hands is what a win is remembered by: there is one early on, wherever the road lets go of the wheel for long enough. */
+  let owed = free ? Math.max(0, joy - 1) : 0;
   while (t < LASTS) {
-    // Nothing twice running, nor both hands off the wheel twice.
-    let n = deck.findIndex(a => a !== was && !(TWO.includes(a) && TWO.includes(was as Act)));
+    let n = -1;
+    if (owed && acts.length && !TWO.includes(was as Act)) {
+      // One that is about to come is waited for.
+      t = free!.find(([a, b]) => a > t && a < t + 1.3 && b - a >= UPHELD / pen.pace)?.[0] ?? t;
+      if (lets(t)) n = deck.findIndex(a => TWO.includes(a));
+      if (n < 0 && lets(t, UPHELD)) n = deck.push(lets(t) && roll() < 0.4 ? 'hold' : 'arms') - 1;
+    }
+    if (n < 0) n = deck.findIndex(fits);
     while (n < 0) {
       deck = shuffled(REST[joy], roll);
-      n = deck.findIndex(a => a !== was && !(TWO.includes(a) && TWO.includes(was as Act)));
+      n = deck.findIndex(fits);
     }
-    const [what] = deck.splice(n, 1);
-    if (what === 'wave' && stands && roll() < 0.8) hand = stands > 0 ? 1 : 0;
+    const what: Act = deck.splice(n, 1)[0];
+    if (owed && TWO.includes(what)) owed--;
+    const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;
+    if (to) hand = to.side > 0 ? 1 : 0;
+    else if (what === 'wave' && stands && roll() < 0.8) hand = stands > 0 ? 1 : 0;
     else if (acts.length && roll() < 0.68) hand = hand ? 0 : 1;
     const from = t;
     t = ACTS[what](pen, t, hand);
     acts.push({ what, at: from, to: t, hand: TWO.includes(what) ? 2 : hand });
     was = what;
     // A rest, with something for the head to do in it: looking about, a nod to himself, a shake of it.
-    const rest = pen.some(0.25, 0.9) * [0, 1.6, 0.9, 0.6][joy];
+    let rest = pen.some(0.25, 0.9) * RESTS[joy];
+    // Not if it lasts until the road has no more room for both hands.
+    if (owed && !TWO.includes(what) && !lets(t + rest, UPHELD) && lets(t + 0.1, UPHELD)) rest = 0.1;
     if (rest > 0.45) {
       if (roll() < 0.4) for (let k = 0; k < 3; k++) pen.nod.to(t + k * 0.2, k % 2 ? 0.03 : -0.13, 13, 0.75);
       else if (roll() < 0.5) for (let k = 0; k < 4; k++) pen.turn.to(t + k * 0.17, k === 3 ? 0 : k % 2 ? 0.2 : -0.2, 11, 0.8);

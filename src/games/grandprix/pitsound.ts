@@ -613,7 +613,7 @@ export const NOISES = Object.keys(MAKE) as Noise[];
 export const levelOf = (n: Noise): number => MAKE[n].level;
 
 /** The few things sounds are made of, each adding itself to what is there. Times and decays in seconds. */
-interface Desk {
+export interface Desk {
   /** Something struck, `bend` being how far its pitch falls. */
   ring(at: number, hz: number, decay: number, level: number, bend?: number): void;
   /** Air, or anything rough, through a band. */
@@ -720,12 +720,16 @@ function deskOf(out: Float32Array, rate: number, seed: number): Desk {
 }
 
 /** Samples a second they are made with: there is little in them above what that can hold, and it is half the work. */
-const RATE = 24000;
+export const RATE = 24000;
 /** One of them, as loud as it can be, or another recording of the same. Pure. */
 export function bake(noise: Noise, rate = RATE, take = 0): Float32Array<ArrayBuffer> {
   const { last, make } = MAKE[noise];
+  return struck(last, make, 100 + NOISES.indexOf(noise) + 9973 * take, rate);
+}
+/** Whatever `make` does at such a desk, for so many seconds and with that luck: the podium has noises of its own. Pure. */
+export function struck(last: number, make: (d: Desk) => void, seed: number, rate = RATE): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.ceil(last * rate));
-  make(deskOf(out, rate, 100 + NOISES.indexOf(noise) + 9973 * take));
+  make(deskOf(out, rate, seed));
   let peak = 0;
   for (const v of out) peak = Math.max(peak, Math.abs(v));
   // The tops of the blows are rounded off, and the end is always nought.

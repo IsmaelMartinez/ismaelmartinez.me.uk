@@ -1,12 +1,13 @@
 /**
  * Which flag is out at which marshals' post: yellow before a car that stands or crawls, waved at the last post on the way to it
- * and held out at the one before that, and blue where somebody a lap ahead is about to come by. Pure; `gl/posts.ts` draws it.
+ * and held out at the one before that, blue where somebody a lap ahead is about to come by, and everything they have for whoever
+ * comes round on the way home. Pure; `gl/posts.ts` draws it.
  */
 import type { Racer } from './race';
-import { DS, wrap, type Track } from './track';
+import { DS, gapTo, wrap, type Track } from './track';
 
 /** By how much each matters: the higher one is shown where there are two. */
-export const FLAG = { none: 0, blue: 1, yellow: 2, waved: 3 } as const;
+export const FLAG = { none: 0, home: 1, blue: 2, yellow: 3, waved: 4 } as const;
 
 type Seen = Pick<Racer, 'vx' | 'lap' | 'dist' | 'finished' | 'pit' | 'place' | 'profile'>;
 
@@ -17,13 +18,16 @@ const AFTER = 2.5;
 const ROOM = 45;
 /** Seconds behind somebody at which whoever is about to lap them is announced. */
 const BEHIND = 1.8;
+/** Metres before a car on its way home from which the marshals wave to it, and after it has gone by. */
+const HOME = [260, 70] as const;
 /** Metres after the start within which everybody is slow, and nobody in trouble. */
 const START = 250;
 
 export interface Marshals {
   /** What is shown at every post. */
   readonly shown: Uint8Array;
-  update(cars: readonly Seen[], dt: number): void;
+  /** `race` is whether it is one: nobody is cheered home from qualifying. */
+  update(cars: readonly Seen[], dt: number, race?: boolean): void;
 }
 
 export function createMarshals(t: Track, posts: readonly { i: number }[]): Marshals {
@@ -43,7 +47,7 @@ export function createMarshals(t: Track, posts: readonly { i: number }[]): Marsh
   const show = (k: number, flag: number): void => void (shown[k] = Math.max(shown[k], flag));
   return {
     shown,
-    update(cars, dt) {
+    update(cars, dt, race = true) {
       shown.fill(FLAG.none);
       if (!at.length) return;
       for (let k = 0; k < cars.length; k++) {
@@ -57,6 +61,10 @@ export function createMarshals(t: Track, posts: readonly { i: number }[]): Marsh
           const near = before(c.place.s, ROOM);
           show(near, FLAG.waved);
           show(wrap(near - 1, at.length), FLAG.yellow);
+        }
+        if (race && c.finished && !c.pit) for (let q = 0; q < at.length; q++) {
+          const gap = gapTo(c.place.s, at[q], t.length);
+          if (gap < HOME[0] && gap > -HOME[1]) show(q, FLAG.home);
         }
         if (!racing) continue;
         for (let q = 0; q < cars.length; q++) {

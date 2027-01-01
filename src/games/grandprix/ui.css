@@ -202,6 +202,7 @@
 .gp-scene { padding: 0; align-content: end; overflow: hidden; }
 .gp-lower { display: flex; align-items: center; gap: clamp(14px, 3vmin, 44px); padding: clamp(26px, 6vmin, 60px) clamp(16px, 4vmin, 48px) clamp(38px, 6.4vmin, 58px); background: linear-gradient(rgb(10 11 14 / 0), rgb(10 11 14 / .82) 34%, rgb(10 11 14 / .94)); text-shadow: 0 2px 8px rgb(0 0 0 / .6); }
 .gp-scene > .gp-lower > * { animation: gp-in .45s .5s ease-out both; }
+.gp-home .gp-lower { padding: 0; } .gp-home .gp-on { text-shadow: 0 1px 6px rgb(0 0 0 / .8); }
 .gp-call { flex: none; } .gp-call h2 { font-size: clamp(38px, 10vmin, 104px); } .gp-call p { margin: .2em 0 0; font-size: clamp(19px, 3.4vmin, 30px); }
 .gp-scene ol { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; gap: clamp(8px, 1.6vmin, 16px); align-items: end; }
 .gp-scene li { display: flex; gap: .5em; align-items: center; padding: .3em .8em .35em .5em; background: rgb(14 15 19 / .8); font-size: clamp(17px, 3vmin, 26px); text-shadow: none; }

@@ -4,7 +4,8 @@ import { BESIDE, createBeside, roomBeside } from '../beside';
 import { bares, cornerOf, glanceOf, HUBS, lands, shoved, smooth, snagOf, tinkers, workClock, type P3, type Plan } from '../change';
 import { planOf } from '../damage';
 import { blowAt, blowFrom, kerbOf, kerbSeen, pushAt, thump } from '../feel';
-import { boxAt, fromLine, pitSide } from '../pits';
+import { comesOn, facingAt, PAST, seesAlong, takeAt, WALL_AT, type Beat } from '../home';
+import { boxAt, fromLine, pitSide, pitWall } from '../pits';
 import { knocks, THUMPS } from '../pitsound';
 import { type PitStop, type Racer } from '../race';
 import { SNAGGED, takeOf, turned, TURNS, type Take } from '../story';
@@ -114,27 +115,26 @@ const RIDDEN = 7;
  * nose, and low behind the rear wheel with the road before him. `as` how far round from the nose it stands and how much further it goes, how far
  * off and by how much nearer, how high it is and looks, and the lens.
  */
-const RIDES: Record<'comes' | 'driver' | 'level' | 'behind', readonly [number, number, number, number, number, number, number]> = {
+const RIDES: Record<'comes' | 'driver' | 'level' | 'nose' | 'behind' | 'rival', readonly [number, number, number, number, number, number, number]> = {
   comes: [0.42, 0.5, 4.3, -1.1, 1.36, 0.84, 36],
   driver: [0.38, 0.22, 2.55, -0.3, 1.34, 0.9, 36],
   level: [1.12, 0.38, 2.75, -0.25, 1.06, 0.87, 38],
-  behind: [2.2, -0.34, 4.5, -0.5, 0.64, 0.8, 38]
+  nose: [0.1, 0.12, 3.7, -0.6, 1.3, 0.84, 34],
+  behind: [2.12, -0.34, 4.4, -0.5, 0.96, 0.82, 38],
+  // Past the player at whoever is beside them.
+  rival: [0.98, 0.16, 3.9, 0, 1.22, 0.82, 42]
 };
 type Ride = keyof typeof RIDES;
+/** What there is beside the road to be filmed with them: the marshals' post they come by, on which side the people sit, how far the car comes, and on which side somebody has drawn alongside. */
+export interface Sights { post?: { i: number; side: 1 | -1 } | null; stand?: -1 | 0 | 1; /** How far they come while this one is on, metres. */ on?: number; beside?: -1 | 0 | 1 }
+/** From beside the pit wall, back along it: how far past the team on it, how far out from it, how high, and the lens; and how far out from the wall it looks, so that the car comes by on the one side of them. */
+const AT_WALL = { on: 8.6, off: 4.6, up: 1.55, fov: 46, by: 2.9 };
+/** From the air, low by a helicopter's measure: ahead, to the side and up, and the lens. */
+const ALOFT = { ahead: 20, out: 9, up: 8.5, fov: 17 };
+/** With the people behind them, from the other side of the road; and by the marshals, over the wall and a little further on. */
+const [FACING, POSTED] = [{ up: 1.25, fov: 36 }, { on: 3.4, in: 1.5, up: 1.95, fov: 44 }];
 /** From far up the road through a long lens: how far off it stands and by how much nearer it comes, how high it is, and the lens. */
 const AFAR = { ahead: 27, comes: -3, up: 0.75, fov: 9 };
-/** Which of them follow one another, and when each begins. One from afar needs a straight road, and says what is to be seen without one. The driver from close to is in all of them before a second or a third has gone home. */
-const HOMES: readonly (readonly { at: number; as: Ride; afar?: true }[])[] = [
-  [{ at: 0, as: 'comes' }, { at: 2.7, as: 'driver' }, { at: 7.6, as: 'behind' }],
-  [{ at: 0, as: 'comes' }, { at: 2.7, as: 'level' }, { at: 6.3, as: 'driver' }],
-  [{ at: 0, as: 'comes' }, { at: 2.7, as: 'level', afar: true }, { at: 6, as: 'driver' }, { at: 10.1, as: 'behind' }],
-  [{ at: 0, as: 'comes', afar: true }, { at: 3.1, as: 'driver' }, { at: 7.6, as: 'level' }]
-];
-const pictureAt = (home: (typeof HOMES)[number], u: number): number => {
-  let on = 0;
-  while (on + 1 < home.length && u >= home[on + 1].at) on++;
-  return on;
-};
 /** Whether the road before that car runs straight enough, for long enough, to be seen down the length of it, and nobody on it. Pure. */
 export function clearAhead(t: Track, c: Racer, cars: readonly Racer[]): boolean {
   const on = Math.ceil((AFAR.ahead + c.vx * 2.8) / DS);
@@ -143,22 +143,6 @@ export function clearAhead(t: Track, c: Racer, cars: readonly Racer[]): boolean 
     const gap = gapTo(c.place.s, o.place.s, t.length);
     return o === c || o.pit || gap < 1 || gap > 60;
   });
-}
-/** Whether a camera at `s`, `d` sees along the road as far as that car, or has a wall in front of it where the road bends. Pure. */
-export function seesAlong(t: Track, s: number, d: number, c: Racer): boolean {
-  const i = Math.floor(s / DS) % t.n;
-  const x = t.x[i] - t.tz[i] * d - c.x;
-  const z = t.z[i] + t.tx[i] * d - c.z;
-  const on = Math.floor(gapTo(c.place.s, s, t.length) / DS);
-  for (let n = 2; n < on - 2; n += 3) {
-    const j = (c.place.i + n) % t.n;
-    // Where the line from one to the other crosses the road there, from its middle to the right.
-    const cross = x * t.tx[j] + z * t.tz[j];
-    if (cross <= 0) return false;
-    const off = ((c.x - t.x[j]) * z - (c.z - t.z[j]) * x) / -cross;
-    if (off < -t.wallL[j] || off > t.wallR[j]) return false;
-  }
-  return true;
 }
 const CROWDS = { ahead: 11, behind: 6, wide: 1.4 };
 /** Whether somebody else will come between a camera beside the road there and the car it is for, within the next second. Pure. */
@@ -255,8 +239,8 @@ export interface Rig {
   turn: number;
   /** The stop: the crew's work from over the lane, between the player's own view of it coming and going. `u` runs 0 to 1 over it; true on a cut. */
   box(c: Racer, u: number, pits: 1 | -1, t: Track, dt?: number): boolean;
-  /** The slowing-down lap: just ahead of the car and low, where the driver can be seen. `u` seconds in; true on the cut. */
-  salute(t: Track, c: Racer, u: number, dt: number, takes?: number): boolean;
+  /** The way home, in the pictures of `planRide` in `home.ts`, or in one from just ahead of the car. `u` seconds since the flag; true on a cut. */
+  salute(t: Track, c: Racer, u: number, dt: number, plan?: readonly Beat[], of?: Sights): boolean;
   /** A car standing at its box, a part of it at a time and then the whole. `u` seconds in; true on a cut. */
   garage(c: Racer, u: number, pits: 1 | -1): boolean;
   /** The same as somebody turns it: a picture out of `showcase.ts`. */
@@ -290,6 +274,9 @@ export function attend(camera: THREE.Camera, cars: readonly Racer[], me?: Racer)
 }
 /** How deep in somebody's wake whoever this camera follows is, 0 to 1. */
 export const wakeOf = (camera: THREE.Camera): number => whose.get(camera)?.tow ?? 0;
+
+/** For whoever has no plan. */
+const ALONE: readonly Beat[] = [{ at: 0, as: 'comes' }];
 
 export function createRig(): Rig {
   const beside = createBeside(BESIDE.seen);
@@ -328,6 +315,12 @@ export function createRig(): Rig {
     camera.updateProjectionMatrix();
   };
 
+  /** Where the one that stands beside the road on the way home has been put. */
+  const spotted = new THREE.Vector3();
+  const stood = (t: Track, s0: number, d: number, up: number): void => {
+    const s = (s0 + t.length) % t.length;
+    spotted.set(sampleAt(t, t.x, s) - sampleAt(t, t.tz, s) * d, groundY(t, s, d) + up, sampleAt(t, t.z, s) + sampleAt(t, t.tx, s) * d);
+  };
   /** From one point beside a car at another, both measured ahead, up and to that side of it, on a road that climbs by `grade`. */
   const beheld = (c: Racer, from: P3, to: P3, grade: number, side: 1 | -1, a = c.a): void => {
     const put = (v: THREE.Vector3, [ahead, high, out]: P3): THREE.Vector3 =>
@@ -647,29 +640,74 @@ export function createRig(): Rig {
       lens(shot.tall ? fov : clamp((Math.atan(0.5 / camera.aspect) * 360) / Math.PI, fov, 76), 0.3);
       return was !== now;
     },
-    salute(t, c, u, dt, takes) {
-      const plan = HOMES[takes === undefined ? 0 : takes % HOMES.length];
-      const now = takes === undefined ? 0 : pictureAt(plan, u);
+    salute(t, c, u, dt, plan = ALONE, of = {}) {
+      const now = takeAt(plan, u);
       // Not `fresh`, which the cut itself sets again: every frame would be a cut.
       const cut = !saluting || now !== ride;
       const first = !saluting;
       saluting = true;
       ride = now;
       const along = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
+      const { as } = plan[now];
+      const lasts = (plan[now + 1]?.at ?? plan[now].at + 7) - plan[now].at;
       // The road's heading and not the car's, which twitches; and the wall's side is never crossed.
       if (cut) {
         heading = along;
-        // The side it began on is kept from picture to picture, and with it which way the road runs through them.
-        if (first) side = free || clearSide(t, c, about.get(camera) ?? []) || (c.place.d > 0 ? -1 : 1);
-        afar = Boolean(plan[now].afar) && clearAhead(t, c, about.get(camera) ?? []);
+        const near = clearSide(t, c, about.get(camera) ?? []);
+        // Kept from one near picture to the next, and with it which way the road runs through them; after one from further off it may be the other.
+        if (as === 'rival' && of.beside) side = of.beside < 0 ? 1 : -1;
+        else if (first) side = free || near || (c.place.d > 0 ? -1 : 1);
+        else if (!(plan[now - 1].as in RIDES)) side = near || side;
+        else if (!clearOn(t, c, about.get(camera) ?? [], side as 1 | -1, 0.5)) side = near || side;
+        afar = as === 'afar' && clearAhead(t, c, about.get(camera) ?? []);
+        // Where it stands for this one, if it stands: they are nearly there at the end of it.
+        const on = (of.on ?? comesOn(u, c.vx, lasts)) + PAST;
+        if (as === 'wall') {
+          // Where the wall stands right beside the road, as at Monaco, over the heads of whoever comes by.
+          const out = pitWall(t, WALL_AT + AT_WALL.on) - AT_WALL.off;
+          stood(t, WALL_AT + AT_WALL.on, pitSide(t) * out, out < t.half + 0.7 ? 2.2 : AT_WALL.up);
+        }
+        else if (as === 'stand') {
+          const s = (c.place.s + on) % t.length;
+          stood(t, s, facingAt(t, of.stand || -side, s), FACING.up);
+        } else if (as === 'post' && of.post) {
+          const s = of.post.i * DS + POSTED.on;
+          stood(t, s, of.post.side * (sampleAt(t, of.post.side < 0 ? t.wallL : t.wallR, s % t.length) - POSTED.in), POSTED.up);
+        }
       }
       fresh = false;
-      // From behind it comes round with the road, or the wing is before his head in the first bend.
-      heading += Math.atan2(Math.sin(along - heading), Math.cos(along - heading)) * (1 - Math.exp(-dt * (plan[now].as === 'behind' ? 7 : 2.4)));
-      const gone = Math.min(1, (u - plan[now].at) / 7);
       camera.up.set(0, 1, 0);
       // Held upright, a phone has him from side to side as a wide screen does from top to bottom.
       const upright = camera.aspect < 0.75 ? 1.25 : 1;
+      const gone = Math.min(1, (u - plan[now].at) / 7);
+      if (as === 'wall') {
+        // It does not follow the car, which is by in no time: it is of the people. Held upright it has no room for both, so it comes round to them from the car.
+        const s = WALL_AT - 0.6;
+        const swing = Math.min(1, (u - plan[now].at) / 0.55);
+        const d = pitSide(t) * (pitWall(t, WALL_AT) - (camera.aspect < 0.75 ? 4.6 * (1 - swing * swing * (3 - 2 * swing)) : AT_WALL.by));
+        camera.position.copy(spotted);
+        camera.lookAt(at.set(sampleAt(t, t.x, s) - sampleAt(t, t.tz, s) * d, groundY(t, s, d) + 2.05, sampleAt(t, t.z, s) + sampleAt(t, t.tx, s) * d));
+        lens(AT_WALL.fov * upright, 0.3);
+        return cut;
+      }
+      if (as === 'stand' || (as === 'post' && of.post)) {
+        camera.position.copy(spotted);
+        const up = as === 'post' ? 1.15 : 1.5;
+        camera.lookAt(at.set(c.x, c.y + up, c.z));
+        // Drawn in while they are far off.
+        const lies = Math.hypot(c.x - spotted.x, c.z - spotted.z);
+        lens(Math.min(as === 'post' ? POSTED.fov : FACING.fov, (as === 'post' ? 420 : 210) / Math.max(6, lies) + 6.5) * upright, 0.3);
+        return cut;
+      }
+      // From behind it comes round with the road, or the wing is before his head in the first bend.
+      heading += Math.atan2(Math.sin(along - heading), Math.cos(along - heading)) * (1 - Math.exp(-dt * (as === 'behind' ? 7 : 2.4)));
+      if (as === 'air') {
+        const [ahead, out] = [ALOFT.ahead - 10 * gone, ALOFT.out * side];
+        camera.position.set(c.x + Math.cos(heading) * ahead - Math.sin(heading) * out, c.y + ALOFT.up, c.z + Math.sin(heading) * ahead + Math.cos(heading) * out);
+        camera.lookAt(at.set(c.x, c.y + 0.4, c.z));
+        lens(ALOFT.fov * upright, 0.5);
+        return cut;
+      }
       if (afar) {
         const s = (c.place.s + AFAR.ahead + gone * AFAR.comes) % t.length;
         const d = c.place.d * 0.6 + side * 0.8;
@@ -678,7 +716,7 @@ export function createRig(): Rig {
         lens(AFAR.fov * upright, 0.5);
         return cut;
       }
-      const [t0, t1, f0, f1, up, over, tele] = RIDES[plan[now].as];
+      const [t0, t1, f0, f1, up, over, tele] = RIDES[as in RIDES ? (as as Ride) : 'level'];
       const turn = t0 + gone * t1;
       const far = f0 + gone * f1;
       const wall = (side < 0 ? t.wallL : t.wallR)[c.place.i] - 0.9;

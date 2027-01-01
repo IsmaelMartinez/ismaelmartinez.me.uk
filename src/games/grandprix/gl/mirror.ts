@@ -96,7 +96,15 @@ export const mirrorGlass = (texture: THREE.Texture): THREE.ShaderMaterial =>
   new THREE.ShaderMaterial({
     uniforms: { map: { value: texture } }, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 vQ; void main(){ vQ = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: 'uniform sampler2D map; varying vec2 vQ; void main(){ gl_FragColor = vec4(texture2D(map, vQ).rgb * vec3(0.86, 0.9, 0.94), 0.01); }'
+    // From outside the whole of it is a few dots, which would each pick out one place of it and swarm: there it is made of all that lies under them.
+    fragmentShader: `uniform sampler2D map; varying vec2 vQ;
+      void main(){
+        vec2 dot_ = fwidth(vQ);
+        vec3 seen = vec3(0.0);
+        if (max(dot_.x * float(textureSize(map, 0).x), dot_.y * float(textureSize(map, 0).y)) < 2.5) seen = texture2D(map, vQ).rgb;
+        else for (int k = 0; k < 36; k++) seen += min(texture2D(map, clamp(vQ + (vec2(float(k % 6), float(k / 6)) / 5.0 - 0.5) * 1.6 * dot_, 0.0, 1.0)).rgb, vec3(2.0)) / 36.0;
+        gl_FragColor = vec4(seen * vec3(0.86, 0.9, 0.94), 0.01);
+      }`
   });
 
 /** Lays the rear view across a pair of mirrors: the outer edge of each is its own side's, and the inner ones overlap. */

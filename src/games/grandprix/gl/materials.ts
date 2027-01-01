@@ -4,7 +4,9 @@
  * only the pattern of each surface is ours.
  */
 import * as THREE from 'three';
-import { ACTS, createMood, flagSheet, flown, NEAR, SHEET, type Mood } from './crowd';
+import { flagSheet, flown, homeOf } from './aloft';
+import { ACTS, BLOCK, BLOCKS, EXTRA, NEAR, SHEET, TEAMS_CHEERED } from './crowd';
+import { createMood, moodOf, type Mood } from './mood';
 import { AISLE, BANK as GRASS, GAP, PITCH, ROWS, SHEET as ROOFING, STEPS, TALL } from './seats';
 import { audience } from './stands';
 import type { ShineUniforms } from './shine';
@@ -953,10 +955,16 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
   const boardsMat = painted(boards);
   const signsMat = painted(signs);
 
-  const mood = createMood(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const mood = createMood(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches, homeOf(def.country), id => TEAM_IDS.indexOf(id as (typeof TEAM_IDS)[number]));
+  /** What a club wears: its team's two colours, one team after another. */
+  const strips = TEAM_IDS.slice(0, TEAMS_CHEERED).flatMap(id => [TEAMS[id].base, TEAMS[id].second]).map(hex => {
+    const c = new THREE.Color(hex);
+    // Cloth is never as white or as bright as paint.
+    return `vec3(${[c.r, c.g, c.b].map(v => (0.02 + v * 0.7).toFixed(3)).join(', ')})`;
+  });
   const crew = audience(def);
   const crowd = dress(new THREE.MeshStandardMaterial({ name: 'crowd', map: assets.crowd, roughness: 0.95 }), s => {
-    Object.assign(s.uniforms, { hot: mood.hot, wave: mood.wave, mood: mood.mood, clock: mood.clock });
+    Object.assign(s.uniforms, moodOf(mood));
     // `seating` hands over seats along and height up in the uv, the colour of the seats, and in aFin the row and what it is and how full (`sat` in `seats.ts`), less than nought where the seats run the other way.
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec3 color; attribute vec2 aFin;\nvarying vec2 vSeat; varying vec3 vPaint; varying vec2 vRow; varying vec4 vFrom;')
@@ -976,12 +984,15 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
           return n < 3 ? vec3(0.42, 0.04, 0.035) : n < 8 ? vec3(0.72, 0.71, 0.68) : n < 9 ? vec3(0.62, 0.4, 0.06) : n < 11 ? vec3(0.03, 0.06, 0.2) : n < 12 ? vec3(0.05, 0.17, 0.1)
             : n < 16 ? vec3(0.035, 0.036, 0.045) : n < 17 ? vec3(0.5, 0.17, 0.06) : n < 19 ? vec3(0.27, 0.4, 0.55) : n < 21 ? vec3(0.2, 0.2, 0.22) : n < 22 ? vec3(0.45, 0.38, 0.28) : n < 23 ? vec3(0.2, 0.04, 0.09) : vec3(0.5, 0.3, 0.33);
         }
+        ${BLOCKS}
+        const vec3 CLUB[${strips.length}] = vec3[${strips.length}](${strips.join(', ')});
         const vec3 HOME = vec3(${crew.home}), AWAY = vec3(${crew.away});
         /** What whoever has that place wears, \`k\` their luck. Friends come together, so the home colours come in knots of two dozen seats. */
         vec3 worn_(vec2 p, float k) {
           ${wet ? 'if (fract(k * 31.7) < 0.55) { float c = fract(k * 91.3); return c < 0.4 ? vec3(0.42, 0.45, 0.47) : c < 0.62 ? vec3(0.55, 0.42, 0.05) : c < 0.8 ? vec3(0.04, 0.1, 0.3) : c < 0.92 ? vec3(0.05, 0.13, 0.08) : vec3(0.4, 0.05, 0.05); }' : ''}
           vec4 c = draw(floor(vec2(p.x / 7.0 + p.y * 0.37, p.y / 4.0)) + 211.0);
-          float own = fract(k * 13.7);
+          float own = fract(k * 13.7), club = clubOf(blockOf(p));
+          if (club >= 0.0 && own < 0.8) return CLUB[int(club) * 2 + (own < 0.45 ? 0 : 1)];
           if (c.x < ${(crew.share / 0.75).toFixed(3)} && own < 0.75) return own < 0.48 ? HOME : AWAY;
           ${crew.warm > 0 ? 'if (own > 0.82) return vec3(0.68, 0.66, 0.61);' : ''}
           return shirt(k);
@@ -993,34 +1004,72 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
       .replace(
         '#include <map_pars_fragment>',
         /* glsl */ `#include <map_pars_fragment>
+        // Picture \`n\` of the sheet, sitting ones first, at \`x\` metres to the right of its middle and \`h\` up; \`flip\` is less than nought for the other way round.
+        vec4 picture(float n, float up, float flip, float x, float h, vec2 gx, vec2 gy) {
+          float tall = mix(${SHEET.low}.0, ${SHEET.tall}.0, up);
+          vec2 dot_ = vec2(${SHEET.wide / 2}.0 + x * flip * ${(SHEET.wide / SHEET.span).toFixed(3)}, h * ${(SHEET.tall / SHEET.high).toFixed(3)});
+          // Never nearer to the edge of the picture than one look takes in, or the next one shows through.
+          vec2 rim = clamp(0.5 * vec2(${SHEET.w}.0, ${SHEET.h}.0) * max(abs(gx), abs(gy)), 1.0, 24.0);
+          if (h < 0.0 || abs(dot_.x - ${SHEET.wide / 2}.0) > ${SHEET.wide / 2}.0 || dot_.y > tall) return vec4(0.0);
+          dot_ = clamp(dot_, rim, vec2(${SHEET.wide}.0, tall) - rim);
+          float row = floor(n / ${SHEET.across}.0);
+          return textureGrad(map, vec2(n - row * ${SHEET.across}.0 + dot_.x / ${SHEET.wide}.0, ${SHEET.h}.0 - row * ${SHEET.low + SHEET.tall}.0 - ${SHEET.low}.0 - up * ${SHEET.tall}.0 + dot_.y) / vec2(${SHEET.across}.0, ${SHEET.h}.0), gx * vec2(flip, 1.0), gy * vec2(flip, 1.0));
+        }
+        // Only what is to be dyed has more green in it than anything else. It is a middle grey by its light, which leaves its folds to put on the cloth.
+        vec3 dyed(vec3 body, vec3 cloth) {
+          float dye = max(0.0, body.g - max(body.r, body.b));
+          return vec3(body.r, body.g - dye, body.b) + cloth * min(1.5, dye * 2.2);
+        }
         // Whoever has that seat, \`x\` metres to the right of its middle and \`h\` up: their colour, and how much of them there is. One look at the sheet.
         vec4 person(vec2 id, vec4 lot, float full, float x, float h, float to, vec2 gx, vec2 gy, float calm) {
-          if (lot.z > full) return vec4(0.0);
+          vec4 block = blockOf(id);
+          vec2 in_ = vec2(mod(id.x, ${AISLE}.0), mod(mod(id.y, ${ROWS}.0), ${BLOCK}.0));
+          // The three with their drums sit down at the front of their club.
+          bool drums = clubOf(block) >= 0.0 && in_.y == 2.0 && (in_.x == 9.0 || in_.x == 11.0 || in_.x == 13.0) && full > 0.1;
+          if (lot.z > full && !drums) return vec4(0.0);
           vec4 more = draw(id.yx * 1.7 + 91.0), four = draw(vec2(floor((id.x + 2.0 * mod(id.y, 2.0)) / 4.0), id.y * 1.3 + 57.0));
           vec2 at = vFrom.xy + vFrom.zw * to * (id.x + 0.5) * ${PITCH.toFixed(2)};
-          vec2 go = near(at, vFrom.zw);
-          float flip = more.y > 0.5 ? 1.0 : -1.0;
-          vec3 now = acts(mood.x + go.x, go.y * flip, wave.z - distance(at, wave.xy), more.x, lot.w, lot.x, more.w, four.x, four.y, calm);
+          vec3 go = near(at, vFrom.zw);
+          vec2 by = waved(at), jolt = shaken(at, lot.w);
+          float flip = more.y > 0.5 ? 1.0 : -1.0, base = mood.x + 0.6 * go.z;
+          vec4 now = acts(base, go.x, go.y * flip, go.z, by.x, by.y, jolt.x, jolt.y, more.x, lot.w, lot.x, more.w, four.x, four.y, block.x, block.y, length((in_ - vec2(11.5, 3.5)) * vec2(0.6, 0.85)), calm);
           float who = floor(lot.x * ${SHEET.people}.0);
           // Not everybody has brought a child.
           if (who == 9.0 && more.z > 0.45) who = 1.0;
           ${wet ? 'bool caped = fract(lot.y * 31.7) < 0.55; /* Nobody sits in the rain with bare arms. */ if (more.w < 0.75 || caped) who = more.z < 0.5 ? 2.0 : 6.0;'
     : crew.warm > 0 ? `if (more.z > ${(1 - crew.warm).toFixed(2)}) who = more.z * 97.0 - floor(more.z * 97.0) < 0.5 ? 4.0 : 10.0;`
       : crew.warm < 0 ? `if (more.z > ${(1 + crew.warm).toFixed(2)}) who = more.z * 97.0 - floor(more.z * 97.0) < 0.5 ? 2.0 : 6.0;` : ''}
-          float n = who * ${SHEET.poses}.0 / 2.0 + mod(now.x, 10.0), up = step(9.5, now.x), tall = mix(${SHEET.low}.0, ${SHEET.tall}.0, up);
-          h -= now.z;
-          vec2 dot_ = vec2(${SHEET.wide / 2}.0 + (x * flip - now.y * max(0.0, h - 0.45 * (1.0 - up))) * ${(SHEET.wide / SHEET.span).toFixed(3)}, h * ${(SHEET.tall / SHEET.high).toFixed(3)});
-          // Never nearer to the edge of the picture than one look takes in, or the next one shows through.
-          vec2 rim = clamp(0.5 * vec2(${SHEET.w}.0, ${SHEET.h}.0) * max(abs(gx), abs(gy)), 1.0, 24.0);
-          if (abs(dot_.x - ${SHEET.wide / 2}.0) > ${SHEET.wide / 2}.0 || dot_.y > tall) return vec4(0.0);
-          dot_ = clamp(dot_, rim, vec2(${SHEET.wide}.0, tall) - rim);
-          float row = floor(n / ${SHEET.across}.0);
-          vec4 body = textureGrad(map, vec2(n - row * ${SHEET.across}.0 + dot_.x / ${SHEET.wide}.0, ${SHEET.h}.0 - row * ${SHEET.low + SHEET.tall}.0 - ${SHEET.low}.0 - up * ${SHEET.tall}.0 + dot_.y) / vec2(${SHEET.across}.0, ${SHEET.h}.0), gx * vec2(flip, 1.0), gy * vec2(flip, 1.0));
-          // Only what is to be dyed has more green in it than anything else. It is a middle grey by its light, which leaves its folds to put on the cloth.
-          float dye = max(0.0, body.g - max(body.r, body.b));
+          // And those who have come for something else: one in three hundred sleeps through all of it but the end, some read, and one or two have an air horn.
+          float odd = fract(lot.y * 487.3);
+          if (drums) now = vec4(calm < 0.5 && base + go.x > 0.2 && turn(clock * (1.75 + 0.45 * block.x)) < 0.5 ? ${EXTRA.beat}.0 : ${EXTRA.drum}.0, 0.0, 0.0, 0.0);
+          else if (odd < 0.0035) { if (go.z < 0.85) now = vec4(${EXTRA.asleep}.0, 0.0, 0.0, 0.0); }
+          else if (now.x < 3.5 && odd < 0.013) now.x = odd < 0.008 ? ${EXTRA.read}.0 : ${EXTRA.bored}.0;
+          else if (now.x < 9.5 && odd > 0.98 && base + go.x > 0.3 && now.x != 6.0) now.x = ${EXTRA.horn}.0;
+          // Hands to their heads, for whoever has a picture of it; from far off anybody has.
+          if (now.x > 35.5 && calm < 0.5) now.x = who == 7.0 ? ${EXTRA.despair}.0 : who == 1.0 ? ${EXTRA.woe}.0 : 10.0;
+          if (now.x > 19.5) who = ${SHEET.people}.0;
+          float up = now.x > 19.5 ? step(29.5, now.x) : step(9.5, now.x);
+          h = now.z < 0.0 ? h / (1.0 + now.z) : h - now.z;
+          vec4 body = picture(who * ${SHEET.poses}.0 / 2.0 + mod(now.x, 10.0), up, flip, x - flip * (now.y * max(0.0, h - 0.45 * (1.0 - up)) + now.w * up * smoothstep(1.30, 2.10, h)), h, gx, gy);
           vec3 cloth = worn_(id, lot.y);
-          body.rgb = vec3(body.r, body.g - dye, body.b) + cloth * min(1.5, dye * 2.2);
+          body.rgb = dyed(body.rgb, cloth);
           ${wet ? '/* A cape comes down over the knees and up over the hair. */ float brow = up > 0.5 ? 1.62 : 1.18, eyes = up > 0.5 ? 1.5 : 1.07, hem = up > 0.5 ? 0.62 : 0.42; if (caped && h > hem && (h < eyes - 0.09 || h > brow - 0.03)) body.rgb = mix(body.rgb, cloth * (0.75 + 0.6 * dot(body.rgb, vec3(0.33))), 0.85);' : ''}
+          return body;
+        }
+        // Whoever goes up or down a gangway, \`x\` metres from the middle of it: people who come late or are thirsty, and one in twelve selling something. Once it is over they come down to the rail.
+        vec4 passing(vec2 id, float x, float h, float to, vec2 gx, vec2 gy, float calm) {
+          float gang = floor(id.x / ${AISLE}.0), of = floor(id.y / ${ROWS}.0), row = mod(id.y, ${ROWS}.0);
+          vec4 g = draw(vec2(gang * 2.3 + of * 1.7 + 5.0, of * 0.7 + gang + 71.0));
+          float fest = max(0.4, near(vFrom.xy + vFrom.zw * to * id.x * ${PITCH.toFixed(2)}, vFrom.zw).z);
+          bool sells = g.w < 0.08;
+          float c = clock / 9.0 + g.z * 30.0, walks = sells ? step(fract(c) * 1.6, 1.0) : 1.0, on = g.x < 0.45 && !sells ? 1.0 : -1.0;
+          // Where they are, in rows, those of one gangway every so many steps apart.
+          float p = on * (sells ? (floor(c) + min(1.0, fract(c) * 1.6)) * 5.0 : clock * (0.75 + 0.35 * g.y) + g.z * 90.0);
+          float f = mod(p - row, 4.0), slot = floor((row + f - p) / 4.0 + 0.5);
+          if (f >= 1.0 || dice(slot + g.z * 57.0, g.y * 31.0) > (sells ? 0.16 : mix(0.11, 0.7, fest * afterwards(vFrom.xy)))) return vec4(0.0);
+          float step_ = walks > 0.5 && calm < 0.5 ? step(0.5, turn(f * 2.0)) : 0.0;
+          vec4 body = picture((sells ? ${120 + EXTRA.tray - 30}.0 : on > 0.0 ? ${120 + EXTRA.climb - 30}.0 : ${120 + EXTRA.down - 30}.0) + step_, 1.0, 1.0, x + (g.y - 0.5) * 0.3, h - f * 0.42, gx, gy);
+          body.rgb = dyed(body.rgb, worn_(vec2(slot * 23.0 + gang * ${AISLE}.0, id.y - row), dice(slot, g.z * 77.0)));
           return body;
         }`
       )
@@ -1056,6 +1105,13 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
           float deal = draw(vec2(floor(id.x / ${AISLE.toFixed(1)}), floor(id.y / ${ROWS.toFixed(1)}) + 3.0)).w;
           full = deal < 0.12 ? full * (full > 0.8 ? 0.7 : 0.3) : deal > 0.67 ? min(1.0, full * 1.12) : full;
         }
+        // What goes on over the whole of this strip, and what its block is at: from too far off for more, heads that go up and down a little and a tone that comes and goes.
+        vec3 goes = near(vFrom.xy + vFrom.zw * (vRow.y < 0.0 ? -1.0 : 1.0) * vSeat.x * ${PITCH.toFixed(2)}, vFrom.zw);
+        float stirred = mood.x + goes.x + 0.6 * goes.z;
+        vec4 block = blockOf(id);
+        float tide = astir(stirred, goes.z, block.x, block.y) * sin(clock * (1.3 + 0.5 * block.x) + block.y * 6.28);
+        // They press to the front once it is over, those who have come down the steps.
+        if (bank < 0.5 && row < 3.5) full = mix(full, 1.0, afterwards(vFrom.xy));
         vec4 lot = draw(id + 7.0);
         // Two colours of seat, a block of one beside a block of the other, and the last two rows all of a kind.
         vec3 paint = mix(vPaint, vec3(${crew.second}), step(0.5, fract(floor(id.x / ${AISLE.toFixed(1)}) * 0.5 + floor(row / 9.0) * 0.5)));
@@ -1081,7 +1137,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
           // Hands that open and shut faster than they can be made out would only twinkle.
           float calm = step(${lite ? '0.10' : '0.16'}, w.x);
           vec4 lot_ = draw(id + vec2(next, 0.0) + 7.0);
-          vec4 mine = aisle < 0.5 ? vec4(0.0) : person(id, lot, full, (x - 0.5) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
+          vec4 mine = aisle < 0.5 ? (far < 0.5 ? passing(id, (place + x - 1.0) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm) : vec4(0.0)) : person(id, lot, full, (x - 0.5) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
           vec4 theirs = place_ < ${GAP.toFixed(1)} && bank < 0.5 ? vec4(0.0) : person(id + vec2(next, 0.0), lot_, full, (x - 0.5 - next) * ${PITCH.toFixed(2)} * to, h, to, gx, gy, calm);
           mine.a = smoothstep(0.42 - side, 0.42 + side, mine.a);
           theirs.a = smoothstep(0.42 - side, 0.42 + side, theirs.a);
@@ -1091,7 +1147,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
         }
         if (aisle < 0.5 && (far >= 1.0 || shown < 0.5)) discard;
         // How far up the heads come, where they are only a mass: higher while the half of them stand.
-        float heads = 0.98 + 0.42 * smoothstep(0.25, 0.8, mood.x + near(vFrom.xy + vFrom.zw * to * vSeat.x * ${PITCH.toFixed(2)}, vFrom.zw).x);
+        float heads = 0.98 + 0.42 * smoothstep(0.25, 0.8, stirred) + 0.05 * tide;
         float seat = (1.0 - bank) * aisle * smoothstep(0.36 - soft, 0.36 + soft, h) * (1.0 - smoothstep(0.84 - soft, 0.84 + soft, h)) * (1.0 - smoothstep(-side, side, abs(x - 0.5) - 0.41 + 0.1 * smoothstep(0.74, 0.84, h)));
         // Under the seats it is dark, and closed: the step in the sun behind it came through between their legs as a hundred white sparks.
         float under = (1.0 - bank) * aisle * (1.0 - smoothstep(0.36 - soft, 0.36 + soft, h));
@@ -1138,7 +1194,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
         vec3 blur = mix(paint * 0.6, mix(vec3(0.24, 0.17, 0.15), mix(many, worn_(id, lot.y), 0.5 * (1.0 - one)), mix(1.0 - smoothstep(heads - soft, heads + soft, h), 0.8, flat_)), mix(here, full, one));
         `}
         // Down between two rows it is dark.
-        diffuseColor.rgb *= mix(people, blur, far) * mix(mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_), 0.8, bank * 0.5) * (1.0 - 0.6 * dim);
+        diffuseColor.rgb *= mix(people, blur, far) * mix(mix(mix(0.4, 1.0, smoothstep(0.1, 0.8, h)), 0.62, flat_), 0.8, bank * 0.5) * (1.0 - 0.6 * dim) * (1.0 + 0.05 * tide * far);
         }`
       );
   });

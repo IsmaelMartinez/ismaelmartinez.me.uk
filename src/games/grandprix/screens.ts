@@ -408,6 +408,9 @@ export function seasonEnd(T: Strings, c: Career, level: Difficulty, next: Go, ba
 const scene = (T: Strings, hands: Hands, cls: string, ...kids: Child[]): HTMLElement =>
   h('section', { class: `gp-screen gp-scene ${cls}` }, h('div', { class: 'gp-lower' }, kids), h('button', { type: 'button', class: 'gp-on' }, { touch: T.tap, pad: T.anyButton, keys: T.anyKey }[hands]));
 
+/** Over the car as it comes to its board: nothing but the way on, since all there is to say has been said. */
+export const homeCard = (T: Strings, hands: Hands): HTMLElement => scene(T, hands, 'gp-home');
+
 /** The first three, in the order they stand on the steps. */
 export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team: TeamId }[], hands: Hands): HTMLElement {
   const n = first.findIndex(q => q.id === PLAYER.id) + 1;

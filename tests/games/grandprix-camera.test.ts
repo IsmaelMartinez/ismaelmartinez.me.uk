@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { attend, createRig, OPENING, seesAlong, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
+import { attend, createRig, OPENING, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
 import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
@@ -9,7 +9,8 @@ import { boxAt, fromLine, laneOffset, pitSide } from '../../src/games/grandprix/
 import { knocks } from '../../src/games/grandprix/pitsound';
 import { TEAMS } from '../../src/games/grandprix/teams';
 import { lineDriver } from './grandprix-policies';
-import { buildTrack, DS, groundY } from '../../src/games/grandprix/track';
+import { buildTrack, DS, gapTo, groundY } from '../../src/games/grandprix/track';
+import { canOf, FROM, rideHome, seesAlong, takeAt, wayHome, type Beat } from '../../src/games/grandprix/home';
 import { createSession, HOME, lateFor, MARKS, putOnTrack, tickSession, type PitStop, type Racer } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { SEASON, type CircuitId } from '../../src/games/grandprix/circuits';
@@ -83,46 +84,111 @@ describe('the director', () => {
     expect(cuts).toBe(1);
   });
 
-  it.each([['monaco', 0], ['monaco', 1], ['monaco', 3], ['monza', 0], ['monza', 1], ['monza', 3], ['suzuka', 5]] as const)('rides with a winner at %s in three pictures, with his head and his raised hands in all of them, %i', (id, takes) => {
-    for (const aspect of [16 / 9, 390 / 844]) {
+  it.each(['monaco', 'monza', 'suzuka', 'montreal', 'spa'] as const)('goes home with them at %s in the pictures of the plan, with the head and the raised hands in all that are of the driver', id => {
+    const t = buildTrack(id);
+    // Somebody to look at on either side of the road, and a post every so often.
+    const seats = new Float32Array(Array.from({ length: 60 }, (_, k) => k).flatMap(k => {
+      const i = Math.round((60 + k * 12) / DS);
+      const side = k % 20 < 10 ? 1 : -1;
+      return [t.x[i] - t.tz[i] * side * 24, t.z[i] + t.tx[i] * side * 24, 7];
+    }));
+    const posts = Array.from({ length: 12 }, (_, k) => ({ i: Math.round((40 + k * 55) / DS), side: (k % 2 ? 1 : -1) as 1 | -1 }));
+    const all = new Set<string>();
+    for (const aspect of [16 / 9, 390 / 844]) for (let race = 0; race < 12; race++) {
       const s = field(id, true, true);
       const me = s.cars[s.player];
       s.phase = 'live';
-      for (let f = 0; f < 60 * 8; f++) tickSession(s, NO, DT);
+      putOnTrack(t, me, 1, 0);
+      me.vx = 72;
+      me.finished = s.time = 90;
+      s.home = { mate: -1, side: 1, weave: race % 3 === 0 };
+      const { plan, sights, lasts } = rideHome(t, me, race % 3 ? 2 : 3, race * 7919 + 5, race, seats, posts, [...all]);
       const rig = createRig();
       rig.camera.aspect = aspect;
-      const was = new THREE.Vector3();
+      const [was, now] = [new THREE.Vector3(), new THREE.Vector3()];
       const cuts: number[] = [];
-      for (let f = 0; f < 60 * 14; f++) {
-        was.copy(rig.camera.position).sub(new THREE.Vector3(me.x, me.y, me.z));
+      for (let u = FROM; u < lasts; u += DT) {
+        const from = now.set(me.x, me.y, me.z).clone();
         tickSession(s, NO, DT);
-        if (rig.salute(s.track, me, f * DT, DT, takes)) {
+        was.copy(rig.camera.position);
+        const as = plan[takeAt(plan, u)].as;
+        const still = as === 'wall' || as === 'stand' || as === 'post';
+        if (rig.salute(t, me, u, DT, plan, sights[takeAt(plan, u)])) {
           rig.snap();
-          cuts.push(f * DT);
-        } else expect(rig.camera.position.clone().sub(new THREE.Vector3(me.x, me.y, me.z)).distanceTo(was)).toBeLessThan(0.25);
+          cuts.push(u);
+          all.add(as);
+        } else {
+          const moved = still ? was : was.sub(from).add(now.set(me.x, me.y, me.z));
+          expect(rig.camera.position.distanceTo(moved), `${as} at ${u.toFixed(2)}`).toBeLessThan(as === 'air' || as === 'afar' ? 0.8 : 0.25);
+        }
+        if (as === 'wall') continue;
         const { camera } = rig;
         camera.updateProjectionMatrix();
         camera.updateMatrixWorld();
-        // Clear of the walls, and of the car: its nose and its rear wing are the furthest there is of it.
+        const where = `${id} ${race} ${aspect.toFixed(2)} ${as} at ${u.toFixed(2)}`;
         const [dx, dz] = [camera.position.x - me.x, camera.position.z - me.z];
         const [ahead, right] = [dx * Math.cos(me.a) + dz * Math.sin(me.a), dz * Math.cos(me.a) - dx * Math.sin(me.a)];
-        expect(Math.abs(right) < 1 && ahead < 2.9 && camera.position.y - me.y < 0.9).toBe(false);
-        // Nor from so far behind that the wing is before his head.
-        expect(Math.atan2(Math.abs(right), ahead)).toBeLessThan(2.45);
-        const out = -(dx * s.track.tz[me.place.i]) + dz * s.track.tx[me.place.i] + me.place.d;
-        expect(out).toBeGreaterThan(-s.track.wallL[me.place.i] + 0.3);
-        expect(out).toBeLessThan(s.track.wallR[me.place.i] - 0.3);
+        // Clear of the car, and of the walls.
+        expect(Math.abs(right) < 1.1 && Math.abs(ahead) < 2.9 && camera.position.y - me.y < 0.9, where).toBe(false);
+        if (!still && as !== 'afar') {
+          const out = -(dx * t.tz[me.place.i]) + dz * t.tx[me.place.i] + me.place.d;
+          if (as !== 'air') expect(out, where).toBeGreaterThan(-t.wallL[me.place.i] + 0.3);
+          if (as !== 'air') expect(out, where).toBeLessThan(t.wallR[me.place.i] - 0.3);
+          // Nor from so far behind that the wing is before his head.
+          expect(Math.atan2(Math.abs(right), ahead), where).toBeLessThan(2.45);
+        }
         // The helmet, and as high as either glove goes.
-        if (f * DT - cuts[cuts.length - 1] < 0.6) continue;
+        if (u - cuts[cuts.length - 1] < 0.6) continue;
         for (const [x, y, z] of [[-0.09, 0.74, 0], [0.07, 1.18, 0.27], [0.07, 1.18, -0.27]]) {
           const p = new THREE.Vector3(me.x + x * Math.cos(me.a) - z * Math.sin(me.a), me.y + y, me.z + x * Math.sin(me.a) + z * Math.cos(me.a)).project(camera);
-          expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${id} ${aspect.toFixed(2)} at ${(f * DT).toFixed(1)}: ${[x, y, z]}`).toBeLessThan(1);
+          expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${where}: ${[x, y, z]}`).toBeLessThan(1);
+          expect(p.z, where).toBeLessThan(1);
         }
       }
-      expect(cuts).toHaveLength(3);
-      cuts.push(14);
-      cuts.slice(1).forEach((at, k) => expect(at - cuts[k]).toBeGreaterThan(2.5));
+      expect(cuts).toHaveLength(plan.length);
     }
+    expect(all.size).toBeGreaterThan(7);
+  });
+
+  it('films them before a stand only from where no wall is between, and is with them at the end of it and not a long way on', () => {
+    const wrong: string[] = [];
+    let shown = 0;
+    for (const id of SEASON) {
+      const t = buildTrack(id);
+      for (const people of [-1, 1] as const) for (const [at, to] of [[3.8, 6], [8, 10]] as const) {
+        const s = field(id, true, true);
+        const me = s.cars[s.player];
+        s.phase = 'live';
+        putOnTrack(t, me, 1, 0);
+        me.vx = 72;
+        me.finished = s.time = 90;
+        s.home = { mate: -1, side: 1, weave: false };
+        const way = wayHome(t, me.place.s, me.vx, me.profile);
+        const seats = new Float32Array(Array.from({ length: 60 }, (_, k) => Math.round((20 + k * 12) / DS) % t.n).flatMap(i => [t.x[i] - t.tz[i] * people * 24, t.z[i] + t.tx[i] * people * 24, 7]));
+        if (!canOf(t, way, seats, [])('stand', at, to)) continue;
+        shown++;
+        const rig = createRig();
+        rig.camera.aspect = 16 / 9;
+        const on = gapTo(way.at[Math.round(at * 10)].s, way.at[Math.round(to * 10)].s, t.length);
+        const plan: Beat[] = [{ at: FROM, as: 'wall' }, { at, as: 'stand' }];
+        let [hid, least] = [0, 99];
+        let stands: number | undefined;
+        for (let u = FROM; u < to; u += DT) {
+          tickSession(s, NO, DT);
+          rig.salute(t, me, u, DT, plan, { stand: people, on });
+          if (u < at + 0.1) continue;
+          const { x, z } = rig.camera.position;
+          stands ??= Array.from({ length: 400 }, (_, k) => (me.place.i + k) % t.n).sort((a, b) => Math.hypot(t.x[a] - x, t.z[a] - z) - Math.hypot(t.x[b] - x, t.z[b] - z))[0];
+          const d = (z - t.z[stands]) * t.tx[stands] - (x - t.x[stands]) * t.tz[stands];
+          const off = gapTo(me.place.s, stands * DS, t.length);
+          if (off > 6 && !seesAlong(t, stands * DS, d, me)) hid += DT;
+          least = Math.min(least, Math.abs(off));
+        }
+        if (hid > 0.3 || least > 18) wrong.push(`${id} ${people} ${at}: behind the wall for ${hid.toFixed(1)} s, never nearer than ${least.toFixed(0)} m off along the road`);
+      }
+    }
+    expect(shown).toBeGreaterThan(25);
+    expect(wrong).toEqual([]);
   });
 
   it('looks at a winner from far up a straight, and only with nobody between them and a road without a bend', () => {
@@ -137,12 +203,12 @@ describe('the director', () => {
       const rig = createRig();
       rig.camera.aspect = aspect;
       attend(rig.camera, s.cars);
-      rig.salute(s.track, me, 0, DT, 3);
+      rig.salute(s.track, me, 0, DT, [{ at: 0, as: 'afar' }]);
       const off = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
       const was = off;
       for (let f = 1; f < 180 && off > 20; f++) {
         tickSession(s, NO, DT);
-        expect(rig.salute(s.track, me, f * DT, DT, 3)).toBe(false);
+        expect(rig.salute(s.track, me, f * DT, DT, [{ at: 0, as: 'afar' }])).toBe(false);
         const now = Math.hypot(rig.camera.position.x - me.x, rig.camera.position.z - me.z);
         expect(Math.abs(now - was)).toBeLessThan(3.5);
         rig.camera.updateProjectionMatrix();

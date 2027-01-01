@@ -24,8 +24,13 @@ const SCREENS = [
   { w: 844, h: 390, touch: true, driving: 13, cards: 13, edges: { left: 59, right: 59, foot: 21 } }, { w: 390, h: 844, touch: true, driving: 12, cards: 13, edges: { left: 0, right: 0, foot: 34 } },
   // No room between the thumbs, and none for the pedals under the map.
   { w: 540, h: 720, touch: true, driving: 14, cards: 14 }, { w: 320, h: 480, touch: true, driving: 24, cards: 24 },
-  { w: 768, h: 1024, touch: true, driving: 11, cards: 15 }, { w: 1440, h: 900, touch: false, driving: 18, cards: 21 }
+  { w: 768, h: 1024, touch: true, driving: 11, cards: 15 }, { w: 1440, h: 900, touch: false, driving: 18, cards: 21 },
+  // A folded phone, wide phones, a small window (a laptop zoomed to 200 per cent) and a 21:9 monitor.
+  { w: 280, h: 653, touch: true, driving: 22, cards: 22 }, { w: 932, h: 430, touch: true, driving: 13, cards: 13 }, { w: 1024, h: 480, touch: true, driving: 15, cards: 15 },
+  { w: 640, h: 360, touch: false, driving: 24, cards: 26 }, { w: 2560, h: 1080, touch: false, driving: 18, cards: 21 }
 ];
+/** Pages of the browser at work at once. */
+const AT_ONCE = 3;
 /** Those in which the car moves, or is about to: nothing at all in the middle, whatever has to be said. */
 const DRIVING = ['race', 'duel', 'exit', 'last', 'side', 'soft', 'next', 'hurt', 'wall', 'visit', 'told', 'quali', 'trial', 'lost', 'drill', 'leave', 'worn', 'way', 'taken', 'wrong'];
 const MOMENTS = { grid: 'driving', ...Object.fromEntries(DRIVING.map(q => [q, 'driving'])), box: 'cards', go: 'cards', held: 'cards' };
@@ -92,8 +97,9 @@ function measure(edges = { left: 0, right: 0, foot: 0 }) {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium' });
 let wrong = 0;
-try {
-  for (const q of SCREENS) {
+/** One size of screen, every moment in every language. */
+async function look(q) {
+    const said = [];
     const page = await browser.newPage({ viewport: { width: q.w, height: q.h }, deviceScaleFactor: q.touch ? 2 : 1, hasTouch: q.touch, isMobile: q.touch });
     page.on('pageerror', e => {
       console.log('error in the page:', String(e));
@@ -112,11 +118,17 @@ try {
         m.least < LEAST && `${m.least} px`, m.cut.length && `cut off: ${m.cut.join(', ')}`, m.over.length && m.over.join(', ')
       ].filter(Boolean);
       wrong += bad.length;
-      console.log(`${q.w}x${q.h}${q.edges ? ' notch' : ''} ${lang.padEnd(3)} ${what.padEnd(5)} ${m.all.toFixed(1).padStart(5)}%${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
+      said.push(`${q.w}x${q.h}${q.edges ? ' notch' : ''} ${lang.padEnd(3)} ${what.padEnd(5)} ${m.all.toFixed(1).padStart(5)}%${bad.length ? `   WRONG: ${bad.join('; ')}` : ''}`);
       if (folder) await page.screenshot({ path: `${folder}/${q.w}x${q.h}${q.edges ? 'n' : ''}-${lang}-${what}.png` });
     }
     await page.close();
-  }
+    console.log(said.join('\n'));
+}
+try {
+  const queue = [...SCREENS];
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    while (queue.length) await look(queue.shift());
+  }));
 } finally {
   await browser.close();
 }

@@ -138,6 +138,8 @@ interface Site {
 }
 
 const STEP = 1 / 120;
+/** Seconds after the car may go that a chime for it is rung: the crew's "Go!" has the moment to itself. */
+const AFTER_GO = 1.2;
 /** Milliseconds a choice has to have stood before its circuit is laid on the quiet, and where there is only one to choose. */
 const SCOUT = 1500;
 const SCOUT_SURE = 300;
@@ -1069,7 +1071,7 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
       case 'getaway':
         settings.aways++;
         saveSettings(settings);
-        sound.chime(true);
+        sound.chime(true, AFTER_GO);
         rumble(0.7, 260);
         break;
       case 'merge':
@@ -1150,8 +1152,8 @@ export function initGrandPrix(root: HTMLElement, T: Strings, pilot?: (s: Session
     hud.note(`${time.toFixed(2)} s`, best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '', 3);
     if (best || field) {
       sound.cheer(0.8);
-      sound.chime(true);
-    } else if (grade === 'perfect') sound.chime(true);
+      sound.chime(true, AFTER_GO);
+    } else if (grade === 'perfect') sound.chime(true, AFTER_GO);
     rumble(grade === 'perfect' ? 0.9 : 0.5, 300);
   }
   /** Whether the car will see to some of the braking for whoever has it in their hands now. */

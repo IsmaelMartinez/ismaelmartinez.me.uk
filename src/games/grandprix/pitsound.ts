@@ -5,7 +5,8 @@
  * crew or a board that stays down holds the sounds as it holds the work.
  *
  * Every sound is made once, sample by sample, and played back as a recording would
- * be. The first half of this file has no audio in it and is held by
+ * be, all but the "Go!", which is a man's and comes from a file (`WORDS`, made by
+ * `scripts/grandprix/go.py`): a made throat says nothing, and nobody acts on it. The first half of this file has no audio in it and is held by
  * `tests/games/grandprix-pitsound.test.ts`.
  */
 import { clamp, seededRng } from '../engine/math';
@@ -15,6 +16,18 @@ import { PIT_LIMIT, pitSide } from './pits';
 import type { PitStop, Session } from './race';
 import { mendsAt } from './story';
 import { RANK, myTurn } from './turns';
+import goGood from './assets/crew/go-good.mp3?url';
+import goHeld from './assets/crew/go-held.mp3?url';
+import goPerfect from './assets/crew/go-perfect.mp3?url';
+import goPoor from './assets/crew/go-poor.mp3?url';
+
+/** The word itself, one recording to a take of each noise that says it. Until it is here, or if it never comes, the made one stands in. */
+export const WORDS = { shout: [goPerfect], gogo: [goGood], call: [goPoor, goHeld] } as const;
+/** What the licence asks to be said. */
+export const GO_CREDIT = { text: 'theuncertainman', source: 'https://freesound.org/people/theuncertainman/sounds/402644/', licence: 'https://creativecommons.org/licenses/by/4.0/' } as const;
+/** How loud the recording is against the bus: over the engine in its own band, and short of the top with the engine under it (measured). */
+const SAID = { shout: 1.8, gogo: 1.8, call: 1.7 } as const;
+const isWord = (n: Noise): n is keyof typeof WORDS => n in WORDS;
 
 export type Noise =
   | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'clap' | 'shout' | 'horn'
@@ -93,10 +106,10 @@ const TYRES = 4.4;
 /** One gun is heard before the others, and which one is another matter each time: how loud each of the four is, by how far it is from that one. */
 const LEAD = [1, 0.64, 0.46, 0.36];
 /** As many recordings of these as there are, so that no two stops are the same one. */
-const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, shout: 2, drop: 2, clear: 2 };
+const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, drop: 2, clear: 4, call: 2 };
 /** What has a slap of water under it in the rain, and how much. */
 const SPLASHES: Partial<Record<Noise, number>> = { thud: 1, drop: 1.25, step: 0.45, slap: 0.5, loosen: 0.55, tighten: 0.6, again: 0.6, scuff: 0.6 };
-/** What each call of the count is against the first: a chord, going up, that the board is waited for on. */
+/** What the throat of each call of the count is against the first: a chord, going up, that the board is waited for on. */
 export const STEPS = [1, 1.125, 1.26, 1.5] as const;
 /** The board is heard a moment before the engine is let go, or it is not heard at all: it is flat steel, high and dry. */
 export const LETS = 0.045;
@@ -248,21 +261,22 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
   // The count: each corner calls as its arm goes up, a step higher every time, and the board is the last of it.
   WHEELS.forEach((_, k) => {
     const n = countOf(luck)[side > 0 ? k : k ^ 1];
-    add('clear', T - BEAT * n, (k % 2 ? 1 : -1) * (k > 1 ? 0.75 : 0.5), STEPS[4 - n], 0.88 + 0.04 * (4 - n));
+    add('clear', T - BEAT * n, (k % 2 ? 1 : -1) * (k > 1 ? 0.75 : 0.5), 1, 0.88 + 0.04 * (4 - n));
+    // A higher throat each time, and never a quicker one: a voice speeded up is a cartoon of one.
+    list[list.length - 1].take = 4 - n;
   });
   add('board', T - LETS, -0.2 * side);
-  // What they think of it, once the engine has had its say.
+  // "Go!", the moment the car may, whatever they make of the stop: how many say it, and how often, is what they make of it.
+  add(mood === 'perfect' ? 'shout' : mood === 'good' ? 'gogo' : 'call', T, 0.15 * side);
+  if (mood === 'poor' || mood === 'held') list[list.length - 1].take = mood === 'held' ? 1 : 0;
+  // What they think of it, once the car is out of its own noise.
   if (mood === 'perfect') {
-    // One great shout when the engine's first bark is over, and what they think of it when the car is out of its own noise.
-    add('shout', T + 0.4, 0.4 * side);
     add('radio', T + RADIO[0]);
     [0, 0.17, 0.33, 0.52, 0.68, 0.9].forEach((at, k) => add('clap', T + CLAPS + at, side * (0.6 - 0.24 * k), 0.9 + 0.05 * ((k * 3) % 5), 1.1 - 0.09 * k));
   } else if (mood === 'good') {
-    // An ordinary one is sent on its way, and a few of them are content with it.
-    add('gogo', T + 0.36, 0.35 * side);
+    // A few of them are content with it.
     [0, 0.21, 0.5].forEach((at, k) => add('clap', T + CLAPS + at, side * (0.5 - 0.35 * k), 0.94 + 0.05 * k, 0.8 - 0.1 * k));
-  } else if (mood === 'poor') add('call', T + 0.3, 0.35 * side, 0.94);
-  else if (mood === 'held') add('call', T + 0.02, -0.5 * side, 1.12, 1.2);
+  }
   return list.sort((a, b) => a.at - b.at);
 }
 
@@ -371,7 +385,7 @@ export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, 
 // ---- making them ---------------------------------------------------------------
 
 /** Seconds of each, how loud its loudest moment is played, and the seed of whatever is random in it. */
-const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void }> = {
+const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk, take: number) => void }> = {
   // It bites first, and spins up as the nut lets go.
   loosen: { last: 0.42, level: 0.72, make: d => {
     for (let t = 0; t < 0.27; t += 0.044 - 0.03 * t) d.hammer(t, 1);
@@ -475,38 +489,35 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void
     d.puff(0, 380, 0.7, 0.014, 1.4, 0.002);
     d.puff(0.035, 1500, 0.6, 0.016, 0.45, 0.008);
   } },
-  // The lollipop going up in front of the driver.
-  board: { last: 0.3, level: 1.25, make: d => {
+  // The lollipop going up in front of the driver: a clack, and no higher than it has to be, since it was all that was heard of the go.
+  board: { last: 0.3, level: 0.9, make: d => {
     for (const [t, l] of [[0, 1], [0.026, 0.7]]) {
-      d.puff(t, 3600, 1, 0.004, 1.3 * l, 0.0004);
-      for (const [hz, m] of [[2720, 1], [3650, 0.9], [4480, 0.6]]) d.ring(t, hz, 0.009, m * l);
+      d.puff(t, 2200, 1, 0.004, 1.3 * l, 0.0004);
+      for (const [hz, m] of [[1480, 1], [2060, 0.8], [2750, 0.4]]) d.ring(t, hz, 0.009, m * l);
     }
-    d.puff(0.09, 2400, 0.9, 0.04, 0.4, 0.04);
+    d.puff(0.09, 1500, 0.9, 0.04, 0.4, 0.04);
   } },
   clap: { last: 0.12, level: 2, make: d => {
     for (const [t, l] of [[0, 0.5], [0.007, 0.7], [0.013, 1]]) d.puff(t, 1350, 1.1, t < 0.01 ? 0.003 : 0.02, l, 0.0005);
     d.puff(0.013, 2700, 0.8, 0.01, 0.5, 0.0005);
   } },
-  // Four of them at the top of their voices, and nothing that is a word: what carries over an engine is all above it.
-  shout: { last: 0.72, level: 1.5, make: d => {
-    for (const [hz, from, last] of [[322, 0, 0.5], [391, 0.04, 0.46], [358, 0.02, 0.56], [450, 0.09, 0.42]]) d.throat(from, last, hz * d.some(0.95, 1.06), 1.5);
+  // "Go! Go! Go!" from three of them, until the recording is here: grown men, and the word's own mouth.
+  shout: { last: 0.95, level: 1.5, make: d => {
+    for (const [hz, from] of [[200, 0], [170, 0.018], [225, 0.031]]) [0, 0.31, 0.62].forEach((at, k) => go(d, from + at, 0.27, hz * (1 + 0.04 * k)));
   } },
   // "This way", in as many words.
   here: { last: 0.36, level: 0.42, make: d => {
     d.throat(0, 0.1, 205, 0.6);
     d.throat(0.13, 0.2, 262, 0.7);
   } },
-  // Two short ones on top of each other, to be rid of it.
-  gogo: { last: 0.5, level: 1, make: d => {
-    for (const [at, hz] of [[0, 232], [0.2, 262]]) {
-      d.throat(at, 0.17, hz, 0.9);
-      d.throat(at + 0.03, 0.19, hz * 1.19, 0.9);
-    }
+  // "Go, go!" from two.
+  gogo: { last: 0.66, level: 1.2, make: d => {
+    for (const [hz, from] of [[210, 0], [176, 0.026]]) [0, 0.32].forEach((at, k) => go(d, from + at, 0.28, hz * (1 + 0.05 * k)));
   } },
   // The same men in the driver's ear: narrow, dry, and cut off at both ends by the button.
   radio: { last: 0.62, level: 0.8, make: d => {
     d.puff(0, 2600, 0.9, 0.012, 1.2, 0.001);
-    for (const [hz, from, last] of [[270, 0.05, 0.42], [330, 0.09, 0.4]]) d.throat(from, last, hz, 1.6);
+    for (const [hz, from, last] of [[185, 0.05, 0.42], [226, 0.09, 0.4]]) d.throat(from, last, hz, 1.6);
     d.rush(0.03, 0.5, 2100, 1.2, 0.22);
     d.puff(0.53, 2300, 0.9, 0.012, 1, 0.001);
   } },
@@ -556,10 +567,10 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void
     d.rush(0, 0.44, 260, 0.8, 1);
     for (let k = 0; k < 9; k++) d.puff(0.02 + k * 0.045, 1250 + 90 * (k % 3), 3, 0.007, 0.5, 0.001);
   } },
-  // One of them, and it falls.
-  call: { last: 0.4, level: 0.3, make: d => {
-    d.throat(0, 0.34, 186);
-    d.puff(0, 1900, 0.8, 0.02, 0.4, 0.004);
+  // One of them: once when it has gone badly, and twice over when the car has been kept.
+  call: { last: 0.6, level: 1, make: (d, take) => {
+    if (take) for (const at of [0, 0.25]) go(d, at, 0.24, 230);
+    else go(d, 0, 0.42, 180);
   } },
   // The air a car pushes along as it goes by.
   gust: { last: 0.9, level: 0.5, make: d => {
@@ -575,10 +586,10 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk) => void
     for (const [from, last] of [[0, 0.15], [0.24, 0.27]]) for (const [hz, l] of [[1245, 1], [1661, 0.8]]) d.reed(from, last, hz, l);
   } },
   // "Clear!", as a voice without the word: short, open, and up at the end.
-  clear: { last: 0.24, level: 1.2, make: d => {
+  clear: { last: 0.24, level: 1.2, make: (d, take) => {
     d.puff(0, 2400, 0.9, 0.008, 0.5, 0.002);
-    d.throat(0.004, 0.2, 224 * d.some(0.98, 1.02), 0.85);
-    d.throat(0.012, 0.17, 282 * d.some(0.98, 1.02), 0.5);
+    d.throat(0.004, 0.2, 140 * STEPS[take] * d.some(0.99, 1.01), 0.85);
+    d.throat(0.012, 0.17, 172 * STEPS[take] * d.some(0.99, 1.01), 0.5);
   } },
   // A nut that is not on its thread: a few blows, a clack as it jumps, and the gun runs away with nothing to turn.
   bite: { last: 0.36, level: 0.8, make: d => {
@@ -625,11 +636,17 @@ export interface Desk {
   hammer(at: number, level: number): void;
   /** A tone that goes where it is told. */
   whine(at: number, last: number, hz: (t: number) => number, level: number): void;
-  /** `loud` from 0, talking, to 1, at the top of it: then it is all in the upper half. */
-  throat(at: number, last: number, hz: number, loud?: number): void;
+  /** `loud` from 0, talking, to 1, at the top of it: then it is all in the upper half. `mouth` is the first two formants, where it is not an open one. */
+  throat(at: number, last: number, hz: number, loud?: number, mouth?: readonly [number, number]): void;
   /** Something between the two, another in each recording. */
   some(from: number, to: number): number;
   reed(at: number, last: number, hz: number, level: number): void;
+}
+
+/** "Go": the back of the tongue lets go, and the mouth is round. */
+function go(d: Desk, at: number, last: number, hz: number): void {
+  d.puff(at, 1700, 1.5, 0.006, 0.7, 0.001);
+  d.throat(at + 0.012, last, hz * d.some(0.98, 1.02), 1, [540, 980]);
 }
 
 /** Air through its vanes. */
@@ -699,8 +716,8 @@ function deskOf(out: Float32Array, rate: number, seed: number): Desk {
       });
     },
     some: (from, to) => from + (to - from) * rng(),
-    throat(at, last, hz, loud = 0) {
-      const open = [band(720 + 130 * loud, 5), band(1180 + 420 * loud, 7), band(2600 + 200 * loud, 6), band(3500, 6)];
+    throat(at, last, hz, loud = 0, mouth) {
+      const open = [band(mouth?.[0] ?? 720 + 130 * loud, 5), band(mouth?.[1] ?? 1180 + 420 * loud, 7), band(2600 + 200 * loud, 6), band(3500, 6)];
       const [low, high] = [1 - 0.45 * Math.min(1, loud), 1.5 * loud];
       let turn = rng();
       each(at, last, t => {
@@ -725,7 +742,7 @@ export const RATE = 24000;
 /** One of them, as loud as it can be, or another recording of the same. Pure. */
 export function bake(noise: Noise, rate = RATE, take = 0): Float32Array<ArrayBuffer> {
   const { last, make } = MAKE[noise];
-  return struck(last, make, 100 + NOISES.indexOf(noise) + 9973 * take, rate);
+  return struck(last, d => make(d, take), 100 + NOISES.indexOf(noise) + 9973 * take, rate);
 }
 /** Whatever `make` does at such a desk, for so many seconds and with that luck: the podium has noises of its own. Pure. */
 export function struck(last: number, make: (d: Desk) => void, seed: number, rate = RATE): Float32Array<ArrayBuffer> {
@@ -757,8 +774,8 @@ export function played(q: Cue, seed: number): { rate: number; level: number; lat
   const luck = seededRng((seed + 1) * 7919 + Math.round(q.at * 1000) * 31 + Math.round((q.pan + 1) * 50) * 977);
   luck();
   const guns = q.noise === 'loosen' || q.noise === 'tighten' || q.noise === 'bite' || q.noise === 'again';
-  // The count keeps its steps and its time, and so does the board, which has only a moment to itself.
-  if (q.noise === 'clear' || q.noise === 'board') return { rate: q.rate, level: q.level, late: 0 };
+  // The count and the word keep their pitch and their time, and so does the board, which has only a moment to itself.
+  if (q.noise === 'clear' || q.noise === 'board' || isWord(q.noise)) return { rate: q.rate, level: q.level, late: 0 };
   return { rate: q.rate * (0.94 + 0.12 * luck()), level: q.level * 10 ** ((guns ? 0.05 : 0.1) * (2 * luck() - 1)), late: 0.02 * luck() };
 }
 /** How far off another team's stop is still heard, m. */
@@ -785,12 +802,27 @@ export interface PitSound {
   update(s: Session, dt: number, inside: boolean, level: number): void;
   /** Whether the player has them in the ear just now, which is when the engine makes room for it. */
   radio(): boolean;
+  /** Whether the player's crew are saying "Go!", which everything else makes room for. */
+  saying(): boolean;
   /** Silence, at once. */
   cut(): void;
 }
 
-export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound {
+/** `air` is where the word goes, which neither the helmet nor the desk the rest is squeezed on may have; `load` fetches its recordings. */
+export function createPitSound(ctx: BaseAudioContext, out: AudioNode, air: AudioNode = out, load?: (url: string) => Promise<ArrayBuffer>): PitSound {
   const follow = createFollower();
+  const words = new Map<string, { buffer: AudioBuffer; from: number }>();
+  if (load) void myTurn(RANK.sound).then(() => Promise.all((Object.keys(WORDS) as (keyof typeof WORDS)[]).flatMap(noise => WORDS[noise].map(async (url, take) => {
+    try {
+      const buffer = await ctx.decodeAudioData(await load(url));
+      // Whatever the coding has put before the word would make it late.
+      const data = buffer.getChannelData(0);
+      let from = 0;
+      while (from < data.length - 1 && Math.abs(data[from]) < 0.06) from++;
+      words.set(noise + take, { buffer, from: from / buffer.sampleRate });
+    } catch { /* The made one stands in. */ }
+  }))));
+  let until = 0;
   const buffers = new Map<string, AudioBuffer>();
   const live: { source: AudioBufferSourceNode; gain: GainNode; until: number }[] = [];
   const desk = (hz: number): BiquadFilterNode => {
@@ -821,18 +853,21 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
     return b;
   };
   const play = (c: Cue, after: number, level: number, pan: number, to: AudioNode): void => {
-    const buffer = get(c.noise, c.take);
+    const word = isWord(c.noise) ? words.get(c.noise + (c.take ?? 0)) : undefined;
+    const buffer = word?.buffer ?? get(c.noise, c.take);
     const at = ctx.currentTime + after;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = c.rate;
     const gain = ctx.createGain();
-    gain.gain.value = level * c.level * levelOf(c.noise);
+    gain.gain.value = level * c.level * (word ? SAID[c.noise as keyof typeof WORDS] : levelOf(c.noise));
     const place = ctx.createStereoPanner();
     place.pan.value = clamp(pan, -1, 1);
     source.connect(gain).connect(place).connect(to);
-    source.start(at);
-    live.push({ source, gain, until: at + buffer.length / RATE / c.rate });
+    source.start(at, word?.from ?? 0);
+    const length = (word ? buffer.duration - word.from : buffer.length / RATE) / c.rate;
+    if (isWord(c.noise)) until = at + length;
+    live.push({ source, gain, until: at + length });
   };
   const count = (): number => {
     for (let k = live.length - 1; k >= 0; k--) if (live[k].until <= ctx.currentTime) live.splice(k, 1);
@@ -840,6 +875,7 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
   };
   return {
     radio: () => ear,
+    saying: () => ctx.currentTime < until,
     update(s, dt, inside, level) {
       ear = false;
       if (!s.pits) return;
@@ -881,7 +917,8 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
           if (!own && OURS.has(q.noise)) continue;
           // Nor are bare hands heard through a helmet and over an engine.
           if (inside && q.noise === 'clap') continue;
-          if (count() >= (own ? VOICES : OTHERS)) break;
+          // The word is never the one that is left out.
+          if (count() >= (own ? VOICES : OTHERS) && !isWord(q.noise)) continue;
           // In a slow frame they are still as far apart as they should be.
           const { rate, level: much, late } = played(q, (c.lap ?? 0) * 29 + k);
           const after = clamp(q.at - from + late, 0, 0.1);
@@ -889,7 +926,8 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
           const pan = own ? q.pan * near + side : side;
           const touches = TOUCHES.has(q.noise);
           // The horn is for the driver, helmet or none, and so is the radio.
-          if (q.noise === 'horn' || q.noise === 'radio') play(q, after, level, q.pan, out);
+          if (isWord(q.noise)) play(q, after, level, q.pan, air);
+          else if (q.noise === 'horn' || q.noise === 'radio') play(q, after, level, q.pan, out);
           else play(as, after, loud * (inside ? (touches ? IN.felt : IN.heard) : 1), pan, own ? (touches ? felt : mine) : theirs);
           const thump = own && inside ? THUMPS[q.noise] : 0;
           if (thump && count() < VOICES) play({ noise: 'thump', at: q.at, pan, rate, level: thump * q.level }, after, level, pan, out);
@@ -898,6 +936,7 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode): PitSound 
     },
     cut() {
       ear = false;
+      until = 0;
       if (!live.length) return;
       for (const { source, gain } of live) {
         gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);

@@ -333,7 +333,6 @@ function body(sheet: Floor, p: Pose): void {
     const flare = Math.abs(p.sway);
     const hem = hip + 17 - +(flare > 1);
     const [l, r] = [-12 - Math.max(0, -p.sway), 11 + Math.max(0, p.sway)];
-    sheet.modelled = true;
     sheet.next();
     const [plum, linen] = [tonesOf(PLUM), tonesOf(LINEN)];
     facet(sheet, plum[1], -9, hip - 1, 9, hip - 1, r, hem, l, hem);

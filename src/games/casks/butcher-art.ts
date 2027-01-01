@@ -475,7 +475,6 @@ function floored(ctx: Ctx, x: number, y: number, look: Look, who: keyof typeof L
       sheet.box(x, -5, wide, 1, towards(sole, SUN, 0.3));
       sheet.box(x, 0, wide, 1, DUSK);
     };
-    sheet.modelled = true;
     shin(far, 7 * big, -8 * big, 0);
     shod(-12 * big, 5);
     shin(near, -8 * big, 10 * big, 1);

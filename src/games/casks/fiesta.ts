@@ -630,7 +630,6 @@ function once(name: string, make: () => Picture): Picture {
 }
 const sheetFor = (draws: (sheet: Sheet) => void, face: 1 | -1 = 1): Picture => {
   const sheet = new Sheet(face, 44, 44);
-  sheet.modelled = true;
   draws(sheet);
   return sheet.finish();
 };

@@ -49,81 +49,70 @@ interface PacoLook {
  * t      stubble    m  his mouth
  */
 export const HEAD = `
-  .....HHhhh.....
-  ...HHhhhHHhD...
-  ..HHhhDhhHhhDh.
-  .hHhhDDhhhDhHhD
-  .hhhhhHHhhhhhDD
-  .hhDDhDSSSSDDh.
-  .DhhDSbbSSSbb..
-  ..sSdSSSSSSSSs.
-  ..dsSSllSSllS..
-  ..dSSSwkSSwkSn.
-  ...dsSuuSSSSnnn
-  ...dstSSSSSSnn.
-  ....dttmmmmmt..
-  ....dtttttttt..
-  .....ddtttt....`;
+  ...HHHhhhh...
+  ..HHhhhhhhhD.
+  .HHhhhhhhhhD.
+  .HhhhDhhDDDD.
+  .hhDSSSSSSSD.
+  .hDsbbSSSbb..
+  .dSsSwkSSwk..
+  .dSsSSSSSSnn.
+  ..dsSSSSSSnn.
+  ..dttmmmmt...
+  ..dttttttt...
+  ..ddtttt.....`;
 /** His hair with a fountain in it. */
 const WET = rowsOf(`
-  ...............
-  ...............
-  .....HHHhhh....
-  ...HHhhhhhhhhD.
-  ..hhhDhhhDhhhD.
-  .hhDhhhDhhhDhhD
-  .hDhhDShDSShDb.`);
+  .............
+  ...HHhhhhh...
+  ..HhhhhhhhhD.
+  .HhhDhhhDhhD.
+  .hhDhSShSSDD.`);
 /** His hair with the wind behind him, and in front. The wind always goes the same way; he is the one who turns. */
 const BLOWN = {
   behind: [rowsOf(`
-  .......HHhhh...
-  ....HHhhhhHhhh.
-  ..HHhhhhhhDhhhh
-  .Hhhhhhhhhhhh.h
-  .hhhhhhhDDhhhh.
-  .hhDhhDSSDhDDhh`), rowsOf(`
-  .......HHhh.hh.
-  ....HHhhhhhhhhh
-  ..HHhhhhhhDhhD.
-  .Hhhhhhhhhhhhhh
-  .hhhhhhhDDhhh.h
-  .hhDhhDSSDhDh..`)],
+  .....HHhhhh..
+  ..HHhhhhhhhhh
+  .HHhhhhhhhhDh
+  .Hhhhhhhhhhh.
+  .hhDSSDhSDhh.`), rowsOf(`
+  .....HHhhh.h.
+  ..HHhhhhhhhhh
+  .HHhhhhhhhhD.
+  .Hhhhhhhhhhhh
+  .hhDSDhSDhhh.`)],
   before: [rowsOf(`
-  ..hh.HHhhh.....
-  hhhhhhhHHhh....
-  .hDhhhhhhhHHh..
-  hhhhhhhDhhhhHh.
-  .DhhhDhhhDDDDD.
-  hhDhhDSSSSSSSS.`), rowsOf(`
-  .hh..HHhhh.....
-  .hhhhhhHHhh....
-  hhDhhhhhhhHHh..
-  .hhhhhhDhhhhHh.
-  hDhhhDhhhDDDDD.
-  .hDhhDSSSSSSSS.`)]
+  hh.HHhhhh....
+  .hhhhhhhhhh..
+  hhhhhhhhhhhD.
+  .hhhhDhhDDDD.
+  hhhDSSSSSSSD.`), rowsOf(`
+  .hhHHhhhh....
+  hhhhhhhhhhh..
+  .hhhhhhhhhhD.
+  hhhhhDhhDDDD.
+  .hhDSSSSSSSD.`)]
 };
 /** Every one of them for itself. */
 const FRIZZ = rowsOf(`
-  ..h....H..h....
-  .hh.h.hH.hh..h.
-  .hH.hhhH.hh.hh.
-  ..hhhhhHhhhhh..
-  h..hhHhhhhhhh.h
-  hhhhhhhhhhhhhhh
-  .HhhhhhHhhhhhh.
-  hhhhhhhhhhhhhhD
-  .hhhhhHHhhhhhDD
-  hhDDhDSSSSDDhhh`);
+  .h..h..H..h..
+  .hh.hH.hh.h..
+  ..hHhhhHhhh.h
+  h.hhhHhhhhhh.
+  .hhHhhhhhhhhh
+  hhhhhhHhhhhD.
+  .hhhDhhhDhhDh
+  hhhDSSSSSDDh.`);
 /** His mouth when it is open, laid on the last three rows. */
 export const OPEN: Record<1 | 2, string> = {
   1: `
-  ....dttMMMMMt..
-  ....dtttTTTtt..
-  .....ddtttt....`,
+  ..dttMMMMt...
+  ..dtttTTtt...
+  ..ddtttt.....`,
   2: `
-  ....dttEEEEEt..
-  ....dttMMMMMt..
-  .....ddTTTt....`
+  ..dttEEEEt...
+  ..dttMMMMt...
+  ..ddtTTt.....`
 };
 /*
  * o O q Q  his shirt, light to dark, open and half of it out of his trousers
@@ -131,21 +120,22 @@ export const OPEN: Record<1 | 2, string> = {
  * K G      belt and buckle
  */
 export const TRUNK = `
-  .....oOsSSOo...
-  ...oooOqsSVOOq.
-  ..oooOOqVVVvOOq
-  .oooOOOqVVVvqOq
-  .ooOOOOqVVVvqOq
-  .ooOOOqVVVVvqOq
-  .ooOOOqVVVVvqOq
-  .oOOOqqVVVvVvqq
-  .oOOOOqVVVVVvqq
-  .oOOOqOqVVVVvq.
-  .oOOOOOqVVVvvq.
-  .oOOOOqKKKGKKK.
-  .oOOOqq........
-  .oOOqOq........
-  ..OOqq.........`;
+  ......dsSs.....
+  ...oooqdsSOq...
+  .oOOOOOqSVOOOq.
+  .oOOOOOqVVvOOq.
+  .oOOOOOqVVvOOq.
+  .oOOOOqqVVvqOq.
+  .oOOOOqVVVvqqq.
+  ..OOOOqVVVvqq..
+  ..OOOOqVVVvqq..
+  ..oOOOqVVVvqq..
+  ..oOOOqVVVvqq..
+  ..oOOqqVVvvqq..
+  ..oOOqKKKGKKK..
+  ..oOOq.........
+  ..oOqq.........
+  ...qq..........`;
 
 export const SHIRT = ramp('#e08f3c', '#bd6f2c');
 const SLEEVE = ramp('#bd6f2c');
@@ -289,13 +279,13 @@ export const POSTURES: Readonly<Record<Act, Posture>> = {
 /** What a mood does to his face: rows to put in the place of the ones there are, and a mouth for when it is shut. */
 const MIENS: Readonly<Record<Mien, Readonly<Record<number, string>>>> = {
   plain: {},
-  glad: { 11: '...dstSSSSSmnn.', 12: '....dtmEEEEmt..', 13: '....dttmmmmtt..' },
-  startled: { 5: '.hhDDhDbbSSbbh.', 6: '.DhhDSSSSSSSS..', 8: '..dsSSwwSSwwS..', 9: '..dSSSwkSSwkSn.', 10: '...dsSwwSSwwnnn', 12: '....dtttMMMtt..', 13: '....dtttMMMtt..' },
-  doubtful: { 6: '.DhhDSSSSSSbb..', 7: '..sSdSbbSSSSSs.', 5: '.hhDDhDSSSbDDh.', 12: '....dtttmmmmt..', 13: '....dtttttttm..' },
-  cross: { 6: '.DhhDbbSSSSbb..', 7: '..sSdSSbSSbSSs.' },
-  pained: { 6: '.DhhDSSbSSbSS..', 7: '..sSdSbSSSSbSs.', 8: '..dsSbSSSSSbS..', 9: '..dSSSbbSSbSSn.', 10: '...dsbuuSSSbnnn', 12: '....dtmEmEmEm..', 13: '....dttmmmmmt..' },
-  moved: { 6: '.DhhDSSbSSbSS..', 7: '..sSdSbSSSSbSs.', 8: '..dsSSSSSSSSS..', 9: '..dSSSbbSSbbSn.', 12: '....dtttmmmmt..', 11: '...dstSSSSSmnn.' },
-  upward: { 5: '.hhDDhDbbSSbbh.', 6: '.DhhDSSSSSSSS..', 7: '..sSdSwkSSwkSs.', 8: '..dsSSwwSSwwS..', 9: '..dSSSuuSSuuSn.', 10: '...dsSSSSSSSnnn' }
+  glad: { 8: '..dsSSSSSmnn.', 9: '..dtmEEEmt...', 10: '..dttmmmtt...' },
+  startled: { 4: '.hhDbbSSbbSD.', 5: '.hDsSwwSSww..', 9: '..dtttMMtt...', 10: '..dtttMMtt...' },
+  doubtful: { 4: '.hhDSSSSSbbD.', 5: '.hDsbbbSSSS..', 9: '..dtttmmmt...', 10: '..dtttttmt...' },
+  cross: { 4: '.hhDbSSSSSbD.', 5: '.hDsSbbSbbS..' },
+  pained: { 4: '.hhDSSbSbSSD.', 5: '.hDsSbSSSbS..', 6: '.dSsbbbSSbb..', 9: '..dtmEmEmt...', 10: '..dttmmmmt...' },
+  moved: { 4: '.hhDSSbSbSSD.', 5: '.hDsbSSSSSb..', 6: '.dSsSllSSll..', 8: '..dsSSSSSmnn.', 9: '..dtttmmmt...' },
+  upward: { 4: '.hhDbbSSSbbD.', 5: '.hDsSwkSSwk..', 6: '.dSsSwwSSww..' }
 };
 const between = (a: number, b: number, k: number): number => a + (b - a) * k;
 /** One pose on its way to another. The face and the hands change half way there. */
@@ -318,10 +308,10 @@ function posture(was: Act, act: Act, into: number, sand: boolean): Posture {
   };
 }
 /** Where his feet are when he stands. */
-const STANCE = [2.5, -3.5] as const;
+const STANCE = [3.5, -4.5] as const;
 
-const THIGH = 6.7;
-const SHIN = 6.6;
+const THIGH = 7.2;
+const SHIN = 7.1;
 /*
  * A cask down a trouser leg, in denim: 0 what lies over a hoop, 1 to 3 from the light to the dark,
  * 4 what is under a hoop and in a fold, 5 the seam down the outside of it.
@@ -396,7 +386,7 @@ function buildPaco(p: PacoLook): Picture {
   const near = p.phase === null ? { x: feet[0], up: 0, tip: false } : step(turn);
   const far = p.phase === null ? { x: feet[1], up: 0, tip: false } : step(turn + 0.5);
   const spread = p.phase === null ? 0 : Math.abs(near.x - far.x) / 14;
-  const hip = sand ? -4 : p.phase === null ? -16 + Math.round(pose.dip ?? 0) : -16 + Math.round(spread * 1.6);
+  const hip = sand ? -4 : p.phase === null ? -17 + Math.round(pose.dip ?? 0) : -17 + Math.round(spread * 1.6);
   const windy = p.sky === 'wind' && p.pose === 'stand';
   const lean = (p.phase === null ? 0 : 1) - (windy ? p.face : 0);
 
@@ -404,8 +394,8 @@ function buildPaco(p: PacoLook): Picture {
     const c = side === 'near' ? JEANS : FAR_JEANS;
     const [fx, fy] = [foot.x, -3 - foot.up];
     const [kx, ky] = joint(hx, hip + 1, fx, fy, THIGH, SHIN, 1);
-    sheet.limb(6, c, hx, hip + 1, kx, ky);
-    sheet.limb(5, c, kx, ky, fx, fy - 1);
+    sheet.limb(5, c, hx, hip + 1, kx, ky);
+    sheet.limb(4, c, kx, ky, fx, fy - 1);
     sheet.join();
     // Turned up once, by somebody who was in a hurry.
     if (side === 'near' || p.shod || !p.boot) sheet.box(Math.round(fx) - 2, Math.round(fy) - 2, 5, 1, c[0]);
@@ -431,11 +421,11 @@ function buildPaco(p: PacoLook): Picture {
   }
   if (!sand) {
     sheet.next();
-    sheet.box(-5, hip - 1, 12, 4, JEANS);
+    sheet.box(-4, hip - 1, 10, 4, JEANS);
     if (p.casks) sheet.box(-6, hip + 1, 14, 2, JEANS);
   }
 
-  const up = hip - 12 - p.breath;
+  const up = hip - 13 - p.breath;
   const over = Math.round(pose.lean ?? 0);
   const hand = (kind: Hand, x: number, y: number, way: number, skin: Ramp) => {
     const [hx, hy] = [Math.round(x), Math.round(y)];
@@ -483,7 +473,7 @@ function buildPaco(p: PacoLook): Picture {
     if (pose.mimes?.side === side && p.into >= 3) draw(sheet, PAINT, pose.mimes.what, Math.round(hx) + pose.mimes.at[0], Math.round(hy) + pose.mimes.at[1]);
     sheet.limb(3, skin, ex, ey, hx, hy);
     hand(kind, hx, hy, Math.sign(bx) || 1, skin);
-    sheet.limb(5, sleeve, x, y, ex, ey);
+    sheet.limb(4, sleeve, x, y, ex, ey);
     // The sleeve is rolled above the elbow.
     sheet.next();
     const [dx, dy] = [hx - ex, hy - ey];
@@ -503,7 +493,7 @@ function buildPaco(p: PacoLook): Picture {
   if (!pose.over) farArm();
 
   // His belt stays where it is, and the rest of him goes over by degrees.
-  const slope = rowsOf(TRUNK).slice(0, sand ? 12 : undefined).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 11)) + 6) + row);
+  const slope = rowsOf(TRUNK).slice(0, sand ? 13 : undefined).map((row, j) => '.'.repeat(Math.round(over * Math.max(0, 1 - j / 12)) + 6) + row);
   draw(sheet, PAINT, slope, -13 + lean, up);
   // Whatever of his shirt is not in his trousers goes with the wind.
   if (windy) {
@@ -515,21 +505,20 @@ function buildPaco(p: PacoLook): Picture {
   }
   const rows = rowsOf(HEAD);
   if (p.wet || p.sky === 'rain') rows.splice(0, WET.length, ...WET);
-  if (p.sky === 'wind') rows.splice(0, 6, ...BLOWN[p.face > 0 ? 'behind' : 'before'][p.beat]);
-  if (p.sky === 'sun') for (const j of [9, 10, 11]) rows[j] = rows[j].replace(/n(?=n*\.*$)/g, j === 9 ? 'R' : 'r');
+  if (p.sky === 'wind') rows.splice(0, 5, ...BLOWN[p.face > 0 ? 'behind' : 'before'][p.beat]);
+  if (p.sky === 'sun') for (const j of [7, 8]) rows[j] = rows[j].replace(/n(?=n*\.*$)/g, j === 7 ? 'R' : 'r');
   if (acts) for (const [j, row] of Object.entries(MIENS[pose.mien ?? 'plain'])) rows[Number(j)] = row;
   if (p.mouth) rows.splice(-3, 3, ...rowsOf(OPEN[p.mouth]));
   if (p.blink) {
-    rows[8] = rows[8].replace(/l/g, 'S');
-    rows[9] = rows[9].replace(/[wk]/g, 'l');
+    for (const j of [5, 6]) rows[j] = rows[j].replace(/[wk]/g, 'l');
   }
-  if (p.act === 'frazzled' && p.into >= 3) rows.splice(0, 6, ...FRIZZ);
+  if (p.act === 'frazzled' && p.into >= 3) rows.splice(0, 5, ...FRIZZ);
   const tilt = windy ? lean - p.face : lean;
   const [aside, down, nose] = (acts && pose.head) || [0, 0, 0];
-  const [left, top] = [-6 + tilt + over + Math.round(aside), up - rows.length + 2 + Math.round(down)];
-  draw(sheet, PAINT, rows, left, top, nose ? i => Math.round((i - 7) * nose) : undefined);
+  const [left, top] = [-5 + tilt + over + Math.round(aside), up - rows.length + 1 + Math.round(down)];
+  draw(sheet, PAINT, rows, left, top, nose ? i => Math.round((i - 6) * nose) : undefined);
   // It leaves when he does, and a little ahead of him.
-  if (p.hat) hatOn(sheet, left + 7, top + (p.pose === 'thrown' ? -7 : 3));
+  if (p.hat) hatOn(sheet, left + 6, top + (p.pose === 'thrown' ? -7 : 2));
   // From the end of his nose to his shoe, a drop at a time.
   if (p.sky === 'rain' && p.beat) {
     sheet.next();

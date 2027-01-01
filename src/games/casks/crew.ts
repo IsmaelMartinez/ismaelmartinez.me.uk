@@ -570,7 +570,6 @@ function skirts(sheet: Sheet, hip: number): void {
 export function dolors(m: Moment, bout?: Bout): Picture {
   const sheet = new Sheet(m.face);
   const hip = m.sitting ? 0 : -15;
-  sheet.modelled = true;
   if (!m.sitting) {
     legs(sheet, m, { hip: -12, gap: 4, w: 6, cloth: ramp('#4a3a4a', '#33283a') }, (near, x, y, tip) => clog(sheet, near ? DOLORS_SHOE : farOf(DOLORS_SHOE), rgb('#1d1722'), x - 1, y, { tip }));
     skirts(sheet, hip);

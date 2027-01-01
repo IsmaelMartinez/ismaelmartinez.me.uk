@@ -33,7 +33,6 @@ export const on = (sheet: Sheet): Pick<Sheet, 'dot'> => ({ dot: (x, y, c) => she
 export type Plane = readonly [tone: Paint, ...pts: number[]];
 /** A mass: its outline in one tone, and planes laid on it that stop where it does. */
 export function mass(sheet: Sheet, tone: Paint, outline: readonly number[], ...planes: readonly Plane[]): void {
-  sheet.modelled = true;
   sheet.next();
   facet(sheet, tone, ...outline);
   for (const [c, ...pts] of planes) facet(on(sheet), c, ...pts);
@@ -46,7 +45,6 @@ export function lines(sheet: Sheet, tone: Paint, ...all: readonly (readonly numb
 export type Bone = readonly [x: number, y: number, wide: number];
 /** A leg from the top down, so wide at each joint, with the light along the front of it and the dark behind. */
 export function bones(sheet: Sheet, c: Tones, joints: readonly Bone[], begun = false): void {
-  sheet.modelled = true;
   if (!begun) sheet.next();
   for (let i = 0; i + 1 < joints.length; i++) {
     const [[x0, y0, w0], [x1, y1, w1]] = [joints[i], joints[i + 1]];
@@ -64,7 +62,6 @@ export function bones(sheet: Sheet, c: Tones, joints: readonly Bone[], begun = f
 export const HORN_OF_FOOT = tones('#8a7468', '#5f4a4c', '#4a383e', '#34262f', '#241a26');
 /** A hoof, `x` its middle and `y` the row it stands on; `tip` is only resting it. */
 export function hoof(sheet: Sheet, x: number, y: number, wide = 5, tip = false, c: Tones = HORN_OF_FOOT, high = 3): void {
-  sheet.modelled = true;
   sheet.next();
   const left = Math.round(x - wide / 2);
   for (let j = 0; j < high; j++) {

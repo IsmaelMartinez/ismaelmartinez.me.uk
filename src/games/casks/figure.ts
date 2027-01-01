@@ -114,11 +114,23 @@ export const ramp = (light: string, dark = light): Ramp => {
   return [towards(a, SUN, 0.34), a, dark === light ? towards(a, DUSK, 0.36) : towards(b, DUSK, 0.12)];
 };
 
+/** A colour as a console of 1990 had it: eight steps to red, to green and to blue, and nothing between them. */
+const STEP = 255 / 7;
+/** How much stronger a colour gets on the way there: one that is stepped as it was mixed comes out muddy. */
+const VIVID = 1.3;
+/** Anything with less colour to it than this is a grey or a white, and is not to come out pink. */
+const PLAIN = 26;
+export function stepped(c: readonly number[]): Paint {
+  const on = (v: number) => Math.round(Math.round(Math.max(0, Math.min(255, v)) / STEP) * STEP);
+  const all = (by: (v: number) => number) => [by(c[0]), by(c[1]), by(c[2])] as const;
+  if (c.every(v => Math.abs(on(v) - v) < 1)) return all(on);
+  const grey = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
+  return Math.max(...c) - Math.min(...c) < PLAIN ? all(() => on(grey)) : all(v => on(grey + (v - grey) * VIVID));
+}
+
 export class Sheet {
   readonly part: Uint8Array;
   readonly color: (Ramp | Paint | null)[];
-  /** Whether whoever is on it has planes to them (`limbs.ts`), and is finished with a hard shadow and a line that knows where the light is. */
-  modelled = false;
   private n = 0;
   /** `gw` by `gh` pixels, with the ground six from the bottom and the middle in the middle: a cow wants more than a man. */
   constructor(private readonly face: 1 | -1, private readonly gw = 72, private readonly gh = 84) {
@@ -167,7 +179,7 @@ export class Sheet {
       for (let k = 0; k <= n; k++) {
         const x = Math.round(x0 + ((x1 - x0) * k) / n - half);
         const y = Math.round(y0 + ((y1 - y0) * k) / n - half);
-        for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) if (w < 4 || !((a === 0 || a === w - 1) && (b === 0 || b === w - 1))) this.dot(x + a, y + b, c);
+        for (let b = 0; b < w; b++) for (let a = 0; a < w; a++) this.dot(x + a, y + b, c);
       }
     }
   }
@@ -191,7 +203,7 @@ export class Sheet {
     const c = canvas.getContext('2d')!;
     const image = c.createImageData(GW, GH);
     const put = (i: number, p: readonly number[]) => {
-      image.data.set([p[0], p[1], p[2], 255], i * 4);
+      image.data.set([...stepped(p), 255], i * 4);
     };
     const same = (i: number, j: number) => this.color[j] !== null && this.part[j] === this.part[i];
     const shade = (i: number): Paint => {
@@ -208,11 +220,10 @@ export class Sheet {
     const behind = (i: number) => [i + 1, i - 1, i + GW, i - GW].some(j => this.color[j] !== null && this.part[j] > this.part[i]);
     // Away from the light is to the right of whoever faces right.
     const away = this.face;
-    const cast = (i: number) => [i - away - GW, i - away * 2 - GW * 2].some(j => this.color[j] && this.part[j] > this.part[i]);
     for (let i = GW * 2; i < GW * (GH - 1); i++) {
       if (this.color[i]) {
         const tone = shade(i);
-        put(i, behind(i) ? (this.modelled ? shaded(tone, 0.5) : towards(tone, DUSK, 0.42)) : this.modelled && cast(i) ? shaded(tone, 0.26) : tone);
+        put(i, behind(i) ? shaded(tone, 0.5) : tone);
         continue;
       }
       const by = [i + GW, i + 1, i - 1, i - GW].find(j => this.color[j]);
@@ -220,7 +231,7 @@ export class Sheet {
       const line = inkOf(...shade(by));
       // Heavy under them and behind them, and their own colour where they are lit.
       const dark = this.color[i - GW] || this.color[i - away];
-      put(i, !this.modelled ? line : dark ? INK : towards(line as unknown as Paint, shade(by), 0.12));
+      put(i, dark ? INK : line);
     }
     c.putImageData(image, 0, 0);
     return { canvas, ox: GW >> 1, oy: GH - 6 };
@@ -229,7 +240,7 @@ export class Sheet {
 
 const SKIN: [string, string] = ['#e9b48c', '#c98d68'];
 const EYE: Paint = [255, 253, 246];
-const INK: Paint = [38, 26, 46];
+const INK: Paint = [36, 0, 36];
 
 /** The colours of a head, by the letters it is drawn in. */
 export function headPaint(look: Dressed): Record<string, Paint> {

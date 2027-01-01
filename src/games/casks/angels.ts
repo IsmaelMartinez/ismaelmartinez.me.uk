@@ -225,7 +225,6 @@ function quill(sheet: Sheet, c: Ramp, x: number, y: number, a: number, long: num
 /** One wing out of a shoulder: a bent arm, and feathers all the way along it, one of them always pointing somewhere else. */
 function wing(sheet: Sheet, side: 1 | -1, x: number, y: number, open: number, seed: number): void {
   const c = side > 0 ? FAR_FEATHER : FEATHER;
-  sheet.modelled = true;
   const to = (a: number, b: number) => a + (b - a) * open;
   const [ex, ey] = [x + side * to(8, 12), y - to(5, 13)];
   const [tx, ty] = [x + side * to(12, 24), y - to(1, 17)];

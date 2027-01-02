@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createArrival, driverAt, marshalAt, mateAt, MATES, PODS, shotsOf, viewAt, type Place } from '../../src/games/grandprix/arrival';
+import { createArrival, driverAt, marshalAt, mateAt, MATES, shotsOf, viewAt, type Place } from '../../src/games/grandprix/arrival';
 import { celebrates, createCeremony, PLAIN } from '../../src/games/grandprix/ceremony';
 import { cheers, createFans, homesOf, HOSTS } from '../../src/games/grandprix/fans';
 import { hangerAt, HANGERS } from '../../src/games/grandprix/home';
@@ -86,7 +86,7 @@ function arrivals() {
   const [all, driver] = [fresh(), fresh()];
   let [pitch, away, hidden, masked] = [-90, 0, 0, 0];
   for (let k = 0; k < 24; k++) {
-    const p = createArrival(k * 7919 + 3, [1, 2, 1, 3][k % 4] as Place, PODS[k % 8]);
+    const p = createArrival(k * 7919 + 3, [1, 2, 1, 3][k % 4] as Place, k % 8);
     const T = troupe(MATES + 2, 0);
     const shots = shotsOf(p);
     for (let t = 0; t < p.lasts; t += DT) {

@@ -252,9 +252,9 @@ export function driverAt(p: Arrival, t: number): Act {
     const holds = smooth(p.over - 0.4, p.over, t);
     const gestures = swing(sides[0], other, smooth(up + 0.15, up + 0.65, t));
     // Let go, it comes round to the front before it is left to hang: dropped from behind him it jerks the back, and the head with it.
-    act.left = t < p.down - 0.26 ? swing(gestures, p.hoop, holds) : t < p.down ? at(0.06, 0.34, -1, 0.14) : null;
+    act.left = t < p.down - 0.28 ? swing(gestures, p.hoop, holds) : t < p.down ? at(0.06, 0.34, -1, 0.18) : null;
     // And so does the other, or on its way up from out there it goes through whoever has just run in.
-    if (t >= p.down - 0.26) act.right = null;
+    if (t >= p.down - 0.28) act.right = null;
     act.grip = [holds ? 0.7 : 1, 1 - 0.55 * falls];
     act.mood = { smile: 1, open: 0.8 * (1 - falls) + 0.2 };
     act.look = t < p.over ? [6 * Math.cos(act.a * 1.4), 2.7, 6 * Math.sin(act.a * 1.4)] : t < p.over + 0.8 ? [0.1, 0.2, 1.2] : [s.x, 1.2, 3.4];

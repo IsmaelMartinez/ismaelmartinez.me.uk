@@ -245,6 +245,13 @@ describe('getting out of the car', () => {
     }
   });
 
+  it('ducks before a foot leaves the seat, and does not step over the side bolt upright', () => {
+    for (const { p, all } of seen) {
+      const high = (t: number): number => all.find(q => q.t >= t)!.neck[1];
+      expect(high(p.stands + 0.1) - high(p.over), `place ${p.place}`).toBeGreaterThan(0.2);
+    }
+  });
+
   it('pushes himself up off the sides of the cockpit, palms down and hands half open', () => {
     for (const { p, all } of seen) {
       const f = all.find(q => q.t > p.stands - 0.45)!;

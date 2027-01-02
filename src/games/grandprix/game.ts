@@ -32,6 +32,7 @@ import { createContest, forecast } from './forecast';
 import type { Assets } from './gl/assets';
 import { loadLand } from './gl/land';
 import type { Stage } from './gl/stage';
+import { jacked } from './underfoot';
 import { OPENING, VIEWS } from './views';
 import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
@@ -2279,7 +2280,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   /** How far the jacks have the player's car off the ground, which the eye goes up with. */
   const liftOf = (r: Run): number => {
     const me = r.s.cars[r.s.player];
-    return me.pit?.phase === 'stop' && stage?.fleet ? stage.fleet.views[r.s.player].root.position.y - me.y : 0;
+    return me.pit?.phase === 'stop' && stage?.fleet ? jacked(stage.fleet.views[r.s.player], me.y) : 0;
   };
   /** Points the camera at a race that is still being driven, and says how much blur of speed goes with it. */
   function aim(r: Run, dt: number, pad: Pad | null): number {

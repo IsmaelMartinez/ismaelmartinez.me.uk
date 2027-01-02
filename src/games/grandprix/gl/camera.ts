@@ -30,7 +30,8 @@ interface Mount {
 }
 
 const MOUNTS: Record<View, Mount> = {
-  chase: { back: 6.1, up: 2.0, look: 9, lookUp: 0.75, fov: [52, 74], lag: 0.6 },
+  // High enough to see whoever is close in front over one's own airbox, wheels and all.
+  chase: { back: 6.1, up: 2.55, look: 9, lookUp: 0.65, fov: [52, 74], lag: 0.6 },
   cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [64, 79], lag: 0 }
 };
 

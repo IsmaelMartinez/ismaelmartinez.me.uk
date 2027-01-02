@@ -16,7 +16,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     const nothing = (): void => {};
     const made = {
       get stale() { return stale; },
-      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: { position: { y: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: { position: { y: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: (_t: unknown, _c: unknown, dt: number) => void aimed.push(dt), camera: { position: { x: 0, z: 0 } } },
       load: async () => {}, recast: async () => {}, resize: () => void (stale = true), frame: (_c: unknown, _p: number, dt: number, o: { rear?: boolean }) => void (stale = false, frames.push(dt), mirrors.push(Boolean(o?.rear))),
       strike: nothing, cut: nothing, film: nothing, dispose: nothing

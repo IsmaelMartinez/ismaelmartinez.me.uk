@@ -59,7 +59,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     };
     return {
       studio: () => (studios = 1, studio), leave: () => void (studios = 0),
-      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: (t: Track, entries: Entry[]) => (mine(entries), built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
       recast: (entries: Entry[]) => (mine(entries), recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,

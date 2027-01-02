@@ -21,7 +21,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: null as unknown, world: null as unknown, fx: { spark: nothing, burst: nothing }, rig,
       load: async () => {
         s.world = { lights: nothing };
-        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) };
+        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) };
       },
       recast: async () => {}, resize: nothing, frame: (_c: unknown, _p: unknown, _dt: number, o: Drawn) => void drawn.push({ flash: o.flash, rush: o.rush, blur: o.blur }), strike: nothing, leave: nothing, cut: nothing, film: nothing, dispose: nothing,
       studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing })

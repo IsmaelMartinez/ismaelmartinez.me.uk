@@ -11,7 +11,7 @@ import { CAR, picture } from '../../src/games/grandprix/gl/feastfilms';
 import { createShower } from '../../src/games/grandprix/gl/shower';
 import { DRESSINGS } from '../../src/games/grandprix/gl/staging';
 import { createHome } from '../../src/games/grandprix/gl/home';
-import { createPodium, helmetIn, wornOn } from '../../src/games/grandprix/gl/podium';
+import { createPodium, helmetIn, STEM, wornOn } from '../../src/games/grandprix/gl/podium';
 import { createSession, type Racer } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { DRIVERS, TEAM_IDS } from '../../src/games/grandprix/teams';
@@ -35,6 +35,30 @@ const TOLD: Partial<Story>[] = [{}, { mine: 0, rival: 1, gap: 0.5, duel: -1 }, {
 const PLANS = SEEDS.map((s, k) => createCeremony(s, { ...PLAIN, ...TOLD[k] }));
 /** The whole of it, and as much of the rest. */
 const ALL = Array.from({ length: 60 * 40 }, (_, k) => k / 60);
+
+describe("the winner's wreath", () => {
+  it('goes round the neck and lies on the cloth, from behind the collar to the knot', () => {
+    const { index } = figure.near;
+    const at = figure.near.getAttribute('position');
+    const corner = (k: number): THREE.Vector3 => new THREE.Vector3().fromBufferAttribute(at, index!.getX(k));
+    const cloth = Array.from({ length: index!.count / 3 }, (_, k) => new THREE.Triangle(corner(k * 3), corner(k * 3 + 1), corner(k * 3 + 2)));
+    const near = new THREE.Vector3();
+    const stem = STEM.getSpacedPoints(40);
+    for (const p of stem) {
+      const least = Math.min(...cloth.map(c => c.closestPointToPoint(p, near).distanceTo(p)));
+      // Away from the middle of the trunk there is none of it left: a collar has a lining, so which way the nearest bit faces says nothing.
+      const away = new THREE.Ray(p, new THREE.Vector3(p.x * 0.5, p.y - Math.min(1.38, p.y), p.z - 0.03).normalize());
+      const where = p.toArray().map(v => v.toFixed(3)).join();
+      expect(cloth.some(c => away.intersectTriangle(c.a, c.b, c.c, false, near)), `inside at ${where}`).toBe(false);
+      expect(least, `sunk at ${where}`).toBeGreaterThan(0.006);
+      expect(least, `in the air at ${where}`).toBeLessThan(0.03);
+    }
+    // Behind the neck at the one end, and the knot above the belt at the other.
+    expect(stem[0].z).toBeLessThan(figure.facts.neck[2] - 0.08);
+    expect(stem[0].y).toBeGreaterThan(1.48);
+    expect(stem.at(-1)!.y).toBeGreaterThan(1.1);
+  });
+});
 
 describe('what the three of them do', () => {
   it('puts nobody and nothing anywhere else from one picture to the next, the seam included', () => {

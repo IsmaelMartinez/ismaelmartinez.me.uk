@@ -272,7 +272,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   yield made;
   const wreath = solid(laurel([winner.base, winner.second]), keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, side: THREE.DoubleSide })));
   // On the winner's shoulders, whatever those do.
-  wreath.geometry.translate(0, 1.47, -0.012);
   wreath.matrixAutoUpdate = false;
   wreath.frustumCulled = false;
 
@@ -449,13 +448,17 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   };
 }
 
-/** A laurel wreath that lies on the shoulders and hangs down the chest: pointed leaves, four triangles to each, in two greens, tied with a ribbon in the winner's colours. */
+/**
+ * Where the stem of the winner's wreath lies on the figure as modelled, from the nape to the knot, on the left: behind the collar, over the shoulder close
+ * to the neck and down the chest to above the belt, a finger's breadth off the cloth all the way. Drawn freely it hung a hand in front of the chest.
+ */
+export const STEM = new THREE.CatmullRomCurve3(([
+  [-0.02, 1.512, -0.077], [0.03, 1.514, -0.076], [0.072, 1.522, -0.058], [0.104, 1.54, -0.02], [0.118, 1.53, 0.03], [0.124, 1.492, 0.076], [0.128, 1.42, 0.113], [0.127, 1.33, 0.136], [0.112, 1.24, 0.153], [0.07, 1.16, 0.174], [0, 1.122, 0.19]
+] as P3[]).map(p => new THREE.Vector3(...p)));
+
+/** That wreath: pointed leaves, four triangles to each, in two greens, tied with a ribbon in the winner's colours. */
 function laurel(ribbon: string[]): THREE.BufferGeometry {
   const [place, ink] = [[] as number[], [] as number[]];
-  const ring = (a: number): THREE.Vector3 => {
-    const drop = (1 - Math.cos(a)) / 2;
-    return new THREE.Vector3(Math.sin(a) * 0.145, 0.03 - drop * 0.48, -0.075 + smooth(0, 0.24, drop) * 0.3 - smooth(0.6, 1, drop) * 0.03);
-  };
   const greens = ['#2c6a26', '#5f8a35', '#1f5122', '#3f7a2c'].map(c => new THREE.Color(c));
   const put = (c: THREE.Color, ...at: THREE.Vector3[]): void => at.forEach(p => {
     place.push(p.x, p.y, p.z);
@@ -466,15 +469,18 @@ function laurel(ribbon: string[]): THREE.BufferGeometry {
     // Both halves grow from the back of the neck down to the ribbon, the leaves in threes: one out, one in, one along the stem.
     const side = k % 2 ? 1 : -1;
     const f = (k >> 1) / (LEAVES / 2);
-    const a = side * (0.12 + f * 2.9);
-    const root = ring(a);
-    const along = ring(a + side * 0.05).sub(root).normalize();
-    const drop = (1 - Math.cos(a)) / 2;
-    const out = new THREE.Vector3(Math.sin(a) * 0.5 * (1 - drop), 1 - 0.85 * drop, 1.3 * drop).normalize();
+    const at = 0.04 + f * 0.95;
+    const [root, along] = [STEM.getPointAt(at), STEM.getTangentAt(at)];
+    // Away from the body, which is up on the shoulders and forwards on the chest.
+    const out = new THREE.Vector3(root.x * 0.5, root.y - Math.min(1.38, root.y), root.z - 0.03);
+    out.addScaledVector(along, -out.dot(along)).normalize();
+    for (const o of [root, along, out]) o.x *= side;
+    // Round the neck there is a collar on the one side and a helmet over it: smaller leaves, and flatter.
+    const free = smooth(0.2, 0.5, at);
     const across = new THREE.Vector3().crossVectors(along, out).normalize();
-    const lean = [0.62, -0.62, 0.08][(k >> 1) % 3] + 0.3 * (hash(k) - 0.5);
-    const long = 0.075 + 0.022 * hash(k + 50);
-    const way = along.clone().multiplyScalar(Math.cos(lean)).addScaledVector(across, Math.sin(lean)).addScaledVector(out, 0.24 + 0.3 * hash(k + 90)).normalize();
+    const lean = ([0.62, -0.62, 0.08][(k >> 1) % 3] + 0.3 * (hash(k) - 0.5)) * (0.7 + 0.3 * free);
+    const long = (0.075 + 0.022 * hash(k + 50)) * (0.75 + 0.25 * free);
+    const way = along.clone().multiplyScalar(Math.cos(lean)).addScaledVector(across, Math.sin(lean)).addScaledVector(out, (0.24 + 0.3 * hash(k + 90)) * (0.5 + 0.5 * free)).normalize();
     const wide = new THREE.Vector3().crossVectors(way, out).normalize().multiplyScalar(long * 0.2);
     const up = new THREE.Vector3().crossVectors(wide, way).normalize().multiplyScalar(Math.sign(new THREE.Vector3().crossVectors(wide, way).dot(out)) || 1);
     const [foot, tip] = [root.clone().addScaledVector(out, 0.012), root.clone().addScaledVector(out, 0.008).addScaledVector(way, long)];
@@ -486,7 +492,7 @@ function laurel(ribbon: string[]): THREE.BufferGeometry {
     put(c, foot, l, rib, rib, l, tip);
     put(dark, foot, rib, r, rib, tip, r);
   }
-  const knot = ring(Math.PI).add(new THREE.Vector3(0, 0, 0.03));
+  const knot = STEM.getPointAt(1).add(new THREE.Vector3(0, 0, 0.03));
   for (const s of [-1, 1]) {
     const c = new THREE.Color(ribbon[s < 0 ? 0 : 1]);
     const at = (x: number, y: number, z = 0): THREE.Vector3 => knot.clone().add(new THREE.Vector3(x * s, y, z));

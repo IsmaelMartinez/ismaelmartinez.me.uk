@@ -234,6 +234,21 @@ describe.skipIf(!hasDist)('build output', () => {
       for (const locale of locales) expect(page(locale), locale).not.toMatch(/public site|web pública|web públic/);
     });
 
+    // A shared link once showed the site's general card beside the game's name.
+    it('gives the adventure a card of its own in each language', () => {
+      for (const locale of locales) {
+        const page = readFileSync(`dist/${locale}/fun/casks/index.html`, 'utf-8');
+        const card = `fun/casks/card-${locale}.png`;
+        for (const meta of ['property="og:image"', 'name="twitter:image"']) {
+          expect(page, locale).toContain(`<meta ${meta} content="https://ismaelmartinez.me.uk/${card}">`);
+        }
+        // A PNG says how wide and how tall it is in its first chunk.
+        const png = readFileSync(`dist/${card}`);
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)], locale).toEqual([1200, 630]);
+        expect(png.length, locale).toBeLessThan(150_000);
+      }
+    });
+
     // The gate once held a preview to the public set: release.ts handed its
     // own import.meta.env to showsDrafts, and Astro fills a file's bare
     // import.meta.env only with the private keys that file names, so

@@ -66,17 +66,28 @@ const [LONG, APART, BEHIND] = [4, 1.7, 3.4];
 /** They are drawn as they sit on a chair, so on the grass they go down by as much as one is high. */
 const SUNK = 0.3;
 
-/** How many rows there is room and slope for behind the barrier at each length of the road, on one side. */
-export function rowsAt(o: Pick<Banks, 't' | 'landAt' | 'free'>, side: 1 | -1, most: number): number[] {
+/** The boards on a barrier end this high over its foot, and the shoulders of whoever sits on the grass are this far over the ground. */
+const [BOARDS, SHOULDERS] = [1.88, 0.8];
+/** No further than this behind the barrier does anybody begin. */
+const FURTHEST = 12;
+
+/**
+ * How far behind the barrier the first row sits at each length of the road, on one side, and how many rows there are. A bank
+ * begins only where the slope or a thrown-up mound has carried its shoulders over the boards: nobody sits where the road
+ * cannot see them.
+ */
+export function rowsAt(o: Pick<Banks, 't' | 'landAt' | 'free'>, side: 1 | -1, most: number): { first: number; rows: number }[] {
   const { t } = o;
   const steep = t.def.street === 'riviera' ? 1.1 : 0.62;
+  const spot = (k: number, out: number): { p: V3; y: number } => {
+    const p = beside(t, k * LONG, side, out, 0);
+    return { p, y: o.landAt(p[0], p[2]) };
+  };
   return Array.from({ length: Math.floor(t.n / LONG) }, (_, k) => {
-    const at = Array.from({ length: most + 1 }, (_, r) => {
-      const p = beside(t, k * LONG, side, BEHIND + r * APART, 0);
-      return { p, y: o.landAt(p[0], p[2]) };
-    });
-    // Those in front would look at a wall.
-    if (at[0].y < at[0].p[1] - 0.6) return 0;
+    let first = BEHIND;
+    while (first <= FURTHEST && spot(k, first).y < spot(k, first).p[1] + BOARDS - SHOULDERS) first += 0.6;
+    if (first > FURTHEST) return { first, rows: 0 };
+    const at = Array.from({ length: most + 1 }, (_, r) => spot(k, first + r * APART));
     let rows = 0;
     while (rows < most) {
       const [a, b] = [at[rows], at[rows + 1]];
@@ -84,7 +95,7 @@ export function rowsAt(o: Pick<Banks, 't' | 'landAt' | 'free'>, side: 1 | -1, mo
       if (!o.free(a.p[0], a.p[2]) || rise > steep || rise < -0.02) break;
       rows++;
     }
-    return rows > 2 && at[rows - 1].y - at[0].y > 0.05 * (rows - 1) * APART ? rows : 0;
+    return { first, rows: rows > 2 && at[rows - 1].y - at[0].y > 0.05 * (rows - 1) * APART ? rows : 0 };
   });
 }
 
@@ -93,13 +104,13 @@ export function banks(o: Banks): number {
   const { t, lite } = o;
   const house = houseOf(t.def);
   const n = Math.floor(t.n / LONG);
-  const lengths: { side: 1 | -1; from: number; to: number; worth: number; rows: number[] }[] = [];
+  const lengths: { side: 1 | -1; from: number; to: number; worth: number; rows: ReturnType<typeof rowsAt> }[] = [];
   for (const side of [-1, 1] as const) {
     const rows = rowsAt(o, side, lite ? 5 : 8);
     for (let k = 0; k < n; k++) {
-      if (!rows[k]) continue;
+      if (!rows[k].rows) continue;
       let to = k;
-      while (to + 1 < n && rows[to + 1] && to - k < 24) to++;
+      while (to + 1 < n && rows[to + 1].rows && to - k < 24) to++;
       if (to - k >= 3) {
         // They come for the corners, and stand where a car goes wide.
         const mid = ((k + to) / 2) * LONG;
@@ -120,10 +131,10 @@ export function banks(o: Banks): number {
     for (let k = from; k < to; k++) {
       const [i, j] = [k * LONG, (k + 1) * LONG];
       const end = Math.min(k - from, to - 1 - k);
-      const count = Math.min(rows[k], rows[k + 1]);
+      const count = Math.min(rows[k].rows, rows[k + 1].rows);
       for (let r = 0; r < count; r++) {
-        const [a, b] = [i, j].map((e): V3 => {
-          const p = beside(t, e, side, BEHIND + r * APART + 0.5 * Math.sin(e * 0.7 + r * 2.1), 0);
+        const [a, b] = [i, j].map((e, q): V3 => {
+          const p = beside(t, e, side, rows[k + q].first + r * APART + 0.5 * Math.sin(e * 0.7 + r * 2.1), 0);
           return [p[0], o.landAt(p[0], p[2]) - SUNK, p[2]];
         });
         // Inside a tight bend the back rows would be folded over one another.
@@ -148,7 +159,7 @@ export function banks(o: Banks): number {
         }
       }
       // Camped behind the last row, two or three to a corner.
-      const p = beside(t, i, side, BEHIND + count * APART + 2.2, 0);
+      const p = beside(t, i, side, rows[k].first + count * APART + 2.2, 0);
       if (hash01(i, 41) < 0.4 && o.free(p[0], p[2])) tent(o.things.at(i), p[0], o.landAt(p[0], p[2]), p[2], i, lite);
     }
   }
@@ -223,19 +234,38 @@ export function mounds(t: Track, land: Pick<Land, 'coverAt' | 'terraces' | 'bloc
     return side !== pitSide(t) || at < L.open - 30 || at > L.shut + 30;
   };
   let left = most / DS;
-  for (const c of [...t.corners].sort((a, b) => a.radius - b.radius)) {
-    if (left < 18) break;
-    const side = -c.dir as 1 | -1;
+  /** The longest open run between two samples on one side, no longer than `long`, and long enough to be worth a digger. */
+  const run = (side: 1 | -1, a: number, b: number, long: number, fits: (i: number) => boolean): Mound | null => {
     let best: Mound | null = null;
-    for (let from = c.apex - 40, k = from; k <= c.apex + 90; k++) {
-      if (k === c.apex + 90 || k - from > left || !open(wrap(k, t.n), side)) {
+    for (let from = a, k = a; k <= b; k++) {
+      if (k === b || k - from > long || !fits(wrap(k, t.n)) || !open(wrap(k, t.n), side)) {
         if (k - from > Math.max(18, best ? best.to - best.from : 0)) best = { side, from, to: k };
         from = k + 1;
       }
     }
-    if (!best || out.some(m => m.side === side && Math.abs(m.from - best!.from) < 140)) continue;
+    return best;
+  };
+  const taken = (m: Mound): boolean => out.some(q => q.side === m.side && Math.abs(q.from - m.from) < 140);
+  for (const c of [...t.corners].sort((a, b) => a.radius - b.radius)) {
+    if (left < 18) break;
+    const best = run(-c.dir as 1 | -1, c.apex - 40, c.apex + 90, left, () => true);
+    if (!best || taken(best)) continue;
     out.push(best);
     left -= best.to - best.from;
+  }
+  // Then the straights, the longest first, on whichever side of each there is most room.
+  const straight = (i: number): boolean => Math.abs(t.k[i]) < 0.004;
+  let along = (houseOf(t.def).along ?? 0) / DS;
+  const runs: Mound[] = [];
+  for (let from = 0; from < t.n / 2; from += 150) for (const side of [-1, 1] as const) {
+    const m = run(side, from, from + 150, 150, straight);
+    if (m && m.to - m.from > 60) runs.push(m);
+  }
+  for (const m of runs.sort((a, b) => b.to - b.from - (a.to - a.from))) {
+    if (along < 60) break;
+    if (taken(m) || out.some(q => Math.abs(q.from - m.from) < 80)) continue;
+    out.push(m);
+    along -= m.to - m.from;
   }
   return out;
 }

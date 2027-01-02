@@ -317,19 +317,18 @@ const page = {
     };
     const kinds: Record<string, () => THREE.PerspectiveCamera | void> = {
       chase: () => (at(anywhere(), aside()), follow('chase')),
-      low: () => (at(anywhere(), aside()), follow(rng() < 0.5 ? 'low' : 'pod')),
       seat: () => (at(anywhere(), aside()), follow('cockpit')),
-      behind: () => (at(anywhere(), aside()), follow(VIEWS[Math.floor(rng() * 4)], 844 / 390, true)),
-      across: () => (at(anywhere(), aside(), (rng() < 0.5 ? -1 : 1) * (1.1 + rng())), follow(VIEWS[Math.floor(rng() * 4)])),
+      behind: () => (at(anywhere(), aside()), follow(VIEWS[Math.floor(rng() * VIEWS.length)], 844 / 390, true)),
+      across: () => (at(anywhere(), aside(), (rng() < 0.5 ? -1 : 1) * (1.1 + rng())), follow(VIEWS[Math.floor(rng() * VIEWS.length)])),
       backwards: () => (at(anywhere(), aside(), Math.PI + rng() * 0.4 - 0.2), follow('chase')),
       edge: () => {
         const u = anywhere();
         const i = Math.floor(u / DS) % t.n;
         const side = rng() < 0.5 ? -1 : 1;
         at(u, side * (t.half + rng() * ((side < 0 ? t.wallL : t.wallR)[i] - t.half - 1)), rng() * 6.283);
-        follow(VIEWS[Math.floor(rng() * 4)]);
+        follow(VIEWS[Math.floor(rng() * VIEWS.length)]);
       },
-      lane: () => (inLane(), follow(VIEWS[Math.floor(rng() * 4)])),
+      lane: () => (inLane(), follow(VIEWS[Math.floor(rng() * VIEWS.length)])),
       box: () => boxed(false),
       boxTall: () => boxed(true),
       upright: () => (at(anywhere(), aside()), follow('chase', 390 / 844)),
@@ -362,7 +361,7 @@ const page = {
       },
       mirror: () => {
         at(anywhere(), aside(), rng() < 0.75 ? 0 : rng() * 6.283);
-        follow(VIEWS[Math.floor(rng() * 4)]);
+        follow(VIEWS[Math.floor(rng() * VIEWS.length)]);
         aimed(back, me, t.grade[me.place.i], 0);
       }
     };

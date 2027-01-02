@@ -54,8 +54,8 @@ function best(places: number[]): Career {
 }
 
 const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
-  title: T => screens.title(T, career(true, 2).c, 'rookie', { won: 12, medals: 11 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
-  first: T => screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }, '/en/fun'),
+  title: T => screens.title(T, career(true, 2).c, 'rookie', { won: 12, medals: 11 }, { season: go, fresh: go, single: go, trial: go, options: go, how: go }, '/en/fun'),
+  first: T => screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, options: go, how: go }, '/en/fun'),
   name: T => hub(T, career(false, 2).c),
   duel: T => hub(T, career(true, 2).c),
   best: T => hub(T, best([1, 2, 1, 4])),
@@ -120,10 +120,10 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   lost: T => screens.lost(T, go, go), unfetched: T => screens.unfetched(T, go, '/en/fun'),
   ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
 };
-const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, who: go, back: go });
+const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, options: go, back: go });
 const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => screens.circuits(T, race ? T.single : T.trial, {
   best: Object.fromEntries(SEASON.map(id => [id, 83.2])), stops: { magnycours: 4.02 }, finish: { magnycours: 1, monza: 3, spa: 8 }, places: { magnycours: { rookie: 1, pro: 2 }, monza: { rookie: 3, pro: 9 }, spa: { pro: 8 } }, won: {}, wet: () => true, times: null,
-  ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go, who: go }, car: { team: 'rossa', go } } : {})
+  ...(race ? { race: { set: { ...DEFAULTS }, options: go, drill: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 
 /** The two with the most letters to their names. */
@@ -151,7 +151,7 @@ Object.assign(window, {
     corner?.append(tools);
     // And the music where a screen leaves room for it, with the longest name there is.
     const tune = Object.values(TUNES).flat().reduce((a, b) => (b.title.length > a.title.length ? b : a));
-    el.querySelector('.gp-music')?.append(createJukebox(STRINGS[lang], { music: { now: () => tune, skip: go }, on: () => true, flip: go }).el);
+    el.querySelector('.gp-music')?.append(createJukebox(STRINGS[lang], { music: { now: () => tune, skip: go }, on: () => true }).el);
     document.getElementById('page')!.replaceChildren(el);
   }
 });

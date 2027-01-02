@@ -9,7 +9,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
     const nothing = (): void => {};
     return {
-      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
@@ -114,12 +114,12 @@ describe('the races with stops in them', () => {
 
   it('are single races as well for somebody new, who is told so before going out, once, and where to practise', async () => {
     const el = await brief(null);
-    expect(el.textContent).toContain('lap 1 or 2');
+    expect(el.textContent).toContain('tyres wear');
     expect(el.textContent).toContain(T.newStops);
-    expect(root().textContent).toContain(T.drillFirst);
-    press(T.drillFirst);
+    expect(root().textContent).toContain(T.drill);
+    press(T.drill);
     await vi.advanceTimersByTimeAsync(200);
-    expect(root().textContent).toContain(T.drillShort);
+    expect(root().textContent).toContain(T.drill);
     await vi.advanceTimersByTimeAsync(1500);
     window.dispatchEvent(new Event('blur'));
     press(T.quit);
@@ -134,14 +134,25 @@ describe('the races with stops in them', () => {
 
   it('are not single races where they have been without them, and nothing is said of stops there until they are asked for', async () => {
     const el = await brief({ toll: 'none', seasonToll: 'tyres', knowsStops: false });
-    expect(el.textContent).not.toContain(T.pitPlan);
+    const line = (): string => root().querySelector('.gp-setup')!.textContent!;
+    expect(line()).toContain('no wear');
     expect(el.textContent).not.toContain(T.newStops);
-    press(T.tyreWear);
-    expect(el.textContent).toContain('lap 1 or 2');
-    expect(el.textContent).toContain(T.newStops);
-    press(T.tyreWear);
-    press(T.tyreWear);
-    expect(el.textContent).not.toContain(T.pitPlan);
+    // By way of the options and back.
+    const choose = async (label: string): Promise<void> => {
+      root().querySelector<HTMLElement>('.gp-setup')!.focus();
+      root().querySelector<HTMLElement>('.gp-setup')!.click();
+      const row = [...root().querySelectorAll('.gp-set')].find(r => r.textContent!.startsWith(T.tyreWear))!;
+      [...row.querySelectorAll('button')].find(b => b.textContent === label)!.click();
+      root().querySelector<HTMLElement>('.gp-row .back')!.click();
+      await vi.advanceTimersByTimeAsync(200);
+      // The keyboard is where it was.
+      expect(document.activeElement).toBe(root().querySelector('.gp-setup'));
+    };
+    await choose(T.on);
+    expect(line()).toContain('tyres wear');
+    expect(root().querySelector('.gp-brief')!.textContent).toContain(T.newStops);
+    await choose(T.off);
+    expect(line()).toContain('no wear');
     await away();
     expect(last).toMatchObject({ mode: 'race', wear: false });
   }, 20000);

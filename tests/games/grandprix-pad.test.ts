@@ -20,7 +20,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       },
       load: async () => {
         s.world = { lights: nothing };
-        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) };
+        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) };
       },
       recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, leave: nothing, cut: nothing, film: nothing, dispose: nothing,
       studio: () => studio

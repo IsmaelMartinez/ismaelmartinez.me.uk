@@ -56,7 +56,7 @@ const sees = (camera: THREE.PerspectiveCamera, o: Racer): boolean => {
 };
 
 describe('the picture as the player joins the road', () => {
-  it.each(['chase', 'low'] as View[])('makes a little room for whoever is beside them, without a jolt, a wall or an end, in the %s view', view => {
+  it.each(['chase'] as View[])('makes a little room for whoever is beside them, without a jolt, a wall or an end, in the %s view', view => {
     for (const id of ALL) for (const back of [0, view === 'chase' ? 6 : 5, 11]) {
       const seen = { with: 0, without: 0 };
       const s = session(id);
@@ -106,7 +106,7 @@ describe('the picture as the player joins the road', () => {
   });
 
   it('stays where it is for the eyes of the driver, on a phone held upright and with a look back', () => {
-    for (const [view, aspect, behind] of [['cockpit', 1.78, false], ['pod', 1.78, false], ['chase', 0.5, false], ['chase', 1.78, true]] as [View, number, boolean][]) {
+    for (const [view, aspect, behind] of [['cockpit', 1.78, false], ['chase', 0.5, false], ['chase', 1.78, true]] as [View, number, boolean][]) {
       const s = session('montmelo');
       const [a, b] = [createRig(), createRig()];
       for (const r of [a, b]) {

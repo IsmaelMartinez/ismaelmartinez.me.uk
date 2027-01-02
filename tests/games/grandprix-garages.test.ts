@@ -226,6 +226,9 @@ describe('those in the garages', () => {
     expect(behind.every(m => m.team === 'albion')).toBe(true);
     // Still out of its way as it pulls off, and back once it has gone.
     expect(gone(5)).toEqual(behind);
+    gone(60);
+    // Three metres short of its marks is in its box all the same.
+    expect(gone(-3)).toEqual(behind);
     expect(gone(60)).toEqual([]);
     // And nobody makes room for one that only stands in the lane outside.
     expect(gone(0, BOX - 4)).toEqual([]);

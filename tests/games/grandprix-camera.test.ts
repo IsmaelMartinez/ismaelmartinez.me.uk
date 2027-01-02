@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { attend, createRig, OPENING, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
-import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
+import { cornerOf, CREW, HUBS, isOut, isPushing, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, type Stop, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
@@ -698,13 +698,14 @@ describe('the pictures of a stop', () => {
         const e = workClock(p);
         const way = shoved(off, late, 0, 99) - shoved(off, late, 0, since);
         const pushing = Math.abs(way) > 0.05;
-        const q = scene({ e, T: total - late, plan: planOf(me.health), dx: off, dz: 0, togo: 0, go: 0, held: false, now: e, late, push: way });
+        const o: Stop = { e, T: total - late, plan: planOf(me.health), dx: off, dz: 0, togo: 0, go: 0, held: false, now: e, late, push: way };
+        const q = scene(o);
         walk(men, q.asks, DT);
         rig.box(me, since / total, 1, s.track, DT);
         if (takeOf(p, false, planOf(me.health)) !== 'push' || !pushing || since < 1.1) continue;
         rig.camera.updateMatrixWorld();
         rig.camera.updateProjectionMatrix();
-        const mine = heads({ ...q, asks: men } as unknown as Scene).filter((_, i) => [1, 4, 7, 10, ...(off < 0 ? [19, 21] : [18, 20])].includes(i));
+        const mine = heads({ ...q, asks: men } as unknown as Scene).filter((_, i) => isPushing(o, i) && isOut(i, o.plan, o, false, false));
         const there = mine.map(h => new THREE.Vector3(me.x + Math.cos(me.a) * h[0] - Math.sin(me.a) * h[2], me.y + h[1], me.z + Math.sin(me.a) * h[0] + Math.cos(me.a) * h[2]).project(rig.camera)).filter(v => Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1).length;
         slowest = Math.min(slowest, there);
         shown++;

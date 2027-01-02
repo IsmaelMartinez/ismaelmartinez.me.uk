@@ -349,7 +349,7 @@ describe('what is read while driving', () => {
       const said = (): string => hud.el.querySelector('.gp-say')!.textContent!;
       expect(said()).toContain(mate.entry.driver.name.split(' ').at(-1)!);
       // For how much longer, too.
-      expect(gauge.querySelector('b')!.textContent).toBe('3.0 s');
+      expect(gauge.querySelector('b')!.textContent).toBe(`3${STRINGS[lang].point}0 s`);
       expect(said()).not.toContain(STRINGS[lang].rollOn);
       expect(marks.hidden).toBe(true);
       // They have gone, and now it is the player who has to move.

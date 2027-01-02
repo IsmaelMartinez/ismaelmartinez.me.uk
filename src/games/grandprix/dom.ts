@@ -31,6 +31,8 @@ export function lapTime(t: number): string {
   const ms = Math.round(t * 1000);
   return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
 }
+/** A figure inside words or facts, with the mark its language puts before the decimals. Lap times and the tower are a timing screen's, and keep their point. */
+export const num = (T: { point: string }, v: number, places: number): string => v.toFixed(places).replace('.', T.point);
 export const delta = (t: number): string => `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(3)}`;
 
 /** A duel at a glance: how far each side has pulled the rope. Positive is the player's. */

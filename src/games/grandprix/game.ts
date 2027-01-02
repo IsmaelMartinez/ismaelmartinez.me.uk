@@ -27,7 +27,7 @@ import type { Joy } from './glad';
 import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, qualifiers, recordRound, lifetime, qualifiedGrid, rivalChoices, seasonOver, singleGrid, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
 import { gapsOf } from './gaps';
-import { composeInput, createPads, glances, KEYS, PAD, padName, type Pad, type Touch } from './input';
+import { composeInput, createPads, glances, keyName, KEYS, MENU, PAD, padName, readKeys, type Pad, type Touch } from './input';
 import { pitRadio, pitWindow, stopPays } from './stops';
 import { createContest, forecast } from './forecast';
 import type { Assets } from './gl/assets';
@@ -43,7 +43,7 @@ import { createFeastSound, type FeastSound } from './feastsound';
 import { createRaceSound, SHOWN, tuneOf } from './sound';
 import { createSoundtrack } from './soundtrack';
 import { createJukebox } from './jukebox';
-import { fill, h, lapTime, svg } from './dom';
+import { fill, h, lapTime, num, svg } from './dom';
 import * as screens from './screens';
 import { createPhoto, type Photo } from './photo';
 import { createShowroom, type Parlour } from './showroom';
@@ -381,7 +381,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     root.classList.toggle('gp-pad', what === 'pad');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
-    hud.keys({ keys: T.space, pad: padName('boost'), touch: '' }[what], { keys: 'T', pad: padName('pit'), touch: '' }[what], gasKey());
+    hud.keys({ keys: T.space, pad: padName('boost'), touch: '' }[what], { keys: keyName('KeyT'), pad: padName('pit'), touch: '' }[what], gasKey());
     if (other) fit();
   }
   let doubted = -9;
@@ -389,7 +389,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   let asks = 0;
   const ASKS = 2.2;
   const gasKey = (): string => (hands === 'keys' ? '\u2191' : hands === 'pad' ? padName('gas') : T.btnGas);
-  const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : 'T') : hands === 'pad' ? padName(a) : a === 'boost' ? T.btnBoost : T.btnPit);
+  const keyFor = (a: 'boost' | 'pit'): string => (hands === 'keys' ? (a === 'boost' ? T.space : keyName('KeyT')) : hands === 'pad' ? padName(a) : a === 'boost' ? T.btnBoost : T.btnPit);
   function box(): void {
     if (!run?.s.pits || run.s.phase !== 'live' || run.kind === 'drill') return;
     if (pointless(run.s) && clock - doubted > SURE) {
@@ -544,18 +544,18 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       const way = down(12) ? 'ArrowUp' : down(13) ? 'ArrowDown' : down(14) ? 'ArrowLeft' : down(15) ? 'ArrowRight' : push !== pushed && !photo ? push : '';
       if (push || Math.hypot(x, y) < 0.4) pushed = push;
       if (way) holding('pad');
-      if (down(4) || down(5)) {
-        parlour?.step(down(4) ? -1 : 1);
-        photo?.zoom(down(4) ? -1 : 1);
+      if (down(MENU.before) || down(MENU.after)) {
+        parlour?.step(down(MENU.before) ? -1 : 1);
+        photo?.zoom(down(MENU.before) ? -1 : 1);
       }
       if (scene) {
         if (now.some((_, k) => down(k))) onward();
       } else if (way) moveFocus(way);
-      else if (down(0)) {
+      else if (down(MENU.pick)) {
         const at = document.activeElement as HTMLElement | null;
         if (at && holder.contains(at)) at.click();
         else moveFocus('');
-      } else if (down(1)) goBack(true);
+      } else if (down(MENU.back)) goBack(true);
     } else {
       if (now.some(v => v > 0.5) || Math.abs(g.axes[0] ?? 0) > 0.4) holding('pad');
       if (hit('pit')) box();
@@ -575,7 +575,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     // A moment's grace, since sound that is coming takes one.
     dumb = silent ? dumb + dt : 0;
     if (!title?.classList.contains('gp-title')) return;
-    const text = strange ? T.padStrange : dumb > 0.5 ? T.padSound : '';
+    const text = strange ? T.padStrange : dumb > 0.5 ? (handheld() ? T.padSoundTap : T.padSound) : '';
     const line = title.querySelector('.gp-padline');
     if (!text) line?.remove();
     else if (!line) title.querySelector('.gp-logo')!.parentElement!.append(h('p', { class: 'gp-note gp-padline', role: 'status' }, text));
@@ -618,6 +618,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   const jukebox = createJukebox(T, { music, on: () => !audio.isMusicMuted(), flip: () => tools.querySelector<HTMLElement>('#music-btn')!.click() });
   tools.remove();
   holding(hands);
+  void readKeys().then(() => holding(hands));
   async function full(): Promise<void> {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1200,7 +1201,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const them = s.cars.findIndex(c => c.entry.driver.id === run!.rival);
     const ahead = them >= 0 && s.cars[them].dist > me.dist;
     const gap = them < 0 ? CLOSE : ahead ? timeGap(s, them, s.player) : timeGap(s, s.player, them);
-    hud.tell('news', `${T.lastLap}${gap < CLOSE ? ` \u00b7 ${fill(ahead ? T.finalAhead : T.finalBehind, { name: surname(s.cars[them].entry), gap: gap.toFixed(1) })}` : ''}`, { tone: 'good' });
+    hud.tell('news', `${T.lastLap}${gap < CLOSE ? ` \u00b7 ${fill(ahead ? T.finalAhead : T.finalBehind, { name: surname(s.cars[them].entry), gap: num(T, gap, 1) })}` : ''}`, { tone: 'good' });
   }
 
   // ---- the pits ----
@@ -1233,7 +1234,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const best = clean && well ? offerStop(run!.id, time) : null;
     const field = clean && well && theirs >= 0 && time < Math.round(s.cars[theirs].quickest * 100) / 100;
     if (!well && !takenOn(p) && !settings.tapped) run!.tapNews = true;
-    hud.note(`${time.toFixed(2)} s`, best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '', 3);
+    hud.note(`${num(T, time, 2)} s`, best || p.gain ? 'good' : p.late > 0.05 ? 'bad' : '', 3);
     if (best || field) {
       sound.cheer(0.8, AFTER_GO);
       sound.chime(true, AFTER_GO);
@@ -1254,7 +1255,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       const times = raceTimes(r.id, wet, v.helped, s.cars[s.player].entry.team);
       if (!r.visit || v.time < r.visit.visit.time) r.visit = { visit: v, medal: medalFor(times, v.time) };
     }
-    if (r.kind !== 'drill') hud.tell('news', `${T.visit} ${v.time.toFixed(2)} s${better ? ` \u00b7 ${T.best}` : ''}`, { tone: better ? 'good' : '' });
+    if (r.kind !== 'drill') hud.tell('news', `${T.visit} ${num(T, v.time, 2)} s${better ? ` \u00b7 ${T.best}` : ''}`, { tone: better ? 'good' : '' });
     if (better) {
       sound.chime(true);
       sound.cheer(0.8);
@@ -1514,11 +1515,11 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const crews = s.cars.filter(c => c.quickest).sort((a, b) => a.quickest - b.quickest);
     const rank = crews.findIndex(c => c.entry.player) + 1;
     // A place among the crews is told where it is something to be told.
-    const stops: [string, string][] = own ? [[T.yourStop, `${own.toFixed(2)} s${crews.length > 1 && rank <= crews.length / 2 ? ` \u00b7 P${rank}` : ''}`]] : [];
-    if (r.visit) stops.push([T.visit, `${r.visit.visit.time.toFixed(2)} s${r.visit.medal ? ` \u00b7 ${{ gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze }[r.visit.medal]}` : ''}`]);
+    const stops: [string, string][] = own ? [[T.yourStop, `${num(T, own, 2)} s${crews.length > 1 && rank <= crews.length / 2 ? ` \u00b7 P${rank}` : ''}`]] : [];
+    if (r.visit) stops.push([T.visit, `${num(T, r.visit.visit.time, 2)} s${r.visit.medal ? ` \u00b7 ${{ gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze }[r.visit.medal]}` : ''}`]);
     // What they were worth in the duel, whichever way it went.
     const worth = contest.won();
-    if (worth) stops.push([T.stopDuel, fill(T.stopGain, { s: `${worth.by < 0 ? '\u2212' : '+'}${Math.abs(worth.by).toFixed(1)}`, name: surname(s.cars[s.foe].entry) })]);
+    if (worth) stops.push([T.stopDuel, fill(T.stopGain, { s: `${worth.by < 0 ? '\u2212' : '+'}${num(T, Math.abs(worth.by), 1)}`, name: surname(s.cars[s.foe].entry) })]);
     if (r.stopped) stops.push([T.gridPlaces, `${r.stopped > 0 ? '+' : '\u2212'}${Math.abs(r.stopped)}`]);
     // And what was kept back while driving, or never got its turn.
     const worn = !s.wear || settings.knowsWear ? '' : settings.stops ? T.wornTip : settings.starts <= TAUGHT ? T.wornNote : '';

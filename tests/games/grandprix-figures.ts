@@ -1,7 +1,7 @@
 /** The people of Super Paddock as they are drawn, without a page: their bodies and their recorded movement out of the files that ship, and where each of their bones has got to. */
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import { createTroupe, handOf, loadShapes, loadTakes, WIDE, type Figure, type P3, type Pose, type Take } from '../../src/games/grandprix/gl/figure';
 import type { Look } from '../../src/games/grandprix/gl/looks';
 
@@ -38,4 +38,15 @@ export function drawn(figure: Figure, looks: Look[]) {
     /** The middle of a palm. */
     palm: (i: number, side: 'L' | 'R'): THREE.Vector3 => at(i, `hand.${side}`, side === 'L' ? middle : middle.clone().setX(-middle.x))
   };
+}
+
+/** The camera is asked before the people are moved, so it has to be told how soon: what it then shows is what it would show after. */
+export function asked(scene: { update(dt: number, eye: THREE.Vector3): void; view(camera: THREE.PerspectiveCamera, calm?: boolean, soon?: number): boolean }, lasts: number): void {
+  const [before, after] = [0, 1].map(() => new THREE.PerspectiveCamera(40, 16 / 9));
+  for (let t = 0; t < lasts; t += 1 / 60) {
+    scene.view(before, false, 1 / 60);
+    scene.update(1 / 60, new THREE.Vector3(0, 3, 30));
+    scene.view(after);
+    expect(before.position.distanceTo(after.position), t.toFixed(2)).toBeLessThan(1e-6);
+  }
 }

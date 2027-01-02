@@ -13,7 +13,7 @@ import { AT, facesOf } from '../../src/games/grandprix/motion';
 import type { Racer } from '../../src/games/grandprix/race';
 import { DRIVERS, TEAM_IDS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { drawn, readFigure, wearing } from './grandprix-figures';
+import { asked, drawn, readFigure, wearing } from './grandprix-figures';
 
 const DT = 1 / 60;
 let figure: Figure;
@@ -364,6 +364,11 @@ describe('through the cameras', () => {
     podium.dispose();
     expect(moved[0]).toBeGreaterThan(1);
     expect(moved[1]).toBeLessThan(1e-6);
+  });
+  it('takes the picture of the moment that is about to be drawn, so that no cut comes a frame late', () => {
+    const podium = parked(1);
+    asked(podium, 20);
+    podium.dispose();
   });
   it.each([390 / 844, 390 / 660])('has the player\'s car whole in the first picture on an upright phone, %f', aspect => {
     const podium = parked(1);

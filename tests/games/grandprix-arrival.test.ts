@@ -10,7 +10,7 @@ import { createSession } from '../../src/games/grandprix/race';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { DRIVERS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { drawn, readFigure, wearing } from './grandprix-figures';
+import { asked, drawn, readFigure, wearing } from './grandprix-figures';
 
 const DT = 1 / 60;
 let figure: Figure;
@@ -139,6 +139,9 @@ describe('its pictures and its sounds', () => {
   it('stand still for whoever is calm, in the scene as it is drawn', () => {
     const track = buildTrack('montmelo');
     const s = createSession(track, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 1 });
+    const again = createHome(track, figure, s.cars, s.player, [s.player, 1, 2], 7, null);
+    asked(again, 5);
+    again.dispose();
     const home = createHome(track, figure, s.cars, s.player, [s.player, 1, 2], 7, null);
     const cameras = [false, true].map(() => new THREE.PerspectiveCamera(40, 16 / 9));
     const moved = [0, 0];

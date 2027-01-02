@@ -26,6 +26,17 @@ export function acrossOf(wide: number, tall: number): number {
   return across > W - 4 ? W : Math.max(LEAST, across);
 }
 
+/**
+ * The same, asked of the page. With the phone on its side the frame is as tall as
+ * the canvas in it, and the canvas may still be zoomed as it was for the phone
+ * upright, so it is put back as the stylesheet has it before anything is read.
+ * Whoever asks has to zoom it again.
+ */
+export function roomIn(frame: { clientWidth: number; clientHeight: number }, picture: { style: { width: string; height: string } }): number {
+  picture.style.width = picture.style.height = '';
+  return acrossOf(frame.clientWidth, frame.clientHeight);
+}
+
 /** What is going on, as far as the frame needs to know. */
 export interface Sight {
   story: Story;

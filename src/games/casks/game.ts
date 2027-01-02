@@ -37,7 +37,7 @@ import { spoken } from './lines/spoken';
 import { leftIn, self, served, sitDown } from './me';
 import { picked, stillWaits, toSay, waitsFor, type Order, type Waits } from './order';
 import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, questionOf, whereabouts, words } from './question';
-import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
+import { between, cropFor, roomIn, shotOf, type Shot } from './view';
 import { landed } from './ways';
 import { sentence } from './words';
 import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
@@ -526,7 +526,9 @@ export function initCasksGame(): void {
 
   /** How much of the picture there is room for, which goes by the shape of the frame and by nothing that is in it. */
   function measure(): void {
-    room = acrossOf(stage.clientWidth, stage.clientHeight);
+    room = roomIn(stage, canvas);
+    // The zoom has been taken off to measure, so it is put on again even if it comes out the same. Nothing is painted in between.
+    laid = '';
     stage.classList.toggle('is-tall', room < W);
     cut = true;
     frame(0);

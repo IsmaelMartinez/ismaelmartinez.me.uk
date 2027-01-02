@@ -34,7 +34,7 @@ import { besides, boxAt, comingBy, fromLine, laneOf, laneOffset, pitSide } from 
 import { silence, uproarOf, type Uproar } from './mood';
 import type { Cue, Story } from '../ceremony';
 import { createGlad, type Glad } from '../glad';
-import type { Arrival } from '../arrival';
+import { teamCheers, type Arrival } from '../arrival';
 import type { Look } from '../showcase';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
@@ -363,7 +363,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   };
   /** What both scenes after the flag need to be built. */
   const homeFor = (field: Racer[], who: number, top: number[], seed: number): [as: string, work: () => InParts<Home>] =>
-    [[who, ...top, seed].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who))];
+    [[who, ...top, seed, rig.camera.aspect < 0.75].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who), rig.camera.aspect < 0.75)];
   const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): [as: string, work: () => InParts<Podium>] =>
     [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmetOf(who))];
   const rehearsal = createRehearsal((group, wanted) => {
@@ -728,9 +728,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      // The whole team is on its feet for whoever comes home on the podium.
+      // The whole team is on its feet as whoever comes home on the podium goes by, and quiet once he is being filmed.
       const figure = assets!.figure;
-      figure.home = me.finished && me.position <= 3 && !(steps && !('plan' in steps)) ? figure.home ?? { how: 1, at: time } : null;
+      figure.home = teamCheers(Boolean(me.finished), me.position, Boolean(steps)) ? figure.home ?? { how: 1, at: time } : null;
       figure.went = wentOf(me.pit, time) ?? figure.home;
       const mine = fromLine(track!, me.place.s);
       const leaving = me.pit?.phase === 'out' && mine > laneOf(track!).out;

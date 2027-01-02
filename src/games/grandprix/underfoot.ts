@@ -118,6 +118,7 @@ function section(t: Track, j: number, d: number): number {
   const high = (c: number): number => {
     const x = from + wide * VERGE[c];
     if (!c) return t.y[j] - side * x * t.bank[j] - 0.02;
+    if (c === VERGE.length - 1) return foot;
     return edge + (foot - edge) * clamp((x - t.half) / Math.max(0.5, wall - t.half), 0, 1) - 0.015;
   };
   const low = high(c - 1);

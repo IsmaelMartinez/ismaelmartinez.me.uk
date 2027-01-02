@@ -14,7 +14,7 @@ import { lineDriver } from '../../../tests/games/grandprix-policies';
 
 type Three = [number, number, number];
 interface Cam { from: Three; to: Three; fov?: number }
-interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; finer?: number; dried?: number | number[] }
+interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; across?: number; finer?: number; dried?: number | number[] }
 interface Moment { in?: number; stop?: number; left?: number; out?: number; cam?: Cam | null }
 interface Stretch { from: number; dried: number; k: number }
 interface Cell { label: string; picture: string }
@@ -170,7 +170,7 @@ function roll(): void {
   s.time += DT;
   s.cars.forEach((c, k) => {
     const at = ((run + (k === s.player ? 0 : t.length * 0.5 + k * 30)) % t.length + t.length) % t.length;
-    putOnTrack(t, c, at, t.line[Math.floor(at / DS) % t.n]);
+    putOnTrack(t, c, at, spec.across ?? t.line[Math.floor(at / DS) % t.n]);
     c.vx = v;
     c.gear = 5;
   });

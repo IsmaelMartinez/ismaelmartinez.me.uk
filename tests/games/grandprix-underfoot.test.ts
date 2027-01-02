@@ -1,7 +1,7 @@
 /** The wheels stand on what is drawn under them, and are seen to turn the way they go at any speed. */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { lies, seated, stand } from '../../src/games/grandprix/gl/cars';
+import { aboard, lies, seated, stand } from '../../src/games/grandprix/gl/cars';
 import { FRONT, REAR, ROLL, rolled, SMEAR } from '../../src/games/grandprix/gl/wheels';
 import { MIDDLE, pitSide, pitWall } from '../../src/games/grandprix/pits';
 import { buildTrack, DS, groundY, sampleAt, type Track } from '../../src/games/grandprix/track';
@@ -91,6 +91,33 @@ describe('a wheel', () => {
     stand(t, i, root, ride, 1);
     expect(Math.abs(t.bank[i])).toBeGreaterThan(0.02);
     expect(ride[2]).toBeCloseTo(Math.atan(t.bank[i]), 2);
+  });
+
+  it('takes whoever sits in the car along, so that no kerb lifts the dash into the picture', () => {
+    const t = spa;
+    const k = kerbsOf(t)[1].find(k => k.b - k.a > 12 && k.cast[2][1] > 0.07)!;
+    const i = Math.floor((k.a + k.b) / 2) % t.n;
+    const at = placeAt(t, i * DS, t.half - 0.6);
+    for (const calm of [false, true]) {
+      const root = new THREE.Object3D();
+      root.position.set(at.x, groundY(t, i * DS, t.half - 0.6), at.z);
+      lies(root.quaternion, t, { a: Math.atan2(t.tz[i], t.tx[i]) + 0.1, place: { i, s: i * DS, d: t.half - 0.6 } } as Parameters<typeof lies>[2]);
+      root.updateMatrixWorld();
+      const camera = new THREE.Object3D();
+      camera.position.copy(root.localToWorld(new THREE.Vector3(-0.13, 0.8, 0)));
+      camera.quaternion.copy(root.quaternion);
+      const level = camera.quaternion.clone();
+      const ride = new Float32Array(3);
+      stand(t, i, root, ride, 1);
+      expect(Math.abs(ride[0]) + Math.abs(ride[2])).toBeGreaterThan(0.03);
+      root.position.y += ride[0];
+      root.rotateZ(ride[1]);
+      root.rotateX(ride[2]);
+      root.updateMatrixWorld();
+      aboard(root, ride, camera, calm);
+      expect(root.worldToLocal(camera.position.clone()).distanceTo(new THREE.Vector3(-0.13, 0.8, 0))).toBeLessThan(1e-5);
+      expect(camera.quaternion.angleTo(calm ? level : root.quaternion)).toBeLessThan(1e-3);
+    }
   });
 
   it('is held up by whatever is highest anywhere under its width', () => {

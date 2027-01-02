@@ -146,6 +146,21 @@ export function stand(t: Track, from: number, root: THREE.Object3D, ride: Float3
   ride[2] += (-right / (FRONT.z + REAR.z) - ride[2]) * ease;
 }
 
+const leant = new THREE.Quaternion();
+const axis = new THREE.Euler();
+const lent = new THREE.Vector3();
+/**
+ * Takes an eye that is fixed to the car along with what `stand` has done to it, or a kerb lifts the dash into the picture.
+ * `calm` leaves the horizon level.
+ */
+export function aboard(root: THREE.Object3D, ride: Float32Array, camera: THREE.Object3D, calm: boolean): void {
+  const at = root.position;
+  // What was done to the car in its own terms, in the world's: that is from how it lay before to how it lies now.
+  leant.setFromEuler(axis.set(ride[2], 0, ride[1], 'ZXY')).invert().premultiply(root.quaternion).invert().premultiply(root.quaternion);
+  camera.position.copy(lent.copy(camera.position).sub(at).setY(camera.position.y + ride[0] - at.y).applyQuaternion(leant).add(at));
+  if (!calm) camera.quaternion.premultiply(leant);
+}
+
 /**
  * Where wheel `hub` of a car has to sit, in the car's own height, to stand on what is under it, and no further from `rest`
  * than a wheel can travel: beyond that the footing is a drop at the road's edge, or a car put where its place knows nothing of.

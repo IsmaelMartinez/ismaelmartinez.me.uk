@@ -235,6 +235,8 @@ export interface Rig {
   view: View;
   /** How far the jacks have the car off the ground, for whoever is sitting in it. */
   lift: number;
+  /** The picture just taken is from the car itself, and goes where that goes: for `stage.frame`, which takes it back. */
+  aboard: boolean;
   kick(force: number): void;
   /** Less motion has been asked for: set before the frame, and may change at any of them. */
   calm: boolean;
@@ -376,6 +378,7 @@ export function createRig(): Rig {
       shown = n;
     },
     lift: 0,
+    aboard: false,
     get calm() {
       return calm;
     },
@@ -528,6 +531,7 @@ export function createRig(): Rig {
       if (!calm && rig.view === 'cockpit' && !behind && p?.phase === 'stop') camera.rotateY(-GLANCE * pitSide(t) * glanceOf(workClock(p), p.total - p.late, planOf(c.health, pitSide(t) < 0)));
       // Held upright a phone sees so little to the sides that the car would run under the pedals.
       lens((to(zoom, OPEN.fov) - 6 * leans * o) * (m.lag && camera.aspect < 0.75 ? 1.28 - 0.09 * wide : 1), m.lag ? 0.5 : 0.1);
+      rig.aboard = !m.lag;
     },
     tv(t, c, dt) {
       // Whoever has just come over the line is ridden with for a moment first, so that the first picture after the flag is of them.

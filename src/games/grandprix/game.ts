@@ -2168,7 +2168,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (parlour) return parlour.frame(dt, pad?.axes);
     if (held) return;
     if (photo) return photo.frame(dt, pad?.axes ?? []);
-    if (!run || !stage?.world || paused || (run.over && run.shown)) return still();
+    if (!run || !stage?.world || paused || (run.over && run.shown)) return redraw();
     clock += dt;
     if (scene) {
       scene.time += dt;
@@ -2320,7 +2320,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
    * A race that is held has no frames of its own, so after a turn of the screen or a drag of the window the old picture was
    * stretched into the new shape behind the menu. It is drawn once more as it stands: nothing moves, only the camera is framed anew.
    */
-  function still(): void {
+  function redraw(): void {
     if (!run || !stage?.world || !stage.stale || stage.busy || stage.lost || (site && !site.up)) return;
     const { s } = run;
     const me = s.cars[s.player];

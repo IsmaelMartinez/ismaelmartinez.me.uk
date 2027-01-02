@@ -713,8 +713,6 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   if (alone) cup.turn = 0;
   if (theirs) {
     cup.at = mix(handedUp(c0, n, u), cup.at, given);
-    // Out of the way of his face, which comes up at the same time.
-    cup.at[2] += 0.16 * Math.sin(Math.PI * given);
     cup.turn = 0;
   }
   const ears = ([1, -1] as const).map((q): P3 => {
@@ -787,8 +785,10 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     grip = [0.62 + 0.3 * single, 0.62 + (own[1].grip - 0.62) * own[1].much];
   } else if (alone) {
     // Nothing in his hands, or on his way down for it with both of them.
-    left = own[0].much > 0.02 ? hung(0) : bent > 0.5 ? put(0.3, 0.6, 0.34) : null;
-    right = own[1].much > 0.02 ? hung(1) : bent > 0.05 ? put(...mix([-0.2, 0.85, 0.2], NECK, bent)) : null;
+    // On his way down or up, a hand hangs the further towards what it is for the deeper he is, and whatever it has in mind of its own sets off from there. Switched from the one to the other, it is there all at once.
+    const stoops = (k: 0 | 1, low: P3, from: number, to: number): P3 | null => (own[k].much > 0.02 || bent > from ? freed(k, mix([(k ? -1 : 1) * FREE.out, FREE.up, FREE.ahead], low, smooth(from, to, bent))) : null);
+    left = stoops(0, [0.3, 0.6, 0.34], 0.3, 0.5);
+    right = stoops(1, mix([-0.2, 0.85, 0.2], NECK, bent), 0.05, 0.3);
     grip = [own[0].much > 0.5 ? own[0].grip : 0.6, own[1].much > 0.5 ? own[1].grip : 0.75];
   } else {
     [left, right] = ears;

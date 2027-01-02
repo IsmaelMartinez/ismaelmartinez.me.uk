@@ -731,6 +731,25 @@ describe('the gestures of one who is looked at', () => {
     for (const l of out) by[l.split(" ").slice(0, 2).join(" ")] = (by[l.split(" ").slice(0, 2).join(" ")] ?? 0) + 1;
     expect(by).toEqual({});
   });
+  it('has his cup in the upright picture from behind him as it is pressed up, whichever side the stand is on', () => {
+    let [out, all] = [0, 0];
+    for (const plan of RACES.filter(c => c.story.mine === 0)) for (let t = plan.lifts[0]; t < plan.from; t += 0.1) {
+      if (shotAt(plan, t, true).what !== 'over') continue;
+      const { cup } = does(plan, 0, t);
+      for (const stand of [-1, 1] as const) {
+        const p = picture(plan, t, t, VIEWPORT, stand);
+        const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+        camera.position.set(...p.from);
+        camera.lookAt(...p.to);
+        camera.updateMatrixWorld();
+        const v = new THREE.Vector3(cup.at[0], cup.at[1] + CUPS[0].up, cup.at[2]).project(camera);
+        all++;
+        if (Math.abs(v.x) > 0.8) out++;
+      }
+    }
+    expect(all).toBeGreaterThan(100);
+    expect(out / all).toBeLessThan(0.05);
+  });
   it('and does not lose the winner for it as the cups go up', () => {
     let lost = 0;
     for (const plan of RACES.filter(c => c.story.mine > 0)) for (let t = 0.5; t < plan.until; t += 0.25) {
@@ -751,13 +770,15 @@ describe('the gestures of one who is looked at', () => {
 });
 
 describe('the weight of the cup', () => {
-  type Joint = 'hips' | 'neck' | 'sL' | 'sR' | 'wL' | 'wR' | 'fL' | 'fR';
+  type Joint = 'hips' | 'neck' | 'sL' | 'sR' | 'wL' | 'wR' | 'fL' | 'fR' | 'pL' | 'pR';
   interface Played { plan: Ceremony; mine: number; poses: ReturnType<typeof does>['pose'][]; joints: Record<Joint, THREE.Vector3>[] }
   /** The player on each of the three steps, drawn at sixty to the second, three races each. */
   let played: Played[];
   beforeAll(() => {
-    played = [0, 1, 2].flatMap(mine => [1, 3, 44].map(seed => {
-      const plan = createCeremony(seed, { ...PLAIN, mine, rival: mine === 0 ? 2 : 0 });
+    // And two in which a hand of his own wakes while he is still coming up from putting something down.
+    const races: [number, number, Partial<Story>][] = [...[0, 1, 2].flatMap(mine => [1, 3, 44].map((seed): [number, number, Partial<Story>] => [mine, seed, {}])), [0, 12, { title: true }], [0, 555, { duel: 1, tall: [0.95, 1.05, 1] }]];
+    played = races.map(([mine, seed, told]) => {
+      const plan = createCeremony(seed, { ...PLAIN, mine, rival: mine === 0 ? 2 : 0, ...told });
       const people = createTroupe(figure, 1);
       const grey = new THREE.Color(0.2, 0.2, 0.2);
       people.wear(0, grey, grey, grey, 0);
@@ -769,14 +790,21 @@ describe('the weight of the cup', () => {
         const p = figure.rest[of].from;
         return new THREE.Vector3(...([0, 4, 8].map(r => store[o + r] * p.x + store[o + r + 1] * p.y + store[o + r + 2] * p.z + store[o + r + 3]) as P3));
       };
+      const inPalm = (side: 'L' | 'R'): THREE.Vector3 => {
+        const { wrist, along, palm } = handOf(figure);
+        const v = wrist.clone().addScaledVector(along, 0.09).addScaledVector(palm, 0.028);
+        const o = BONES.indexOf(`hand.${side}`) * 12;
+        if (side === 'R') v.setX(-v.x);
+        return new THREE.Vector3(...([0, 4, 8].map(r => store[o + r] * v.x + store[o + r + 1] * v.y + store[o + r + 2] * v.z + store[o + r + 3]) as P3));
+      };
       const poses = Array.from({ length: Math.floor(plan.until * 60) }, (_, k) => does(plan, mine, k / 60).pose);
       const joints = poses.map(p => {
         people.pose(0, { ...p, dt: 1 / 60 });
-        return { hips: at('hips'), neck: at('head'), sL: at('upper.L'), sR: at('upper.R'), wL: at('hand.L'), wR: at('hand.R'), fL: at('foot.L'), fR: at('foot.R') };
+        return { hips: at('hips'), neck: at('head'), sL: at('upper.L'), sR: at('upper.R'), wL: at('hand.L'), wR: at('hand.R'), fL: at('foot.L'), fR: at('foot.R'), pL: inPalm('L'), pR: inPalm('R') };
       });
       people.dispose();
       return { plan, mine, poses, joints };
-    }));
+    });
   });
   const HANDS = [['left', 'sL', 'wL'], ['right', 'sR', 'wR']] as const;
   it('never whips a wrist about', () => {
@@ -785,6 +813,11 @@ describe('the weight of the cup', () => {
       const from = (n: number): THREE.Vector3 => joints[n][w].clone().sub(joints[n].neck).applyAxisAngle(new THREE.Vector3(0, 1, 0), poses[n].a);
       expect(from(k).distanceTo(from(k - 1)), `${w} at ${(k / 60).toFixed(2)}`).toBeLessThanOrEqual(0.1);
       expect(joints[k][w].distanceTo(joints[k - 1][w]) * 60, `${w} at ${(k / 60).toFixed(2)}`).toBeLessThanOrEqual(4.5);
+    }
+  });
+  it('keeps both hands on the cup while it comes to him, and does not let it float off beyond his reach', () => {
+    for (const { plan, mine, poses, joints } of played) for (let k = Math.ceil(plan.parts[mine].gives * 60); k < (plan.parts[mine].gives + 0.65) * 60; k++) {
+      for (const [side, palm] of [['left', 'pL'], ['right', 'pR']] as const) expect(joints[k][palm].distanceTo(new THREE.Vector3(...poses[k][side]!)), `${mine} ${side} at ${(k / 60).toFixed(2)}`).toBeLessThan(0.05);
     }
   });
   it('starts a free hand from where it hangs, and not from inside its own shoulder', () => {

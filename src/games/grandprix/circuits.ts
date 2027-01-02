@@ -168,7 +168,7 @@ export const CIRCUITS: Record<CircuitId, CircuitDef> = {
     name: 'Suzuka', country: 'JPN', pit: [-345, -245, 310], exit: [60, 2.2], lane: { wall: 'white', board: INK, slab: [0.92, 0.86, 0.8], floor: 'brushed' }, laps: 3, rain: 0.4, sky: 'dusk', sun: 2.4, verge: 8, runoff: 22, gravel: true, hills: 30,
     grass: [0.88, 1.03, 0.68], soil: [0.16, 0.115, 0.075], bare: 0.3,
     woods: { sugi: 5, holm: 4, maple: 2, pine: 1 }, planted: { holm: 3, maple: 3, pine: 2, sugi: 1 }, forest: 0.6, kerb: RED,
-    light: { haze: 0.85 }, hillside: [0.03, 0.05, 0.03]
+    light: { el: 23, power: 1.6, dome: [1.75, 1.62, 1.52], haze: 0.85 }, hillside: [0.03, 0.05, 0.03]
   },
   adelaide: {
     name: 'Adelaide', country: 'AUS', pit: [-224, -140, 215], lane: { wall: 'bare', board: GREEN, slab: [1.3, 1.2, 1.06] }, laps: 3, rain: 0.35, sky: 'gold', sun: 0.4, verge: 2.2, runoff: 9, gravel: false, hills: 5,

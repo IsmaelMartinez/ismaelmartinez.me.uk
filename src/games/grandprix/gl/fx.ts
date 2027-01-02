@@ -20,7 +20,7 @@ const AID = 90;
 /** Under each of them, in a low sun, another a little larger and pale. */
 const QUADS = AID * 2;
 
-type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry' | 'launch' | 'veil' | 'ring' | 'fan' | 'steam' | 'streak' | 'boil' | 'wake';
+type Puff = 'smoke' | 'tyre' | 'dust' | 'spray' | 'splash' | 'grass' | 'haze' | 'mire' | 'slurry' | 'launch' | 'veil' | 'ring' | 'fan' | 'steam' | 'streak' | 'boil' | 'wake' | 'wisp';
 /** Wheels as the marks and the smoke want them: ahead, to the right, and half the tread. */
 const AT = [[1.42, -0.86, 0.15], [1.42, 0.86, 0.15], [-1.5, -0.8, 0.21], [-1.5, 0.8, 0.21]] as const;
 
@@ -331,7 +331,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
     group.add(rain);
   }
 
-  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], wake: [0.92, 0.96, 1.01, 0.42], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], streak: [0.9, 0.9, 0.93, 0.34], boil: [0.88, 0.88, 0.91, 0.2], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
+  const COLOUR = { smoke: [0.6, 0.6, 0.63, 0.3], tyre: [0.86, 0.87, 0.9, 0.36], dust: [0.86, 0.72, 0.52, 0.5], grass: [0.5, 0.42, 0.27, 0.34], haze: [0.5, 0.46, 0.4, 0.06], spray: [0.86, 0.9, 0.95, 0.17], wake: [0.92, 0.96, 1.01, 0.42], splash: [0.95, 1, 1.05, 0.4], mire: [0.36, 0.30, 0.22, 0.42], slurry: [0.55, 0.49, 0.4, 0.36], launch: [0.9, 0.9, 0.93, 0.27], veil: [0.92, 0.93, 0.96, 0.05], wisp: [0.5, 0.5, 0.53, 0.17], streak: [0.9, 0.9, 0.93, 0.34], boil: [0.88, 0.88, 0.91, 0.2], ring: [1.05, 1, 0.9, 0.24], fan: [1.05, 1.1, 1.15, 0.5], steam: [0.82, 0.84, 0.88, 0.16] };
   /** With fewer of them to go round, each is bigger and thicker. */
   const few = density < 0.8;
   const CHIP = { stone: [0.52, 0.45, 0.34], blade: [0.13, 0.2, 0.05], soil: [0.12, 0.085, 0.05], drop: [0.95, 1, 1.06] };
@@ -479,11 +479,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         emit(x, y, z, few ? size * 1.4 : size, r * k, g * k, b * k, few ? a * 1.3 : a, vx + (Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 2.1, vz + (Math.random() - 0.5) * 0.8, 0, 0.42 + Math.random() * 0.3, 6);
         return;
       }
-      const lies = kind === 'launch' || kind === 'veil' || kind === 'ring' || kind === 'streak';
+      const lies = kind === 'launch' || kind === 'veil' || kind === 'ring' || kind === 'streak' || kind === 'wisp';
       if (lies) {
-        const stray = kind === 'ring' || kind === 'streak' ? 0.3 : 0.7;
+        const stray = kind === 'ring' || kind === 'streak' || kind === 'wisp' ? 0.3 : 0.7;
         emit(x, y, z, few ? size * 1.35 : size, r * k, g * k, b * k, few ? a * 1.25 : a, vx + (Math.random() - 0.5) * stray, 0, vz + (Math.random() - 0.5) * stray, 0,
-          kind === 'launch' ? 0.55 + Math.random() * 0.6 : kind === 'streak' ? 0.22 + Math.random() * 0.2 : kind === 'veil' ? 1.5 + Math.random() * 0.7 : 0.42 + Math.random() * 0.2, kind === 'ring' ? 5 : 4);
+          kind === 'launch' ? 0.55 + Math.random() * 0.6 : kind === 'wisp' ? 0.25 + Math.random() * 0.25 : kind === 'streak' ? 0.22 + Math.random() * 0.2 : kind === 'veil' ? 1.5 + Math.random() * 0.7 : 0.42 + Math.random() * 0.2, kind === 'ring' ? 5 : 4);
         return;
       }
       if (kind === 'boil') {
@@ -522,7 +522,8 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
         if (!mine && hard && !memo.flat && Math.random() < dt * 0.5) memo.flat = 0.35 + Math.random() * 0.5;
         memo.flat = hard ? Math.max(0, memo.flat - dt) : 0;
         const front = mine ? Math.max(c.brake > 0.3 ? c.lock : 0, c.brake > 0.85 && c.ax < -26 ? 0.38 : 0) + c.scrub * 0.8 : c.wide > 0.7 ? 1 : memo.flat ? 0.5 : 0;
-        const rear2 = mine ? Math.max(c.slide, c.spin, c.brake > 0.3 ? c.lock * 0.5 : 0) : c.vx < 9 && c.throttle > 0.5 ? 0.6 : 0;
+        // The rivals get away cleanly, all but whoever made a mess of it.
+        const rear2 = mine ? Math.max(c.slide, c.spin, c.brake > 0.3 ? c.lock * 0.5 : 0) : c.start === 'slow' && c.vx < 6 && c.throttle > 0.5 ? 0.4 : 0;
         // Down off the jacks, each end in its turn: what lies on the ground is blown out from under the tyres, low, dust or water.
         if (c.pit?.phase === 'stop') {
           const e = workClock(c.pit);
@@ -648,6 +649,11 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             else if (!wet && !mine && w === (out > 0 ? 2 : 3) && Math.abs(out) > 0.02 && dist < 70) for (let n = count(900 * Math.abs(out)); n > 0; n--) {
               const q = back();
               fx.puff(x - cos * 0.2 - wx * q, c.y + 0.08, z - sin * 0.2 - wz * q, 'tyre', wx * 0.2, wz * 0.2, 0.3);
+            }
+            // Wheelspin is no cloud: thin grey threads torn off along the road and left behind, so that the car is never lost in them. A start flung away makes more.
+            else if (!wet && loose > 0.22 && w > 1 && (!mine || (c.spin >= c.slide && c.spin > c.lock * 0.5))) for (let n = count(70 * loose * (mine && c.start === 'wild' && c.botched > 0 ? 1.6 : 1)); n > 0; n--) {
+              const q = back();
+              fx.puff(x - cos * 0.3 - wx * q, c.y + 0.05, z - sin * 0.3 - wz * q, 'wisp', wx * 0.3 - cos * (2.5 + 2 * loose) - sin * s * 0.3, wz * 0.3 - sin * (2.5 + 2 * loose) + cos * s * 0.3, 0.14 + loose * 0.1);
             }
             else if (!wet && loose > 0.22) for (let n = count(70 * loose * clamp(speed / 18, 0.6, 1.3)); n > 0; n--) {
               const q = back();

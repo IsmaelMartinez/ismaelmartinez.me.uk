@@ -16,8 +16,9 @@ interface Props {
   ogImage?: string;
 }
 
-const { title, description = "Ismael Martinez Ramos - Principal Software Developer & Open Source Enthusiast", lang = 'en', ogType = 'website', publishedDate, tags, canonical: customCanonical, ogImage } = Astro.props;
+const { title, description: ownDescription, lang = 'en', ogType = 'website', publishedDate, tags, canonical: customCanonical, ogImage } = Astro.props;
 const t = useTranslations(lang);
+const description = ownDescription ?? t('site.description');
 const rawPath = Astro.url.pathname.replace(`/${lang}`, '') || '/';
 // Tag names are locale-specific with no cross-locale mapping, so the language
 // switcher on tag detail pages links to the tags index for other locales.
@@ -155,7 +156,7 @@ const fullTitle = `${title} | Ismael Martinez Ramos`;
             <a href={getLocalizedPath('/fun', lang)} class="footer-link">{t('fun.arcade.footerLink')}</a>
           )}
           <a href={getLocalizedPath(connectAnchorPath, lang)} class="footer-link">{t('cta.connect')}</a>
-          <a href={`/${lang}/rss.xml`} class="footer-rss" aria-label="RSS Feed">rss</a>
+          <a href={`/${lang}/rss.xml`} class="footer-rss" aria-label={t('footer.rss')}>rss</a>
         </p>
       </div>
     </footer>
@@ -163,14 +164,14 @@ const fullTitle = `${title} | Ismael Martinez Ramos`;
     {/* Easter Egg: Konami Code. The listener below stays; without the overlay
         to show, the code does nothing until the arcade's first wave is released. */}
     {arcadeOpen() && (
-      <div id="konami-overlay" class="konami-overlay" role="dialog" aria-modal="true" aria-label="Secret Arcade Unlocked">
+      <div id="konami-overlay" class="konami-overlay" role="dialog" aria-modal="true" aria-labelledby="konami-title">
         <div class="konami-content">
-          <button id="konami-close" class="konami-close" aria-label="Close" type="button">&times;</button>
+          <button id="konami-close" class="konami-close" aria-label={t('common.close')} type="button">&times;</button>
           <div class="konami-emoji">🕹️</div>
-          <h2>SECRET ARCADE UNLOCKED!</h2>
-          <p>You've discovered the hidden arcade. Game on!</p>
+          <h2 id="konami-title">{t('konami.title')}</h2>
+          <p>{t('konami.body')}</p>
           <div class="konami-confetti"></div>
-          <a id="konami-enter" href={getLocalizedPath('/fun', lang)} class="btn btn-arcade">Enter Arcade</a>
+          <a id="konami-enter" href={getLocalizedPath('/fun', lang)} class="btn btn-arcade">{t('konami.enter')}</a>
         </div>
       </div>
     )}
@@ -757,6 +758,8 @@ const fullTitle = `${title} | Ismael Martinez Ramos`;
 
   .konami-content {
     text-align: center;
+    /* The close button hangs over its corner, and has to stay on a phone's screen. */
+    max-width: calc(100% - 3rem);
     z-index: 1;
     position: relative;
   }
@@ -791,7 +794,8 @@ const fullTitle = `${title} | Ismael Martinez Ramos`;
   }
 
   .konami-content h2 {
-    font-size: 2.5rem;
+    /* Smaller on a phone: in Catalan it has one long word. */
+    font-size: min(2.5rem, 9vw);
     margin: var(--space-lg) 0 var(--space-md);
     background: linear-gradient(90deg, #ff6b6b, #4ecdc4, #45b7d1, #96ceb4);
     -webkit-background-clip: text;

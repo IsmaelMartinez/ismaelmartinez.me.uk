@@ -19,7 +19,7 @@ const lang = Astro.params.lang as Locale;
 const t = useTranslations(lang);
 ---
 
-<Layout title={t('fun.snake.title')} lang={lang}>
+<Layout title={t('fun.snake.title')} description={t('fun.snake.description')} lang={lang}>
   <section class="snake-section">
     <div class="container">
       <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>

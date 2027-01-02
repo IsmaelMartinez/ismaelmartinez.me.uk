@@ -96,6 +96,12 @@ export const translations = {
 
     // Common
     'common.viewAll': 'View All',
+    'common.close': 'Close',
+    'footer.rss': 'RSS feed',
+    'site.description': 'Ismael Martinez Ramos - Principal Software Developer & Open Source Enthusiast',
+    'konami.title': 'SECRET ARCADE UNLOCKED!',
+    'konami.body': "You've discovered the hidden arcade. Game on!",
+    'konami.enter': 'Enter Arcade',
     'common.viewOnGithub': 'View on GitHub',
     'common.viewOnMedium': 'View on Medium',
     'common.viewOnDevto': 'View on Dev.to',
@@ -931,6 +937,12 @@ export const translations = {
 
     // Common
     'common.viewAll': 'Ver Todo',
+    'common.close': 'Cerrar',
+    'footer.rss': 'Canal RSS',
+    'site.description': 'Ismael Martinez Ramos - Desarrollador de software principal y entusiasta del código abierto',
+    'konami.title': '¡SALA SECRETA DESBLOQUEADA!',
+    'konami.body': 'Has descubierto los recreativos ocultos. ¡A jugar!',
+    'konami.enter': 'Entrar en la sala',
     'common.viewOnGithub': 'Ver en GitHub',
     'common.viewOnMedium': 'Ver en Medium',
     'common.viewOnDevto': 'Ver en Dev.to',
@@ -1768,6 +1780,12 @@ export const translations = {
 
     // Common
     'common.viewAll': 'Veure Tot',
+    'common.close': 'Tancar',
+    'footer.rss': 'Canal RSS',
+    'site.description': 'Ismael Martinez Ramos - Desenvolupador de software principal i entusiasta del codi obert',
+    'konami.title': 'SALA SECRETA DESBLOQUEJADA!',
+    'konami.body': 'Has descobert els recreatius amagats. A jugar!',
+    'konami.enter': 'Entrar a la sala',
     'common.viewOnGithub': 'Veure a GitHub',
     'common.viewOnMedium': 'Veure a Medium',
     'common.viewOnDevto': 'Veure a Dev.to',

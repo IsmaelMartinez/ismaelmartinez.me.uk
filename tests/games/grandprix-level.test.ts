@@ -68,8 +68,8 @@ describe('help for the driver', () => {
     localStorage.clear();
   });
 
-  it('settles the car in the rain for somebody new, brakes for nobody, and is left as it was for anybody else', () => {
-    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'off', rainAsked: false });
+  it('neither settles the car nor brakes for anybody unasked, and is left as it was for whoever chose it', () => {
+    expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'off', rainAsked: false });
     localStorage.setItem(KEY, JSON.stringify({ laps: 5, steady: false, autoBrake: true }));
     expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'on' });
     localStorage.setItem(KEY, JSON.stringify({ laps: 5 }));
@@ -78,16 +78,19 @@ describe('help for the driver', () => {
     expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'on', rainAsked: true });
   });
 
-  it('leaves the brakes alone where it was only ever there by default, and stays with whoever takes it', () => {
+  it('goes where it was only ever there by default, and stays with whoever takes it', () => {
     const old = { laps: 5, steady: 'wet', autoBrake: 'wet', rainAsked: false };
     localStorage.setItem(KEY, JSON.stringify(old));
-    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'off' });
+    expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'off' });
+    // Saved since the brakes went, and before the slides did.
+    localStorage.setItem(KEY, JSON.stringify({ ...old, autoBrake: 'off', unaided: true }));
+    expect(loadSettings().steady).toBe('off');
     // Nor does it say that somebody wanted it if help was offered after a wet race: that is written down of whoever turned it down too.
     localStorage.setItem(KEY, JSON.stringify({ ...old, rainAsked: true }));
-    expect(loadSettings().autoBrake).toBe('off');
+    expect(loadSettings()).toMatchObject({ steady: 'off', autoBrake: 'off' });
     // Chosen since, in the options or from that offer.
-    saveSettings({ ...loadSettings(), autoBrake: 'wet' });
-    expect(loadSettings().autoBrake).toBe('wet');
+    saveSettings({ ...loadSettings(), steady: 'wet', autoBrake: 'wet' });
+    expect(loadSettings()).toMatchObject({ steady: 'wet', autoBrake: 'wet' });
   });
 
   it('for the rain alone is none in the dry', () => {

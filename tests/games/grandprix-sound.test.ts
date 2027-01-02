@@ -14,8 +14,8 @@ function room() {
   const sound = createRaceSound({ effectsBus: () => ({ ctx: b.ctx, out, level: LEVEL }) } as unknown as GameAudio, () => Promise.reject(new Error('none')));
   return { ...b, out, sound };
 }
-/** Whether every way from here to the speakers goes through a bender. */
-const held = (from: Node, out: Node, bender = false): boolean => (from === out ? bender : [...from.to].every(n => held(n as Node, out, bender || from.kind === 'bend')));
+/** Whether every way from here leads to the speakers, and through a bender. One that leads nowhere is silent, which is no better. */
+const held = (from: Node, out: Node, bender = false): boolean => (from === out ? bender : from.to.size > 0 && [...from.to].every(n => held(n as Node, out, bender || from.kind === 'bend')));
 
 describe('a crash', () => {
   it('is as it was while it is quiet, and then bends over and never reaches full scale with the loudest of the records on top', () => {
@@ -28,7 +28,7 @@ describe('a crash', () => {
     }
     expect(was).toBeLessThanOrEqual(CEILING);
     // The records peak at -0.4 dB and are played at 0.4, and the engine, knocked back, is a tenth.
-    expect(CEILING + 0.4 * 10 ** (-0.4 / 20)).toBeLessThan(1);
+    expect(CEILING + 0.4 * 10 ** (-0.4 / 20) + 0.1).toBeLessThan(1);
     expect(CEILING).toBeGreaterThan(0.5);
   });
 

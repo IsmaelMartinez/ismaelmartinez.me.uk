@@ -37,7 +37,7 @@ const WAKE = 1.5;
  * the second, which leaves room for the engine and the loudest of the records on top.
  */
 export const KNEE = 0.34;
-export const CEILING = 0.575;
+export const CEILING = 0.515;
 /** As far in as the bender reads: two bangs in one go come to some four times full scale. */
 const REACHES = 4;
 

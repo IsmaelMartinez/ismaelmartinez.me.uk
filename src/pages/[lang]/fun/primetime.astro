@@ -60,7 +60,7 @@ const CONTROLS: { title: string; rows: Row[] }[] = [
 ];
 ---
 
-<Layout title="Prime Time" lang={lang}>
+<Layout title="Prime Time" description={t('fun.primetime.description')} lang={lang}>
   <section class="primetime-section">
     <div class="container">
       <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>

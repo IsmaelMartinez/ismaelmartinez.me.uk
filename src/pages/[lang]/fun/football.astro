@@ -36,7 +36,7 @@ const duelWords = JSON.stringify(Object.fromEntries(duelKeys.map(key => [key, t(
 const columns = t('fun.football.duel.columns').split(',');
 ---
 
-<Layout title="Calcio '90" lang={lang}>
+<Layout title="Calcio '90" description={t('fun.football.description')} lang={lang}>
   <section class="football-section">
     <div class="container">
       <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>

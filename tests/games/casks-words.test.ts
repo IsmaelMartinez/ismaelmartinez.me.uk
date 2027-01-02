@@ -13,6 +13,15 @@ describe('the sentence line', () => {
     expect(sentence('{verb} {thing}', { verb: 'Quejarse de', thing: 'la lluvia' })).toBe('Quejarse de la lluvia');
   });
 
+  it('drops the e of a Catalan de before a name and before una, and never that of a Spanish one', () => {
+    const grumble = (lang: 'es' | 'cat', spot: LineKey): string => sentence('{verb} {thing}', { verb: LINES[lang]['verb.moan'], thing: LINES[lang][spot] });
+    expect(grumble('cat', 'spot.quim')).toBe('Queixar-se d’en Quim');
+    expect(grumble('cat', 'spot.murk')).toBe('Queixar-se d’una cosa grisa');
+    expect(grumble('es', 'spot.murk')).toBe('Quejarse de una cosa gris');
+    const things = Object.entries(LINES.cat).filter(([k]) => k.startsWith('spot.')).map(([k]) => k as LineKey);
+    for (const thing of things) expect(grumble('cat', thing)).not.toMatch(/\bde [aeiou]/i);
+  });
+
   it('leaves no gap unfilled and nothing uncontracted, whatever is chosen', () => {
     for (const lines of Object.values(LINES)) {
       const all = Object.entries(lines);

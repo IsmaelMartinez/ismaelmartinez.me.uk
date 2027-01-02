@@ -19,14 +19,14 @@ const make = (coarse = false, room = 12) => {
   const shapes = { wheels: { front: disc(coarse), rear: disc(coarse) }, hubs: { front: disc(coarse), rear: disc(coarse) }, walls: { front: sidewall(0.325, 0.16), rear: sidewall(0.335, 0.225) } };
   return { shapes, wheels: createWheels(shapes, mats, new THREE.Texture(), false, coarse, room) };
 };
-const has = (more: Partial<Turning> = {}): Turning => ({ soil: new THREE.Vector4(), spin: 0, soft: false, own: false, ...more });
+const has = (more: Partial<Turning> = {}): Turning => ({ soil: new THREE.Vector4(), spin: 0, own: false, ...more });
 const own = (m: THREE.InstancedMesh, k: number): number[] => [...m.geometry.getAttribute('aOwn').array.slice(k * 4, k * 4 + 4)].map(v => Number(v.toFixed(4)));
 const place = (x: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, 0, 0);
 
 describe('wheels that are drawn all together', () => {
-  it('are a handful of draws however many there are, and each has its own mud, speed and set', () => {
+  it('are a handful of draws however many there are, and each has its own mud and speed', () => {
     const { wheels } = make();
-    for (let k = 0; k < 8; k++) wheels.wheel(place(k), k % 2 === 0, has({ soil: new THREE.Vector4(k / 10, 0, 0, 0), spin: k, soft: k === 2, own: k === 4 }), false, true);
+    for (let k = 0; k < 8; k++) wheels.wheel(place(k), k % 2 === 0, has({ soil: new THREE.Vector4(k / 10, 0, 0, 0), spin: k, own: k === 4 }), false, true);
     const out = wheels.lots.filter(l => l.count);
     expect(out).toHaveLength(4);
     for (const l of out) {
@@ -34,7 +34,7 @@ describe('wheels that are drawn all together', () => {
       const first = Math.round(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(l.instanceMatrix.array)).x);
       for (let k = 0; k < 4; k++) {
         const which = first + k * 2;
-        expect(own(l, k)).toEqual([which, Number(which === 4), Number(which === 2), 0]);
+        expect(own(l, k)).toEqual([which, Number(which === 4), 0, 0]);
         expect(l.geometry.getAttribute('aSoil').getX(k)).toBeCloseTo(which / 10, 6);
       }
     }

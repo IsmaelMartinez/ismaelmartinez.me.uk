@@ -10,11 +10,12 @@ import { createSession, putOnTrack, tickSession, type Racer, type Session } from
 import { entriesOf, newCareer } from '../../../src/games/grandprix/season';
 import { TEAMS } from '../../../src/games/grandprix/teams';
 import { buildTrack, DS, type Track } from '../../../src/games/grandprix/track';
+import { jacked } from '../../../src/games/grandprix/underfoot';
 import { lineDriver } from '../../../tests/games/grandprix-policies';
 
 type Three = [number, number, number];
 interface Cam { from: Three; to: Three; fov?: number }
-interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; finer?: number; dried?: number | number[] }
+interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; across?: number; finer?: number; dried?: number | number[] }
 interface Moment { in?: number; stop?: number; left?: number; out?: number; cam?: Cam | null }
 interface Stretch { from: number; dried: number; k: number }
 interface Cell { label: string; picture: string }
@@ -113,7 +114,7 @@ function tick(): void {
   if (me.pit?.phase !== 'stop' && was === 'stop') left = clock;
   // As game.ts has it.
   const { rig } = stage;
-  rig.lift = me.pit?.phase === 'stop' ? stage.fleet!.views[s.player].root.position.y - me.y : 0;
+  rig.lift = me.pit?.phase === 'stop' ? jacked(stage.fleet!.views[s.player], me.y) : 0;
   const box = me.pit?.phase === 'stop' && rig.view !== 'cockpit';
   if (box ? rig.box(me, 1 - me.pit!.left / me.pit!.total, pitSide(t), t, DT) : filming) stage.cut();
   if (!box) rig.follow(t, me, DT, false);
@@ -170,7 +171,7 @@ function roll(): void {
   s.time += DT;
   s.cars.forEach((c, k) => {
     const at = ((run + (k === s.player ? 0 : t.length * 0.5 + k * 30)) % t.length + t.length) % t.length;
-    putOnTrack(t, c, at, t.line[Math.floor(at / DS) % t.n]);
+    putOnTrack(t, c, at, spec.across ?? t.line[Math.floor(at / DS) % t.n]);
     c.vx = v;
     c.gear = 5;
   });

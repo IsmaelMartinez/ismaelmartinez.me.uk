@@ -8,6 +8,8 @@ import { flagSheet, flown, homeOf } from './aloft';
 import { ACTS, BLOCK, BLOCKS, EXTRA, NEAR, SHEET, TEAMS_CHEERED } from './crowd';
 import { createMood, moodOf, type Mood } from './mood';
 import { AISLE, BANK as GRASS, GAP, PITCH, ROWS, SHEET as ROOFING, STEPS, TALL } from './seats';
+import { LAID } from '../pits';
+export { LAID };
 import { audience } from './stands';
 import type { ShineUniforms } from './shine';
 import type { Assets } from './assets';
@@ -50,13 +52,6 @@ let build = 0;
 const f1 = (v: number): string => v.toFixed(3);
 /** Old tarmac where nobody drives, gritty. */
 const LOOSE = 'tar = mix(tar, vec3(0.128, 0.118, 0.102) * tone, loose * (0.22 + 0.45 * smoothstep(0.35, 0.65, mid)));';
-/**
- * The ground of the pit lane and before the garages, from its first slab to its last: metres from the line, and beyond the
- * wall. Nothing of it ever changes, so it is painted once, while the circuit loads, into one sheet that lies along it
- * (`paintPits`), and what is drawn in a race only reads that. Each pixel of it once cost as much as four of the circuit's.
- */
-export const LAID = { from: -120, to: 110, near: -0.3, far: 13.1, wide: 4096, tall: 512, low: 256 } as const;
-
 /** Diamonds of the wire mesh to a repeat of its uv, which is two metres. */
 const CELLS = 16;
 /** How much of a stretch `f` wide round `x` lies under wires one apart: exact, so that however wide it is the wires only ever run together. */

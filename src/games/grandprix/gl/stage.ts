@@ -718,7 +718,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const eye = rig.camera.position;
       crews?.update(cars, dt, eye, o.laps);
       steps?.update(dt, eye);
-      stage.fleet.update(cars, dt, rig.camera, drawn * RUNGS[pace.rung].scale, THRIFT[pace.thrift].sight);
+      stage.fleet.update(cars, dt, rig.camera, drawn * RUNGS[pace.rung].scale, THRIFT[pace.thrift].sight, rig);
+      rig.aboard = false;
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);

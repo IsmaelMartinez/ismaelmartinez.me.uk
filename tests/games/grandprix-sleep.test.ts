@@ -20,7 +20,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
         end = ok => {
           s.busy = false;
           s.world = { lights: nothing };
-          s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) };
+          s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) };
           if (ok || s.gone) yes(); else no(new Error('offline'));
         };
         if (!slow) end(true);

@@ -2,18 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { joined, leaned, withProxy, type Ranges } from '../../src/games/grandprix/gl/bodies';
-import { behind, caked, lies, shod, type CarView } from '../../src/games/grandprix/gl/cars';
+import { behind, caked, lies, type CarView } from '../../src/games/grandprix/gl/cars';
 import { merge } from '../../src/games/grandprix/gl/makes';
 import { inHand, shapesFor } from '../../src/games/grandprix/gl/shapes';
 import { over } from '../../src/games/grandprix/gl/slim';
 import { buildTrack, DS, groundY, sampleAt } from '../../src/games/grandprix/track';
 
-/** A car as the marking of its wheels sees it: new, on the harder tyres, and standing still. */
-const fresh = () => ({
-  v: { soft: [false, false, false, false], sets: { old: false, fresh: false }, work: null, spun: { front: { value: 0 }, rear: { value: 0 } } } as unknown as CarView,
-  c: { softs: false, pit: null, health: { soft: false } } as unknown as Omit<Parameters<typeof shod>[1], 'pit'> & { pit: { phase: string } | null }
-});
-const wear = (v: CarView, c: ReturnType<typeof fresh>['c'], own: boolean): void => shod(v, c as Parameters<typeof shod>[1], own);
 const off = (...which: number[]) => ({ lift: [0, 0], off: [0, 1, 2, 3].map(w => which.includes(w)), nose: 'fine', tail: 'fine' }) as unknown as CarView['work'];
 
 it('lies on the road as that does under it, uphill, across the camber and sideways', () => {
@@ -79,66 +73,6 @@ it('puts clean tyres on a car that has been over the grass, and carries the mudd
   step();
   expect(v.dirt.wheels[0].x).toBe(0.5);
   expect(mud(worn.map(q => q.dirt))[0]).toBeGreaterThan(0.85);
-});
-
-describe('the ring of the softer tyres', () => {
-  it('comes with the wheel that is put on, one corner after another, and stays when the car is let go', () => {
-    const { v, c } = fresh();
-    c.softs = true;
-    c.pit = { phase: 'in' };
-    wear(v, c, true);
-    expect(v.soft).toEqual([false, false, false, false]);
-    expect(v.sets).toEqual({ old: false, fresh: true });
-    c.pit = { phase: 'stop' };
-    v.work = off();
-    wear(v, c, true);
-    expect(v.soft).toEqual([false, false, false, false]);
-    v.work = off(2);
-    wear(v, c, true);
-    v.work = off(1);
-    wear(v, c, true);
-    expect(v.soft).toEqual([false, true, true, false]);
-    v.work = off(0, 3);
-    wear(v, c, true);
-    // The rules have it done by now, and have forgotten that it was asked for.
-    c.softs = false;
-    c.health.soft = true;
-    v.work = off();
-    wear(v, c, true);
-    c.pit = { phase: 'out' };
-    wear(v, c, true);
-    expect(v.soft).toEqual([true, true, true, true]);
-    c.pit = null;
-    wear(v, c, true);
-    expect(v.soft).toEqual([true, true, true, true]);
-  });
-  it('goes with the old ones when harder ones are put on', () => {
-    const { v, c } = fresh();
-    c.health.soft = true;
-    wear(v, c, true);
-    expect(v.soft).toEqual([true, true, true, true]);
-    c.pit = { phase: 'in' };
-    wear(v, c, true);
-    expect(v.sets).toEqual({ old: true, fresh: false });
-    c.pit = { phase: 'stop' };
-    v.work = off(0, 1, 2, 3);
-    wear(v, c, true);
-    expect(v.soft).toEqual([false, false, false, false]);
-  });
-  it('is on a rival only once it is known, and never comes or goes on a wheel that can be read', () => {
-    const { v, c } = fresh();
-    c.softs = true;
-    c.pit = { phase: 'in' };
-    wear(v, c, false);
-    expect(v.sets.fresh).toBe(false);
-    c.health.soft = true;
-    c.pit = { phase: 'out' };
-    wear(v, c, false);
-    expect(v.soft).toEqual([false, false, false, false]);
-    v.spun.front.value = 0.5;
-    wear(v, c, false);
-    expect(v.soft).toEqual([true, true, true, true]);
-  });
 });
 
 describe('a shape made out of others', () => {

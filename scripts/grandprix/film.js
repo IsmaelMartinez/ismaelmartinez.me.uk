@@ -17,7 +17,7 @@
  *         for some a tenth of a second apart. `cam` in the spec or in a moment takes the picture from a place on the car instead
  *         of from the game's own: {"from":[6,2.6,-4.5],"to":[0,0.6,0.4],"fov":55}, metres ahead, up and towards the garages;
  *         null in a moment is the game's own again.
- * Road:   `from` is metres from the line, or several of them; `speed` is in m/s. The player is alone on the racing line, so two
+ * Road:   `from` is metres from the line, or several of them; `speed` is in m/s. The player is alone on the racing line, or `across` metres to the right of the middle, so two
  *         checkouts show the same thing. At least three frames are needed for the flicker: the share of dots that change and
  *         change straight back. Its last picture has them in pink. Compare it with the other checkout's: what passes at
  *         speed is a part of it, so it is never nought.

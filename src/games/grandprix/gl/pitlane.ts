@@ -10,12 +10,13 @@ import type { V3 } from './build';
 import { beside, Lamps, Soup, type Chunks } from './build';
 import { railing, RAIL_OUT } from './barriers';
 import type { Pose } from './figure';
-import { FAR_OFF, LAID, type Surfaces } from './materials';
+import { FAR_OFF, type Surfaces } from './materials';
 import { painted } from './slim';
-import { BOX, boxAt, fromLine, gateAt, goresOf, LANE_HALF, laneEdge, laneOf, lanePath, LETTERS, MIDDLE, outerAt, PAVED, pitSide, pitWall, tyresAt, wordsOn } from '../pits';
+import { BOX, boxAt, fromLine, gateAt, goresOf, LAID, LANE_HALF, laneEdge, laneOf, lanePath, LETTERS, MIDDLE, outerAt, PAVED, pitSide, pitWall, tyresAt, wordsOn } from '../pits';
 import type { CircuitDef } from '../circuits';
 import { TEAM_IDS, TEAMS } from '../teams';
 import { DS, groundY, wrap, type Track } from '../track';
+import { goreTo, laid, PITS_UP, RUN, tarUp } from '../underfoot';
 
 export interface PitSite {
   t: Track;
@@ -450,8 +451,6 @@ export function buildPitLane(site: PitSite): WayOut {
   // ---- the ground, and the road laid over it --------------------------------
   const first = Math.ceil(L.open / DS);
   const last = Math.floor(L.shut / DS);
-  // It rises out of the circuit's own surface, on which it begins.
-  const laid = (d: number): number => 0.034 * Math.min(1, Math.max(0.3, (d - t.half) * 2));
   const beyond = (i: number): number => outerAt(t, i * DS) - pitWall(t, i * DS) + 0.6;
   type Spot = ReturnType<Parameters<PitSite['strip']>[3]>;
   /** What is paved beside the lane, `o` beyond the wall. The racing line is nowhere near it, nor the edge of any road. */
@@ -464,7 +463,7 @@ export function buildPitLane(site: PitSite): WayOut {
     // Its outer line lies over the circuit's to begin with, and then peels off it.
     const near = Math.max(Math.min(t.half - 0.04, edge - 0.45), inner(u));
     const d = near + (edge - near) * f;
-    return { p: spotOn(i, d, laid(d)), road: [u + FAR_OFF, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.8, 1], pool: [-1, d - pitWall(t, u)] };
+    return { p: spotOn(i, d, laid(t, d)), road: [u + FAR_OFF, side * (d - mid), side * (lanePath(t, u) - mid), wide], more: [0.8, 1], pool: [-1, d - pitWall(t, u)] };
   };
   const turned = (k: number, cols: number): number => (side > 0 ? k : cols - 1 - k);
   const [boxes, past] = [LAID.from / DS, LAID.to / DS];
@@ -489,7 +488,7 @@ export function buildPitLane(site: PitSite): WayOut {
   for (let q: number = boxes; q < past; q += 58) {
     site.add(site.strip(q, Math.min(past, q + 58), 5, (i, k0) => {
       const k = turned(k0, 5);
-      return apron(i, EDGES[k] ?? beyond(i) + (k === 4 ? 0.5 : 0), k === 4 ? -2 : k === 1 || k === 2 ? 0.034 : undefined);
+      return apron(i, EDGES[k] ?? beyond(i) + (k === 4 ? 0.5 : 0), k === 4 ? -2 : PITS_UP[k]);
     }), mats.pits);
   }
   // And under the garages and behind them.
@@ -498,16 +497,13 @@ export function buildPitLane(site: PitSite): WayOut {
     return { p: beside(t, i, side, [beyond(i) - 0.1, 25, 25.5][c], c === 2 ? -2 : 0.012) };
   }), mats.ground);
   // Between the two, as far as the wall and running out beside it, tarmac to be painted on: well under the edge of the slip road, never level with it.
-  const RUN = 16;
   for (const [tip, nose, way] of [[gore.in.tip, gore.in.nose, 1], [gore.out.tip, gore.out.nose, -1]] as const) {
     const [q, e] = [tip, nose + way * RUN].sort((a, b) => a - b);
     site.add(site.strip(Math.floor(q / DS), Math.ceil(e / DS), 2, (i, c0) => {
       const u = i * DS;
-      const past = Math.max(0, ((u - nose) * way) / RUN);
-      const to = Math.min(inner(u), pitWall(t, u) + (past ? -0.05 : 9)) + (past ? 0 : 0.3);
       const far = side > 0 ? c0 : 1 - c0;
-      const d = t.half - 0.04 + far * Math.max(0, to - t.half) * (1 - Math.min(1, past) ** 2);
-      return { p: spotOn(i, d, far < 0.5 ? 0.001 : laid(d - 0.3) - 0.008), road: [u + FAR_OFF, side * d, side * 90, 60], more: [0, 1], pool: [0, 0] };
+      const d = far ? goreTo(t, u, nose, way) : t.half - 0.04;
+      return { p: spotOn(i, d, far ? tarUp(t, d) : 0.001), road: [u + FAR_OFF, side * d, side * 90, 60], more: [0, 1], pool: [0, 0] };
     }), mats.road);
   }
 

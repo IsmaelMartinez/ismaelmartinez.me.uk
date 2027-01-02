@@ -11,7 +11,7 @@ import { glazed, OWN_ALPHA, patterned } from './makes';
 import { mirrorGlass } from './mirror';
 import type { Kind, Lod, Shapes } from './shapes';
 import type { Wear } from './wear';
-import { createWheels, FRONT, REAR, retire, type Carried, type Turning } from './wheels';
+import { createWheels, FRONT, REAR, retire, rolled, type Carried, type Turning } from './wheels';
 import { TEAMS, type TeamId } from '../teams';
 import { CUTS } from './figure';
 import type { Entry, Racer } from '../race';
@@ -23,6 +23,7 @@ import type { Pieces } from './pieces';
 import { hung, type State } from '../change';
 import { groundY, locate, sampleAt, type Place, type Surface, type Track } from '../track';
 import { WHEELS, wingState, type Part } from '../damage';
+import { drawnY, perch } from '../underfoot';
 import { kerbOf, kerbSeen, pushAt, thump } from '../feel';
 import { clamp } from '../../engine/math';
 import { REFLECTED } from './shine';
@@ -32,24 +33,6 @@ const LEVEL: [number, number] = [0, 0];
 const CURB = 0.022;
 /** What a car carries where that wing goes: something of one that is gone is always left. */
 const onIt = (health: number): State | 'torn' => (wingState(health) === 'gone' ? 'torn' : wingState(health));
-
-/**
- * Which kind of tyre each wheel is. The car's own condition says so only when it is let go, but the new wheels are on it well
- * before that: whichever the crew has had off comes back as the set that was called for, a rival's as well as the
- * player's. Its marking turns as the wheels gather speed, when it is a blur.
- */
-export function shod(v: Pick<CarView, 'soft' | 'sets' | 'work' | 'spun'>, c: Pick<Racer, 'health' | 'pit' | 'softs'>, own: boolean): void {
-  const is = Boolean(c.health.soft);
-  const at = c.pit?.phase;
-  if (at === 'in') {
-    v.sets.old = is;
-    v.sets.fresh = own ? c.softs : Boolean(c.pit!.soft);
-  }
-  for (let w = 0; w < 4; w++) {
-    if (at === 'stop') v.soft[w] = v.work?.off[w] ? v.sets.fresh : v.soft[w];
-    else if (at !== 'out' || v.spun.front.value > 0.3) v.soft[w] = is;
-  }
-}
 
 /**
  * What the wheels wear: x on the tread and y up the wall of each. Treads scrub clean on the road, the wall only by and by. A wheel that the
@@ -132,6 +115,67 @@ function sprung(sway: [number, number], k: 0 | 1, at: number, to: number, dt: nu
   return at;
 }
 
+const frame4 = new THREE.Matrix4();
+const FAR_OFF = 0.3;
+/** How far from the camera a wheel is still stood on what is under it: past that a few centimetres are not a dot. On a phone that is soon. */
+const FOOTED = [110, 45] as const;
+/** Half the width of a wheel. */
+const HALF = { front: 0.16, rear: 0.225 } as const;
+/**
+ * Gives a body the heave, pitch and roll of what is drawn under its four wheels, as it would have them on its springs,
+ * eased by `ease` from what `ride` holds. The wheels themselves are seated afterwards (`seated`) and are not eased, or one
+ * would be in a kerb while it caught up.
+ */
+export function stand(t: Track, from: number, root: THREE.Object3D, ride: Float32Array, ease: number): void {
+  const e = frame4.makeRotationFromQuaternion(root.quaternion).elements;
+  const at = root.position;
+  let [all, nose, right] = [0, 0, 0];
+  for (let w = 0; w < 4; w++) {
+    const spec = w < 2 ? FRONT : REAR;
+    const z = w % 2 ? spec.z : -spec.z;
+    const x = at.x + e[0] * spec.x + e[4] * spec.y + e[8] * z;
+    const y = at.y + e[1] * spec.x + e[5] * spec.y + e[9] * z;
+    const q = at.z + e[2] * spec.x + e[6] * spec.y + e[10] * z;
+    const off = clamp(perch(t, from, x, q, e[8], e[9], e[10], 0, spec.y) - y, -FAR_OFF, FAR_OFF);
+    all += off / 4;
+    nose += w < 2 ? off / 2 : -off / 2;
+    right += w % 2 ? off / 2 : -off / 2;
+  }
+  ride[0] += (all - ride[0]) * ease;
+  ride[1] += (nose / (FRONT.x - REAR.x) - ride[1]) * ease;
+  ride[2] += (-right / (FRONT.z + REAR.z) - ride[2]) * ease;
+}
+
+const leant = new THREE.Quaternion();
+const axis = new THREE.Euler();
+const lent = new THREE.Vector3();
+/**
+ * Takes an eye that is fixed to the car along with what `stand` has done to it, or a kerb lifts the dash into the picture.
+ * `calm` leaves the horizon level.
+ */
+export function aboard(root: THREE.Object3D, ride: Float32Array, camera: THREE.Object3D, calm: boolean): void {
+  const at = root.position;
+  // What was done to the car in its own terms, in the world's: that is from how it lay before to how it lies now.
+  leant.setFromEuler(axis.set(ride[2], 0, ride[1], 'ZXY')).invert().premultiply(root.quaternion).invert().premultiply(root.quaternion);
+  camera.position.copy(lent.copy(camera.position).sub(at).setY(camera.position.y + ride[0] - at.y).applyQuaternion(leant).add(at));
+  if (!calm) camera.quaternion.premultiply(leant);
+}
+
+/**
+ * Where wheel `hub` of a car has to sit, in the car's own height, to stand on what is under it, and no further from `rest`
+ * than a wheel can travel: beyond that the footing is a drop at the road's edge, or a car put where its place knows nothing of.
+ * `turn` is how far it is steered, since it stands across the way it points.
+ */
+export function seated(t: Track, from: number, root: THREE.Object3D, hub: { x: number; z: number }, half: number, R: number, rest: number, turn = 0): number {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const e = frame4.makeRotationFromQuaternion(root.quaternion).elements;
+  const at = root.position;
+  const x = at.x + e[0] * hub.x + e[4] * rest + e[8] * hub.z;
+  const z = at.z + e[2] * hub.x + e[6] * rest + e[10] * hub.z;
+  const y = (perch(t, from, x, z, e[8] * cos + e[0] * sin, e[9] * cos + e[1] * sin, e[10] * cos + e[2] * sin, half, R) - at.y - e[1] * hub.x - e[9] * hub.z) / e[5];
+  return rest + clamp(y - rest, -FAR_OFF, FAR_OFF);
+}
+
 /** Whether a car is far enough off for the lighter layer of its shapes. */
 export interface Fit { lean: boolean }
 const WHOLE: Fit = { lean: false };
@@ -163,9 +207,6 @@ export interface CarView {
   bent: Partial<Record<'nose' | 'tail', THREE.Group>>;
   /** The same of what is left of one that was torn off. */
   torn: Partial<Record<'nose' | 'tail', THREE.Group>>;
-  /** Which of its wheels are of the softer kind, and which sets it came in with and goes out with, as they were called for on the way in: what the crew carry. */
-  soft: boolean[];
-  sets: { old: boolean; fresh: boolean };
   /** How far it is down on each corner that has lost its wheel. */
   sag: number[];
   /** What the pit crew has done to it: how far each end is raised, front and rear, which wheels are off, and what it has of its wings. */
@@ -173,7 +214,7 @@ export interface CarView {
   /** The player's own hands follow the wheel; nobody else's can be seen to. */
   hands: ((steer: number, glad?: GladPose | null) => void) | null;
   skins: { mesh: THREE.Mesh; kind: Kind; lod: Lod }[];
-  /** How far the wheels turn while the shutter is open: what smears the tyre maker's name into a ring, and the spokes into a veil. */
+  /** How far the wheels turn while the shutter is open: what draws the tyre maker's name out into an arc, and the spokes into a veil. */
   spun: { front: { value: number }; rear: { value: number } };
   /** 0 to 1: how hot the brakes are, which is how they glow, and how much of the countryside the car is wearing. */
   heat: number;
@@ -187,6 +228,8 @@ export interface CarView {
   spinRear: number;
   /** The body on its springs: how fast it is moving in roll and pitch. */
   sway: [number, number];
+  /** What the ground under its wheels has done to it: heave, pitch and roll (`stand`). */
+  ride: Float32Array;
   /** How it leans, by which car it is, and the hand of the player's that changes gear. */
   body: Temper['body'];
   shifts: ReturnType<typeof createShifts> | null;
@@ -211,7 +254,8 @@ export interface Fleet {
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
   later(): THREE.Object3D[];
   /** For the picture that `camera` is about to take, `high` dots high. */
-  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number): void;
+  /** `rider` is told of by the camera: one that is fixed to the player's car goes with its body, before anything is left out of the picture. */
+  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number, rider?: { aboard: boolean; calm: boolean }): void;
   /** For a picture as small as a phone's mirror: every car as the light one it is from farther off, by how large it is in there. Null puts all back. */
   small(from: THREE.Vector3 | null): void;
   /** For the picture that the road or a lake has of them, seen from `from`: nobody who is far off, and of the rest only what can be made out in it. Null puts all back. `still`: in the floor under a car that stands there to be looked at, which has the body itself, on a phone as well. */
@@ -404,7 +448,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
       if (body.visible) THREE.Object3D.prototype.updateMatrixWorld.call(body, force);
     };
     group.add(root);
-    return { root, fit, near, far, tiny, head: head, driver: people, glad: null, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, push: 0, blocks: 0, curbed: 0, shifting: false, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, red: 0, named: true, dirt, spinRear: 0, sway: [0, 0], body: TEMPER[e.team].body, shifts: hands ? createShifts(TEMPER[e.team].paddles) : null, sag: [0, 0, 0, 0], changed: [false, false, false, false], soft: [false, false, false, false], sets: { old: false, fresh: false } };
+    return { root, fit, near, far, tiny, head: head, driver: people, glad: null, hands, spin: 0, roll: 0, pitch: 0, jolt: 0, push: 0, blocks: 0, curbed: 0, shifting: false, whole: 3, work: null, skins, spun, hurt: 0, bent: {}, torn: {}, heat: 0, red: 0, named: true, dirt, spinRear: 0, sway: [0, 0], ride: new Float32Array(3), body: TEMPER[e.team].body, shifts: hands ? createShifts(TEMPER[e.team].paddles) : null, sag: [0, 0, 0, 0], changed: [false, false, false, false] };
   });
 
   /** What every car has alike, in one draw for the field. */
@@ -428,7 +472,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
   const frame = new THREE.Frustum();
   const taken = new THREE.Matrix4();
   const ball = new THREE.Sphere(new THREE.Vector3(), 0.45);
-  const turning: Turning = { soil: new THREE.Vector4(), spin: 0, soft: false, own: false };
+  const turning: Turning = { soil: new THREE.Vector4(), spin: 0, own: false };
   /** Gathers what a car has in common with the rest once it stands where it is going to be drawn. */
   const place = (v: CarView): void => {
     THREE.Object3D.prototype.updateMatrixWorld.call(v.root);
@@ -457,7 +501,6 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
       const which = WHEELS.indexOf(o.userData.part);
       turning.soil = v.dirt.wheels[v.dirt.wheels.length === 4 ? which : front ? 0 : 1];
       turning.spin = (front ? v.spun.front : v.spun.rear).value;
-      turning.soft = v.soft[which];
       wheels.wheel(w.matrixWorld, front, turning, lean, v.named);
     }
   };
@@ -607,7 +650,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
           p.v.z -= 1.5 * into * nz;
         }
       }
-      const floor = groundY(t, p.at.s, p.at.d) + p.high;
+      const floor = drawnY(t, p.at.s, p.at.d) + p.high;
       if (at.y < floor) {
         at.y = floor;
         p.v.y = p.v.y < -1.2 ? -p.v.y * 0.42 : 0;
@@ -650,7 +693,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
     group, views, shed, worn, trifles,
     carry(front, soil) {
       const w = new THREE.Object3D() as Carried;
-      w.userData = { front, soil: soil ?? new THREE.Vector4(), spin: 0, soft: false, own: false };
+      w.userData = { front, soil: soil ?? new THREE.Vector4(), spin: 0, own: false };
       carried.push(w);
       return w;
     },
@@ -672,7 +715,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         ...firsts.flatMap(k => (['fine', 'bent', 'torn'] as const).flatMap(is => [this.piece('nose', k, is), this.piece('tail', k, is)]))
       ];
     },
-    update(cars, dt, camera, high = 900, reach = 1) {
+    update(cars, dt, camera, high = 900, reach = 1, rider) {
       dots.value = high;
       const eye = camera.position;
       // Against a normal lens: through a long one a far car is a close one.
@@ -711,7 +754,6 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         const lift = work?.lift ?? LEVEL;
         const lf = lift[0];
         const lr = lift[1];
-        if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         // A kerb goes by a block at a time, on the side that is on it; everything else shakes a car as it comes.
         const kerbed = kerbOf(c);
         const rough = kerbed ? 0.003 : c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : 0.03;
@@ -720,9 +762,16 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         v.curbed += (over - v.curbed) * Math.min(1, dt * 45);
         v.jolt += ((Math.random() - 0.5) * 2 * rough * clamp(c.vx / 40, 0, 1.4) - v.jolt) * Math.min(1, dt * 40);
         const at = v.root.position;
-        at.x = c.x;
-        at.y = c.y + v.jolt + 0.5 * CURB * Math.abs(v.curbed) + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
-        at.z = c.z;
+        at.set(c.x, c.y, c.z);
+        // Each wheel stands on what is drawn under it, and the body rides on the four.
+        const footed = eye.distanceToSquared(at) < FOOTED[Number(coarse)] ** 2;
+        if (footed) stand(t, c.place.i, v.root, v.ride, dt > 0 ? Math.min(1, dt * 30) : 1);
+        else v.ride.fill(0);
+        // After that, or the jack's tilt would be taken for the ground's.
+        if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
+        at.y += v.ride[0] + v.jolt + 0.5 * CURB * Math.abs(v.curbed) + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
+        v.root.rotateZ(v.ride[1]);
+        v.root.rotateX(v.ride[2]);
         // On springs: it overshoots a little and settles, which is what a car with weight does.
         v.roll = clamp(sprung(v.sway, 0, v.roll, leans(c.ay, v.body.roll), dt, v.body.soft), -0.05, 0.05);
         v.pitch = clamp(sprung(v.sway, 1, v.pitch, clamp(c.ax * 0.0009, -0.02, 0.016) * v.body.pitch, dt, v.body.soft), -0.025, 0.022);
@@ -740,12 +789,11 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         // unless the crew have it up on their jacks, or have put a new one there.
         const up = Boolean(work) && Math.max(lf, lr) > 0.03;
         for (let w = 0; w < 4; w++) v.sag[w] += ((has[WHEELS[w]] || (work && (up || !work.off[w])) ? 0 : 1) - v.sag[w]) * Math.min(1, dt * 14);
-        shod(v, c, k === player);
         // In the order of `WHEELS`.
         const lop = (v.sag[1] + v.sag[3] - v.sag[0] - v.sag[2]) * 0.07 - (CURB / 1.7) * v.curbed;
         const dip = (v.sag[2] + v.sag[3] - v.sag[0] - v.sag[1]) * 0.035;
-        v.spin -= (turnF * dt) / FRONT.y;
-        v.spinRear -= (turnR * dt) / REAR.y;
+        v.spin -= rolled(turnF, FRONT.y, dt);
+        v.spinRear -= rolled(turnR, REAR.y, dt);
         const dist = eye.distanceTo(v.root.position);
         // Some slack either way, or a car at the limit would swap models back and forth.
         const seen = (dist * zoom) / (sight * reach);
@@ -789,10 +837,10 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
             if (front) o.rotation.y = k === player ? -clamp(c.wheel + c.steer * 0.13, -0.42, 0.42) : across - c.steer * 0.16;
             const at = front ? v.spin : v.spinRear;
             w.rotation.z = w.rotation.y ? -at : at;
-            // Each wheel finds its own bumps, and hangs a little when the crew lifts the car; let down again, the car goes down on its springs and they stay on the ground.
-            const rest = o.name === 'front' ? FRONT.y : REAR.y;
+            // Whatever the body does, a wheel stays on the ground: it only hangs a little as the crew lift the car.
             const end = front ? lf : lr;
-            o.position.y += (rest + (w.visible ? Math.abs(Math.random() * rough * 0.9 * clamp(c.vx / 30, 0, 1)) : 0) + hung(end) - end - o.position.y) * (end ? 1 : Math.min(1, dt * 30));
+            const rest = front ? FRONT.y : REAR.y;
+            o.position.y = hung(end) + (footed ? seated(t, c.place.i, v.root, o.position, HALF[front ? 'front' : 'rear'], rest, rest - end, front ? o.rotation.y : 0) : rest - end);
           } else {
             o.quaternion.copy(lean);
             o.position.y = sat;
@@ -800,6 +848,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         }
         lamps?.place(k, v.root, lean, sat, k === player);
       }
+      if (rider?.aboard) aboard(views[player].root, views[player].ride, camera, rider.calm);
       camera.updateMatrixWorld();
       frame.setFromProjectionMatrix(taken.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       aside = Boolean(cars[player]?.pit);

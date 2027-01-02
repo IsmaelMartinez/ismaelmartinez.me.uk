@@ -28,7 +28,7 @@ import { clamp, seededRng } from '../../engine/math';
 import { BELT, DS, KERB_WIDTH, gapTo, groundY, locate, noise2, surfaceAt, wrap, type Place, type Track } from '../track';
 import { BASE, speedProfile } from '../car';
 import { createMarshals, type Marshals } from '../flags';
-import { BALD, BRAKE_MARKS, brakeBoards, CASTS, postsOf, rubberOf, TRACKSIDE, wornBeside } from '../trackside';
+import { BALD, BRAKE_MARKS, brakeBoards, postsOf, rubberOf, TRACKSIDE, wornBeside } from '../trackside';
 import { beam, buildPost, cone, crane, createCloths, crewOf, photographers, tender, type Post } from './posts';
 import { createWear, GONE, wearOf } from './marks';
 import { seatsOf } from './mood';
@@ -38,6 +38,7 @@ import { boxAt, fromLine, laneEdge, laneOf, LANE_HALF, lanePath, outerAt, PAVED,
 import { quay, yacht } from './harbour';
 import { enough, painted, sender, settled } from './slim';
 import { BLOCK, GRID, groundOf } from './ground';
+import { kerbCorner, kerbsOf, VERGE } from '../underfoot';
 import { createSward } from './sward';
 import { parkings, visitors } from './visitors';
 import { hillAir, ridges } from './skyline';
@@ -466,7 +467,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
       mats.road
     );
     // Verges: from just under the tarmac to a little behind the wall, both sides in one.
-    const U = [0, 0.12, 0.35, 0.65, 1, 1.0001, 1.0002];
+    const U = [...VERGE, 1.0001, 1.0002];
     add(
       strip(from, to, U.length * 2, (i, c0) => {
         const side = c0 < U.length ? -1 : 1;
@@ -505,39 +506,21 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   };
   /** Both sides' of a stretch are one shape. */
   const lips: THREE.BufferGeometry[][] = [];
+  const corner = { d: 0, y: 0 };
   for (const side of [-1, 1] as const) {
-    const kerb = side < 0 ? t.kerbL : t.kerbR;
-    const lipped = (i: number): boolean => Boolean(kerb[wrap(i, n)]);
-    let start = 0;
-    while (start < n && lipped(start)) start++;
-    for (let q = 0; q < n; q++) {
-      if (!lipped(start + q)) continue;
-      let e = q;
-      while (e < n && lipped(start + e + 1)) e++;
-      const a = start + q;
-      const b = start + e;
-      if (b - a > 3) {
-        // The slow bends have the steeper one, where somebody would cut across.
-        const slow = t.corners.some(c => c.radius < 75 && wrap(c.apex - a, n) <= b - a);
-        const K: [number, number][] = CASTS[slow ? local.kerb.tight : local.kerb.cast];
-        for (let from = a; from < b; from += CHUNK) {
-          (lips[Math.floor(wrap(from, n) / LONG)] ??= []).push(
-            strip(from * FINE, Math.min(b, from + CHUNK) * FINE, K.length, (at, c0) => {
-              const c = side > 0 ? c0 : K.length - 1 - c0;
-              const i = at / FINE;
-              const j = i % n;
-              const lift = clamp(Math.min(i - a, b - i) / 4, 0, 1);
-              const w = K[c][0] * (0.35 + 0.65 * lift);
-              const d = side * (half + w);
-              const edge = groundY(t, j * DS, side * half);
-              const base = edge + (groundY(t, j * DS, d) - edge) * 0.6;
-              const [x, z] = curveAt(j, d);
-              return { p: [x, base + K[c][1] * (0.25 + 0.75 * lift), z], road: [i * DS, Math.max(0, K[c][0]), 0, half] };
-            }, { by: FINE })
-          );
-        }
+    for (const k of kerbsOf(t)[side < 0 ? 0 : 1]) {
+      const { a, b, cast } = k;
+      for (let from = a; from < b; from += CHUNK) {
+        (lips[Math.floor(wrap(from, n) / LONG)] ??= []).push(
+          strip(from * FINE, Math.min(b, from + CHUNK) * FINE, cast.length, (at, c0) => {
+            const c = side > 0 ? c0 : cast.length - 1 - c0;
+            const i = at / FINE;
+            const { d, y } = kerbCorner(t, side, k, i, c, corner);
+            const [x, z] = curveAt(i % n, d);
+            return { p: [x, y, z], road: [i * DS, Math.max(0, cast[c][0]), 0, half] };
+          }, { by: FINE })
+        );
       }
-      q = e;
     }
   }
 
@@ -1115,7 +1098,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
       const at = (e: number, o: number): V3 => {
         const j = wrap(q + e, n);
         const d = s * (half + o);
-        return [t.x[j] - t.tz[j] * d, groundY(t, j * DS, d) + 0.03, t.z[j] + t.tx[j] * d];
+        return [t.x[j] - t.tz[j] * d, groundY(t, j * DS, d) - 0.004, t.z[j] + t.tx[j] * d];
       };
       logos.push([q, s]);
       for (let e = 0; e < 8; e += 2) {

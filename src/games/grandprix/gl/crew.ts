@@ -541,7 +541,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
             mesh.visible = Boolean(v);
             if (!v) continue;
             face(mesh, v, side < 0);
-            if (whose >= 0) mesh.userData.soft = fleet.views[whose].sets[mesh === old[w] ? 'old' : 'fresh'];
             mesh.rotation.x = -side * v.tip * (Math.PI / 2);
             // The new one goes on the way the old one came off, or its lettering would jump as it goes home.
             const spun = mesh === old[w] ? rolled + (rolls[w] = v.rolled ?? rolls[w]) / 0.33 : rolled * smooth(0.3, 1.7, home || doing === 'called' ? 0 : o.e);

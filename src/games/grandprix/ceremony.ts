@@ -523,6 +523,18 @@ export function aimAt(far: number, higher: number): number {
 }
 const turned = (from: number, to: number, k: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
+/** How long somebody looks one way, and how much of it the head takes getting there. */
+const GAZE = { holds: 3.6, turns: 0.25 } as const;
+const WAYS = [-1, 0.4, -0.35, 1] as const;
+/** Where along the crowd he is looking, -1 to 1: there a while, and then somewhere else. Standing is still, but it is not shut. */
+export function gaze(time: number, n: number): number {
+  const q = time / GAZE.holds + n * 0.37;
+  const k = Math.floor(q);
+  // Round the four of them, so never the same way twice running, or he has nodded off.
+  const way = (j: number): number => WAYS[(j + 2 * n) % WAYS.length];
+  return way(k) + (way(k + 1) - way(k)) * smooth(1 - GAZE.turns, 1, q - k);
+}
+
 /** What the winner, the second and the third do, `time` seconds in, and nothing else goes into it. */
 export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   const u = roundOf(c0, time);
@@ -575,7 +587,6 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     // Pressed up in front, a little to his left and well ahead of the visor, and held a hand's breadth off centre: nobody holds a cup dead centre, and two arms that do are one arm and its reflection.
     const past = Math.max(0, Math.sin(Math.PI * up));
     at = [0.32 * smooth(0, 0.5, past) + 0.07 * up, 0.9 + up * 0.99, 0.42 + 0.08 * past - up * 0.22];
-    tilt = 0;
   }
   // What the knees give, the cup gives with them.
   if (!n) at[1] += p.hip.at(u) * up;
@@ -680,13 +691,12 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     grip = [0.85, 0.75];
   }
   // ---- what he sees, and what he makes of it
-  /** Where along the crowd he has got to, which is not far and not fast. */
-  const along = Math.sin(time * 0.13 + n * 2);
+  const along = gaze(time, n);
   let look: P3 = bent > 0.35 ? put(0, 0, 0.5)
     : goal && aimed > 0.5 ? goal
-      : theirs ? (u > p.gives - 1.4 ? cup.at : u < p.arrives ? [s.x * 0.4, s.h + 1.7, n ? 1.5 : 5] : [s.x + along * 3, 1.9, 6])
-        : n === 0 ? (up > 0.5 ? [0, s.h + 2.4, 6] : alone ? [along * 3, 1.6, 6] : [0, s.h + 1.2, 0.7])
-          : up < 0.4 && !alone ? [s.x, s.h + 1, 0.6] : [s.x + along * 2.5, s.h + 1.5, 7];
+      : theirs ? (u > p.gives - 1.4 ? cup.at : u < p.arrives ? [s.x * 0.4, s.h + 1.7, n ? 1.5 : 5] : [s.x + along * 4, 1.9, 6])
+        : n === 0 ? (up > 0.5 ? [0, s.h + 2.4, 6] : alone ? [along * 4, 1.6, 6] : [0, s.h + 1.2, 0.7])
+          : up < 0.4 && !alone ? [s.x, s.h + 1, 0.6] : [s.x + along * 3.5, s.h + 1.5, 7];
   let speaks = 0;
   if (bent < 0.35 && !goal && !theirs) for (const k of c0.talks) {
     if (u < k.from || u > k.to) continue;

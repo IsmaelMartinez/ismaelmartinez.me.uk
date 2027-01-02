@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3 } from '../../src/games/grandprix/gl/figure';
 import { driverLook, helmeted, type Look } from '../../src/games/grandprix/gl/looks';
-import { celebrates as does, createCeremony, CUPS, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
+import { celebrates as does, createCeremony, CUPS, gaze, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
 import { cheers, createFans, homesOf, HOSTS, placesOf } from '../../src/games/grandprix/fans';
 import { between, HEARD, noiseOf } from '../../src/games/grandprix/feastsound';
 import { CAR, picture } from '../../src/games/grandprix/gl/feastfilms';
@@ -130,6 +130,34 @@ describe('what the three of them do', () => {
         expect(q.n).not.toBe(starts[k].n);
       }
       expect(still / all).toBeGreaterThan(0.75);
+    }
+  });
+  it('has each of them look one way a while and then another, and not stare through the rest', () => {
+    for (const n of [0, 1, 2]) {
+      let still = 0;
+      const seen = new Set<number>();
+      // Twelve seconds, which is as long as anybody is likely to watch.
+      for (let t = 30; t < 42; t += 0.1) {
+        const [a, b] = [gaze(t, n), gaze(t + 0.1, n)];
+        if (a === b) {
+          still++;
+          seen.add(a);
+        }
+        expect(Math.abs(b - a), 'no snap of the head').toBeLessThan(0.35);
+      }
+      expect(seen.size).toBeGreaterThan(2);
+      expect(still).toBeGreaterThan(75);
+    }
+    for (const mine of [-1, 0, 2]) {
+      const c = createCeremony(11, { ...PLAIN, mine });
+      for (const n of [0, 1, 2]) {
+        const ways: number[] = [];
+        for (let t = c.from + 0.5; t < c.from + 12; t += 0.25) {
+          const { x, z, look } = does(c, n, t).pose;
+          ways.push(Math.atan2(look![2] - z, look![0] - x));
+        }
+        expect(Math.max(...ways) - Math.min(...ways), `mine ${mine}, step ${n}`).toBeGreaterThan(0.7);
+      }
     }
   });
   it('holds a cup overhead without a hop, a sway or a swing', () => {

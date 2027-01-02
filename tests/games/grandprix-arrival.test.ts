@@ -387,7 +387,8 @@ describe('the climb on an upright screen', () => {
       expect(wide.skips).toBe(0);
       expect(wide.down - tall.down).toBeCloseTo(tall.skips, 6);
       expect(tall.skips).toBeGreaterThan(1.3);
-      expect(tall.lasts).toBeCloseTo(wide.lasts - tall.skips, 6);
+      // Over sooner still than the cut makes it.
+      expect(tall.lasts).toBeLessThan(wide.lasts - tall.skips + 0.01);
       // One foot is over the side on the pod, and the next moment both are on the ground.
       expect(driverAt(tall, tall.down - DT).feet![1][1]).toBeCloseTo(tall.pod, 1);
       for (const foot of driverAt(tall, tall.down + 0.05).feet!) expect(foot[1]).toBeLessThan(0.02);
@@ -396,6 +397,12 @@ describe('the climb on an upright screen', () => {
       expect(shots.at(-1)!.from).toBe(tall.down);
       shots.slice(1).forEach((q, k) => expect(q.from - shots[k].from).toBeGreaterThan(0.6));
       expect(noisesOf(tall).filter(q => q.what === 'land' || (q.what === 'boot' && q.at >= tall.down))).toEqual([]);
+    }
+  });
+  it('cuts to him already among them, and is not long about leaving him there', () => {
+    for (const [, tall] of pairs) {
+      for (const m of tall.mates.slice(0, 3)) expect(m.comes, `place ${tall.place}`).toBeLessThan(tall.down + 0.1);
+      expect(tall.lasts - tall.down).toBeLessThan(1.1);
     }
   });
   it('has him in the middle of the tall picture as he gets out, and is there at once after the cut', () => {
@@ -423,6 +430,27 @@ describe('the climb on an upright screen', () => {
         } else if (t >= p.down + 0.2) was = null;
       });
     }
+  });
+});
+
+describe('somebody standing still', () => {
+  const all = ([1, 2, 3] as const).flatMap(place => [1, 3, 44].flatMap(seed => [createArrival(seed, place), createArrival(seed, place, 0, true)]));
+  it('breathes, and looks round once at whoever is patting him', () => {
+    for (const p of all) {
+      const then: number[] = [];
+      for (let t = p.down; t < p.lasts; t += DT) then.push(driverAt(p, t).hip - stanceOf(p, t).hip);
+      expect(Math.max(...then) - Math.min(...then), 'his chest rises').toBeGreaterThan(0.008);
+      const [was, is] = [driverAt(p, p.down).look!, driverAt(p, p.lasts - DT).look!];
+      expect(Math.hypot(is[0] - was[0], is[2] - was[2]), 'his helmet turns').toBeGreaterThan(0.8);
+      // And there it stays.
+      expect(driverAt(p, p.held + 0.5).look).toEqual(is);
+    }
+  });
+  it('turns his helmet along the stand while his one arm is up', () => {
+    for (const p of all) if (p.place === 1) expect(Math.abs(driverAt(p, p.stands).look![2] - driverAt(p, p.goes - 0.01).look![2])).toBeGreaterThan(5);
+  });
+  it('stirs the stands without a step in it, cut or not', () => {
+    for (const p of all) for (let t = p.stands + 0.2; t < p.lasts; t += DT) expect(Math.abs(stirsAt(p, t + DT) - stirsAt(p, t)), `at ${t.toFixed(2)}`).toBeLessThan(0.05);
   });
 });
 

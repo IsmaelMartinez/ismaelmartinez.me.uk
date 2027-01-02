@@ -112,14 +112,15 @@ export function createArrival(seed: number, place: Place, car = 0, tall = false)
   const off = stops + 0.75;
   // Nobody gets out of anything that tight in a hurry: up on his hands, the winner's one gesture, and out a limb at a time.
   const stands = off + (win ? 1.2 : 1.05);
-  const goes = stands + (win ? 1.05 + 0.25 * roll() : 0.45);
+  const goes = stands + (win ? 0.9 + 0.15 * roll() : 0.45);
   const over = goes + (win ? 0.6 : 0.55);
   /** When the feet are down if nothing is cut, which is what the climb is written by. */
   const lands = over + CLIMB.down;
   const skips = tall ? CLIMB.down - CLIMB.first : 0;
   const down = lands - skips;
   const held = down + (win ? 0.3 : 0.25);
-  const lasts = held + (win ? 1.15 : 0.85);
+  // Standing about is not a picture: a look round, and on. Upright he is found among them already, and it is on sooner still.
+  const lasts = held + (tall ? 0.75 : win ? 0.95 : 0.75);
   const { x, z } = DOWN;
   const p = PODS[car];
   // Hips and the floor they are counted from: down in the seat, up on it, over to the side pod and off that on to the ground.
@@ -159,7 +160,8 @@ export function createArrival(seed: number, place: Place, car = 0, tall = false)
   const spots: [number, number, number][] = [beside(0, 0.48, facing(far)), beside(0.56, 0.34), beside(-0.56, 0.34), [x + 0.72, z + 0.82, -2.4], [x - 0.68, z + 0.88, -0.75], [x + 0.03, z + 1.22, -Math.PI / 2]];
   spots.forEach(([to, deep, a], n) => {
     const late = n < 3 ? n * 0.16 : 0.45 + (n - 3) * 0.2;
-    const comes = held - 0.12 + late + 0.12 * roll();
+    // Upright they are there when it cuts to him, or he is cut to standing by himself while they are still on their way.
+    const comes = (tall ? down - 0.25 + 0.55 * late : held - 0.12 + late) + 0.12 * roll();
     const from: [number, number] = [clamp(to * 1.9 + (roll() - 0.5) * 0.5, -2.2, 2.2) + (n === 5 ? 0.4 : 0), deep + 2.5 + 0.5 * roll()];
     const run = Math.hypot(from[0] - to, from[1] - deep);
     const near = n === 0 ? 'hug' : n > 2 ? 'clap' : n === first ? 'pat' : 'stand';
@@ -275,17 +277,26 @@ export function driverAt(p: Arrival, t: number): Act {
     act.left = lets ? swing(left, at(0.02, 0.31, -1, 0.1), lets) : left;
     act.grip = [leaves ? 0.7 : 1, lifts ? 0.7 : 1 - 0.35 * leaves];
     act.mood = { smile: 1, open: win ? 0.8 * (1 - leaves) + 0.2 : 0.2 };
-    act.look = t < p.goes ? [6 * Math.cos(act.a * 1.4), 2.7, 6 * Math.sin(act.a * 1.4)] : t < p.over + CLIMB.off ? [0.1, 0.2, 1.2] : [s.x, 0.3, 2.6];
+    // Up there his helmet goes once along the stand, which the arm does not.
+    act.look = t < p.goes ? [6, 2.7, win ? 3.5 - 7 * smooth(p.stands, p.goes, t) : 0] : t < p.over + CLIMB.off ? [0.1, 0.2, 1.2] : [s.x, 0.3, 2.6];
     return act;
   }
-  // Down: round to face whoever is filming it, arms hanging. The winner has had his say, and nobody else has one to add.
+  // Down: round to face whoever is filming it, arms hanging. The winner has had his say, and nobody else has one to add. But he
+  // breathes, and looks round once at whoever is patting him, or he is a shop dummy in a team shirt.
   const round = p.skips ? 1 : smooth(p.down + 0.05, p.down + 0.55, t);
   act.a = turned(s.a, facing(p.far), round);
   act.over = 0.4;
   const [, [ex, , ez]] = LAST[p.far ? 'far' : 'near'];
-  act.look = [ex, 1.65, ez];
+  const pats = p.mates.find(m => m.deed === 'pat')!;
+  const f = facing(p.far);
+  const side = Math.sign((pats.to[1] - DOWN.z) * Math.cos(f) - (pats.to[0] - DOWN.x) * Math.sin(f));
+  act.look = mix([ex, 1.65, ez], behind(p.far, 1.6 * side, -0.9, 1.6), smooth(p.held + 0.15, p.held + 0.45, t));
+  act.hip += breath(t, 0);
   return act;
 }
+
+/** The rise and fall of somebody who is only standing there. */
+const breath = (t: number, seed: number): number => 0.007 * Math.sin(2.1 * t + seed);
 
 // ---- those who come running ----------------------------------------------------------
 
@@ -315,6 +326,7 @@ export function mateAt(p: Arrival, n: number, t: number): Act {
     return act;
   }
   const u = t - m.comes;
+  act.hip += breath(t, m.seed) * clamp(u * 3, 0, 1);
   switch (m.deed) {
     case 'hug': {
       // From behind, one hand on the shoulder that nobody is patting, and there it stays.
@@ -429,4 +441,4 @@ export function noisesOf(p: Arrival): { at: number; what: Noise }[] {
   ].filter(q => !p.skips || (q.what !== 'land' && (q.what !== 'boot' || q.at < p.down))).sort((a, b) => a.at - b.at);
 }
 /** How stirred the people in the stands are by it, from 0 to 1: hardly a sound while the engine dies, and all of it when the driver is up. */
-export const stirsAt = (p: Arrival, t: number): number => (t < p.stops ? 0.35 : 0.15 + 0.85 * smooth(p.stands - 0.25, p.stands + 0.1, t) - 0.25 * smooth(p.over + 0.5, p.down, t) * (p.place === 1 ? 1 : 1.6));
+export const stirsAt = (p: Arrival, t: number): number => (t < p.stops ? 0.35 : 0.15 + 0.85 * smooth(p.stands - 0.25, p.stands + 0.1, t) - 0.25 * smooth(p.over + 0.5, p.over + CLIMB.down, t) * (p.place === 1 ? 1 : 1.6));

@@ -3,7 +3,7 @@ import { hint, step, type Move } from '../../src/games/casks/hints';
 import { leftIn, past, self, served } from '../../src/games/casks/me';
 import { stillWaits, waitsFor } from '../../src/games/casks/order';
 import { PLACES, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
-import { VERBS, act, combine, createStory, handle, run, visible, type Beat, type Flag, type Item, type Story, type Verb } from '../../src/games/casks/story';
+import { VERBS, VERSES, act, combine, createStory, handle, run, visible, type Beat, type Flag, type Item, type Story, type Verb } from '../../src/games/casks/story';
 import { EARLY, LATE, follow, said, staged } from './casks-play';
 
 /** All that has come of it, whatever was said on the way. */
@@ -48,6 +48,11 @@ describe('Two Casks: the obvious thing works', () => {
       follow(s, move);
     }
     expect(went).toEqual(expect.arrayContaining(['key stall', 'message sea', 'empty patch']));
+    // Nor only what gets him on: a word he would have had anyway, or a door he would have gone through, is meant for them as well.
+    const noted = staged('hill', 'sun', Q, ['receipt']);
+    noted.verses.push(VERSES[0]);
+    expect(past(noted, 'receipt', 'troll')).toBe(true);
+    expect(past(staged('harbour', 'sun', Q, ['boot']), 'boot', 'door')).toBe(true);
     // And what is no use there is his to say something about.
     expect(past(staged('harbour', 'sun', Q, ['towel']), 'towel', 'door')).toBe(false);
   });

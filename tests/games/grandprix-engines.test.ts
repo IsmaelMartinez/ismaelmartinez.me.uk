@@ -28,7 +28,7 @@ function desk() {
   const node = (extra = {}) => ({ connect(to: Node) { (this as unknown as Node).to = to; return to; }, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param(), threshold: param(), ratio: param(), attack: param(), release: param(), ...extra });
   const quiet = { sampleRate: 1000, getChannelData: () => { const d = new Float32Array(3000); d[LATE * 1000] = 0.8; return d; } };
   const ctx = {
-    currentTime: 0, sampleRate: 1000, createGain: () => { const g = node({ level: true }); gains.push(g as unknown as Node); return g; }, createBiquadFilter: node, createStereoPanner: node, createDynamicsCompressor: node, createOscillator: () => node({ start() {}, stop() {}, detune: param() }),
+    currentTime: 0, sampleRate: 1000, createGain: () => { const g = node({ level: true }); gains.push(g as unknown as Node); return g; }, createBiquadFilter: node, createStereoPanner: node, createDynamicsCompressor: node, createWaveShaper: node, createOscillator: () => node({ start() {}, stop() {}, detune: param() }),
     createBuffer: () => ({ ...quiet, file: 'made here', copyToChannel() {} }),
     decodeAudioData: async (b: unknown) => ({ ...quiet, file: b }),
     createBufferSource: () => {

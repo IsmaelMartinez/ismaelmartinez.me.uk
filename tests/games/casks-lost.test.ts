@@ -9,7 +9,7 @@ import { PLACES } from '../../src/games/casks/places';
 import { staged } from './casks-play';
 
 const SAVE = 'arcade-save-casks';
-const IDS = ['stage', 'spots', 'speech', 'sentence', 'score', 'verbs', 'pockets', 'choices', 'hint-btn', 'here-btn', 'skip-btn', 'end-overlay', 'start-overlay', 'start-lead', 'resume-btn', 'start-btn', 'start-sure', 'half-overlay', 'on-btn', 'down-btn', 'again-btn', 'end-sure', 'adrift', 'reload-btn'];
+const IDS = ['stage', 'spots', 'speech', 'heard', 'sentence', 'score', 'verbs', 'pockets', 'choices', 'hint-btn', 'here-btn', 'skip-btn', 'end-overlay', 'start-overlay', 'start-lead', 'resume-btn', 'start-btn', 'start-sure', 'half-overlay', 'on-btn', 'down-btn', 'again-btn', 'end-sure', 'adrift', 'reload-btn'];
 
 /** A canvas that takes whatever is painted on it and shows none of it. */
 const picture = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });

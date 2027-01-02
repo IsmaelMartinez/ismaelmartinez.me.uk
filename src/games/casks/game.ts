@@ -1417,7 +1417,11 @@ export function initCasksGame(): void {
   /** Says that something has not come, and only while somebody is waiting for it. It goes by itself if the thing arrives. */
   function missed(): void {
     const waited = (wordless && !fluent && root.classList.contains('is-coming')) || (lost && awaits(story));
-    el('adrift').hidden = !waited;
+    const note = el('adrift');
+    if (note.hidden === !waited) return;
+    note.hidden = !waited;
+    // It takes its room from the list beside it.
+    lay();
   }
 
   const loop = createGameLoop(

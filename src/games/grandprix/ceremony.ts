@@ -109,6 +109,7 @@ interface Part {
   hands: [Free, Free];
   /** What he looks at, and how far that goes before anything else he would. */
   sees: [Line, Line, Line]; minds: Ramp;
+  cock: Line;
   smile: Line; open: Line; laughs: Ramp; strain: Line;
 }
 /**
@@ -156,7 +157,8 @@ export function underfoot(x: number, z: number): number {
 
 /** Where a hand is when it has nothing to do. */
 const FREE = { ahead: 0.05, up: 0.82, out: 0.24 };
-type Move = 'fist' | 'wave' | 'finger' | 'point' | 'heart' | 'hip' | 'shake';
+/** Few of them, and each seen through. `tap` is what a man with his helmet on has instead of a face: his knuckles on it. */
+type Move = 'fist' | 'wave' | 'finger' | 'point' | 'heart' | 'hip' | 'tap';
 /** Where whoever hands the cups up stands, and how far in front of the step they are taken. */
 const GIVEN = 0.98;
 
@@ -185,7 +187,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     // Up from behind, and up from either side, each of them facing the way he goes.
     x: createRamp([0, -3.2, 2.9][n]), z: createRamp(n ? 0 : -3), turn: createRamp([0, -Math.PI / 2, Math.PI / 2][n]),
     leaps: [], hip: createLine(0, 15, 0.7), lean: createLine(0, 8, 0.8), run: createRamp(),
-    hands: [free(), free()], sees: [createLine(0, 9, 1), createLine(2, 9, 1), createLine(6, 9, 1)], minds: createRamp(),
+    hands: [free(), free()], sees: [createLine(0, 9, 1), createLine(2, 9, 1), createLine(6, 9, 1)], minds: createRamp(), cock: createLine(0, 8, 1),
     smile: createLine(0.45, 6, 1), open: createLine(0, 9, 0.8), laughs: createRamp(), strain: createLine(0, 12, 1)
   })) as [Part, Part, Part];
   const c: Ceremony = {
@@ -264,7 +266,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       p.open.to(t + 0.3, 0.6 * size);
       t += some(0.3, 0.42);
       for (let k = 0; k < times; k++) {
-        hand(n, h, t, { ahead: 0.12, up: 1.96 - 0.05 * k, out: 0.26 + some(-0.03, 0.05) }, 17, 0.58);
+        hand(n, h, t, { ahead: 0.14, up: 1.86 - 0.05 * k, out: 0.3 + some(-0.03, 0.05) }, 15, 0.75);
         p.hip.to(t + 0.02, 0.014, 16);
         t += some(0.26, 0.36);
         if (k < times - 1) hand(n, h, t, { ahead: 0.24, up: some(1.5, 1.64), out: 0.24 }, 14, 0.8);
@@ -272,17 +274,21 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
         t += some(0.2, 0.28);
       }
       t += some(0.1, 0.6);
-    } else if (what === 'shake') {
-      hand(n, h, t, { ahead: 0.28, up: 1.55, out: 0.26, grip: 1 }, 11, 0.9);
-      p.open.to(t + 0.2, 0.55);
-      t += 0.4;
-      for (let k = 0, m = 6 + Math.floor(roll() * 5); k < m; k++) {
-        hand(n, h, t, { up: 1.6 + (k % 2 ? 0.085 : -0.06) * some(0.7, 1.15), ahead: 0.28 + (k % 2 ? -0.05 : 0.04) }, 24, 0.65);
-        t += some(0.11, 0.15);
+    } else if (what === 'tap') {
+      // Knuckles on the side of his own helmet, twice, the head laid over to meet them, and a nod to whoever is looking.
+      hand(n, h, t, { ahead: 0.08, up: 1.7, out: 0.28, grip: 1 }, 9, 1);
+      p.cock.to(t + 0.25, h ? 0.2 : -0.2);
+      t += 0.6;
+      for (let k = 0; k < 2; k++, t += 0.46) {
+        hand(n, h, t, { out: 0.17 }, 20, 1);
+        hand(n, h, t + 0.22, { out: 0.27 }, 20, 1);
       }
+      p.cock.to(t, 0);
+      minds(n, t, t + 0.35, STEPS[n].x, 0.6, 3);
+      t += some(0.5, 0.8);
     } else if (what === 'wave') {
       const way = one([-1, 1]);
-      const high = some(1.72, 1.9);
+      const high = some(1.72, 1.82);
       minds(n, t, t + 2.2, STEPS[n].x + way * some(3, 6), some(1.4, 2.6), 7);
       hand(n, h, t, { ahead: 0.2, up: high, out: 0.36, grip: 0.12 }, 11, 0.75);
       p.lean.to(t, -0.02);
@@ -294,13 +300,9 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     } else if (what === 'finger') {
       hand(n, h, t, { ahead: 0.24, up: 1.5, out: 0.24, grip: 1 }, 11, 0.9);
       t += 0.28;
-      hand(n, h, t, { ahead: 0.1, up: 1.95, out: 0.25 }, 14, 0.62);
-      t += some(0.5, 0.8);
-      for (let k = 0, m = 1 + Math.floor(roll() * 3); k < m; k++) {
-        hand(n, h, t, { ahead: 0.24, up: 1.86 }, 15, 0.7);
-        hand(n, h, t + 0.18, { ahead: 0.08, up: 1.97 }, 15, 0.6);
-        t += some(0.4, 0.55);
-      }
+      // One finger up, and it stays there.
+      hand(n, h, t, { ahead: some(0.08, 0.26), up: some(1.72, 1.86), out: some(0.26, 0.4) }, 11, 0.8);
+      t += some(1.2, 1.7);
     } else if (what === 'point') {
       // At somebody down there, the arm out along the way he looks, and a second time at somebody else.
       const way = h ? -1 : 1;
@@ -370,8 +372,9 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
         // Both arms up to them all from the top of the stairs.
         const up = p.arrives - 0.35;
         for (const h of [0, 1] as const) {
-          p.hands[h].much.to(up, 0.3, 1);
-          hand(n, h, up, { ahead: 0.12, up: 1.9, out: 0.38, grip: 1 }, 9, 0.7);
+          p.hands[h].much.to(up + h * 0.18, 0.3, 1);
+          // One high and one out in front: a pair of them held alike is a toy's.
+          hand(n, h, up + h * 0.18, { ahead: h ? 0.14 : 0.32, up: h ? 1.84 : 1.52, out: h ? 0.36 : 0.32, grip: 1 }, 9, 0.8);
           p.hands[h].much.to(up + 1.15, 0.3, 0);
           hand(n, h, up + 1.3, { ...FREE, grip: 0.75 });
         }
@@ -422,7 +425,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     if (how === 'one') {
       p.single.to(from + 0.9, 0.55, 1);
       p.single.to(ends[0] - 0.75, 0.55, 0);
-      busy(0, 1, from + 1.1, ends[0] - 0.7, ['fist', 'wave', 'shake', 'finger'], 0.2);
+      busy(0, 1, from + 1.1, ends[0] - 0.7, mine === 0 ? ['tap', 'fist', 'wave'] : ['fist', 'wave', 'point', 'finger'], 0.2);
     } else if (how === 'swings') {
       let side = one([-1, 1]);
       for (let q = from + 1; q < ends[0] - 0.9; q += some(0.62, 0.8)) {
@@ -443,7 +446,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       parts[n].open.to(at + 0.2, n === 1 ? 0.15 : 0.6);
       parts[n].open.to(at + 1.4, 0.1);
       const inner = outer(n) ? 0 : 1;
-      busy(n, inner, at + (n === 1 ? 0.35 : 0.9), ends[n] - 0.1, suits(n, n === 1 ? ['hip', 'heart'] : ['fist', 'wave', 'shake', 'point', 'heart']));
+      busy(n, inner, at + (n === 1 ? 0.35 : 0.9), ends[n] - 0.1, n === mine ? ['tap', 'fist', 'wave'] : suits(n, n === 1 ? ['hip', 'heart'] : ['fist', 'wave', 'point', 'heart']));
     }
     return ends;
   };
@@ -520,9 +523,13 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     parts[n].smile.to(c.until - 1, 0.6);
   }
   // Calm: one of them at a time, the next as the last has done.
+  let tapped = false;
   for (let q = t - 0.8, n = one([0, 1, 2]); q < c.until - 4; q += some(2.3, 3)) {
     n = (n + one([1, 2])) % 3;
-    busy(n, one([0, 1]), q, q + some(2.9, 3.8), suits(n, ['wave', 'point', 'heart', 'hip', 'wave', 'fist']), 0.3);
+    // The player's first turn at it is always the helmet: it is the one way he has of looking at them.
+    const taps: boolean = n === mine && !tapped;
+    tapped ||= taps;
+    busy(n, one([0, 1]), q, q + some(2.9, 3.8), taps ? ['tap'] : suits(n, ['wave', 'point', 'heart', 'hip', 'wave', 'fist']), 0.3);
   }
   // Somebody has always an eye for somebody else.
   for (let q = LIFT + 1.2; q < c.until - 1.5;) {
@@ -663,7 +670,8 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     at = [ear[0] - out * c.ear * tc + c.up * ts, ear[1] - out * c.ear * ts - c.up * tc, ear[2]];
   } else {
     const swing = p.swing.at(u);
-    at = [0.6 * Math.max(0, Math.sin(Math.PI * up)) ** 0.6 + swing + 0.2 * single, 0.88 + (1 - (1 - up) ** 1.25) * (1.05 + Math.sin(time * 3.4) * 0.03 + Math.sin(time * 1.3) * 0.02) - Math.abs(swing) * 0.2 + 0.02 * single, 0.42 - up * 0.26];
+    // Held a hand's breadth to one side, because nobody holds a cup dead centre and two arms that do are one arm and its reflection.
+    at = [0.6 * Math.max(0, Math.sin(Math.PI * up)) ** 0.6 + swing + 0.2 * single + 0.07 * up * (1 - single), 0.88 + (1 - (1 - up) ** 1.25) * (1.05 + Math.sin(time * 3.4) * 0.03 + Math.sin(time * 1.3) * 0.02) - Math.abs(swing) * 0.2 + 0.02 * single, 0.42 - up * 0.26];
     tilt = -swing * 1.1;
   }
   const DOWN: P3 = [0.32, 0.03 / tall, 0.46];
@@ -782,7 +790,7 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   return {
     up, cup, bottle,
     pose: {
-      x, y: feet + 0.02, z, a, hip: hip + 0.008 * ha, lean: lean + 0.05 * ha, step: 0, run: 0.16 * p.run.at(u), left, right, grip, look, mood
+      x, y: feet + 0.02, z, a, hip: hip + 0.008 * ha, lean: lean + 0.05 * ha, step: 0, run: 0.16 * p.run.at(u), left, right, grip, look, mood, cock: p.cock.at(u)
     }
   };
 }

@@ -10,7 +10,7 @@ import { clocked } from './pace';
 import { HOLD, forget, held, judge, knocked, newLimits, watch, type Limits } from './limits';
 import { lifeOf, pitPlans, softPays, stopPays, STOP_LOSS } from './stops';
 import {
-  BOOST, GEARS, IDLE, NOSE, REDLINE, REVS, SHIFT_TIME, TAIL, TREAD, newBody, newFooting, speedProfile, stepBody,
+  BOOST, GEARS, IDLE, NOSE, REDLINE, REVS, SHIFT_TIME, TAIL, TREAD, newBody, newFooting, pulls, speedProfile, stepBody,
   brakeForce, driveForce, lateralGrip, profileTime, type Body, type CarSpec, type DriveInput, type Footing, type Four
 } from './car';
 import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt } from './track';
@@ -1892,8 +1892,8 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     if (p.drawn) return driveBox(s, input, spec, drive, dt, events);
   }
   if (c.owed > 0 && !c.pit) {
-    // What was saved off the road is taken out of the engine, and the boost has no say in it.
-    c.owed = Math.max(0, c.owed - held(s.limits, spec, c.vx, sampleAt(t, c.profile, c.place.s), drive.throttle, drive.brake, dt));
+    // What was saved off the road is taken out of the engine, and the boost has no say in it. In a gear that is the driver's to change, the car that was not held would have come to the end of it sooner.
+    c.owed = Math.max(0, c.owed - held(s.limits, spec, c.vx, sampleAt(t, c.profile, c.place.s), drive.throttle, drive.brake, pulls(c, s.manual ? Math.max(c.vx, s.limits.free) : c.vx), dt));
     drive.throttle = Math.min(drive.throttle, HOLD);
     footing.boost = 0;
   }
@@ -2705,9 +2705,13 @@ export const fullLaps = (c: Racer): number => (c.finished ? c.lap : c.lap + 1);
 export function homeAt(s: Session, c: Racer): number {
   if (c.finished) return flagTime(c);
   const line = fullLaps(c) * s.track.length;
-  const road = clocked(s.clock, s.track.length, line) - clocked(s.clock, s.track.length, c.dist);
-  if (!c.pit) return s.time + road;
-  return s.time + Math.max(road, (line - c.dist) / PIT_LIMIT) + (c.pit.phase === 'in' ? stopTime(jobs(c.health)) : c.pit.phase === 'stop' ? c.pit.left : 0);
+  const takes = (from: number, to: number): number => clocked(s.clock, s.track.length, to) - clocked(s.clock, s.track.length, from);
+  if (!c.pit) return s.time + takes(c.dist, line);
+  // The limit holds as far as the way out and not for the lap beyond it, and a box on the far side of the line is no business of this lap's.
+  const u = fromLine(s.track, c.place.s);
+  const out = clamp(c.dist + laneOf(s.track).on - u, c.dist, line);
+  const due = c.pit.phase === 'stop' ? c.pit.left : c.pit.phase === 'in' && c.dist + boxAt(TEAMS[c.entry.team].rank) - u < line ? stopTime(jobs(c.health)) : 0;
+  return s.time + Math.max(takes(c.dist, out), (out - c.dist) / PIT_LIMIT) + takes(out, line) + due;
 }
 /** The winner's time, which need not be known yet: somebody who is still out may be ahead of a finisher who owes. */
 export const winnerTime = (s: Session, lead: Racer): number => homeAt(s, lead);

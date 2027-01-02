@@ -269,6 +269,7 @@
 .gp-rows .lit { color: var(--ink); } .gp-rows .lit.up { background: #62e48a; } .gp-rows .lit.down { background: #ff8a7a; }
 .gp-strip { display: none; } :is(.gp-at-side, .gp-at-tall) .gp-strip { display: block; } :is(.gp-at-side, .gp-at-tall) .gp-tower { display: none; }
 .gp-aims p { opacity: .85; } .gp-aims i { background: currentColor; color: inherit; } .gp-aims p:not(.gold, .silver, .bronze, .foe) i { background: none; }
+/* A phone's board has room for three rows, and against the clock one's own best makes four: the same room, closer set. */ :is(.gp-at-side, .gp-at-tall) .gp-aims:has(p:nth-child(4)) p { height: 1.125em; line-height: 1.125; }
 .gp-aims p.on { opacity: 1; background: rgb(14 15 19 / .92); box-shadow: inset 0 0 0 .12em currentColor; } .gp-aims i::first-letter { color: var(--ink); }
 .gp-aims .gold { color: #ffd21f; } .gp-aims .silver { color: #dfe3e8; } .gp-aims .bronze { color: #f0a26a; } .gp-aims .foe { background: rgb(196 28 20 / .88); } .gp-aims .foe i { background: none; }
 

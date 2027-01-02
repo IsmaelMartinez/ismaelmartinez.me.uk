@@ -10,7 +10,7 @@ import { clamp } from '../engine/math';
 
 /** Whoever hands up a cup, one to a step: these come after the others. */
 export const HOSTS = 3;
-type Does = 'claps' | 'high' | 'fist' | 'arms' | 'jump' | 'film' | 'folds' | 'shout' | 'hug';
+type Does = 'claps' | 'fist' | 'arms' | 'jump' | 'film' | 'folds' | 'shout' | 'hug';
 interface Turn { from: number; to: number; what: Does; with?: number }
 export interface Fan {
   turns: Turn[];
@@ -24,8 +24,8 @@ export interface Fan {
 }
 /** What suits whom: some never stop, some stand with folded arms until it cannot be borne, and one is there to film it. */
 const KINDS: readonly (readonly Does[])[] = [
-  ['jump', 'arms', 'fist', 'claps', 'jump'], ['claps', 'high', 'jump', 'shout'], ['fist', 'claps', 'shout', 'fist'],
-  ['folds', 'claps', 'fist', 'arms'], ['film', 'claps', 'film', 'film'], ['high', 'jump', 'claps', 'arms'], ['shout', 'fist', 'jump', 'claps']
+  ['jump', 'arms', 'fist', 'claps', 'jump'], ['claps', 'arms', 'jump', 'shout'], ['fist', 'claps', 'shout', 'fist'],
+  ['folds', 'claps', 'fist', 'arms'], ['film', 'claps', 'film', 'film'], ['fist', 'jump', 'claps', 'arms'], ['shout', 'fist', 'jump', 'claps']
 ];
 /**
  * Whose people there are, and where each of them ends up: half of them belong to `host`, the player if he is up there, and four of those stand
@@ -114,14 +114,14 @@ export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
         f.open.to(t + 0.2, 0.75);
         let q = t + 0.32;
         while (q < until - 0.5) {
-          for (const h of [0, 1] as const) reach(h, q - 0.05 + h * some(0, 0.08), 0.1 + some(0, 0.08), 1.84 + some(-0.08, 0.1), 0.27 + some(-0.03, 0.12), undefined, 16, 0.6);
+          for (const h of [0, 1] as const) reach(h, q - 0.05 + h * some(0, 0.08), (h ? 0.1 : 0.24) + some(0, 0.08), (h ? 1.8 : 1.6) + some(-0.08, 0.06), 0.3 + some(-0.03, 0.08), undefined, 16, 0.65);
           if (jumps || roll() < 0.25) {
             const lands = hop(q, some(0.06, 0.17));
-            for (const h of [0, 1] as const) reach(h, lands, 0.18, some(1.5, 1.72), 0.26, undefined, 11, 0.8);
+            for (const h of [0, 1] as const) reach(h, lands, h ? 0.16 : 0.28, h ? some(1.58, 1.72) : some(1.4, 1.52), 0.28, undefined, 11, 0.8);
             q = lands + some(0.25, 0.42);
           } else {
             q += some(0.5, 1);
-            for (const h of [0, 1] as const) reach(h, q - 0.3, 0.2, some(1.62, 1.8), 0.3, undefined, 9, 0.8);
+            for (const h of [0, 1] as const) reach(h, q - 0.3, h ? 0.18 : 0.3, h ? some(1.66, 1.78) : some(1.46, 1.58), 0.32, undefined, 9, 0.8);
           }
         }
         f.open.to(until - 0.4, 0.1);
@@ -130,9 +130,8 @@ export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
         const h = roll() < 0.75 ? 1 : 0;
         hands(t, 1, [h]);
         if (what === 'shout') {
-          // Through both hands, to somebody up there.
-          hands(t, 1);
-          for (const k of [0, 1] as const) reach(k, t, 0.17, 1.57, 0.075, 0.45, 10, 0.95);
+          // Through one hand beside his mouth, to somebody up there.
+          reach(h, t, 0.17, 1.55, 0.08, 0.45, 10, 0.95);
           f.lean.to(t + 0.25, 0.12);
           for (let q = t + 0.4; q < until - 0.5; q += some(0.5, 0.8)) {
             f.open.to(q, 1);
@@ -141,12 +140,12 @@ export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
             f.hip.to(q + 0.33, 0, 12);
           }
           f.lean.to(until - 0.4, 0.03);
-          hands(until - 0.25, 0);
+          hands(until - 0.25, 0, [h]);
         } else {
           reach(h, t, 0.28, 1.3, 0.22, 1, 11, 0.9);
           let q = t + 0.3;
           while (q < until - 0.55) {
-            reach(h, q, 0.16, 1.86 + some(-0.1, 0.1), 0.26, undefined, 17, 0.58);
+            reach(h, q, 0.18, 1.78 + some(-0.08, 0.06), 0.3, undefined, 15, 0.75);
             f.open.to(q, 0.7);
             q += some(0.24, 0.34);
             reach(h, q, 0.27, some(1.35, 1.6), 0.24, undefined, 13, 0.85);
@@ -259,10 +258,10 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
     [pose.left, pose.right] = [l, r];
     pose.grip = [clamp(f.hands[0].grip.at(u), 0, 1), clamp(f.hands[1].grip.at(u), 0, 1)];
   } else if (turn.what === 'folds') pose.fold = true;
-  else if (turn.what === 'claps' || turn.what === 'high') {
-    // Palms a finger apart when together, each at his own pace, over the head or before the chest.
+  else if (turn.what === 'claps') {
+    // Palms a finger apart when together, each at his own pace, and before the chest: over the head two arms are each other's reflection.
     const gap = claps(time, f.seed, 0.15);
-    const up = turn.what === 'high' ? 1.72 + 0.1 * lot(f.seed, 5) : 1.18 + 0.1 * lot(f.seed, 6);
+    const up = 1.18 + 0.1 * lot(f.seed, 6);
     pose.left = put(0.33, up + CUPPED, gap);
     pose.right = put(0.33, up, -gap);
     pose.grip = 0.12;

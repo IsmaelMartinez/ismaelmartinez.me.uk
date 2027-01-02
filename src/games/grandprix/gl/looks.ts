@@ -50,6 +50,8 @@ export interface Look {
   stands?: 0 | 1 | 2 | 3;
   /** A clipboard on the left hand. */
   board?: boolean;
+  /** A driver's own overalls: this one's flag, number and name, and a belt off his helmet (`figure.ts`). */
+  suit?: Pick<Driver, 'nation' | 'short' | 'number' | 'helmet'>;
   /** Beside the figure as modelled, who is a man of 1.77 m. */
   high: number;
   wide: number;
@@ -133,7 +135,7 @@ const PLAYER_LOOK = [4, BLACK] as const;
 export function driverLook(d: Driver): Look {
   const it = DRIVERS[d.id] ?? PLAYER_LOOK;
   // Small men and tall ones, thin and thickset, as they come.
-  return { face: it[0], hair: it[1] as P3, cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.93 + 0.13 * lot(d.number, 2), wide: 0.9 + 0.2 * lot(d.number, 3) ** 1.4 };
+  return { face: it[0], hair: it[1] as P3, suit: d, cap: true, beard: 0.12 * lot(d.number, 1), tache: 0, high: 0.93 + 0.13 * lot(d.number, 2), wide: 0.9 + 0.2 * lot(d.number, 3) ** 1.4 };
 }
 /** Whoever is the player, out of the car as in it: closed helmet, visor down, and never a face. `own` where the helmet out of the car is at hand to be worn. */
 export const helmeted = (d: Driver, gloves: P3, own: boolean): Look => ({ ...driverLook(d), cap: false, helmet: true, own, gloves });

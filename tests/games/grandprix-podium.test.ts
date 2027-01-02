@@ -10,8 +10,10 @@ import { between, HEARD, noiseOf } from '../../src/games/grandprix/feastsound';
 import { CAR, picture } from '../../src/games/grandprix/gl/feastfilms';
 import { createShower } from '../../src/games/grandprix/gl/shower';
 import { DRESSINGS } from '../../src/games/grandprix/gl/staging';
+import { createHome } from '../../src/games/grandprix/gl/home';
 import { createPodium, helmetIn, wornOn } from '../../src/games/grandprix/gl/podium';
-import type { Racer } from '../../src/games/grandprix/race';
+import { createSession, type Racer } from '../../src/games/grandprix/race';
+import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { DRIVERS, TEAM_IDS } from '../../src/games/grandprix/teams';
 import { buildTrack } from '../../src/games/grandprix/track';
 
@@ -626,6 +628,48 @@ describe('through the cameras', () => {
     expect(low).toBeGreaterThan(-0.92);
   });
 
+  it('stands its camera still within each picture for whoever is calm, on the podium itself', () => {
+    const field = [0, 1, 2].map(k => ({ entry: { team: TEAM_IDS[k], driver: DRIVERS[k + 1] } })) as unknown as Racer[];
+    const podium = createPodium(buildTrack('montmelo'), figure, new THREE.Vector3(0.4, 0.8, 0.3), field, -1, [0, 1, 2], 'x', SEEDS[1], TOLD[1]);
+    const moved = [false, true].map(() => 0);
+    const cameras = [false, true].map(() => new THREE.PerspectiveCamera(40, 16 / 9));
+    const was = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let k = 0; k < 60 * 20; k++) {
+      podium.update(1 / 60, new THREE.Vector3(0, 3, 30));
+      cameras.forEach((camera, c) => {
+        const cut = podium.view(camera, Boolean(c));
+        // The second to ask is never told of the cut, so it goes by how far it was moved.
+        const by = camera.position.distanceTo(was[c]);
+        if (k && !cut && by < 0.3) moved[c] += by;
+        was[c].copy(camera.position);
+      });
+    }
+    podium.dispose();
+    expect(moved[0]).toBeGreaterThan(1);
+    expect(moved[1]).toBeLessThan(1e-6);
+  });
+
+  it('stands its camera still within each picture of the arrival too', () => {
+    const track = buildTrack('montmelo');
+    const s = createSession(track, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 1 });
+    const home = createHome(track, figure, s.cars, s.player, [s.player, 1, 2], 7, new THREE.Object3D(), null);
+    const cameras = [false, true].map(() => new THREE.PerspectiveCamera(40, 16 / 9));
+    const moved = [0, 0];
+    const was = [new THREE.Vector3(), new THREE.Vector3()];
+    for (let k = 0; k < 60 * 6; k++) {
+      home.update(1 / 60, new THREE.Vector3(0, 3, 30));
+      cameras.forEach((camera, c) => {
+        home.view(camera, Boolean(c));
+        const by = camera.position.distanceTo(was[c]);
+        if (k && by < 0.3) moved[c] += by;
+        was[c].copy(camera.position);
+      });
+    }
+    home.dispose();
+    expect(moved[0]).toBeGreaterThan(0.2);
+    expect(moved[1]).toBeLessThan(1e-6);
+  });
+
   it.each([390 / 844, 390 / 660])('has the player\'s car whole in the first picture on an upright phone, %f', aspect => {
     const which: number = 1;
     const plan = PLANS[which];
@@ -652,5 +696,56 @@ describe('through the cameras', () => {
     }
     podium.dispose();
     expect(pictures / 60).toBeGreaterThan(0.3);
+  });
+});
+
+describe('the gestures of one who is looked at', () => {
+  const VIEWPORT = 390 / 844;
+  const RACES = Array.from({ length: 12 }, (_, k) => createCeremony(2000 + k * 13, { ...PLAIN, ...TOLD[k % 4], mine: k % 3 }));
+
+  it('keeps the player in every picture of an upright screen, at the edge at least', () => {
+    const out: string[] = [];
+    for (const plan of RACES) {
+      const mine = plan.story.mine;
+      for (let t = 0.5; t < plan.until; t += 0.25) {
+        const { what } = shotAt(plan, t, true);
+        const w = does(plan, mine, t);
+        const tall = w.pose.hip / 0.932;
+        const head = new THREE.Vector3(w.pose.x, w.pose.y + 1.66 * tall, w.pose.z);
+        const chest = new THREE.Vector3(w.pose.x, w.pose.y + 1.25 * tall, w.pose.z);
+        for (const stand of [-1, 1] as const) {
+          const p = picture(plan, t, t, VIEWPORT, stand);
+          const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+          camera.position.set(...p.from);
+          camera.lookAt(...p.to);
+          camera.updateMatrixWorld();
+          const seen = [head, chest].some(q => {
+            const v = q.clone().project(camera);
+            return Math.abs(v.x) <= 1.05 && Math.abs(v.y) <= 1 && v.z < 1;
+          });
+          if (!seen) out.push(`${what} ${mine} ${t.toFixed(2)}`);
+        }
+      }
+    }
+    const by: Record<string, number> = {};
+    for (const l of out) by[l.split(" ").slice(0, 2).join(" ")] = (by[l.split(" ").slice(0, 2).join(" ")] ?? 0) + 1;
+    expect(by).toEqual({});
+  });
+  it('and does not lose the winner for it as the cups go up', () => {
+    let lost = 0;
+    for (const plan of RACES.filter(c => c.story.mine > 0)) for (let t = 0.5; t < plan.until; t += 0.25) {
+      if (shotAt(plan, t, true).what !== 'over') continue;
+      const w = does(plan, 0, t);
+      for (const stand of [-1, 1] as const) {
+        const p = picture(plan, t, t, VIEWPORT, stand);
+        const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+        camera.position.set(...p.from);
+        camera.lookAt(...p.to);
+        camera.updateMatrixWorld();
+        const v = new THREE.Vector3(w.pose.x, w.pose.y + 1.25 * (w.pose.hip / 0.932), w.pose.z).project(camera);
+        if (Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || v.z > 1) lost++;
+      }
+    }
+    expect(lost).toBe(0);
   });
 });

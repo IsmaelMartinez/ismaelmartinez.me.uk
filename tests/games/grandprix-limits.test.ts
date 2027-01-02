@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { best, CHORDS, cornerAt, drive, ROAD, type Way } from './grandprix-cuts';
 import { buildTrack, type Track } from '../../src/games/grandprix/track';
 import { classification, behindWinner, createSession, flagTime, homeAt, putOnTrack, resetPlayer, tickSession, wonBy, type RaceEvent, type Session } from '../../src/games/grandprix/race';
-import { HOLD, knocked, newLimits, watch } from '../../src/games/grandprix/limits';
-import { goresOf, lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
+import { forget, held, HOLD, knocked, newLimits, watch } from '../../src/games/grandprix/limits';
+import { boxAt, goresOf, lanePath, laneOf, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
+import { TEAMS } from '../../src/games/grandprix/teams';
 import { gapsOf } from '../../src/games/grandprix/gaps';
 
 const monza = buildTrack('monza');
@@ -171,6 +172,39 @@ function crossing(s: Session): RaceEvent[] {
 }
 
 describe('what is still owed at the line', () => {
+  it('is paid only with what the engine would have given', () => {
+    const { spec } = session('race').cars[0];
+    const after = (throttle: number, pulling: boolean, free: number): number => {
+      const l = Object.assign(newLimits(), { free });
+      held(l, spec, 40, 90, throttle, 0, pulling, 0.1);
+      return l.free;
+    };
+    expect(after(1, true, 60)).toBeGreaterThan(60);
+    // Beyond the end of a gear there is nothing to be had, held back or not.
+    expect(after(1, false, 60)).toBeLessThan(60);
+    // And half the throttle is not half the air.
+    const top = after(0.5, true, 85);
+    expect(top).toBeLessThan(85);
+    expect(85 - top).toBeGreaterThan(0.05);
+    // Nor with what the pit lane takes from them.
+    const l = Object.assign(newLimits(), { free: 80 });
+    forget(l);
+    expect(held(l, spec, 28, 90, 1, 0, true, 1 / 120)).toBeLessThan(0.0001);
+  });
+  it('is not paid at the end of a gear that is the driver\u2019s own to change', () => {
+    const paid = (manual: boolean): number => {
+      const s = session('race');
+      const me = s.cars[s.player];
+      s.manual = manual;
+      // Just short of what third will do, and the car that was not held is past it.
+      Object.assign(me, { owed: 1, vx: 48, gear: 3 });
+      s.limits.free = 52;
+      tickSession(s, GO, 1 / 120);
+      return s.limits.free;
+    };
+    expect(paid(true)).toBeLessThan(52);
+    expect(paid(false)).toBeGreaterThan(52);
+  });
   it('goes on the time of a qualifying lap', () => {
     const plain = session('quali');
     atLine(plain, monza, 0);
@@ -230,6 +264,24 @@ describe('what is still owed at the line', () => {
     Object.assign(o, { vx: 0, lap: 2, dist: 3 * monza.length - 100, pit: { phase: 'stop', left: 5, total: 7, jobs: [], off: 0, late: 0, held: false } });
     expect((crossing(s).find(e => e.type === 'finish') as { position: number }).position).toBe(1);
     expect(me.position).toBe(1);
+  });
+  it('reckons with a stop only if the box is this side of the line, and with the limit only as far as the way out', () => {
+    const s = session('race');
+    for (const c of s.cars) if (c !== s.cars[s.player]) {
+      const box = boxAt(TEAMS[c.entry.team].rank);
+      putOnTrack(monza, c, monza.length - 140, 0);
+      Object.assign(c, { lap: 2, dist: 3 * monza.length - 140, pit: { phase: 'in', left: 0, total: 0, jobs: [], off: 0, late: 0, held: false } });
+      const coming = homeAt(s, c);
+      c.pit!.phase = 'out';
+      expect(coming - homeAt(s, c) > 1, `${box}`).toBe(box < 0);
+      // A metre before the lane gives them back to the road and a metre after it, they are due home at the same time.
+      const { on } = laneOf(monza);
+      putOnTrack(monza, c, on - 1, 0);
+      Object.assign(c, { lap: 2, dist: 2 * monza.length + on - 1 });
+      const inside = homeAt(s, c);
+      c.pit = null;
+      expect(Math.abs(inside - homeAt(s, c))).toBeLessThan(0.1);
+    }
   });
   it('puts everybody who is still out in the order, and by the gaps, in which they will be home', () => {
     for (const owed of [0, 0.7, 2]) {

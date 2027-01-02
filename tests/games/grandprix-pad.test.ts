@@ -103,6 +103,7 @@ describe('a pad in the real screens', () => {
   let sound = 'suspended';
   let muted = false;
   let calm = false;
+  let coarse = false;
   const tap = async (k: number, i = 0): Promise<void> => {
     pads[i]!.v[k] = 1;
     await wait();
@@ -131,7 +132,7 @@ describe('a pad in the real screens', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sound = 'suspended';
-    muted = calm = false;
+    muted = calm = coarse = false;
     backs.length = turns.length = 0;
     pads = [fake(0)];
     const node = (): unknown => new Proxy(function () {} as unknown as Record<string, unknown>, {
@@ -141,7 +142,7 @@ describe('a pad in the real screens', () => {
     vi.stubGlobal('AudioContext', function () { return node(); });
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: calm && q.includes('reduced-motion'), addEventListener() {} }));
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: (calm && q.includes('reduced-motion')) || (coarse && q.includes('coarse')), addEventListener() {} }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => ({ getExtension: () => null })) as never);
     Object.defineProperty(navigator, 'getGamepads', {
       configurable: true,
@@ -221,6 +222,22 @@ describe('a pad in the real screens', () => {
     sound = 'running';
     await wait();
     expect(root().querySelector('.gp-padline')).toBeNull();
+  });
+
+  it('asks the browser what is printed on the keys, and names them so', async () => {
+    Object.defineProperty(navigator, 'keyboard', { configurable: true, value: { getLayoutMap: async () => new Map([['KeyW', 'z']]) } });
+    await boot();
+    press(T.how);
+    expect([...root().querySelectorAll('.gp-keys dt')].map(d => d.textContent)).toContain(`\u2191 ${T.orWord} Z`);
+    delete (navigator as { keyboard?: unknown }).keyboard;
+  });
+
+  it('asks for a touch and for no key where there are thumbs', async () => {
+    coarse = true;
+    await boot();
+    await tap(PAD.left[0]);
+    await wait(700);
+    expect(root().querySelector('.gp-title .gp-padline')?.textContent).toBe(T.padSoundTap);
   });
 
   it('says that it does not know a pad that is laid out some other way, and does nothing with it', async () => {

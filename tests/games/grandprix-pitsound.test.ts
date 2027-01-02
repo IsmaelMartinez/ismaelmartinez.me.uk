@@ -847,6 +847,40 @@ function sung(d: Float32Array, rate: number): number {
   return hits.sort((a, b) => a - b)[hits.length >> 1];
 }
 
+/** How like itself a sound is again a voice's period later, at the likest: near 1 for a held note, and little for a knock or for air. */
+function held(d: Float32Array, rate: number): number {
+  const size = 1024;
+  const usual = d.reduce((a, v) => a + v * v, 0) / d.length;
+  const found: number[] = [];
+  for (let i = 0; i + size * 2 < d.length; i += size / 2) {
+    const power = (from: number): number => d.subarray(from, from + size).reduce((a, v) => a + v * v, 0);
+    if (power(i) < usual * size * 0.5) continue;
+    let most = 0;
+    for (let lag = Math.round(rate / 500); lag < rate / 90; lag++) {
+      let sum = 0;
+      for (let j = 0; j < size; j++) sum += d[i + j] * d[i + j + lag];
+      most = Math.max(most, sum / Math.sqrt(power(i) * power(i + lag) || 1));
+    }
+    found.push(most);
+  }
+  return found.sort((a, b) => a - b)[found.length >> 1] ?? 0;
+}
+
+it('has no made voice round the word: what calls a wing in and what is heard over the radio hold no note', () => {
+  for (const n of ['here', 'radio'] as const) expect(held(bake(n), RATE), n).toBeLessThan(0.5);
+  // Air buries a throat's note but not where it sits: the button and the air of the radio have next to nothing down there.
+  const radio = bake('radio');
+  const k = 1 - Math.exp((-2 * Math.PI * 600) / RATE);
+  let x = 0, y = 0, low = 0, whole = 0;
+  for (const v of radio) {
+    x += (v - x) * k;
+    y += (x - y) * k;
+    low += y * y;
+    whole += v * v;
+  }
+  expect(low / whole, 'what of the radio lies where a voice does').toBeLessThan(0.02);
+});
+
 describe('the go', () => {
   const T = stopTime(jobs(WORK.tyres));
   const SAYS = ['shout', 'gogo', 'call'] as const;

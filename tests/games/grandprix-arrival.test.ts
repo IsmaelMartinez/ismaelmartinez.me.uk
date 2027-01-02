@@ -2,12 +2,12 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, PODS, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place } from '../../src/games/grandprix/arrival';
+import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place, stanceOf } from '../../src/games/grandprix/arrival';
 import { createTroupe, loadShapes, WIDE, type Figure } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
 const BONES = ['hips', 'chest', 'head', 'upper.L', 'fore.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upper.R', 'fore.R', 'hand.R', 'thigh.R', 'shin.R', 'foot.R'];
-const PARTS = ['foot.L', 'foot.R', 'hand.L', 'hand.R', 'head'] as const;
+const PARTS = ['foot.L', 'foot.R', 'hand.L', 'hand.R', 'head', 'upper.L', 'upper.R', 'shin.L', 'shin.R'] as const;
 type Part = (typeof PARTS)[number];
 let figure: Figure;
 beforeAll(async () => {
@@ -19,7 +19,8 @@ beforeAll(async () => {
 });
 
 const DT = 1 / 60;
-type Said = (t: number, n: number, at: (part: Part) => number[], was: ((part: Part) => number[]) | null) => void;
+type Where = (part: Part, tip?: boolean) => number[];
+type Said = (t: number, n: number, at: Where, was: Where | null) => void;
 /** Number 0 is the driver, then the six who run in, then the marshal. The driver goes along with the car until it stands. */
 function played(p: Arrival, say: Said): void {
   const people = createTroupe(figure, MATES + 2);
@@ -30,8 +31,9 @@ function played(p: Arrival, say: Said): void {
   const store = s.uniforms.bones.value.image.data as Float32Array;
   const rest = PARTS.map(q => figure.rest[q as 'head'].from);
   let was: Float32Array | null = null;
-  const from = (d: Float32Array, i: number) => (part: Part): number[] => {
-    const q = rest[PARTS.indexOf(part)];
+  const from = (d: Float32Array, i: number) => (part: Part, tip = false): number[] => {
+    // Where the bone begins, or ends.
+    const q = tip ? new THREE.Vector3(...figure.facts.bones[part][1]) : rest[PARTS.indexOf(part)];
     const o = i * WIDE * 4 + BONES.indexOf(part) * 12;
     return [0, 4, 8].map(r => d[o + r] * q.x + d[o + r + 1] * q.y + d[o + r + 2] * q.z + d[o + r + 3]);
   };
@@ -47,7 +49,7 @@ function played(p: Arrival, say: Said): void {
 const cast: [string, Arrival][] = [];
 for (let k = 0; k < 24; k++) {
   const place = [1, 2, 1, 3][k % 4] as Place;
-  cast.push([`${k} place ${place}`, createArrival(k * 7919 + 3, place, PODS[k % 8])]);
+  cast.push([`${k} place ${place}`, createArrival(k * 7919 + 3, place, k % 8)]);
 }
 
 describe('the arrival', () => {
@@ -175,9 +177,9 @@ describe('the arrival', () => {
 
   it('is as long as it is worth, and never the same twice', () => {
     const [win, second] = [createArrival(30, 1), createArrival(30, 2)].map(p => p.lasts);
-    expect(second).toBeLessThan(6.5);
+    expect(second).toBeLessThan(7.35);
     expect(win).toBeGreaterThan(second + 0.3);
-    expect(win).toBeLessThan(7.2);
+    expect(win).toBeLessThan(8.9);
     const told = Array.from({ length: 200 }, (_, k) => {
       const p = createArrival(k * 7919 + 3, 1);
       return [p.up, p.turns, p.before, p.far, ...p.mates.map(m => m.deed)].join();
@@ -185,6 +187,148 @@ describe('the arrival', () => {
     expect(new Set(told).size).toBeGreaterThan(110);
     const shots = shotsOf(createArrival(30, 1));
     shots.slice(1).forEach((q, k) => expect(q.from - shots[k].from).toBeGreaterThan(0.6));
+  });
+});
+
+/** The padded edge of the cockpit, as `brim` in `scripts/grandprix/car.py` draws it, and the bead on it. */
+const RIM = Array.from({ length: 180 }, (_, k) => {
+  const [c, s] = [Math.cos((k * Math.PI) / 90), Math.sin((k * Math.PI) / 90)];
+  const [x, z] = [0.115 + 0.475 * Math.sign(c) * Math.abs(c) ** 0.8, 0.222 * Math.sign(s) * Math.abs(s) ** 0.78];
+  return [x, 0.614 + 0.012 * (1 - Math.abs(z) / 0.222) - 0.012 * Math.max(0, x) + 0.03 * Math.max(0, Math.min(1, (-0.12 - x) / 0.12)), z];
+});
+const toRim = (q: number[]): number => Math.min(...RIM.map(r => Math.hypot(q[0] - r[0], q[1] - r[1], q[2] - r[2])));
+/** The roll hoop, the lip of the air box over it and the cover running back from them. */
+const toHoop = ([x, y, z]: number[]): number => Math.hypot(Math.max(-0.55 - x, 0, x + 0.3), Math.max(0.8 - y, 0, y - 0.99), Math.max(Math.abs(z) - 0.17, 0));
+const onCar = (q: number[]): boolean => Math.min(toRim(q), toHoop(q)) < 0.09;
+
+describe('getting out of the car', () => {
+  const nine = ([1, 2, 3] as const).flatMap(place => [1, 3, 44].map(seed => createArrival(seed, place)));
+  const SIDES = ['L', 'R'] as const;
+  interface Driver { t: number; shins: number[][][]; palm: number[][]; wrist: number[][]; neck: number[]; shoulder: number[][]; a: number }
+  let seen: { p: Arrival; all: Driver[] }[];
+  beforeAll(() => {
+    seen = nine.map(p => {
+      const all: Driver[] = [];
+      played(p, (t, n, at) => {
+        if (n) return;
+        const wrist = SIDES.map(s => at(`hand.${s}`));
+        all.push({ t, shins: SIDES.map(s => [at(`shin.${s}`), at(`foot.${s}`)]), wrist, palm: SIDES.map((s, k) => at(`hand.${s}`, true).map((v, e) => (v + wrist[k][e]) / 2)), neck: at('head'), shoulder: SIDES.map(s => at(`upper.${s}`)), a: driverAt(p, t).a });
+      });
+      return { p, all };
+    });
+  }, 30_000);
+  /** Ahead, up and to the right, as the driver has them. */
+  const body = (a: number, q: number[], from: number[]): number[] => {
+    const [x, y, z] = q.map((v, e) => v - from[e]);
+    return [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)];
+  };
+
+  it('never moves a wrist more than a hand\'s length in a sixtieth of a second', () => {
+    for (const { p, all } of seen) for (let k = 7; k < all.length; k++) for (const s of [0, 1]) {
+      const [now, was] = [all[k], all[k - 1]].map(f => body(f.a, f.wrist[s], f.neck));
+      expect(Math.hypot(...now.map((v, e) => v - was[e])), `place ${p.place} at ${all[k].t.toFixed(2)}, ${SIDES[s]}`).toBeLessThan(0.1);
+    }
+  });
+
+  it('has no arm trailing behind him unless its hand has hold of the car, or is just taking hold', () => {
+    for (const { p, all } of seen) for (let k = 1; k < all.length; k++) for (const s of [0, 1]) {
+      const f = all[k];
+      const reaches = toHoop(f.palm[s]) < 0.4 && toHoop(f.palm[s]) < toHoop(all[k - 1].palm[s]);
+      if (!onCar(f.palm[s]) && !reaches) expect(body(f.a, f.wrist[s], f.shoulder[s])[0], `place ${p.place} at ${f.t.toFixed(2)}, ${SIDES[s]}`).toBeGreaterThan(-0.08);
+    }
+  });
+
+  it('has a hand on the car from the moment a foot leaves the seat until he steps down off the side pod', () => {
+    for (const { p, all } of seen) {
+      let [spell, longest] = [0, 0];
+      for (const f of all) if (f.t >= p.over && f.t < p.over + 1.14) longest = Math.max(longest, (spell = f.palm.some(onCar) ? 0 : spell + DT));
+      expect(longest, `place ${p.place}`).toBeLessThanOrEqual(0.3);
+    }
+  });
+
+  it('gets out in a body\'s own time, a limb after the other, and no quicker', () => {
+    for (const p of nine) {
+      expect(p.down - p.off, `place ${p.place}`).toBeGreaterThan(3.9);
+      expect(p.down - p.over).toBeGreaterThan(1.8);
+      // While he is on his way out one foot or the other is on something, always.
+      for (let t = p.over; t < p.down; t += DT) {
+        const now = driverAt(p, t).feet!;
+        const then = driverAt(p, t - DT).feet!;
+        const still = [0, 1].filter(k => now[k].every((v, e) => Math.abs(v - then[k][e]) < 1e-4));
+        if (still.length) for (const k of still) expect([0.17, p.pod, 0].some(h => Math.abs(now[k][1] - h) < 0.01), `place ${p.place} at ${t.toFixed(2)}: ${now[k]}`).toBe(true);
+      }
+      // Not both feet off whatever they were on for more than a moment: he steps, he does not hop.
+      let spell = 0;
+      for (let t = p.over; t < p.down; t += DT) {
+        const moves = [0, 1].every(k => driverAt(p, t).feet![k].some((v, e) => Math.abs(v - driverAt(p, t - DT).feet![k][e]) > 1e-3));
+        spell = moves ? spell + DT : 0;
+        expect(spell, `place ${p.place} at ${t.toFixed(2)}`).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  it('lifts his legs clear of the cockpit\'s side, and puts neither foot nor shin through it', () => {
+    for (const { p, all } of seen) for (const f of all) {
+      if (f.t < p.over || f.t > p.down) continue;
+      for (const [knee, ankle] of f.shins) for (let k = 0; k <= 10; k++) {
+        const [x, y, z] = knee.map((v, e) => v + (ankle[e] - v) * (k / 10));
+        if (x > -0.3 && x < 0.5 && Math.abs(z) > 0.19 && Math.abs(z) < 0.26) expect(y, `place ${p.place} at ${f.t.toFixed(2)}: ${x.toFixed(2)} ${z.toFixed(2)}`).toBeGreaterThan(0.64);
+      }
+    }
+  });
+
+  it('ducks before a foot leaves the seat, and does not step over the side bolt upright', () => {
+    for (const { p, all } of seen) {
+      const high = (t: number): number => all.find(q => q.t >= t)!.neck[1];
+      expect(high(p.stands + 0.1) - high(p.over), `place ${p.place}`).toBeGreaterThan(0.2);
+    }
+  });
+
+  it('pushes himself up off the sides of the cockpit, palms down and hands half open', () => {
+    for (const { p, all } of seen) {
+      const f = all.find(q => q.t > p.stands - 0.45)!;
+      for (const s of [0, 1]) expect(toRim(f.palm[s]), `place ${p.place}, ${SIDES[s]}`).toBeLessThan(0.07);
+      expect(driverAt(p, f.t)).toMatchObject({ flat: true, grip: 0.4 });
+    }
+  });
+
+  const over = (p: Arrival, t: number, side: 'left' | 'right'): number => driverAt(p, t)[side]![1] - driverAt(p, t).y - driverAt(p, t).hip;
+  it('makes one gesture on the seat: up once, held, and down once, with the other hand well below', () => {
+    for (const p of nine) for (const side of ['right', 'left'] as const) {
+      let [ups, was] = [0, false];
+      const held: number[] = [];
+      for (let t = p.stands - 0.35; t < p.down; t += DT) {
+        // Above his chest is a gesture.
+        const high = over(p, t, side) > 0.55;
+        if (high && !was) ups++;
+        was = high;
+        if (high && t > p.stands + 0.3 && t < p.goes) held.push(over(p, t, side));
+      }
+      expect(ups, `place ${p.place} ${side}`).toBe(side === 'right' ? 1 : 0);
+      // It stays where it got to: no pumping, and no second thoughts.
+      if (side === 'right') expect(Math.max(...held) - Math.min(...held), `place ${p.place}`).toBeLessThan(0.02);
+      expect(p.goes - p.stands).toBeGreaterThan(0.85);
+    }
+    for (const p of nine) {
+      for (let t = p.stands + 0.6; t < p.goes; t += DT) expect(over(p, t, 'right') - over(p, t, 'left'), `place ${p.place} at ${t.toFixed(2)}`).toBeGreaterThan(0.15);
+      expect(over(p, p.down - 0.3, 'right'), `place ${p.place}`).toBeLessThan(0.1);
+    }
+  });
+  it('takes it round from one side to the other and does not hang about, or he is a shop dummy', () => {
+    for (const p of nine) {
+      const ways: number[] = [];
+      for (let t = p.stands - 0.35; t < p.goes; t += DT) ways.push(driverAt(p, t).a - stanceOf(p, t).a);
+      expect(Math.max(...ways), `place ${p.place}`).toBeGreaterThan(0.18);
+      expect(Math.min(...ways), `place ${p.place}`).toBeLessThan(-0.18);
+      expect(p.goes - p.stands, `place ${p.place}`).toBeLessThanOrEqual(1.3);
+    }
+  });
+  it('has the knees in it as the arm gets there, or only his arm is glad', () => {
+    for (const p of nine) {
+      const hips = Array.from({ length: 30 }, (_, k) => driverAt(p, p.stands + 0.05 + k * DT).hip);
+      expect(0.92 - Math.min(...hips), `place ${p.place}`).toBeGreaterThan(0.04);
+      expect(driverAt(p, p.goes - 0.05).hip - Math.min(...hips)).toBeGreaterThan(0.02);
+    }
   });
 });
 

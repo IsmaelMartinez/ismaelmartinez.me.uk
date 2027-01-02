@@ -731,6 +731,25 @@ describe('the gestures of one who is looked at', () => {
     for (const l of out) by[l.split(" ").slice(0, 2).join(" ")] = (by[l.split(" ").slice(0, 2).join(" ")] ?? 0) + 1;
     expect(by).toEqual({});
   });
+  it('has his cup in the upright picture from behind him as it is pressed up, whichever side the stand is on', () => {
+    let [out, all] = [0, 0];
+    for (const plan of RACES.filter(c => c.story.mine === 0)) for (let t = plan.lifts[0]; t < plan.from; t += 0.1) {
+      if (shotAt(plan, t, true).what !== 'over') continue;
+      const { cup } = does(plan, 0, t);
+      for (const stand of [-1, 1] as const) {
+        const p = picture(plan, t, t, VIEWPORT, stand);
+        const camera = new THREE.PerspectiveCamera(p.fov, VIEWPORT);
+        camera.position.set(...p.from);
+        camera.lookAt(...p.to);
+        camera.updateMatrixWorld();
+        const v = new THREE.Vector3(cup.at[0], cup.at[1] + CUPS[0].up, cup.at[2]).project(camera);
+        all++;
+        if (Math.abs(v.x) > 0.8) out++;
+      }
+    }
+    expect(all).toBeGreaterThan(100);
+    expect(out / all).toBeLessThan(0.05);
+  });
   it('and does not lose the winner for it as the cups go up', () => {
     let lost = 0;
     for (const plan of RACES.filter(c => c.story.mine > 0)) for (let t = 0.5; t < plan.until; t += 0.25) {

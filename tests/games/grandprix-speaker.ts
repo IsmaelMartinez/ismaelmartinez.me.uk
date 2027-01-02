@@ -18,7 +18,7 @@ export function browser() {
   const next = (n: Node): Node => [...n.to][0] as Node;
   const ctx = {
     currentTime: 0, sampleRate: 8000, createBiquadFilter: () => node('filter'), createStereoPanner: () => node('pan'), createGain: () => node('gain'),
-    createOscillator: () => node('tone'), createDynamicsCompressor: () => node('squash'),
+    createOscillator: () => node('tone'), createDynamicsCompressor: () => node('squash'), createWaveShaper: () => node('bend'),
     createBuffer: (_: number, length: number, rate: number) => { count.buffers++; return { length, rate, copyToChannel() {}, getChannelData: () => new Float32Array(length) }; },
     decodeAudioData: () => Promise.reject(new Error('no recordings here')),
     createBufferSource: () => {

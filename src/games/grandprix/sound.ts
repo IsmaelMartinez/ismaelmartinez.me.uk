@@ -29,6 +29,24 @@ const ENGINE = 0.29;
 /** The recorded engines, set to be as loud as the synthesised ones over the same drive. */
 const RECORDED = 1.45;
 const BED = 0.4;
+/** What a tow takes off the player's own engine, and the buffeting that comes up in its place against the other beds: set by measurement, to leave the whole no louder. */
+const TOWED = 0.4;
+const WAKE = 1.5;
+/**
+ * Where a bang is bent over and where it stops, of full scale. Under the first it is as it was; nothing of it, not two at once, goes past
+ * the second, which leaves room for the engine and the loudest of the records on top.
+ */
+export const KNEE = 0.34;
+export const CEILING = 0.515;
+/** As far in as the bender reads: two bangs in one go come to some four times full scale. */
+const REACHES = 4;
+
+/** What a bang of `x` comes out as: untouched to `KNEE`, then bent ever flatter towards `CEILING`. Pure. */
+export const bent = (x: number): number => {
+  const over = Math.abs(x) - KNEE;
+  return over <= 0 ? x : Math.sign(x) * (KNEE + (CEILING - KNEE) * Math.tanh(over / (CEILING - KNEE)));
+};
+
 /** Rivals that are heard one by one, and how far off, m. */
 const VOICES = 4;
 const REACH = 130;
@@ -179,6 +197,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let master: GainNode | null = null;
   /** The engines have a desk of their own: the limiter that holds the bangs would flatten them. */
   let motor: GainNode | null = null;
+  /** And so have the bangs: held like the rest, and then their tops bent over, so that no crash goes over full scale. */
+  let crash: GainNode | null = null;
   /** The crew's word has one of its own, and both of the others are hollowed out for it. */
   let word: GainNode | null = null;
   let hollow: BiquadFilterNode[] = [];
@@ -198,6 +218,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   let stun = 1;
   let beset = 1;
   let moving = 1;
+  /** How deep in somebody's wake, as the ear has it: a car that is lost sight of all at once does not let go of the sound all at once. */
+  let wake = 0;
   /** Seconds the boost has been on, and how long the car is still taken to be lying along a wall. */
   let shoved = 0;
   let scraping = 0;
@@ -242,6 +264,16 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       return f;
     });
     master.connect(squash).connect(hollow[0]);
+    crash = ctx.createGain();
+    crash.gain.value = 1;
+    const catches = ctx.createDynamicsCompressor();
+    catches.threshold.value = squash.threshold.value;
+    catches.ratio.value = squash.ratio.value;
+    const into = ctx.createGain();
+    into.gain.value = 1 / REACHES;
+    const bender = ctx.createWaveShaper();
+    bender.curve = Float32Array.from({ length: 2049 }, (_, k) => bent((k / 1024 - 1) * REACHES));
+    crash.connect(catches).connect(into).connect(bender).connect(hollow[0]);
     motor = ctx.createGain();
     motor.gain.value = 1;
     const hold = ctx.createDynamicsCompressor();
@@ -284,6 +316,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     bed(1, 'gravel', 'bandpass', 2300, 0.7);
     bed(0, 'brakes', 'bandpass', 480, 1.4);
     bed(0, 'rain', 'highpass', 3200, 0.5);
+    // Where the player's engine has least to say, and a telephone can still say something.
+    bed(1, 'wake', 'bandpass', 420, 0.9);
     for (const tape of tapes) tape.start(0, rng() * 2);
     return bus;
   };
@@ -396,7 +430,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   const to = (p: AudioParam, v: number, time = 0.03): void => {
     p.setTargetAtTime(v, bus!.ctx.currentTime, time);
   };
-  const burst = (type: BiquadFilterType, hz: number, last: number, level: number, slide = 1, rises = 0, side = 0, q = 1, delay = 0): void => {
+  const burst = (type: BiquadFilterType, hz: number, last: number, level: number, slide = 1, rises = 0, side = 0, q = 1, delay = 0, desk: GainNode | null = null): void => {
     if (!ready() || hushed) return;
     const { ctx } = bus!;
     const at = ctx.currentTime + delay;
@@ -416,8 +450,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     if (side) {
       const pan = ctx.createStereoPanner();
       pan.pan.value = side;
-      g.connect(pan).connect(master!);
-    } else g.connect(master!);
+      g.connect(pan).connect(desk ?? master!);
+    } else g.connect(desk ?? master!);
     s.start(at, Math.random() * 2, last + 0.05);
   };
   /** Air parted by another car: up to its loudest as they are level, and away, from the side it is on. */
@@ -444,7 +478,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
   const passing = createPassing(whoosh);
   /** Notes that are still to come: whoever leaves before then does not take them along. */
   let due: OscillatorNode[] = [];
-  const tone = (hz: number, last: number, level: number, type: OscillatorType = 'square', delay = 0, slide = 1): void => {
+  const tone = (hz: number, last: number, level: number, type: OscillatorType = 'square', delay = 0, slide = 1, desk: GainNode | null = null): void => {
     if (!ready() || hushed) return;
     const { ctx } = bus!;
     const at = ctx.currentTime + delay;
@@ -457,7 +491,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     g.gain.linearRampToValueAtTime(level, at + 0.005);
     g.gain.setValueAtTime(level, at + last * 0.7);
     g.gain.exponentialRampToValueAtTime(0.0008, at + last);
-    o.connect(g).connect(master!);
+    o.connect(g).connect(desk ?? master!);
     o.start(at);
     o.stop(at + last + 0.02);
     if (delay) {
@@ -552,6 +586,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       /** And how much of the start is still about it: the ones beside it are at its elbows, and then the field strings out. */
       const pack = me.pit || s.mode !== 'race' ? 0 : s.phase === 'grid' ? 1 : s.phase === 'live' ? 1 - smooth(3, OPENING, s.time) : 0;
       stunned = Math.max(0, stunned - dt);
+      wake += (me.tow - wake) * Math.min(1, dt * 7);
       if (me.boosting) shoved += dt;
       else {
         // The breath it lets go of at the end.
@@ -562,7 +597,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // At the box it is the crew that is to be heard, and whoever stands at the next one is no louder than before.
       moving += (Number(!idle) - moving) * Math.min(1, dt * 4);
       beset += ((near[0] < 0 || me.pit ? 1 : makesWay(far[0])) - beset) * Math.min(1, dt * 9);
-      const own = airOver(me.vx) * beset * (1 - 0.18 * me.tow) * (opening ? 0.77 : 1) * (stunned ? stun : 1) * (1 + 0.42 * Math.min(1, shoved / 0.1));
+      const own = airOver(me.vx) * beset * (1 - TOWED * wake) * (opening ? 0.77 : 1) * (stunned ? stun : 1) * (1 + 0.42 * Math.min(1, shoved / 0.1));
       mine.set(Math.min(REDLINE, me.rpm * (me.boosting ? 1.025 : 1) * go.flare) * tone.pitch, load, 0.012);
       to(mine.filter.frequency, mine.recorded ? (inside ? 9000 * airy(tone) : tone.air) : 1300 + 2600 * revs + load * (inside ? 7200 : 4800), 0.03);
       to(mine.body.gain, (mine.recorded && inside ? 3 : 0) + go.body + tone.body, 0.03);
@@ -630,6 +665,8 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       // In a wake it comes in gusts, which is how one knows it for one: a chop where there was a rush.
       to(beds.wind.gain.gain, B * level.wind * (1 + 0.9 * me.tow * Math.sin(clock * 58)), me.tow > 0.1 ? 0.02 : 0.12);
       to(beds.wind.filter.frequency, level.windHz, 0.1);
+      // And under it the buffeting: the air the car ahead has stirred, slapping at this one, never twice quite alike.
+      to(beds.wake.gain.gain, B * WAKE * wake * (1 + 0.5 * Math.sin(clock * 58) + 0.3 * Math.sin(clock * 23)), 0.015);
       to(beds.road.gain.gain, B * level.road, 0.08);
       to(beds.road.filter.frequency, level.roadHz, 0.1);
       clatter(B * level.kerb, level.kerbHz);
@@ -681,22 +718,24 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
     },
     hush(on) {
       hushed = on;
-      if (bus) for (const desk of [master!, motor!, word!]) to(desk.gain, on ? 0 : 1, 0.06);
+      if (bus) for (const desk of [master!, motor!, word!, crash!]) to(desk.gain, on ? 0 : 1, 0.06);
     },
     beep(high) {
       tone(high ? 1320 : 660, high ? 0.7 : 0.2, (bus?.level ?? 0.2) * 0.55);
     },
     hit(force, wall) {
-      const L = bus?.level ?? 0.2;
+      if (!ready()) return;
+      const L = bus!.level;
       // First the crack of it, with everything else out of the way, and then the weight.
       stunned = 0.07 + 0.05 * force;
       stun = 1 - 0.55 * clamp(0.35 + 1.4 * force, 0, 1);
       if (wall) scraping = 0.3;
-      burst('bandpass', 1500 + 900 * force, 0.05 + 0.03 * force, L * (2.8 + 3.6 * force), 0.55);
-      if (force > 0.35) burst('highpass', 2400, 0.07, L * force * 2, 0.5);
-      burst('lowpass', wall ? 420 : 700, 0.22 + force * 0.3, L * (0.7 + 2 * force), 0.3);
-      if (force > 0.25) burst('bandpass', 2600, 0.16, L * force * 1.4, 0.6);
-      tone(90, 0.18, L * force, 'sine', 0, 0.5);
+      const bang = (type: BiquadFilterType, hz: number, last: number, level: number, slide: number): void => burst(type, hz, last, level, slide, 0, 0, 1, 0, crash);
+      bang('bandpass', 1500 + 900 * force, 0.05 + 0.03 * force, L * (2.8 + 3.6 * force), 0.55);
+      if (force > 0.35) bang('highpass', 2400, 0.07, L * force * 2, 0.5);
+      bang('lowpass', wall ? 420 : 700, 0.22 + force * 0.3, L * (0.7 + 2 * force), 0.3);
+      if (force > 0.25) bang('bandpass', 2600, 0.16, L * force * 1.4, 0.6);
+      tone(90, 0.18, L * force, 'sine', 0, 0.5, crash);
     },
     chime(good, wait = 0) {
       const L = (bus?.level ?? 0.2) * 0.3;
@@ -769,7 +808,7 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
       mine = field = null;
       others.clear();
       passing.forget();
-      stunned = shoved = scraping = 0;
+      stunned = shoved = scraping = wake = 0;
       if (ribs) for (const g of [ribs.depth, ribs.tone]) to(g.gain, 0, 0.05);
       if (bus) for (const b of Object.values(beds)) to(b.gain.gain, 0, 0.1);
     }

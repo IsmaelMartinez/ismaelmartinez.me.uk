@@ -39,7 +39,7 @@ interface House {
   banks?: number;
   /** Metres of bank thrown up for them where the land is flat (`mounds` in `onlookers.ts`). */
   mounds?: number;
-  /** And metres of it along the straights of the first half of the lap, where a flat place would be all lawn and sky. */
+  /** And about how many metres of it along the straights of the first half of the lap, where a flat place would be all lawn and sky. */
   along?: number;
   /** The colours of the smoke they let off there on the great occasions. */
   smoke?: V3[];

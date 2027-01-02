@@ -256,6 +256,7 @@ export function mounds(t: Track, land: Pick<Land, 'coverAt' | 'terraces' | 'bloc
   // Then the straights, the longest first, on whichever side of each there is most room.
   const straight = (i: number): boolean => Math.abs(t.k[i]) < 0.004;
   let along = (houseOf(t.def).along ?? 0) / DS;
+  if (along < 60) return out;
   const runs: Mound[] = [];
   for (let from = 0; from < t.n / 2; from += 150) for (const side of [-1, 1] as const) {
     const m = run(side, from, from + 150, 150, straight);
@@ -265,6 +266,7 @@ export function mounds(t: Track, land: Pick<Land, 'coverAt' | 'terraces' | 'bloc
     if (along < 60) break;
     if (taken(m) || out.some(q => Math.abs(q.from - m.from) < 80)) continue;
     out.push(m);
+    // The last one is not cut short to fit: half a bank looks like one that was given up.
     along -= m.to - m.from;
   }
   return out;

@@ -434,17 +434,17 @@
   .gp-mycar { min-width: 0; min-height: 56px; font-size: 20px; gap: 4px; padding-right: 4px; } .gp-mycar .gp-car { width: 100px; padding-left: 5px; } .gp-mycar .gp-sign { width: 20px; } .gp-seatnow .gp-mycar .gp-car { width: 88px; }
   .gp-circuits { grid-template-columns: repeat(2, 1fr); } .gp-seatnow { gap: 10px; } .gp-seatnow .gp-mycar { padding: 0 4px 0 0; } .gp-seatnow .gp-mycar span { display: none; } .gp-seatnow .gp-map { width: 62px; height: 56px; } .gp-head .more { display: none; } .gp-extras .gp-btn { padding-inline: 9px; } .gp-extras .gp-btn small { font-size: 17px; letter-spacing: -.01em; }
   .gp-lower { flex-wrap: wrap; } .gp-scene ol { flex-direction: column; align-items: stretch; margin: 0; width: 100%; } .gp-scene li.p1 { order: -1; }
-  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; } .gp-call { flex: 1 1 100%; }
+  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; } .gp-call { flex: 1 1 100%; } .gp-crown .gp-call { flex: 0 1 auto; } /* The cup stays beside its words. */
 }
 /* A tablet held upright is too narrow for the words and three cards side by side: the cards have a row of their own, still in the order of the steps. */
 @media (orientation: portrait) and (min-width: 761px) {
   .gp-lower { flex-wrap: wrap; } .gp-call { flex: 1 1 100%; } .gp-scene ol { width: 100%; margin: 0; } .gp-scene li { flex: 1 1 0; }
-  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; }
+  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; } .gp-crown .gp-call { flex: 0 1 auto; }
   /* Nor has the title's foot room for its four and the way on at their full size. */
   .gp-title { --way: 220px; } .gp-title > .gp-row > .gp-btn:not(.way) { padding-inline: 9px; font-size: 19px !important; }
 }
 /* In the lowest windows the figures stand closer, or the arrow to the next car is on the last of them. */
-@media (min-aspect-ratio: 9/10) and (max-height: 400px) { .gp-spec { top: 60px; gap: 0; } .gp-spec .versus { margin: 0; } .gp-trait { line-height: 1; } }
+@media (min-aspect-ratio: 9/10) and (max-height: 370px) { .gp-spec { top: 60px; gap: 0; } .gp-spec .versus { margin: 0; } .gp-trait { line-height: 1; } }
 /* A folded phone, and the smallest of the old ones: the corner's buttons have a strip of their own over the title, the buttons at the foot are set smaller and take a second row only when they must, and a key has its meaning under it. */
 @media (max-width: 345px) {
   .gp-screen:has(> .gp-corner) { padding-top: calc(var(--pad) + 54px); } .gp-photo { padding-top: var(--pad); }

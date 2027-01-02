@@ -2264,6 +2264,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const { s } = run;
     const me = s.cars[s.player];
     stage.rig.lift = liftOf(run);
+    // A canvas made afresh behind the menu has a camera that has not been told which one was chosen.
+    stage.rig.view = settings.view;
     aim(run, 0, null);
     const rear = settings.rear && run.intro <= 0 && s.phase !== 'done' && !run.over && me.pit?.phase !== 'stop' && !brakeFor(s);
     stage.frame(s.cars, s.player, 0, { aid: settings.line && s.phase !== 'done' && !opens(run), rush: 0, flash: 0, fade, blur: 0, rear, shine: settings.shine, laps: s.mode === 'race' && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });

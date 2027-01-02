@@ -7,18 +7,21 @@ import { STRINGS } from '../../src/games/grandprix/strings';
 let frames: number[] = [];
 let aimed: number[] = [];
 let stale = false;
+let rigs: { view: string }[] = [];
 vi.mock('../../src/games/grandprix/gl/land', () => ({ loadLand: async () => {} }));
 vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => ({}) }));
 vi.mock('../../src/games/grandprix/gl/stage', () => ({
   createStage: () => {
     const nothing = (): void => {};
-    return {
+    const made = {
       get stale() { return stale; },
       busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: { position: { y: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: (_t: unknown, _c: unknown, dt: number) => void aimed.push(dt), camera: { position: { x: 0, z: 0 } } },
       load: async () => {}, recast: async () => {}, resize: () => void (stale = true), frame: (_c: unknown, _p: number, dt: number) => void (stale = false, frames.push(dt)),
       strike: nothing, cut: nothing, film: nothing, dispose: nothing
     };
+    rigs.push(made.rig);
+    return made;
   }
 }));
 
@@ -37,7 +40,8 @@ describe('a still picture on a screen that changes shape', () => {
     document.body.innerHTML = '<div id="gp"></div>';
     frames = [];
     aimed = [];
-    localStorage.setItem('arcade-gp-settings', JSON.stringify({ weather: 'dry', starts: 9 }));
+    rigs = [];
+    localStorage.setItem('arcade-gp-settings', JSON.stringify({ weather: 'dry', starts: 9, view: 'cockpit' }));
   });
   afterEach(() => {
     document.dispatchEvent(new Event('astro:before-swap'));
@@ -65,9 +69,12 @@ describe('a still picture on a screen that changes shape', () => {
     aimed = [];
     await wait(1000);
     expect(frames).toEqual([]);
+    // As the rig of a canvas made afresh behind the menu is, which has not been told the chosen view.
+    rigs.at(-1)!.view = 'chase';
     turn();
     await wait(1000);
     expect(frames).toEqual([0]);
     expect(aimed).toEqual([0]);
+    expect(rigs.at(-1)!.view).toBe('cockpit');
   });
 });

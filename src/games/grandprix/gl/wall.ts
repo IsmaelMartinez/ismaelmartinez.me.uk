@@ -67,7 +67,6 @@ export function createHangers(t: Track, figure: Figure, team: TeamId, player: nu
   plate.name = 'plate';
   group.add(plate);
   group.visible = false;
-  let now = 0;
   let since = 0;
   const here = new THREE.Vector3();
   return {
@@ -81,12 +80,11 @@ export function createHangers(t: Track, figure: Figure, team: TeamId, player: nu
       else if (!group.visible) group.visible = !me.finished && me.dist > 0 && u < -400 && u > -COMES;
       else if (me.finished && u > 0 && here.copy(group.position).distanceTo(eye) > 170) group.visible = false;
       if (!group.visible) return;
-      now += dt;
       // Until the flag nobody knows, and the clock of a finished car is its own.
       since = me.finished ? since + dt : 0;
       if (me.finished) write(me.position);
-      for (let n = 0; n < HANGERS; n++) folk.pose(n, { ...hangerAt(n, since, me.position, now), step: 0, run: 0, dt });
-      const out = hangerAt(2, since, me.position, now);
+      for (let n = 0; n < HANGERS; n++) folk.pose(n, { ...hangerAt(n, since, me.position), step: 0, run: 0, dt });
+      const out = hangerAt(2, since, me.position);
       plate.visible = Boolean(me.finished) && me.position <= 3 && since > 0.06;
       if (plate.visible && out.left && out.right) plate.position.set((out.left[0] + out.right[0]) / 2, (out.left[1] + out.right[1]) / 2 + PLATE.half, PLATE.z);
       group.updateMatrixWorld();

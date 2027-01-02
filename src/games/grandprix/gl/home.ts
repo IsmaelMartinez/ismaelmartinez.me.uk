@@ -22,10 +22,10 @@ export interface Home extends Omit<Podium, 'cues' | 'time'> { readonly plan: Arr
 
 export const createHome = (...as: Parameters<typeof homeInParts>): Home => atOnce(homeInParts(...as));
 /** `top` is the first three, as places in `field`; `mine` is one of them. `car` is the player's as it is drawn, whose steering wheel comes off. */
-export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, car: THREE.Object3D, helmet: Helmet | null): InParts<Home> {
+export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, car: THREE.Object3D, helmet: Helmet | null, tall = false): InParts<Home> {
   const team = field[mine].entry.team;
   const place = (top.indexOf(mine) + 1) as Place;
-  const plan = createArrival(seed, place, TEAM_IDS.indexOf(team));
+  const plan = createArrival(seed, place, TEAM_IDS.indexOf(team), tall);
   const shots = shotsOf(plan);
   const side = pitSide(t);
   const u = boxAt(TEAMS[team].rank);
@@ -163,7 +163,9 @@ export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: num
       const { at, tip } = wheelAt(plan, time);
       loose.position.set(...at);
       loose.rotation.z = tip;
-      posed(alone, 0, driverAt(plan, time), dt);
+      const driver = driverAt(plan, time);
+      driver.anew = plan.skips > 0 && time >= plan.down && time - dt < plan.down;
+      posed(alone, 0, driver, dt);
       alone.skull(0, head);
       worn?.follow(head);
       for (let n = 0; n < MATES; n++) posed(folk, n, mateAt(plan, n, time), dt);

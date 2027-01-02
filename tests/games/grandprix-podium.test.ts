@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTroupe, handOf, loadShapes, WIDE, type Figure, type P3 } from '../../src/games/grandprix/gl/figure';
 import { driverLook, helmeted, type Look } from '../../src/games/grandprix/gl/looks';
-import { celebrates as does, createCeremony, CUPS, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
+import { celebrates as does, createCeremony, CUPS, gaze, PLAIN, podiumShot as shotOf, shotAt, stirOf, STEPS, underfoot, type Ceremony, type Story } from '../../src/games/grandprix/ceremony';
 import { cheers, createFans, homesOf, HOSTS, placesOf } from '../../src/games/grandprix/fans';
 import { between, HEARD, noiseOf } from '../../src/games/grandprix/feastsound';
 import { CAR, picture } from '../../src/games/grandprix/gl/feastfilms';
@@ -96,44 +96,103 @@ describe('what the three of them do', () => {
       }
     }
   });
-  it('is another ceremony for another race, and the same one for the same', () => {
+  it('is another ceremony for another race by which gestures are done, and the same one for the same', () => {
     const plans = Array.from({ length: 24 }, (_, k) => createCeremony(1000 + k));
-    // What is done, and in which order, in the whole of it.
-    expect(new Set(plans.map(p => p.told.slice(0, 7).join())).size).toBeGreaterThan(14);
-    for (const [k, p] of plans.entries()) {
-      const next = plans[(k + 1) % plans.length];
-      // Short as it is, each of the three has a hand somewhere else for a good part of it.
-      const apart = [0, 1, 2].map(n => {
-        const all = ALL.filter((t, q) => q % 30 === 0 && t > p.lifts[0] + 1 && t < p.from);
-        return all.filter(t => (['left', 'right'] as const).some(h => gap(does(p, n, t).pose[h] ?? [0, 0, 0], does(next, n, t).pose[h] ?? [0, 0, 0]) > 0.1)).length / all.length;
-      });
-      expect((apart[0] + apart[1] + apart[2]) / 3, apart.join()).toBeGreaterThan(0.3);
-      expect(Math.min(...apart), apart.join()).toBeGreaterThan(0.12);
-      expect(does(createCeremony(1000 + k), 0, 20)).toEqual(does(p, 0, 20));
-    }
+    expect(new Set(plans.map(p => p.told.join())).size).toBeGreaterThan(20);
+    for (const [k, p] of plans.entries()) expect(does(createCeremony(1000 + k), 0, 20)).toEqual(does(p, 0, 20));
   });
-  it('never has all three of them waiting with their arms hanging, once the cups are up', () => {
-    for (let seed = 1; seed < 16; seed++) {
-      const plan = createCeremony(seed * 7919, { ...PLAIN, ...TOLD[seed % 4] });
-      let [since, longest, all, waited, when] = [0, 0, 0, 0, 0];
-      // The rest is a rest: there they may stand and look about them for a moment.
-      for (let t = 1.5; t < plan.from; t += 0.1) {
-        const idle = [0, 1, 2].every(n => {
-          const { pose: p, up, bottle } = does(plan, n, t);
-          const low = (h: P3 | null): boolean => !h || h[1] - p.y < 1;
-          return !bottle.open && up < 0.05 && low(p.left) && low(p.right) && p.hip > 0.86 && p.y < STEPS[n].h + 0.05 && (p.run ?? 0) < 0.12 && p.lean < 0.3;
+  /** A hand above its own waist with nothing in it to account for it. */
+  const busy = (plan: Ceremony, n: number, t: number): boolean => {
+    const { pose: p } = does(plan, n, t);
+    return [p.left, p.right].some(h => h && h[1] - p.y > 1.1);
+  };
+  const many = Array.from({ length: 16 }, (_, k) => createCeremony(71 * k + 5, { ...PLAIN, ...TOLD[k % 4] }));
+  it('has one of them at a time do one thing in the rest, every seven to ten seconds, and never the same one twice running', () => {
+    for (const plan of many) {
+      const starts: { n: number; at: number }[] = [];
+      const was = [false, false, false];
+      let [still, all] = [0, 0];
+      // Two rounds and a bit, seams and all.
+      for (let t = plan.from; t < plan.from + 60; t += 0.05) {
+        const now = [0, 1, 2].map(n => busy(plan, n, t));
+        expect(now.filter(Boolean).length, `at ${t.toFixed(2)}`).toBeLessThan(2);
+        now.forEach((b, n) => {
+          if (b && !was[n]) starts.push({ n, at: t });
+          was[n] = b;
         });
         all++;
-        // For their cups they are meant to.
-        if (idle && t > plan.lifts[0]) waited++;
-        else since = t;
-        if (t - since > longest) [longest, when] = [t - since, t];
+        if (!now.includes(true)) still++;
       }
-      expect(longest, `${seed}, ${when}`).toBeLessThan(1.8);
-      expect(waited / all, `${seed}`).toBeLessThan(0.06);
+      expect(starts.length).toBeGreaterThanOrEqual(6);
+      for (const [k, q] of starts.slice(1).entries()) {
+        expect(q.at - starts[k].at, `${q.at}`).toBeGreaterThan(7);
+        expect(q.at - starts[k].at, `${q.at}`).toBeLessThan(10.6);
+        expect(q.n).not.toBe(starts[k].n);
+      }
+      expect(still / all).toBeGreaterThan(0.75);
     }
   });
-  it('is what the stands get up for: cups, bottles and whoever jumps, and not what a clock says', () => {
+  it('has each of them look one way a while and then another, and not stare through the rest', () => {
+    for (const n of [0, 1, 2]) {
+      let still = 0;
+      const seen = new Set<number>();
+      // Twelve seconds, which is as long as anybody is likely to watch.
+      for (let t = 30; t < 42; t += 0.1) {
+        const [a, b] = [gaze(t, n), gaze(t + 0.1, n)];
+        if (a === b) {
+          still++;
+          seen.add(a);
+        }
+        expect(Math.abs(b - a), 'no snap of the head').toBeLessThan(0.35);
+      }
+      expect(seen.size).toBeGreaterThan(2);
+      expect(still).toBeGreaterThan(75);
+    }
+    for (const mine of [-1, 0, 2]) {
+      const c = createCeremony(11, { ...PLAIN, mine });
+      for (const n of [0, 1, 2]) {
+        const ways: number[] = [];
+        for (let t = c.from + 0.5; t < c.from + 12; t += 0.25) {
+          const { x, z, look } = does(c, n, t).pose;
+          ways.push(Math.atan2(look![2] - z, look![0] - x));
+        }
+        expect(Math.max(...ways) - Math.min(...ways), `mine ${mine}, step ${n}`).toBeGreaterThan(0.7);
+      }
+    }
+  });
+  it('holds a cup overhead without a hop, a sway or a swing', () => {
+    for (const plan of many) for (const n of [0, 1, 2]) {
+      // Less the moment of getting there and of setting off again.
+      const held = ALL.filter(t => t < plan.from && does(plan, n, t).up > 0.999).slice(20, -20);
+      if (held.length < 30) continue;
+      const w = held.map(t => does(plan, n, t));
+      for (const [what, of, by] of [['feet', (v: typeof w[number]) => v.pose.y, 0.001], ['turn', (v: typeof w[number]) => v.pose.a, 0.001], ['tilt', (v: typeof w[number]) => v.cup.tilt, 0.02], ['side', (v: typeof w[number]) => v.cup.at[0], 0.06]] as const) {
+        const list = w.map(of);
+        expect(Math.max(...list) - Math.min(...list), `${n} ${what}`).toBeLessThan(by);
+      }
+    }
+  });
+  it('does not have the player wave again who has just waved from the car', () => {
+    for (let seed = 0; seed < 20; seed++) for (const mine of [0, 1, 2]) {
+      const plan = createCeremony(seed, { ...PLAIN, mine, waved: true });
+      const p = plan.parts[mine];
+      // The hand is shut for a fist and open for a wave, as he comes up. A winner has had a fist up on the seat since, and waves.
+      expect(p.hands[1].grip.at(p.arrives), `${seed} ${mine}`)[mine ? 'toBeGreaterThan' : 'toBeLessThan'](mine ? 0.8 : 0.4);
+    }
+  });
+  it('has no fist up beside a cup', () => {
+    for (let seed = 0; seed < 40; seed++) for (const mine of [0, 1, 2]) {
+      const plan = createCeremony(seed, { ...PLAIN, mine });
+      for (const p of plan.parts) for (const f of p.hands) expect(f.much.at(plan.lifts[0] + 2.5), `${seed} ${mine}`).toBeLessThan(0.05);
+    }
+  });
+  it('has one of the other two, at the most, lift a hand on the way up', () => {
+    for (const plan of many) {
+      const others = [0, 1, 2].filter(n => n !== plan.story.mine && ALL.some(t => t < plan.parts[n].gives - 1 && busy(plan, n, t)));
+      expect(others.length).toBeLessThan(2);
+    }
+  });
+  it('is what the stands get up for: cups and bottles, and not what a clock says', () => {
     for (const plan of PLANS) {
       const at = (t: number): number => stirOf(plan, t);
       // Up for the cup and for the bottles, wherever in this ceremony those come.
@@ -149,26 +208,7 @@ describe('what the three of them do', () => {
       expect(quiet).toBeLessThan(0.75);
     }
     const when = (plan: Ceremony): string => Array.from({ length: 200 }, (_, t) => (stirOf(plan, t / 5) > 0.7 ? 1 : 0)).join('');
-    expect(new Set(PLANS.map(when)).size).toBe(PLANS.length);
-  });
-  it('leaves nobody standing about with nothing to do', () => {
-    for (const plan of PLANS) for (const n of [0, 1, 2]) {
-      let [since, longest, when] = [0, 0, 0];
-      let was = does(plan, n, 1.5).pose;
-      for (const t of ALL) {
-        if (t > plan.from) continue;
-        // Until then they wait for their cups.
-        if (t < plan.lifts[0]) {
-          [since, was] = [t, does(plan, n, t).pose];
-          continue;
-        }
-        const { pose } = does(plan, n, t);
-        const moved = Math.max(...(['left', 'right'] as const).map(k => gap(pose[k] ?? [pose.x, 1, 0], was[k] ?? [was.x, 1, 0])), Math.hypot(pose.x - was.x, pose.z - was.z), Math.abs(pose.hip - was.hip) * 2);
-        if (moved > 0.12) [since, was] = [t, pose];
-        if (t - since > longest) [longest, when] = [t - since, t];
-      }
-      expect(longest, `${n}, ${when}`).toBeLessThan(6.5);
-    }
+    expect(new Set(PLANS.map(when)).size).toBeGreaterThan(2);
   });
 });
 
@@ -298,23 +338,22 @@ describe('those at the foot of it', () => {
       }
     }
   });
-  it('never stand still for longer than a moment, but for whoever films, folds his arms or waits for the cups', () => {
-    for (const { plan, fans, spots } of crews) {
-      let [still, all] = [0, 0];
-      fans.forEach((f, n) => {
-        let was = cheers(plan, fans, spots, n, 0);
-        let since = 0;
-        for (let t = 0.1; t < plan.from; t += 0.1) {
-          const now = cheers(plan, fans, spots, n, t);
-          const what = f.turns.filter(q => q.from <= t).at(-1)!.what;
-          const moved = Math.max(gap(now.left, was.left) % 9, gap(now.right, was.right) % 9, Math.abs(now.y - was.y), Math.hypot(now.x - was.x, now.z - was.z));
-          if (moved > 0.03 || now.films || what === 'folds' || now.fold || t < plan.lifts[0]) [since, was] = [t, now];
-          all++;
-          if (t - since > 1.5) still++;
-        }
-      });
-      expect(still / all).toBeLessThan(0.05);
-    }
+  /** What he is at with his hands, as it is seen. */
+  const at = (p: ReturnType<typeof cheers>): string => (p.films ? 'films' : p.fold ? 'folds' : p.left && p.right ? 'claps' : p.right ? 'arm' : 'stands');
+  it('do the one thing each, clap and then stand, and leap about not at all', () => {
+    for (const { plan, fans, spots } of crews) fans.forEach((f, n) => {
+      const seen: string[] = [];
+      for (let t = 0; t < plan.from + 40; t += 0.1) {
+        const p = cheers(plan, fans, spots, n, t);
+        expect(p.y).toBe(0);
+        expect(Math.abs(p.hip - 0.93)).toBeLessThan(0.01);
+        const now = at(p);
+        if (now !== seen.at(-1)) seen.push(now);
+      }
+      // A filmer's camera goes up at once; a clapper has one arm once at the most, and stands at the end of it.
+      expect(seen.join(' ')).toMatch(f.does === 'film' ? /^(stands )?films$/ : f.does === 'folds' ? /^folds$/ : /^claps( arm( claps)?)?( stands)?$/);
+      if (f.does === 'claps') expect(seen.at(-1)).toBe('stands');
+    });
   });
   it('has nobody standing in anybody else', () => {
     for (const { plan, fans, spots } of crews) {
@@ -329,30 +368,19 @@ describe('those at the foot of it', () => {
     }
   });
   const places = homesOf(placesOf(0, 16, false)).map(({ x, z }) => ({ x, z, y: 0, a: Math.atan2(-0.4 - z, -x * 0.9) }));
-  it('has everybody on their feet for the cup, and never two of them off the ground as one', () => {
-    for (const plan of PLANS) {
-      const fans = createFans(plan, 16, 5);
-      for (const at of plan.lifts.slice(0, 3)) {
-        const up = fans.filter((_, n) => [0.9, 1.2, 1.5, 1.8].some(d => Math.max(...[cheers(plan, fans, places, n, at + d)].flatMap(p => [p.left?.[1] ?? 0, p.right?.[1] ?? 0])) > 1.6));
-        expect(up.length).toBeGreaterThan(10);
-      }
-      const leaps = fans.map(f => f.leaps.filter(l => l.at < 60));
-      expect(leaps.filter(l => l.length > 4).length).toBeGreaterThan(8);
-      let [as, all] = [0, 0];
-      leaps.forEach((mine, a) => leaps.forEach((his, b) => {
-        // The two who have hold of one another jump together, and only then.
-        if (a === b || Math.abs(places[a].x - places[b].x) < 0.8) return;
-        all += mine.length;
-        as += mine.filter(l => his.some(o => Math.abs(o.at - l.at) < 0.05)).length;
-      }));
-      expect(as / all).toBeLessThan(0.15);
+  it('has one or two of them, and no more, hold an arm up once as the cups go up', () => {
+    for (const plan of PLANS) for (const seed of [5, 9, 31]) {
+      const fans = createFans(plan, 16, seed);
+      const up = fans.filter((_, n) => ALL.some(t => t < plan.from && at(cheers(plan, fans, places, n, t)) === 'arm'));
+      expect(up.length).toBeGreaterThanOrEqual(1);
+      expect(up.length).toBeLessThanOrEqual(2);
+      for (const f of up) expect(Math.abs(f.raise!.from - plan.lifts[0])).toBeLessThan(1.5);
     }
   });
-  it('moves nobody by leaps and bounds, and has them doing at least four things at any time', () => {
+  it('moves nobody by leaps and bounds', () => {
     const [plan] = PLANS;
     const fans = createFans(plan, 16, 5);
     const jumps: string[] = [];
-    let kinds = 0;
     fans.forEach((_, n) => {
       let was = cheers(plan, fans, places, n, 0);
       for (const t of ALL.slice(1)) {
@@ -362,8 +390,6 @@ describe('those at the foot of it', () => {
       }
     });
     expect(jumps.slice(0, 6)).toEqual([]);
-    for (let t = 2; t < 40; t++) kinds += new Set(fans.map(f => f.turns.filter(q => q.from <= t).at(-1)!.what)).size;
-    expect(kinds / 38).toBeGreaterThan(4);
   });
 });
 

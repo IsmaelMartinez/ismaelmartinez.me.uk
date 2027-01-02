@@ -204,7 +204,7 @@ describe('a rival who comes alongside', () => {
 });
 
 describe('both hands off the wheel', () => {
-  it('only where the car goes straight on, and there for a win once at the least and for a title twice', () => {
+  it('only where the car goes straight on, and there for a win that it falls to', () => {
     let places = 0;
     for (const id of SEASON) {
       const t = buildTrack(id);
@@ -219,7 +219,7 @@ describe('both hands off the wheel', () => {
       places++;
       for (let k = 0; k < 12; k++) {
         const { acts } = rideHome(t, me, 2, k * 7919 + 5, k, seats, posts).glad;
-        expect(acts.some(a => a.hand === 2 && a.at + 1.1 < LASTS[2]), `${id} ${k}: ${JSON.stringify(free)} ${acts.slice(0, 5).map(a => `${a.what}@${(a.at + 1.1).toFixed(1)}-${(a.to + 1.1).toFixed(1)}`)}`).toBe(true);
+        expect(acts.some(a => a.hand === 2 && a.at + 1.1 < LASTS[2]), `${id} ${k}: ${JSON.stringify(free)} ${acts.slice(0, 5).map(a => `${a.what}@${(a.at + 1.1).toFixed(1)}-${(a.to + 1.1).toFixed(1)}`)}`).toBe(k % 4 === 0);
       }
     }
     expect(places).toBeGreaterThan(8);
@@ -229,9 +229,9 @@ describe('both hands off the wheel', () => {
 describe('the team at the wall', () => {
   it('has hands that do not jump, whoever comes by, and nobody goes over it', () => {
     for (const place of [1, 3, 5, 6, 9]) for (let n = 0; n < HANGERS; n++) {
-      let was = hangerAt(n, -1, place, 0);
+      let was = hangerAt(n, -1, place);
       for (let f = 0; f < 60 * 6; f++) {
-        const now = hangerAt(n, f * DT - 1, place, f * DT);
+        const now = hangerAt(n, f * DT - 1, place);
         for (const side of ['left', 'right'] as const) {
           const [a, b] = [now[side]!, was[side]!];
           expect(Math.hypot(...a.map((v, k) => v - b[k])) / DT, `${n} place ${place} at ${(f * DT - 1).toFixed(2)}`).toBeLessThan(8.5);
@@ -241,13 +241,17 @@ describe('the team at the wall', () => {
       }
     }
   });
-  it('does something else for a win than for points, and for points than for nothing', () => {
-    const high = (place: number): number => Array.from({ length: HANGERS }, (_, n) => hangerAt(n, 1, place, 3)).filter(p => Math.max(p.left![1], p.right![1]) > p.y + 1.7).length;
-    expect(high(1)).toBeGreaterThan(4);
-    expect(high(5)).toBeLessThan(3);
-    const clap = (place: number): number => Array.from({ length: HANGERS }, (_, n) => hangerAt(n, 1, place, 3)).filter(p => p.right![0] - p.left![0] < 0.3).length;
-    expect(clap(5)).toBeGreaterThan(2);
-    expect(clap(12)).toBe(0);
+  it('holds out a board or a hand and is still otherwise: more of them for a win than for anything less', () => {
+    // A hand is out when it is off the net.
+    const out = (place: number): number => Array.from({ length: HANGERS }, (_, n) => n).filter(n => JSON.stringify(hangerAt(n, -1, place).left) + JSON.stringify(hangerAt(n, -1, place).right) !== JSON.stringify(hangerAt(n, 1, place).left) + JSON.stringify(hangerAt(n, 1, place).right)).length;
+    expect(out(1)).toBe(3);
+    expect(out(5)).toBe(1);
+    expect(out(12)).toBe(1);
+    for (const place of [1, 3, 5, 12]) for (let n = 0; n < HANGERS; n++) {
+      // Once it is there it does not stir, whoever's hand it is.
+      const held = hangerAt(n, 2, place);
+      for (let since = 2; since < 6; since += 0.1) expect([hangerAt(n, since, place).left, hangerAt(n, since, place).right, hangerAt(n, since, place).hip]).toEqual([held.left, held.right, held.hip]);
+    }
   });
 });
 

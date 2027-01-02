@@ -303,7 +303,7 @@ export function rideHome(t: Track, me: Racer, joy: Joy, luck: number, nth: numbe
   const begins = plan[0].as === 'wall' ? BEGINS[joy] : 0.7;
   const late = <T extends readonly number[]>(q: T): [number, number] => [q[0] - begins, q[1] - begins];
   const { acts, pose, at } = createGlad(luck, joy, nth, pitSide(t) > 0 ? -1 : 1, undefined, {
-    free: freeOf(way).map(late), whom: whom.filter(q => q.kind !== 'wall').map(q => ({ from: q.from - begins, to: q.to - begins, side: q.side }))
+    ends: LASTS[joy] - begins, free: freeOf(way).map(late), whom: whom.filter(q => q.kind !== 'wall').map(q => ({ from: q.from - begins, to: q.to - begins, side: q.side }))
   });
   const glad: Glad = { acts, pose, at: (since, free) => at(since - begins, free) };
   const side = pitSide(t);
@@ -358,13 +358,11 @@ export const PLATE = { x: -1.2, y: 2.86, z: -0.2, half: 0.36 } as const;
 export interface Hanger { x: number; y: number; z: number; a: number; hip: number; lean: number; left: P3 | null; right: P3 | null; look: P3; grip: number; mood: { smile: number; open: number } }
 /**
  * What each of them does: `since` is seconds from the flag, less than nought while they wait for it, `place` what it was worth. In metres from the
- * middle of the group on the wall's face: x the way the cars go, y from the lane, z towards the garages.
+ * middle of the group on the wall's face: x the way the cars go, y from the lane, z towards the garages. A hand or the board goes out once and stays.
  */
-export function hangerAt(n: number, since: number, place: number, now: number): Hanger {
+export function hangerAt(n: number, since: number, place: number): Hanger {
   const [x, z] = PLACES[n];
   const down = n === 7;
-  const own = now * (8.5 + 0.9 * ((n * 5) % 4)) + n * 1.7;
-  const won = place <= 3;
   // Not all in the same moment.
   const up = smooth(0.02 + 0.045 * ((n * 3) % 5), 0.24 + 0.05 * ((n * 3) % 5), since);
   const y = down ? 0 : LEDGE;
@@ -377,57 +375,28 @@ export function hangerAt(n: number, since: number, place: number, now: number): 
   it.look = [x - 9 + 20 * by, 1.2, -5];
   const reach = (side: 1 | -1, high: number, out: number, wide = 0.24): P3 => [x + side * wide, y + high, z - out];
   const to = (from: P3, p: P3, f = up): P3 => [from[0] + (p[0] - from[0]) * f, from[1] + (p[1] - from[1]) * f, from[2] + (p[2] - from[2]) * f];
-  if (won) {
+  if (place <= 3) {
     it.mood = { smile: 1, open: 0.4 + 0.6 * up };
-    it.grip = 0.8 + 0.2 * up;
-    const beat = 0.11 * Math.sin(own) * up;
     if (n === 2) {
-      // The board, shaken over the net at whoever goes by.
-      const y0 = PLATE.y - 0.36 + 0.07 * Math.sin(now * 14) * up;
+      // The board, held out over the net at whoever goes by.
+      const y0 = PLATE.y - 0.36;
       it.left = to(hold(-1), [PLATE.x + 0.03, y0, PLATE.z + 0.16]);
       it.right = to(hold(1), [PLATE.x + 0.03, y0, PLATE.z - 0.24]);
       it.lean = 0.16;
-    } else if (n === 6 || n === 7) {
-      // Two who have each other round the neck, one on the wall and one below him.
-      const o = PLACES[13 - n];
-      it.a = -Math.PI / 2 + (n === 6 ? 0.9 : -0.5) * up;
-      it.left = to(hold(-1), n === 6 ? reach(-1, 1.78 + beat, 0.1) : [o[0] - 0.12, 1.75, o[1] + 0.12]);
-      it.right = to(hold(1), n === 6 ? [o[0] - 0.05, 1.62, o[1] - 0.1] : reach(1, 1.86 + beat, 0.12));
-      it.hip = 0.92 - 0.05 * up * (1 + Math.sin(own * 0.9)) * 0.5;
-    } else if (n === 4) {
-      // One who cannot believe it.
-      const h = 1.66;
-      it.left = to(hold(-1), [x - 0.15, y + h, z - 0.03]);
-      it.right = to(hold(1), [x + 0.15, y + h, z - 0.03]);
-      it.grip = 0.15;
-      it.lean = 0.1 - 0.1 * up;
-    } else if (n === 1) {
-      it.left = to(hold(-1), reach(-1, 1.68 + beat, 0.3, 0.34));
-      it.right = to(hold(1), reach(1, 1.86 - beat, 0.16));
-      it.hip = 0.92 - 0.07 * up * (0.5 + 0.5 * Math.sin(own * 0.8));
-    } else {
-      // An arm as far over it as it goes, and the other holds on.
-      const right = n !== 5;
-      const far = reach(right ? 1 : -1, n === 3 ? 1.62 + beat : 1.8 + beat, 0.42, 0.16);
-      if (right) it.right = to(hold(1), far);
-      else it.left = to(hold(-1), far);
+    } else if (n === 1 || n === 5) {
+      // Two with an arm as far over it as it goes, one higher than the other.
+      if (n === 1) it.right = to(hold(1), reach(1, 1.8, 0.42, 0.16));
+      else it.left = to(hold(-1), reach(-1, 1.66, 0.38, 0.22));
       it.lean = 0.1 + 0.12 * up;
-      if (n === 3) it.grip = 0.1;
     }
     return it;
   }
-  if (place <= 6 && (n % 2 === 0) && !down) {
-    // Hands over the net, and applause.
-    const gap = 0.05 + 0.09 * Math.abs(Math.sin(own * 0.8));
-    it.left = to(hold(-1), [x - gap, y + 1.52, z - 0.42]);
-    it.right = to(hold(1), [x + gap, y + 1.52, z - 0.42]);
-    it.grip = 0.1;
-    it.mood = { smile: 0.8, open: 0.2 };
-  } else if (n === 3) {
-    // One flat hand: never mind.
+  if (n === 3) {
+    // One flat hand: well driven, or never mind.
     const lifted = smooth(0.15, 0.45, since) * (1 - smooth(1.3, 1.7, since));
     it.right = to(hold(1), reach(1, 1.75, 0.3), lifted);
     it.grip = 0.8 - 0.7 * lifted;
+    if (place <= 6) it.mood = { smile: 0.8, open: 0.2 };
   }
   if (place > 6 && n % 3 === 1) {
     // And some have seen enough.

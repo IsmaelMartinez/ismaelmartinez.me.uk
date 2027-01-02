@@ -58,7 +58,7 @@ node scripts/grandprix/careers.js hands=sharp seasons=3 seeds=11,12,15,16
 
 Hard is `level=ace`. With `seeds=3,41,977,5003` and three seasons the tidy driver won 6% there, quick hands 1% and a thumb none; on medium they won 19%, 14% and 14%. With `toll=damage` a column says how many races something broke in.
 
-In what it prints, `pro` is medium, "last two" is how often they came 15th or 16th, "leads held" is races won out of those led as the last lap began, and "level at the end" is the rivals' pace in each career's last race. Its header lists the hands (quick, late, a thumb, tidy, a learner, a beginner), the levels, wear and damage, laps and qualifying. It repeats the steps of `settle()` and `season()` in `game.ts`, so a change to how a level is carried there has to be made in it too. In the rain it drives with the braking help on, which a new player has not.
+In what it prints, `pro` is medium, "last two" is how often they came 15th or 16th, "leads held" is races won out of those led as the last lap began, and "level at the end" is the rivals' pace in each career's last race. Its header lists the hands (quick, late, a thumb, tidy, a learner, a beginner), the levels, wear and damage, laps and qualifying. It repeats the steps of `settle()` and `season()` in `game.ts`, so a change to how a level is carried there has to be made in it too. In the rain it drives with the braking and the stability help on, neither of which a new player has.
 
 - One race proves nothing, and nor does one season: titles are won in the second and third. Take whole careers of three seasons, several seeds, before and after.
 - Use late hands and a thumb as well as the tidy driver. A change may help one and ruin it for another.

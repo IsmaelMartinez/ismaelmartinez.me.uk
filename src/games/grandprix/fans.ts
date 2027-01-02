@@ -3,30 +3,25 @@
  * the ceremony and the time. DOM-free, and in the podium's own metres like `ceremony.ts`.
  */
 import type { P3, Pose } from './gl/figure';
-import { airborne, airtime, createRamp, during, handedUp, roundOf, smooth, STEPS, type Ceremony, type Free, type Leap, type Ramp } from './ceremony';
+import { createRamp, during, handedUp, roundOf, smooth, STEPS, type Ceremony, type Ramp } from './ceremony';
 import { claps, CUPPED, lot } from './claps';
-import { createLine, dice, shuffled, type Line } from './keys';
-import { clamp } from '../engine/math';
+import { dice, shuffled } from './keys';
 
 /** Whoever hands up a cup, one to a step: these come after the others. */
 export const HOSTS = 3;
-type Does = 'claps' | 'fist' | 'arms' | 'jump' | 'film' | 'folds' | 'shout' | 'hug';
-interface Turn { from: number; to: number; what: Does; with?: number }
+/** The one thing each of them does all afternoon: claps, stands with folded arms, or films it. */
+export type Does = 'claps' | 'folds' | 'film';
 export interface Fan {
-  turns: Turn[];
-  leaps: Leap[];
-  hip: Line; lean: Line; turn: Line; near: Line;
-  hands: [Free, Free];
-  open: Line; smile: Line;
+  does: Does;
+  /** The one time he has an arm up, as the cups go up: from when to when, and whether it ends in a fist. Only one or two of them ever do. */
+  raise: { from: number; to: number; fist: boolean } | null;
+  /** When he stops clapping and stands, before the part that goes round, so that it does not begin again with it. */
+  rests: number;
   /** Whose he is, 0 to 2, and where he goes once the cups are up: a place at the foot of that step, or nowhere. */
   own: 0 | 1 | 2; slot: P3 | null; comes: Ramp;
   seed: number;
 }
-/** What suits whom: some never stop, some stand with folded arms until it cannot be borne, and one is there to film it. */
-const KINDS: readonly (readonly Does[])[] = [
-  ['jump', 'arms', 'fist', 'claps', 'jump'], ['claps', 'arms', 'jump', 'shout'], ['fist', 'claps', 'shout', 'fist'],
-  ['folds', 'claps', 'fist', 'arms'], ['film', 'claps', 'film', 'film'], ['fist', 'jump', 'claps', 'arms'], ['shout', 'fist', 'jump', 'claps']
-];
+const KINDS: readonly Does[] = ['claps', 'claps', 'folds', 'claps', 'film', 'claps', 'claps'];
 /**
  * Whose people there are, and where each of them ends up: half of them belong to `host`, the player if he is up there, and four of those stand
  * nearest his step; a pair stands at each of the other two. What is left stays at the side.
@@ -55,153 +50,22 @@ export function homesOf(places: readonly { slot: P3 | null }[]): { x: number; z:
   });
   return out;
 }
-/** A programme for each of so many, two and two of whom know one another. */
+/** What each of so many does. */
 export function createFans(c: Ceremony, count: number, seed: number): Fan[] {
   const { story } = c;
-  const host = story.mine < 0 ? 0 : story.mine;
-  const places = placesOf(host, count, story.title);
+  const places = placesOf(story.mine < 0 ? 0 : story.mine, count, story.title);
   const roll = dice(seed + 77);
   const some = (a: number, b: number): number => a + (b - a) * roll();
-  const long = c.until + 6;
-  const tempers = shuffled([...Array(count).keys()], roll);
-  const fans = Array.from({ length: count }, (_, n): Fan => ({
-    turns: [], leaps: [], hip: createLine(0, 15, 0.7), lean: createLine(0.03, 7, 0.9), turn: createLine(0, 6, 1), near: createLine(0, 4.2, 1),
-    hands: [0, 1].map((): Free => ({ much: createRamp(), ahead: createLine(0.3, 11, 0.75), up: createLine(1.1, 12, 0.66), out: createLine(0.2, 11, 0.72), grip: createLine(0.6, 14, 1) })) as [Free, Free],
-    open: createLine(0, 8, 0.85), smile: createLine(0.4, 6, 1), seed: seed + n * 13.7,
-    ...places[n], comes: createRamp()
-  }));
+  const kinds = shuffled([...Array(count).keys()], roll);
+  const fans = Array.from({ length: count }, (_, n): Fan => ({ does: KINDS[kinds[n] % KINDS.length], raise: null, rests: c.from - some(0, 1.5), seed: seed + n * 13.7, ...places[n], comes: createRamp() }));
   // Once whoever handed up the cups is out of the way, those who go furthest first: a file from either side, and nobody through anybody.
   const homes = homesOf(places);
   for (const side of [-1, 1]) fans.map((f, n) => ({ f, x: homes[n].x })).filter(q => q.f.slot && q.x * side > 0).sort((a, b) => side * (a.f.slot![0] - b.f.slot![0])).forEach(({ f }, k) => f.comes.to(c.press + 1.3 + 0.36 * k + some(0, 0.1), 2.1, 1));
-  // Who falls round whose neck, and when: after a cup has gone up.
-  const hugs: { a: number; b: number; at: number; to: number }[] = [];
-  c.lifts.forEach((at, k) => {
-    for (const side of [0, 1]) {
-      // Of those who stay where they are.
-      const a = 8 + side + 2 * (k % 2);
-      if (a + 2 < count && roll() < 0.85) {
-        const from = at + some(1.4, 2.6);
-        hugs.push({ a, b: a + 2, at: from, to: from + some(1.8, 2.8) });
-      }
-    }
-  });
-  fans.forEach((f, n) => {
-    const temper = KINDS[tempers[n] % KINDS.length];
-    const reach = (h: 0 | 1, at: number, ahead: number, up: number, out: number, grip?: number, quick?: number, firm?: number): void => {
-      const q = f.hands[h];
-      q.ahead.to(at, ahead, quick, firm);
-      q.up.to(at, up, quick, firm);
-      q.out.to(at, out, quick, firm);
-      if (grip !== undefined) q.grip.to(at, grip);
-    };
-    const hands = (at: number, much: 0 | 1, which: readonly (0 | 1)[] = [0, 1]): void => which.forEach(h => f.hands[h].much.to(at, 0.25, much));
-    const hop = (at: number, high: number): number => {
-      const by = airtime(high);
-      f.hip.to(at - 0.22, -0.08, 14, 0.9);
-      f.hip.to(at - 0.03, 0.01, 24, 0.9);
-      f.leaps.push({ at, long: by, high, rise: 0 });
-      f.hip.to(at + by, -0.075, 24, 0.9);
-      f.hip.to(at + by + 0.12, 0, 11, 0.65);
-      return at + by;
-    };
-    const act = (what: Does, t: number, until: number): number => {
-      f.smile.to(t, what === 'folds' ? 0.45 : some(0.7, 1));
-      if (what === 'jump' || what === 'arms') {
-        hands(t, 1);
-        const jumps = what === 'jump';
-        const shut = roll() < 0.6 ? 1 : 0.15;
-        for (const h of [0, 1] as const) reach(h, t, 0.24, 1.2, 0.24, shut, 12, 0.9);
-        f.open.to(t + 0.2, 0.75);
-        let q = t + 0.32;
-        while (q < until - 0.5) {
-          for (const h of [0, 1] as const) reach(h, q - 0.05 + h * some(0, 0.08), (h ? 0.1 : 0.24) + some(0, 0.08), (h ? 1.8 : 1.6) + some(-0.08, 0.06), 0.3 + some(-0.03, 0.08), undefined, 16, 0.65);
-          if (jumps || roll() < 0.25) {
-            const lands = hop(q, some(0.06, 0.17));
-            for (const h of [0, 1] as const) reach(h, lands, h ? 0.16 : 0.28, h ? some(1.58, 1.72) : some(1.4, 1.52), 0.28, undefined, 11, 0.8);
-            q = lands + some(0.25, 0.42);
-          } else {
-            q += some(0.5, 1);
-            for (const h of [0, 1] as const) reach(h, q - 0.3, h ? 0.18 : 0.3, h ? some(1.66, 1.78) : some(1.46, 1.58), 0.32, undefined, 9, 0.8);
-          }
-        }
-        f.open.to(until - 0.4, 0.1);
-        hands(until - 0.25, 0);
-      } else if (what === 'fist' || what === 'shout') {
-        const h = roll() < 0.75 ? 1 : 0;
-        hands(t, 1, [h]);
-        if (what === 'shout') {
-          // Through one hand beside his mouth, to somebody up there.
-          reach(h, t, 0.17, 1.55, 0.08, 0.45, 10, 0.95);
-          f.lean.to(t + 0.25, 0.12);
-          for (let q = t + 0.4; q < until - 0.5; q += some(0.5, 0.8)) {
-            f.open.to(q, 1);
-            f.hip.to(q, 0.02, 14);
-            f.open.to(q + 0.33, 0.2);
-            f.hip.to(q + 0.33, 0, 12);
-          }
-          f.lean.to(until - 0.4, 0.03);
-          hands(until - 0.25, 0, [h]);
-        } else {
-          reach(h, t, 0.28, 1.3, 0.22, 1, 11, 0.9);
-          let q = t + 0.3;
-          while (q < until - 0.55) {
-            reach(h, q, 0.18, 1.78 + some(-0.08, 0.06), 0.3, undefined, 15, 0.75);
-            f.open.to(q, 0.7);
-            q += some(0.24, 0.34);
-            reach(h, q, 0.27, some(1.35, 1.6), 0.24, undefined, 13, 0.85);
-            f.open.to(q, 0.25);
-            q += some(0.18, 0.3) + (roll() < 0.25 ? some(0.3, 0.8) : 0);
-          }
-          hands(until - 0.25, 0, [h]);
-        }
-        f.open.to(until - 0.4, 0);
-      } else if (what === 'film') {
-        hands(t, 1);
-        reach(1, t, 0.23, 1.6, 0.055, 0.85, 8, 1);
-        reach(0, t, 0.27, 1.55, 0.03, 0.6, 8, 1);
-        f.open.to(t, 0);
-        hands(until - 0.25, 0);
-      }
-      f.turns.push({ from: t, to: until, what });
-      return until;
-    };
-    const lifts = c.roars.map(at => at + some(-0.1, 0.75));
-    let deck: Does[] = [];
-    let was: Does | '' = '';
-    let t = some(0, 0.5);
-    f.turns.push({ from: 0, to: t, what: temper[0] === 'folds' ? 'folds' : 'claps' });
-    while (t < long) {
-      const hug = hugs.find(h => (h.a === n || h.b === n) && h.at > t - 1e-6);
-      const cup = lifts.find(at => at > t - 1e-6);
-      const next = Math.min(hug?.at ?? 1e9, cup ?? 1e9);
-      if (hug && hug.at - t < 0.05) {
-        const mate = hug.a === n ? hug.b : hug.a;
-        f.turns.push({ from: hug.at, to: hug.to, what: 'hug', with: mate });
-        f.near.to(hug.at, 1);
-        f.near.to(hug.to - 0.45, 0);
-        f.smile.to(hug.at, 1);
-        f.open.to(hug.at + 0.3, 0.5);
-        f.open.to(hug.to - 0.3, 0.1);
-        // Up and down together.
-        for (let q = hug.at + 0.75; q < hug.to - 0.7; q += 0.46) hop(q, 0.045);
-        t = hug.to;
-        continue;
-      }
-      if (cup !== undefined && cup - t < 0.05) {
-        // Even whoever is filming it has an arm up for the cup, and only the camera stays where it is.
-        t = temper[0] === 'film' ? act('film', cup, Math.min(cup + 3.5, (hug?.at ?? 1e9))) : act(roll() < 0.55 ? 'arms' : roll() < 0.6 ? 'jump' : 'fist', cup, Math.min(cup + some(1.6, 3.4), hug?.at ?? 1e9));
-        continue;
-      }
-      if (!deck.length) deck = shuffled(temper, roll);
-      const k = Math.max(0, deck.findIndex(d => d !== was));
-      [was] = deck.splice(k, 1);
-      const until = Math.min(next, t + (was === 'jump' ? some(1.4, 2.6) : was === 'folds' || was === 'film' ? some(3, 6) : some(1.8, 4.2)));
-      if (until - t < 1.2) {
-        f.turns.push({ from: t, to: until, what: 'claps' });
-        t = until;
-      } else t = act(was, t, until);
-    }
-  });
+  const keen = shuffled(fans.filter(f => f.slot && f.does === 'claps'), roll);
+  for (const f of keen.slice(0, roll() < 0.5 ? 1 : 2)) {
+    const from = c.lifts[0] + some(0.3, 1.1);
+    f.raise = { from, to: from + some(2.2, 3), fist: roll() < 0.6 };
+  }
   return fans;
 }
 /** Where somebody down there has his place, and which way he faces; `floor` says how high the road is. */
@@ -213,27 +77,13 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
   const u = roundOf(c, time);
   const f = fans[n];
   const own = places[n];
-  let k = 0;
-  while (k + 1 < f.turns.length && f.turns[k + 1].from <= u) k++;
-  const turn = f.turns[k];
-  const near = clamp(f.near.at(u), 0, 1);
   let [x, z, a] = [own.x, own.z, own.a];
   const idle = lot(f.seed, 3) * 6;
-  // From one foot to the other.
-  x += 0.03 * Math.sin(time * (0.6 + 0.5 * lot(f.seed, 4)) + idle);
-  if (near > 0) {
-    const last = f.turns.slice(0, k + 1).reverse().find(q => q.what === 'hug');
-    const mate = last?.with !== undefined ? places[last.with] : own;
-    const [dx, dz] = [mate.x - own.x, mate.z - own.z];
-    const far = Math.hypot(dx, dz) || 1;
-    const go = near * (far - 0.3) * 0.5;
-    [x, z] = [x + (dx / far) * go, z + (dz / far) * go];
-    const to = Math.atan2(dz, dx);
-    a += Math.atan2(Math.sin(to - a), Math.cos(to - a)) * near;
-  }
+  // From one foot to the other, if only just.
+  x += 0.012 * Math.sin(time * (0.4 + 0.3 * lot(f.seed, 4)) + idle);
   // Up to the step of his own man, when the cups are up.
   const comes = f.comes.at(u);
-  let run = 0.1 * 4 * near * (1 - near);
+  let run = 0;
   if (f.slot && comes > 0) {
     const [dx, dz] = [f.slot[0] - own.x, f.slot[2] - own.z];
     x += dx * comes;
@@ -243,22 +93,26 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
     const up = Math.atan2(-1, (STEPS[f.own].x - f.slot[0]) * 0.8);
     a = way(way(own.a, Math.atan2(dz, dx), going), up, smooth(0.8, 1, comes));
   }
-  const y = floor(x, z) + airborne(f.leaps, u);
+  const y = floor(x, z);
   const [cos, sin] = [Math.cos(a), Math.sin(a)];
   const put = (ahead: number, up: number, left: number): P3 => [x + cos * ahead + sin * left, y + up, z + sin * ahead - cos * left];
+  const clapping = f.does === 'claps' && u < f.rests;
+  const films = f.does === 'film' && u > 0.5;
   const pose: Cheer = {
-    x, y, z, a, hip: 0.93 + f.hip.at(u) + 0.005 * Math.sin(time * 1.5 + idle), lean: f.lean.at(u), step: 0, run, left: null, right: null, grip: 0.5,
-    look: turn.what === 'hug' && near > 0.5 ? put(1, 1.5, 0.3) : [STEPS[f.own].x + Math.sin(time * 0.23 + idle) * (f.slot && comes > 0.5 ? 0.25 : 1), STEPS[f.own].h + 1.5, 0.2], mood: { smile: clamp(f.smile.at(u), 0, 1), open: clamp(f.open.at(u), 0, 1) }, films: turn.what === 'film' && u - turn.from > 0.5 && turn.to - u > 0.3
+    x, y, z, a, hip: 0.93 + 0.005 * Math.sin(time * 1.5 + idle), lean: 0.03, step: 0, run, left: null, right: null, grip: 0.5,
+    look: [STEPS[f.own].x + Math.sin(time * 0.23 + idle) * (f.slot && comes > 0.5 ? 0.25 : 1), STEPS[f.own].h + 1.5, 0.2], mood: { smile: f.does === 'folds' ? 0.45 : 0.7 + 0.3 * lot(f.seed, 7), open: 0 }, films
   };
-  const [l, r] = f.hands.map((h, q) => (h.much.at(u) > 0.5 ? put(h.ahead.at(u), h.up.at(u), (q ? -1 : 1) * h.out.at(u)) : null));
-  if (turn.what === 'hug') {
-    if (near > 0.45) [pose.left, pose.right] = [put(0.38, 1.36, 0.1), put(0.36, 1.14, -0.13)];
-    pose.grip = 0.25;
-  } else if (l || r) {
-    [pose.left, pose.right] = [l, r];
-    pose.grip = [clamp(f.hands[0].grip.at(u), 0, 1), clamp(f.hands[1].grip.at(u), 0, 1)];
-  } else if (turn.what === 'folds') pose.fold = true;
-  else if (turn.what === 'claps') {
+  if (films) {
+    pose.left = put(0.27, 1.55, 0.03);
+    pose.right = put(0.23, 1.6, -0.055);
+    pose.grip = [0.6, 0.85];
+  } else if (f.raise && u >= f.raise.from && u < f.raise.to) {
+    // One arm, reached once and held: the figure sees to the way there and back.
+    pose.right = put(0.2, 1.8, -0.3);
+    pose.grip = f.raise.fist ? 1 : 0.15;
+    pose.mood!.open = 0.6;
+  } else if (f.does === 'folds') pose.fold = true;
+  else if (clapping) {
     // Palms a finger apart when together, each at his own pace, and before the chest: over the head two arms are each other's reflection.
     const gap = claps(time, f.seed, 0.15);
     const up = 1.18 + 0.1 * lot(f.seed, 6);
@@ -272,7 +126,7 @@ export function cheers(c: Ceremony, fans: readonly Fan[], places: readonly Stood
 /** From one way of facing to another, the short way round. */
 const way = (from: number, to: number, k: number): number => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 
-/** Whoever hands up the cup for step `n`: in a blazer, with the cup before him until it is taken; then he claps, and makes room. */
+/** Whoever hands up the cup for step `n`: in a blazer, with the cup before him until it is taken; then he makes room, claps a while and stands. */
 function hosts(c: Ceremony, n: number, time: number, floor: (x: number, z: number) => number): Cheer {
   const u = roundOf(c, time);
   const { gives } = c.parts[n];
@@ -298,7 +152,7 @@ function hosts(c: Ceremony, n: number, time: number, floor: (x: number, z: numbe
     const [cx, cy, cz] = handedUp(c, n, u);
     pose.left = [cx - 0.05, cy + 0.03, cz + 0.06];
     pose.right = [cx + 0.07, cy + 0.15, cz + 0.08];
-  } else if (u < gives + 0.75 || goes > 0.95 && (u * 0.13 + n * 0.3) % 1 < 0.75) {
+  } else if (u < gives + 0.75 || goes > 0.95 && u < c.from) {
     const gap = claps(time, n * 7.3 + 3, 0.12);
     pose.left = put(0.32, 1.2 + CUPPED, gap);
     pose.right = put(0.32, 1.2, -gap);

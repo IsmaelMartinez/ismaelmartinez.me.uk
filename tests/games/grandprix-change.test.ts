@@ -5,7 +5,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, faceOf, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -327,7 +327,7 @@ describe('coming and going', () => {
     const kept = [0, 1, 2, 3].map(w => !(w % 2) && plan.wheels[w] !== 'gone');
     const men = Array.from({ length: CREW }, (_, i) => stand(i));
     const dt = 1 / 60;
-    const [jumps, crossed, clapped] = [new Set<string>(), new Set<string>(), new Set<number>()];
+    const [jumps, crossed] = [new Set<string>(), new Set<string>()];
     let [close, placed, home] = [9, -9, 0];
     let who = '';
     let last = 0;
@@ -347,7 +347,6 @@ describe('coming and going', () => {
         for (const [h, b] of [[l, own(was[i], was[i].left)], [r2, own(was[i], was[i].right)]]) if (e > T - 0.5 && h && b && gap(h, b) / dt > 5.5) jumps.add(at);
         // Folded arms are over one another by a little; anything more is somebody else's hands.
         if (l && r2 && Math.abs(l[0] - r2[0]) < 0.12 && Math.abs(l[1] - r2[1]) < 0.12 && l[2] - r2[2] > 0.15) crossed.add(at);
-        if (e > T + 0.9 && !back && l && r2 && l[1] > 1.25 && r2[1] > 1.25 && gap(l, r2) < 0.3) clapped.add(i);
       });
     }
     expect([...jumps]).toEqual([]);
@@ -358,8 +357,6 @@ describe('coming and going', () => {
     // Back at a walk, and nobody left standing about.
     expect(home).toBeGreaterThan(WATCH + 1.5);
     expect(home, `${last}`).toBeLessThan(9);
-    expect(clapped.size).toBeGreaterThan(1);
-    expect(clapped.size).toBeLessThan(6);
   });
 });
 
@@ -472,7 +469,7 @@ describe('a car that is slow to leave', () => {
     const men = Array.from({ length: CREW }, (_, i) => stand(i));
     const dt = 1 / 60;
     const o: Stop = { e: 0, T, plan, dx: 0, dz: 0, had: [0, 0], togo: 0, go: 0, held: false, now: 0 };
-    let [home, waved, clapped] = [-9, 0, -9];
+    let [home, waved] = [-9, 0];
     for (let real = 0; real < T + waits + 14; real += dt) {
       const x = went(real - T - waits);
       Object.assign(o, { now: real, togo: -x });
@@ -486,60 +483,12 @@ describe('a car that is slow to leave', () => {
       expect(o.go).toBe(1);
       men.forEach((m, i) => expect(Math.abs(m.z) > 1.15 || Math.abs(m.x - x) > 2.75, `${i} at ${real.toFixed(2)}`).toBe(true));
       if (x === 0 && men.some(m => m.right && m.right[1] > 1.2 && m.right[0] > m.x + 0.35)) waved++;
-      if (x > 0 && clapped < 0 && men.some(m => m.left && m.right && m.left[1] > 1.25 && m.right[1] > 1.25 && gap(m.left, m.right) < 0.3)) clapped = x;
     }
-    // Whoever does not go is waved on, and they clap a car that has gone, not one that has yet to.
+    // Whoever does not go is waved on.
     expect(waved / 60).toBeGreaterThan(waits > 1 ? 0.3 * waits - 0.4 : -1);
     if (!waits) expect(waved).toBe(0);
-    expect(clapped).toBeGreaterThan(2.5);
     expect(home).toBeGreaterThan(WATCH);
     expect(home).toBeLessThan(WATCH + 2);
-  });
-});
-
-describe('a new driver at the box', () => {
-  it('is clapped by most of them and has a hand on the shoulder, and then they stand easy', () => {
-    const men = Array.from({ length: CREW }, (_, i) => stand(i));
-    const dt = 1 / 60;
-    const [clapped, up] = [new Set<number>(), new Set<number>()];
-    let [shoulders, close, fast] = [0, 9, 0];
-    for (let e = 0; e < 12; e += dt) {
-      const was = men.map(m => ({ ...m }));
-      walk(men, resting(e, [false, false, false, false], e + 0.01).asks, dt);
-      men.forEach((m, i) => {
-        for (let k = 0; k < i; k++) close = Math.min(close, Math.hypot(m.x - men[k].x, m.z - men[k].z));
-        for (const h of ['left', 'right'] as const) if (e > 0.5 && m[h] && was[i][h]) fast = Math.max(fast, gap(m[h]!, was[i][h]!) / dt);
-        if (m.left && m.right && m.left[1] > 1.2 && gap(m.left, m.right) < 0.3 && m.left[1] < 1.5 && e > 1.4 && e < 6 && Math.abs(m.left[1] - m.right[1]) < 0.05) clapped.add(i);
-        if (Math.max(m.left?.[1] ?? 0, m.right?.[1] ?? 0) > 1.75) up.add(i);
-        // Nobody is in the car, and nobody but the one with the hand near it.
-        expect(Math.abs(m.z), `${i} at ${e.toFixed(1)}`).toBeGreaterThan(0.95);
-      });
-      if (men.some(m => m.left && gap(m.left, [-0.3, 0.76, 0.24]) < 0.09)) shoulders += dt;
-    }
-    expect(clapped.size).toBeGreaterThanOrEqual(7);
-    expect(up.size).toBeGreaterThanOrEqual(5);
-    expect(shoulders).toBeGreaterThan(1.5);
-    expect(close).toBeGreaterThan(0.36);
-    expect(fast).toBeLessThan(6.5);
-    // As they were before anybody came.
-    const plain = resting(12, [false, false, false, false]).asks;
-    men.forEach((m, i) => expect(Math.hypot(m.x - plain[i].x, m.z - plain[i].z), String(i)).toBeLessThan(0.06));
-  });
-  it('and nobody vanishes for a picture that is taken twice', () => {
-    const men = Array.from({ length: CREW }, (_, i) => stand(i));
-    for (const dt of [1 / 60, 0, 1 / 60]) walk(men, resting(1, [true, false, true, false]).asks, dt);
-    for (const m of men) for (const v of [m.x, m.z, m.a, m.hip, m.lean, m.pace, m.stride]) expect(v).not.toBeNaN();
-  });
-});
-
-describe('a car that comes home among the first three', () => {
-  it('has the four with a gun raise the hand that is free, for as long as the others are glad', () => {
-    const quiet = resting(8, [false, false, false, false]).asks;
-    const glad = resting(8, [false, false, false, false], 0, 8).asks;
-    for (const i of [0, 3, 6, 9]) {
-      const top = (a: typeof glad): number => Math.max(a[i].left![1], a[i].right![1]);
-      expect(top(glad), `${i}`).toBeGreaterThan(top(quiet) + 0.4);
-    }
   });
 });
 
@@ -884,13 +833,10 @@ describe('the weight and the hurry of it', () => {
     return sum;
   };
 
-  it('has no dead moment between the car going up and the wheels coming off, nor when it goes', () => {
+  it('has no dead moment between the car going up and the wheels coming off', () => {
     for (let luck = 0; luck < MANNERS.length; luck++) {
       const v = lively(luck);
       for (let k = 4; k < 9; k++) expect(v.get(k), `${k / 10} s, ${luck}`).toBeGreaterThan(5);
-      // The rush of a car going past them shows in all of them at once.
-      const go = Math.floor(T * 10);
-      expect(Math.max(...[0, 1, 2, 3, 4].map(k => v.get(go + k) ?? 0)), `the go, ${luck}`).toBeGreaterThan(9);
     }
   });
 
@@ -1063,35 +1009,16 @@ describe('what they make of it', () => {
     expect(moodOf({ off: -1.5, gain: 0, late: 0.8 })).toBe('poor');
     expect(moodOf({ off: 0.1, gain: 0.2, late: 0 }, 1)).toBe('held');
   });
-  it.each(MOODS)('is seen in at least five of them when it is %s, on both sides of the car and in the first second', mood => {
-    for (let luck = 0; luck < MANNERS.length; luck++) {
-      const [usual, now] = [film('good', luck), film(mood, luck)];
-      const differs = new Set<number>();
-      now.slice(0, 60).forEach((men, n) => men.forEach((m, i) => {
-        const b = usual[n][i];
-        const own = (q: Man, k: 'left' | 'right'): P3 => q[k] ?? [q.x, q.hip - 0.1, q.z];
-        if (Math.max(gap(own(m, 'left'), own(b, 'left')), gap(own(m, 'right'), own(b, 'right'))) > 0.3) differs.add(i);
+  it('has nobody cheer, clap or throw his arms about once it has gone, whatever sort of stop it was', () => {
+    for (const mood of ['good', ...MOODS] as const) for (let luck = 0; luck < MANNERS.length; luck++) {
+      const frames = film(mood, luck);
+      // The counted arms come down with the go; the rest is what whoever had something to lower takes over it.
+      for (const i of [0, 3, 6, 9]) for (const h of [frames[60][i].left, frames[60][i].right]) expect(h![1], `${mood} ${luck}: ${i}'s arm`).toBeLessThan(frames[60][i].hip + 0.55);
+      frames.slice(120).forEach((men, n) => men.forEach((m, i) => {
+        if (i === 14) return;
+        for (const h of [m.left, m.right]) if (h) expect(h[1], `${mood} ${luck}: ${i} at ${(n / 60 + 2).toFixed(1)}`).toBeLessThan(m.hip + 0.55);
       }));
-      expect(differs.size, `${luck}`).toBeGreaterThanOrEqual(5);
-      const sides = [...differs].map(i => Math.sign(now[0][i].z));
-      expect(new Set(sides).size).toBe(2);
     }
-  });
-  it('claps no car that was a trial to them', () => {
-    const claps = (mood: Mood): number => {
-      // Together and apart, several times over.
-      const beats = Array.from({ length: CREW }, () => 0);
-      let was: boolean[] = [];
-      for (const men of film(mood)) {
-        const near = men.map(m => Boolean(m.left && m.right && m.left[1] > 1.1 && gap(m.left, m.right) < 0.16));
-        near.forEach((q, i) => (beats[i] += Number(q && was[i] === false)));
-        was = near;
-      }
-      return beats.filter(n => n > 3).length;
-    };
-    expect(claps('good')).toBeGreaterThan(0);
-    expect(claps('poor')).toBe(0);
-    expect(claps('held')).toBe(0);
   });
 });
 
@@ -1120,21 +1047,6 @@ describe('the places a stop is worked out in', () => {
     // And no two people have the one hand between them.
     const own = men.flatMap(m => [m.left, m.right, m.goals.left, m.goals.right]).filter(Boolean);
     expect(new Set(own).size).toBe(own.length);
-  });
-});
-
-describe('what they make of a stop, on their faces', () => {
-  const o = (mood: Mood | undefined, since: number): Stop => ({ e: 4.4 + since, T: 4.4, plan: planOf(newCondition()), dx: 0, dz: 0, togo: -5, go: 1, held: false, now: 0, away: since > 0 ? since : undefined, mood });
-  const all = (mood: Mood | undefined, since: number) => Array.from({ length: CREW }, (_, i) => faceOf(o(mood, since), i));
-  it('goes with what their hands say, and only once the car has gone', () => {
-    for (const mood of [undefined, 'good', 'perfect', 'poor', 'held'] as const) for (const since of [-3, -0.5, 6]) expect(all(mood, since).every(f => !f), `${mood} ${since}`).toBe(true);
-    expect(all('good', 1).every(f => !f)).toBe(true);
-    for (const f of all('perfect', 1)) expect(f!.smile).toBeGreaterThan(0.8);
-    // An arm in the air is a smile to whoever poses them, and must not be when it is shaken at somebody.
-    for (const mood of ['poor', 'held'] as const) for (const f of all(mood, 0.8)) {
-      expect(f!.smile).toBe(0);
-      expect(f!.strain).toBeGreaterThan(0.5);
-    }
   });
 });
 

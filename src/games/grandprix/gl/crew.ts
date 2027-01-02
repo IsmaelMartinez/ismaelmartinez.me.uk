@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, createRoom, CREW, faceOf, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, WELCOME, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -251,12 +251,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
     const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
     const held: ReturnType<typeof gunOf>[] = [];
-    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, mood: undefined, gun: undefined }));
+    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, gun: undefined }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
-    /** Seconds that a new driver has been standing there. */
-    let met = 0;
-    /** Since when their own has been standing in the lane, home among the first three. */
-    let won = 0;
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
     let rolled = 0;
@@ -464,11 +460,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         }
         const home = doing === 'home';
         crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
-        // A car that is shown at its box without having come in has a new driver in it, who puts a hand up to them.
-        const mine = cars[player];
-        met = home && wall && !mine.pit && !mine.vx && mine.entry.team === crew.team && gap(mine) < 1 ? met + dt : 0;
-        won = home && wall && figure.home && mine.finished && gap(mine) < 12 ? won + dt : 0;
-        const s: Scene = home ? resting(o.now, kept, met, won) : scene(o, room);
+        const s: Scene = home ? resting(o.now, kept) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
         // To the car where it stopped, not where it should have.
         const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
@@ -518,7 +510,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
-          pose.mood = doing === 'gone' ? faceOf(o, i) : met > WELCOME.claps || won ? GLAD : undefined;
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */
@@ -695,7 +686,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
 
 /** A new one that is home is drawn as the crew's until it holds, and not twice. */
 const onCar = (w: Scene['wings']['nose']): Scene['wings']['nose']['car'] => (w.car === 'fine' && w.fresh ? 'gone' : w.car);
-const GLAD = { smile: 0.95, open: 0.2, strain: 0 };
 const NOWHERE = [0, 0] as const;
 /** For `set` alone: where something goes. */
 const spot: P3 = [0, 0, 0];

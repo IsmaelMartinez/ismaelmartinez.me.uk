@@ -25,7 +25,6 @@ import { createRig, type Rig } from './camera';
 import { handheld } from '../records';
 import { createPace, drawnSize, homeOf, keepHome, RUNGS, THRIFT, type Thrift } from '../frames';
 import { RANK, myTurn } from '../turns';
-import { wentOf } from './paddock';
 import { wipedAt, workClock } from '../change';
 import { homeInParts, type Home } from './home';
 import { atBox, helmetIn, podiumInParts, type Helmet, type InParts, type Podium } from './podium';
@@ -724,11 +723,6 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
-      // The whole team is on its feet as whoever comes home on the podium goes by, and quiet once he is being filmed.
-      const figure = assets!.figure;
-      // As the car goes by them, and not once anything is being filmed, or they wave behind every picture of it.
-      figure.home = me.finished && me.position <= 3 && !steps ? figure.home ?? { how: 1, at: time } : null;
-      figure.went = wentOf(me.pit, time) ?? figure.home;
       const mine = fromLine(track!, me.place.s);
       const leaving = me.pit?.phase === 'out' && mine > laneOf(track!).out;
       stage.world.surfaces.mood.update(cars, player, dt, eye, o.laps ?? 0, steps ? steps.stir() : 0);

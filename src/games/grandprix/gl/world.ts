@@ -1763,7 +1763,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
         const z = pose.z - eye.z;
         const far = Math.sqrt(x * x + z * z);
         if (far > alive || (far > 4 && x * ahead.x + z * ahead.z < far * 0.2)) continue;
-        act(time, dt, centre, assets.figure.went);
+        act(time, dt, centre);
         folk.pose(i, pose);
       }
       folk.flush(eye, 240 * quality.sight, quality.lite ? 7.5 : 26 * quality.sight, centre);

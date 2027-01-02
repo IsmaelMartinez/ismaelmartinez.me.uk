@@ -78,10 +78,6 @@ export interface Figure extends Shapes {
   most: number;
   /** It rains on whoever is not under a roof. */
   wet?: boolean;
-  /** How the player's stop went, once the car is off again, and when that was: set by the stage, answered by those at the garage (`paddock.ts`). */
-  went?: { how: number; at: number } | null;
-  /** When the player came home among the first three, which they answer in the same way. */
-  home?: { how: number; at: number } | null;
   /** What people do who were recorded doing it. */
   takes: Takes;
   /** What is looked through, so that those drawn in full are ones who can be seen. */

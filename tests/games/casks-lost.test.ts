@@ -98,6 +98,22 @@ describe('Two Casks: what the page has not got', () => {
     expect(kept()).toBe('hill');
   });
 
+  it('leaves alone the page he has come back to, when the words come for the one he left', async () => {
+    let arrive = (): void => {};
+    vi.doMock('../../src/games/casks/lines/en', async load => {
+      await new Promise<void>(done => (arrive = done));
+      return await load();
+    });
+    await open();
+    el('start-btn').click();
+    document.dispatchEvent(new Event('astro:before-swap'));
+    await open();
+    arrive();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(el('start-overlay').style.display).not.toBe('none');
+    expect(el('casks-root').className).not.toContain('is-playing');
+  });
+
   it('asks twice before starting over a save that has appeared since', async () => {
     await open();
     keep('hill');

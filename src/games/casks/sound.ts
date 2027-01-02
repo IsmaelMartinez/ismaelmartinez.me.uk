@@ -279,6 +279,9 @@ export interface Sound {
   rest(on: boolean): void;
 }
 
+/** How long before a sound that did not come is asked for again, in milliseconds. */
+const AGAIN = 10_000;
+
 export function createSound(audio: GameAudio, load: (url: string) => Promise<ArrayBuffer> = async url => (await fetch(url)).arrayBuffer()): Sound {
   const kept = new Map<string, Promise<AudioBuffer | null>>();
   const get = (name: string): Promise<AudioBuffer | null> => {
@@ -286,8 +289,11 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
     if (!ctx) return Promise.resolve(null);
     let buffer = kept.get(name);
     if (!buffer) {
-      // A sound that cannot be had is one sound fewer.
-      buffer = load(urlOf(name)).then(bytes => ctx.decodeAudioData(bytes)).catch(() => null);
+      // A sound that cannot be had is one sound fewer, until it is asked for again.
+      buffer = load(urlOf(name)).then(bytes => ctx.decodeAudioData(bytes)).catch(() => {
+        setTimeout(() => kept.delete(name), AGAIN);
+        return null;
+      });
       kept.set(name, buffer);
     }
     return buffer;
@@ -380,7 +386,10 @@ export function createSound(audio: GameAudio, load: (url: string) => Promise<Arr
         if (!level) continue;
         if (!on.asked) {
           on.asked = true;
-          void get(name).then(buffer => void (on.buffer = buffer));
+          void get(name).then(buffer => {
+            on.buffer = buffer;
+            if (!buffer) setTimeout(() => (on.asked = false), AGAIN);
+          });
         }
         if (!on.buffer || now < on.next - 0.5) continue;
         const from = Math.max(now, on.next);

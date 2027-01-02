@@ -228,12 +228,12 @@ describe('the practice of a stop', () => {
       el.querySelector<HTMLElement>('.gp-btn.main')!.click();
       expect(again).toBe(1);
       expect(el.querySelectorAll('.gp-btn.back')).toHaveLength(1);
-      expect(el.querySelector('.gp-ahead')!.textContent).toContain('0.05 s');
-      expect(el.querySelector('.gp-big')!.textContent).toBe('\u22120.30');
+      expect(el.querySelector('.gp-ahead')!.textContent).toContain(`0${T.point}05 s`);
+      expect(el.querySelector('.gp-big')!.textContent).toBe(`\u22120${T.point}30`);
       expect([...el.querySelectorAll('.gp-marks span')].map(q => q.className)).toEqual(['good', 'fair', 'bad']);
       // Whoever hears the card instead of seeing it is told the same.
       expect([...el.querySelectorAll('.gp-marks span')].map(q => q.lastChild!.textContent)).toEqual([T.mGood, T.mFair, T.mBad].map(m => `: ${m}`));
-      expect([...el.querySelectorAll('.gp-parts small')].slice(0, 2).map(q => q.textContent)).toEqual(['+0.20', '\u22120.10']);
+      expect([...el.querySelectorAll('.gp-parts small')].slice(0, 2).map(q => q.textContent)).toEqual([`+0${T.point}20`, `\u22120${T.point}10`]);
       // The mark is on the step it has reached, and near its far end.
       const at = parseFloat(el.querySelector<HTMLElement>('.gp-ladder i')!.style.left);
       expect(at).toBeGreaterThan(28);
@@ -242,7 +242,7 @@ describe('the practice of a stop', () => {
       // Only whoever has gold is told that there is something beyond it, and then it is what is left to do.
       const top = told({ won: 'gold', medal: 'gold', visit: { ...visit, time: flawless + 0.08 } });
       expect(top.querySelectorAll('.gp-ladder p')).toHaveLength(4);
-      expect(top.querySelector('.gp-ahead')!.textContent).toContain(`0.08 s`);
+      expect(top.querySelector('.gp-ahead')!.textContent).toContain(`0${T.point}08 s`);
       expect(told({ won: 'gold', medal: 'gold', visit: { ...visit, time: flawless - 0.02 } }).querySelector('.gp-tally .gp-medal')!.textContent).toBe(T.flawless);
       expect(told({ visit: null, medal: null }).querySelector('.gp-ladder i')).toBeNull();
     }

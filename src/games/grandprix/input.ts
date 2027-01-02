@@ -30,6 +30,17 @@ export const KEYS = {
 } as const;
 export type Action = keyof typeof KEYS;
 
+let printed: ReadonlyMap<string, string> | undefined;
+/** What is printed on the letter key in that place: on an AZERTY board the one the game calls W says Z. Where the browser will not say (only Chromium does, and not in every frame), the American letter. */
+export const keyName = (code: string): string => (printed?.get(code) ?? code.slice(3)).toUpperCase();
+export async function readKeys(nav: object = navigator): Promise<void> {
+  try {
+    printed = await (nav as { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } }).keyboard?.getLayoutMap?.();
+  } catch {
+    printed = undefined;
+  }
+}
+
 /** The same for a gamepad, by the numbers of the standard mapping. What is read and what the how-to says both come from here. */
 export const PAD: Record<Action, readonly number[]> = {
   left: [14], right: [15], gas: [7, 0], brake: [6, 2],
@@ -39,6 +50,8 @@ export const PAD: Record<Action, readonly number[]> = {
 /** What is printed on them. The cross has a sign of its own, or its up would be taken for the keyboard's arrow. */
 export const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', '\u271A\u2191', '\u271A\u2193', '\u271A\u2190', '\u271A\u2192'];
 export const padName = (a: Action): string => PAD_NAMES[PAD[a][0]];
+/** And the buttons that work the menus. */
+export const MENU = { pick: 0, back: 1, before: 4, after: 5 } as const;
 /** How far a stick has to go to count as somebody's hand on it, and how far back the right one to look behind. */
 const PUSHED = 0.4;
 const GLANCE = 0.6;

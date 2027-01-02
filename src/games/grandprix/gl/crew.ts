@@ -460,8 +460,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         }
         const home = doing === 'home';
         // Between stops it is what his car has taken so far that says who will be wanted, so nobody appears at the call.
-        const of = crew.team === team ? cars[player] : cars.find(c => c.entry.team === crew.team);
-        const plan = home && of ? planOf(of.health, side < 0) : o.plan;
+        let of = cars[player];
+        // No closure, in a loop that is run for every crew in every frame.
+        if (crew.team !== team) for (const c of cars) if (c.entry.team === crew.team) of = c;
+        const plan = home ? planOf(of.health, side < 0) : o.plan;
         crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
         const s: Scene = home ? resting(o.now, kept) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];

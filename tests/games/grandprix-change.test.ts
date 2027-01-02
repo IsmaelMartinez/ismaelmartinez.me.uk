@@ -1051,6 +1051,15 @@ describe('what they make of it', () => {
       }));
     }
   });
+  it('leaves nobody trembling at a car that has gone', () => {
+    const frames = film('good');
+    for (let i = 12; i < CREW; i++) {
+      // How far he goes to and fro in a second, less how far he gets.
+      const z = frames.slice(90, 150).map(men => men[i].z);
+      const way = z.slice(1).reduce((sum, v, n) => sum + Math.abs(v - z[n]), 0);
+      expect(way - Math.abs(z[z.length - 1] - z[0]), `${i}`).toBeLessThan(0.02);
+    }
+  });
 });
 
 describe('the places a stop is worked out in', () => {

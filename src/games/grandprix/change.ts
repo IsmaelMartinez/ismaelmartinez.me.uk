@@ -2183,8 +2183,8 @@ function tense(o: Stop, asks: Ask[]): void {
   const all = smooth(o.T - 0.95, o.T - 0.5, o.e);
   if (all <= 0) return;
   asks.forEach((p, i) => {
-    // Not whoever is still down at something, nor those with a thing to hold.
-    const q = all * smooth(0.7, 0.9, p.hip);
+    // Not whoever is still down at something, and no longer once it has gone by, or they would stand there trembling after it.
+    const q = all * smooth(0.7, 0.9, p.hip) * (1 - smooth(0.02, 0.3, passed(o, p.x)));
     if (q <= 0) return;
     const wind = winds(o, i) * q;
     if (carries(i)) {
@@ -2351,7 +2351,7 @@ function gunIn(g: Ask, w: number): Prop {
   [g.left, g.right] = freeHand(w) > 0 ? [b, a] : [a, b];
   return gun;
 }
-/** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels, */
+/** Between stops: everybody by the garage, with what they carry. `kept` where the ones on the lane side still have the old wheels. */
 export function resting(now: number, kept: readonly boolean[]): Scene {
   const o: Stop = { e: START, T: 0, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now };
   const asks = HOME.map(([x, z], i) => ({ ...idles(i, x, z, o), holds: true, pace: i === STEADY ? 1.3 : 1.6 + (i % 4) * 0.12 }));

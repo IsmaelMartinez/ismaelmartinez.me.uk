@@ -796,7 +796,7 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
     pick(T.weather, 'weather', [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]]), pick(T.tyreWear, 'toll', tolls(T) as [Settings['toll'], string][]));
   const help = group(T.groupHelp, '', flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'),
     // The throttle that looks after itself is a thumb's alone.
-    handheld() || s.autoGas ? flag(T.autoGas, 'autoGas') : null, flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
+    handheld() || navigator.maxTouchPoints > 0 || s.autoGas ? flag(T.autoGas, 'autoGas') : null, flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, '', pick(T.view, 'view', [['chase', T.chase], ['cockpit', T.cockpit]]),
     h('details', { class: 'gp-more' }, h('summary', {}, T.quality), h('div', { class: 'gp-group' }, pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]), flag(T.rear, 'rear'), flag(T.shine, 'shine'))));
   // The keyboard begins at the first setting, not at the button for the next song. From a race it begins at the way back to it.

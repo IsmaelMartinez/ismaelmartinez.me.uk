@@ -2157,7 +2157,7 @@ export const en = {
   'look2.goat': "It's looking at my shoelaces the way I look at spaghetti.",
   'look.flockFog': "“SHEEP: ARRIVALS. Diverted to NORWAY.” I can't see a single one of them. But somebody out there's coughing, so that I won't trip.",
   'look2.flock': '“Flora: delayed. Morven: delayed. Wee Hector: see your MOTHER.”',
-  'look.cowEyes': 'She says my eyes are up HERE.',
+  'look.cowEyes': 'She says, “My eyes are up HERE.”',
   'look2.cowHome': "She's got the beach photos out. I'm at the back of one. Asleep.",
   'use.burnDry': "I had a sip. It's cold, it's clean, and it tastes of whoever's upstream. The goat waved.",
   'use.goat': "I tried to milk it. It put a hoof on my shoulder and said no. It's a he.",
@@ -3467,7 +3467,7 @@ export const en = {
   'news.wink': '(He winks back.) It was a good waltz.',
   'news.wink2': 'He says I still owe him a foot.',
   // The donkey knows, and says so.
-  'hint.nTin': "He says there's a gull on this beach, and she takes whatever's lying about. He says it kindly. So it had better be lying UNDER something.",
+  'hint.nTin': "He says there's a gull on this beach who takes whatever's lying about. He says it kindly. So it had better be lying UNDER something.",
   'hint.nTin2': "He says: the towel on the dry sand, and then the towel gets the tin. He'd do it himself, but he's nowhere to put the tin.",
   'hint.nCow': "He says a towel with nobody on it is only a flag. And that there's a lady going past who's never been asked.",
   'hint.nCow2': "He says to praise the cow. Not the towel. The COW. He says that's where I always go wrong.",

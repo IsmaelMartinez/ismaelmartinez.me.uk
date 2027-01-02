@@ -35,7 +35,7 @@ import { SINK_LOSE, SINK_WIN, comeDown } from './uphill';
 import { onThePhone } from './mum';
 import { dawdled, fedUp, uncomplaining } from './morning';
 import { spoken } from './lines/spoken';
-import { leftIn, self, served, sitDown } from './me';
+import { leftIn, past, self, served, sitDown } from './me';
 import { picked, stillWaits, toSay, waitsFor, type Order, type Waits } from './order';
 import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, questionOf, whereabouts, words } from './question';
 import { between, cropFor, roomIn, shotOf, type Shot } from './view';
@@ -1623,7 +1623,8 @@ export function initCasksGame(): void {
     if (!held && spot && !overhead(spot) && (plain(spot, story) !== 'look' || spot === 'dinner')) return false;
     const at = renderer.toLogical(e);
     const beside = spot && !overhead(spot) ? null : nearly(e, spot !== undefined);
-    return onHimself({ x: at.x + camera, y: at.y }, body(), spot ? { spot, box: whereIs(spot).box } : null, about, beside && whereIs(beside).box);
+    const his = onHimself({ x: at.x + camera, y: at.y }, body(), spot ? { spot, box: whereIs(spot).box } : null, about, beside && whereIs(beside).box);
+    return his && !(held && spot && past(story, held, spot));
   }
   spotBox.addEventListener('click', e => {
     const spot = spotOf(e);

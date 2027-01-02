@@ -3003,7 +3003,7 @@ export const en = {
   'moan.urn': 'Three hundred and twelve people, one at a time, behind a curtain. And they still tied down the pencil.',
   'moan.slate': 'Soup today, soup tomorrow. In our house that was a threat.',
   'moan.block': "It's a plant now. They've even turned the furniture vegetarian.",
-  'steak.give': "I laid it at the foot of the steak. There were other offerings. Somebody'd left a fork.",
+  'steak.give': "I laid it at the foot of the steak and took it home again. It's had offerings. Somebody'd left a fork.",
   'scales.any': "It weighs what it weighs. That's the trouble with scales. No conversation.",
   'scales.cask': "The needle went round twice, had a think, and came to rest on “CONGRATULATIONS”.",
   'hide.up': 'One hook free. Think pink, Paco. Think salt.',

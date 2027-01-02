@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hint, step, type Move } from '../../src/games/casks/hints';
-import { leftIn, self, served } from '../../src/games/casks/me';
+import { leftIn, past, self, served } from '../../src/games/casks/me';
 import { stillWaits, waitsFor } from '../../src/games/casks/order';
 import { PLACES, WIDTH, type Place, type Spot } from '../../src/games/casks/places';
-import { VERBS, act, combine, createStory, handle, run, visible, type Beat, type Flag, type Item, type Story, type Verb } from '../../src/games/casks/story';
+import { VERBS, VERSES, act, combine, createStory, handle, run, visible, type Beat, type Flag, type Item, type Story, type Verb } from '../../src/games/casks/story';
 import { EARLY, LATE, follow, said, staged } from './casks-play';
 
 /** All that has come of it, whatever was said on the way. */
@@ -34,6 +34,29 @@ const PARTY: Flag[] = [...LATE.slice(0, LATE.indexOf('washed') + 1), 'sawButcher
 const lines = (place: Place, verb: Verb, spot: Spot, item?: Item, flags: Flag[] = Q, items: Item[] = item ? [item] : []) => said(act(staged(place, 'sun', flags, items), verb, spot, item));
 
 describe('Two Casks: the obvious thing works', () => {
+  it('goes to what he stands before when it does something there and nothing on him', () => {
+    const s = createStory();
+    const went: string[] = [];
+    for (let moves = 0; moves < 400 && !s.flags.done; moves++) {
+      const { move } = step(s);
+      if ('spot' in move && move.item) {
+        expect(past(s, move.item, move.spot), JSON.stringify(move)).toBe(true);
+        went.push(`${move.item} ${move.spot}`);
+      }
+      // What is for himself stays his, whatever is behind him.
+      if ('self' in move) for (const spot of visible(s)) expect(past(s, move.self, spot), `${move.self} ${spot}`).toBe(false);
+      follow(s, move);
+    }
+    expect(went).toEqual(expect.arrayContaining(['key stall', 'message sea', 'empty patch']));
+    // Nor only what gets him on: a word he would have had anyway, or a door he would have gone through, is meant for them as well.
+    const noted = staged('hill', 'sun', Q, ['receipt']);
+    noted.verses.push(VERSES[0]);
+    expect(past(noted, 'receipt', 'troll')).toBe(true);
+    expect(past(staged('harbour', 'sun', Q, ['boot']), 'boot', 'door')).toBe(true);
+    // And what is no use there is his to say something about.
+    expect(past(staged('harbour', 'sun', Q, ['towel']), 'towel', 'door')).toBe(false);
+  });
+
   it('gets on by every natural way of making each move there is, from one end of it to the other', () => {
     const s = createStory();
     const tried = new Set<string>();

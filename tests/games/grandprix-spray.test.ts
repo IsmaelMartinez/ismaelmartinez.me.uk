@@ -45,7 +45,7 @@ function painted(g: THREE.BufferGeometry, camera: THREE.PerspectiveCamera): [ove
 }
 
 /** The first 40 seconds of a wet race with the whole field: how many times over the picture is painted with spray, and how much of what is behind it that takes. */
-function measured(id: 'montreal' | 'spa'): { over: number; hides: number } {
+function measured(id: 'montreal' | 'spa', dried = 0): { over: number; hides: number } {
   const sky = { horizon: new THREE.Color(0.6, 0.6, 0.6), sunColor: new THREE.Color(1, 0.9, 0.8), sun: new THREE.Vector3(0.4, 0.5, 0.7).normalize(), mood: { power: 4, exposure: 1 } } as unknown as SkyRig;
   const t = buildTrack(id, true);
   const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 3, toll: 'none' });
@@ -63,7 +63,7 @@ function measured(id: 'montreal' | 'spa'): { over: number; hides: number } {
     for (let k = 0; k < 2; k++) tickSession(s, bot(s), 1 / 120);
     follow(t, me, 1 / 60, false);
     camera.updateMatrixWorld();
-    fx.update(s.cars, s.player, 1 / 60, camera, false);
+    fx.update(s.cars, s.player, 1 / 60, camera, false, false, undefined, dried);
     if (f < 300 || f % 6) continue;
     pictures++;
     const [more, behind] = painted(g, camera);
@@ -83,6 +83,10 @@ it('costs a phone no more than it did before there was a wall of it behind the c
   expect(spa.over).toBeLessThan(1.5);
   expect(montreal.hides).toBeGreaterThan(0.3);
   expect(spa.hides).toBeGreaterThan(0.09);
+});
+
+it('has less to throw up off a line that has dried', () => {
+  expect(measured('montreal', 0.8).hides).toBeLessThan(measured('montreal').hides * 0.85);
 });
 
 it('does not paint what is too thin to be seen', () => {

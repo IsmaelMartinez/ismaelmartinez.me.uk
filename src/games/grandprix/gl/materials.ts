@@ -14,7 +14,7 @@ import type { Assets } from './assets';
 import type { CircuitDef } from '../circuits';
 import { BOX, boxAt, LANE_HALF, MIDDLE, SWING } from '../pits';
 import { TEAM_IDS, TEAMS } from '../teams';
-import { POOL } from '../track';
+import { DRYING, GIRTH, MEANDER, PUDDLE, RIPPLES } from '../track';
 import { BALD, type Trackside } from '../trackside';
 import type { SkyRig } from './sky';
 import { RELIEF, THICKEST } from './skyline';
@@ -102,27 +102,52 @@ export const GRID = /* glsl */ `
 /** How near a mirror the sheen of a wet road ever comes, and no nearer: only the water that a car can feel is a whole one. */
 export const SHEEN = 0.5;
 /** How much of what comes off still water is lost in it, and how much of the horizon's colour its edge and its rings give back. */
-/** A phone has no reflections, and there the dark of it has to say the more. */
-export const DEEP = { full: 0.5, lite: 0.6 };
-export const GLEAM = 0.4;
-/** How far to the side of a puddle's middle its rim lies, metres. */
-export const RIM = (POOL * 0.86).toFixed(2);
+/** A phone has no reflections, and its puddle is mostly this dark, which any deeper reads as paint. */
+export const DEEP = { full: 0.42, lite: 0.38 };
+export const GLEAM = 0.3;
+/** What the dried line is painted, near and far off: far off it loses the sky's glare as it pales and must be paler to show at all, and near to that would be whiter than any dry road. */
+export const DRIED = { near: 0.27, far: 0.46 };
+/** Where in a puddle's depth the pale edge of the sky lies, and how wide at the least, both as a share of the deepest. */
+export const RIM = { at: 0.26, wide: 0.22 };
+/** One of `track.ts`'s waves, in its own words. */
+const sine = (k: number, across: string, from: number): string => `sin(floor(${k} / turn + 0.5) * turn * vRoad.x${across} + ${from.toFixed(1)})`;
+/**
+ * `driedAt` and `waterAt` of `track.ts` over again, for every dot of a wet road: `dry` is how far the line has dried here and `puddle` how deep the water stands.
+ * The finer waves go where they are finer than a dot, or far off the edges would crawl.
+ */
+export const WATER = /* glsl */ `
+        float turn = 6.2831853 / lap;
+        float rip = 0.0, dry = 0.0, puddle = 0.0;
+        float fineness = 1.0 - smoothstep(0.35, 1.1, fwidth(vRoad.x));
+        float aside = abs(d - vRoad.z);
+        // Only where there may be water, or a line to dry: the road is most of the picture, and a phone pays for every dot of it.
+        if (vPool.x > 0.0 || (dried > 0.0 && aside < ${(DRYING.wet + 0.6).toFixed(1)})) {
+${RIPPLES.map(([k, across, from, size], i) => `          rip += ${size} * ${sine(k, ` + ${across.toFixed(2)} * d`, from)}${i > 1 ? ' * fineness' : ''};`).join('\n')}
+          float inTrack = max(0.0, 1.0 - ((aside - ${DRYING.track}) / ${DRYING.tyre}) * ((aside - ${DRYING.track}) / ${DRYING.tyre}));
+          float warmth = 0.75 + ${DRYING.heat} * vMore.x - ${DRYING.hollow} * max(vPool.x, 0.0);
+          dry = (1.0 - smoothstep(${DRYING.clear.toFixed(1)}, ${DRYING.wet.toFixed(1)}, aside + ${DRYING.ragged} * rip)) * min(${DRYING.most}, dried * warmth * (0.6 + 0.8 * inTrack));
+          float across = (d - vPool.y + ${MEANDER[2]} * ${sine(MEANDER[0], '', MEANDER[1])}) / (${PUDDLE.half} * (1.0 + ${GIRTH[2]} * ${sine(GIRTH[0], '', GIRTH[1])}));
+          puddle = wet_ * clamp(${PUDDLE.fill} * vPool.x - across * across + ${PUDDLE.crinkle} * rip - ${f1(PUDDLE.dries)} * dry, 0.0, 1.0) * clamp(${PUDDLE.thin} * vPool.x, 0.0, 1.0);
+        }`;
 /**
  * The water on a wet road: the sheen, and the puddles the car can feel, in the same places (`waterAt`). A puddle is to be
- * steered round, so it is marked for itself and not by its reflections, which a phone has none of: a darker body, the
- * pale rim that the sky leaves round still water, and the rings of the rain on it. `gleam` is how much of the sky's colour that comes to.
+ * steered round, so it is marked for itself and not by its reflections, which a phone has none of: a darker body, a little of the
+ * pale sky here and there round its edge, and the rings of the rain on it. Where the line has dried it is paler and matt. `gleam` is how much of the sky's colour that comes to.
  */
-export const PUDDLES = /* glsl */ `
-        float pool = ${SHEEN} * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10) * wet_;
-        float athwart = abs(d - vPool.y) + (mid - 0.5) * 2.6;
-        float puddle = wet_ * vPool.x * (1.0 - smoothstep(${(POOL * 0.6).toFixed(2)}, ${(POOL * 1.02).toFixed(2)}, athwart));
-        float deep = smoothstep(0.12, 0.4, puddle);
+export const PUDDLES = /* glsl */ `${WATER}
+        float pool = ${SHEEN} * smoothstep(0.40, 0.62, wide * 0.55 + mid * 0.45 + edge * 0.12 - rubber * 0.10) * wet_ * (1.0 - dry);
+        float soft = fwidth(puddle) * 0.5;
+        float low = max(0.0, 0.08 - soft);
+        // The bank is wide, and broken by the grain of the road, or the water is a shape cut out and stuck on.
+        float deep = smoothstep(low, 0.8 + soft, puddle * (0.4 + 1.2 * mid));
         pool = max(pool, deep);
-        tar *= 1.0 - wet_ * (0.45 + 0.25 * deep) * (1.0 - 0.75 * isPaint);
-        // The rim is measured across the road, in metres, or a shallow end would be rim all over. Never finer than a dot, only fainter for being
-        // widened, or a puddle far off would crawl; and uneven, or a pale line on a road is taken for paint.
-        float rimWide = max(0.55, fwidth(athwart));
-        float gleam = (1.0 - smoothstep(0.0, rimWide, abs(athwart - ${RIM}))) * sqrt(0.55 / rimWide) * smoothstep(0.2, 0.45, vPool.x) * (0.45 + 1.1 * mid) * wet_;
+        tar *= 1.0 - wet_ * (0.45 + 0.25 * deep) * (1.0 - 0.8 * dry) * (1.0 - 0.75 * isPaint);
+        // Dry tarmac is a warmer grey than wet, even where the rubber lies black, and beside the rest that is what says a line is coming. It dries in patches, by the road's grain.
+        tar = mix(tar, mix(${DRIED.near}, ${DRIED.far}, smoothstep(8.0, 45.0, vViewPosition.z)) * vec3(1.0, 0.96, 0.9) * tone, wet_ * dry * clamp(0.4 + 1.1 * mid, 0.6, 1.0) * (1.0 - deep) * (1.0 - isPaint));
+        // The edge is where the water is shallow, so it is wide where the bank is gentle and narrow where it is steep. Never finer than a dot, only fainter
+        // for being widened, or a puddle far off would crawl; and broken, or a pale line on a road is taken for paint.
+        float rimWide = max(${RIM.wide}, soft * 2.0);
+        float gleam = (1.0 - smoothstep(0.0, rimWide, abs(puddle - ${RIM.at}))) * sqrt(${RIM.wide} / rimWide) * smoothstep(0.2, 0.45, vPool.x) * (0.1 + 1.5 * smoothstep(0.42, 0.64, mid + 0.3 * (fine - 0.5))) * wet_;
         // At speed it is for seeing from far off: under the nose, where it goes a yard and more between pictures, it would only flash.
         gleam *= 1.0 - smoothstep(0.25, 0.7, pace) * (1.0 - smoothstep(9.0, 24.0, vViewPosition.z));
         // A drop to every other square or so, each in its own time; gone before a ring is finer than a dot, and at a speed (pace, metres a picture) at which
@@ -308,6 +333,9 @@ export interface Surfaces {
   car<T extends THREE.Material>(m: T, fin: boolean, still: boolean): T;
   /** Where the lamps of a tunnel are, for the cars' paint (`tubeOf` in `finish.ts`). */
   tube: Tube;
+  /** For the road's shader: how far a wet line has dried (`Session.dried`), and the length of the lap, by which its waves come round. */
+  dried: { value: number };
+  lap: { value: number };
   /** What the wet road reflects, filled in by `shine.ts`. */
   shine: ShineUniforms;
   /** Shared by every material that moves: seconds. */
@@ -338,6 +366,8 @@ const rimmed = (shadows: string): string => shadows
 export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside, sky: SkyRig, map: GroundMap, salt: boolean, boards: THREE.Texture, signs: THREE.Texture, lite = false, hills = false): Surfaces {
   const id = ++build;
   const time = { value: 0 };
+  const dried = { value: 0 };
+  const lap = { value: 1 };
   const went = { value: new THREE.Vector3() };
   const pace = { value: 0 };
   const shine: ShineUniforms = { shineMap: { value: null }, shineMat: { value: new THREE.Matrix4() }, shinePlane: { value: new THREE.Vector4(0, 1, 0, 0) }, shineOn: { value: 0 } };
@@ -543,7 +573,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
     worldPos(s, 'attribute vec4 aRoad; attribute vec2 aMore; attribute vec2 aPool; varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool;', 'vRoad = aRoad; vMore = aMore; vPool = aPool;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; uniform float pace;
+      varying vec4 vRoad; varying vec2 vMore; varying vec2 vPool; uniform float pace; uniform float dried; uniform float lap;
       ${BAR}`)
       .replace(
         '#include <map_fragment>',
@@ -578,16 +608,18 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
         diffuseColor.rgb = tar;`
       )
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = tar * vec3(1.55, 1.24, 0.82) * indoors * (0.66 + 0.34 * cos((vRoad.x - 4.0) * 0.62832)) * (0.55 + 0.45 * abs(d) / half_);')
-      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.15 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * deep, ${wet}.0);`)
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(0.90 - 0.15 * rubber - 0.12 * isPaint, mix(0.30, 0.055, pool) - 0.03 * deep, ${wet}.0 * (1.0 - dry));`)
       .replace(
         '#include <normal_fragment_maps>',
         NORMAL
       );
     shaded(s);
     mirrored(s);
-    Object.assign(s.uniforms, { pace });
+    Object.assign(s.uniforms, { pace, dried, lap });
+    // A dried line has next to nothing of the world upside down in it.
+    s.fragmentShader = s.fragmentShader.replace('float shows = shineOn *', 'float shows = (1.0 - 0.9 * dry) * shineOn *');
     // After the reflection, or on `high` the sky in the water would wash out the mark: still water is darker to look into than the film round it.
-    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= 1.0 - ${lite ? DEEP.lite : DEEP.full} * deep * (1.0 - isPaint);\n      outgoingLight += ${vec3(sky.horizon)} * gleam;\n      #include <opaque_fragment>`);
+    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= 1.0 - ${lite ? DEEP.lite : DEEP.full} * deep * (1.0 - isPaint);\n      outgoingLight += ${vec3(sky.horizon)} * gleam * (1.0 - 0.6 * smoothstep(0.2, 0.6, dot(normal, normalize(vViewPosition))));\n      #include <opaque_fragment>`);
   });
 
   // ---- the pits' ground ------------------------------------------------------------
@@ -1526,7 +1558,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
   });
 
   return {
-    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, tube, shine, pond, time, went, pace, dress,
+    road, pits, paintPits, laid: () => laying, kerb, ground, wall, props, propsMany, rail, boards: boardsMat, signs: signsMat, crowd, flags, mood, facade, fence: fenceMat, tufts, sward, focus, water, far, car, tube, shine, pond, dried, lap, time, went, pace, dress,
     dispose() {
       over = true;
       for (const m of made) m.dispose();

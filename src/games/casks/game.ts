@@ -1764,7 +1764,10 @@ export function initCasksGame(): void {
   el('down-btn').addEventListener('click', () => start(load()));
   /** All of it goes quiet, and once it is, whatever has to be done to it can be done without a click. */
   let resting: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
   const quieten = (on: boolean, then?: () => void): void => {
+    // The page has been left, and what brings its sound down for good is not to be called off by an answer that comes late.
+    if (gone) return;
     clearTimeout(resting);
     sound.rest(on);
     music.rest(on);
@@ -1778,7 +1781,10 @@ export function initCasksGame(): void {
     // A phone may refuse in the middle of a call. Left down, the sound would stay down after it.
     else void ctx.resume().catch(() => {}).then(() => document.hidden || quieten(false));
   });
-  document.addEventListener('astro:before-swap', () => quieten(true, audio.dispose), { once: true });
+  document.addEventListener('astro:before-swap', () => {
+    quieten(true, audio.dispose);
+    gone = true;
+  }, { once: true });
   loop.start();
   void fetchPast();
 }

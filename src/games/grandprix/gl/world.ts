@@ -731,6 +731,25 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
     const from = t.bridge.over - DECK;
     for (const side of [-1, 1] as const) {
       sweep(t, P, { from, span: DECK * 2, step: 2, side, shape: [[0.4, 1.15], [0.45, -1.5], [-9, -1.5]], finish: [{ color: [0.5, 0.49, 0.46], rough: 0.9 }] });
+      // A coping along the top, a line of shade along the foot and a rail over both.
+      sweep(t, P, { from, span: DECK * 2, step: 2, side, shape: [[0.2, 1.24], [0.5, 1.24], [0.5, 1]], finish: [{ color: [0.68, 0.66, 0.61], rough: 0.8 }, { color: [0.68, 0.66, 0.61], rough: 0.8 }] });
+      sweep(t, P, { from, span: DECK * 2, step: 2, side, shape: [[0.47, -1.1], [0.47, -1.52]], finish: [{ color: [0.08, 0.08, 0.08], rough: 1 }] });
+      sweep(t, P, { from, span: DECK * 2, step: 2, side, shape: [[0.36, 1.86], [0.36, 1.7]], finish: [STEEL_DARK] });
+      for (let q = 0; q <= DECK * 2; q += 3) {
+        const a = beside(t, from + q, side, 0.3, 1.2);
+        slender.at(from + q).pole(a[0], a[1], a[2], 0.07, 0.62, STEEL_DARK.color, 0.5, 0.6, 4);
+      }
+      // And over the road that passes beneath, whose board it is.
+      const [u0, v0, u1, v1] = hoardingUv(side > 0 ? 1 : 4);
+      for (let e = -4; e < 4; e += 2) {
+        const i = t.bridge.over + e;
+        const [a, b] = [beside(t, i, side, 0.52, -0.95), beside(t, i + 2, side, 0.52, -0.95)];
+        const high = (v: V3): V3 => [v[0], v[1] + 1.9, v[2]];
+        const [r, q] = [(e + 4) / 8, (e + 6) / 8];
+        const f = (v: number): number => (side > 0 ? u0 + (u1 - u0) * v : u1 - (u1 - u0) * v);
+        if (side > 0) boards.at(i).quad(a, b, high(b), high(a), [1, 1, 1], 0.6, 0, [f(r), v1, f(q), v1, f(q), v0, f(r), v0]);
+        else boards.at(i).quad(b, a, high(a), high(b), [1, 1, 1], 0.6, 0, [f(q), v1, f(r), v1, f(r), v0, f(q), v0]);
+      }
       for (const q of [8, 32]) {
         const p = beside(t, from + q, side, -4, -9);
         P(from + q).box(p[0], p[1], p[2], Math.atan2(t.tz[wrap(from + q, n)], t.tx[wrap(from + q, n)]), 1.2, 8, 9, CONCRETE.color);
@@ -1040,7 +1059,8 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   }
 
   // The marshals choose their places before any more boards are hung, and nothing is hung in front of them.
-  const posts = postsOf(t).filter(p => !inTunnel(p.i) && !underBridge(p.i)).map((p): Post => ({ ...p, side: p.side === pits && byPits(p.i) ? fans : p.side }));
+  // Nor on the crossing's deck, where a post would hang out over the road beneath.
+  const posts = postsOf(t).filter(p => !inTunnel(p.i) && !underBridge(p.i) && !(t.bridge && Math.abs(gapTo(p.i, t.bridge.over, n)) <= DECK)).map((p): Post => ({ ...p, side: p.side === pits && byPits(p.i) ? fans : p.side }));
   for (const p of posts) vacant(p.i - 2, 6, p.side, 0.35, 0.98, 1.4);
   // Corners: a stand outside the good ones, hoardings, boards on the rail.
   t.corners.forEach((c, k) => {

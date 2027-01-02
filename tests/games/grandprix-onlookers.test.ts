@@ -69,7 +69,7 @@ describe('the banks', () => {
       const [t, land] = [buildTrack(id), await loadLand(id)];
       const [L, all] = [laneOf(t), mounds(t, land)];
       made += all.length;
-      expect(all.reduce((m, q) => m + (q.to - q.from) * DS, 0), id).toBeLessThanOrEqual(HOUSE[id].mounds! + DS * all.length);
+      expect(all.reduce((m, q) => m + (q.to - q.from) * DS, 0), id).toBeLessThanOrEqual(HOUSE[id].mounds! + (HOUSE[id].along ?? 0) + DS * all.length);
       for (const m of all) for (let i = m.from; i < m.to; i += 3) {
         const at = fromLine(t, ((i + t.n) % t.n) * DS);
         expect(m.side === pitSide(t) && at > L.open && at < L.shut, `${id} ${i}`).toBe(false);

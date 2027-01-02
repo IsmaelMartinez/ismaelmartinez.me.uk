@@ -1117,10 +1117,13 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   // The marshals, with everything they need to get a car out of the way, and the photographers who hope for one.
   const kit = { t, P, slender: (i: number) => slender.at(i), heading, lite: quality.lite };
   const [flagmen, watched]: [number[], [number, number, number][]] = [[], []];
+  const manned: Mate['pose'][][] = [];
   for (const p of posts) {
     buildPost(kit, p, local.post);
     flagmen.push(people.length);
-    people.push(...crewOf(kit, p, local.post, people.length));
+    const crew = crewOf(kit, p, local.post, people.length);
+    manned.push(crew.map(m => m.pose));
+    people.push(...crew);
     const at = beside(t, p.i, p.side, 1.8, 0);
     clutter.push([at[0], at[2], 13]);
     // Nobody can see a flag behind a tree.
@@ -1640,7 +1643,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   let before = 0;
   const last = new THREE.Vector3(1e9, 0, 0);
   scene.add(folk.mesh);
-  const cloths = createCloths(t, posts, flagmen.map((k, n) => people.slice(k, flagmen[n + 1] ?? k + 2).filter((_, e) => e < (quality.lite && street ? 1 : 2)).map(p => p.pose)), heading, mats.time, quality.lite ? 6 : 10);
+  const cloths = createCloths(t, posts, manned, heading, mats.time, quality.lite ? 6 : 10);
   scene.add(cloths.mesh);
   const waving = (k: number, n: number): void => folk.pose(flagmen[k] + n, people[flagmen[k] + n].pose);
 

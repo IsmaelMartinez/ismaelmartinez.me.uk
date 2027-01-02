@@ -5,7 +5,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, comes, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -315,6 +315,37 @@ it('comes down on its springs as something heavy does, further than it stands, w
   }
   expect([hung(-0.05), hung(0)]).toEqual([0, 0]);
   expect(hung(0.1)).toBeCloseTo(0.075, 5);
+});
+
+it('waits for the car with the new wheel on his knee and nearly upright, and not with his face on it', () => {
+  const plan = planOf(newCondition());
+  const T = stopTime(jobs(newCondition()));
+  const men = Array.from({ length: CREW }, (_, i) => stand(i));
+  for (let e = -3; e < 0; e += 1 / 60) walk(men, scene({ e, T, plan, dx: 0, dz: 0, togo: -e * 10, go: 0, held: false, now: e }).asks, 1 / 60);
+  for (const i of [2, 5, 8, 11]) expect(men[i].lean, `${i}`).toBeLessThan(0.75);
+});
+
+describe('who comes out', () => {
+  const planned = (broken: Record<string, number>): ReturnType<typeof planOf> => planOf(Object.assign(newCondition(), { parts: { ...newCondition().parts, ...broken } }));
+  const out = (broken: Record<string, number>): number[] => Array.from({ length: CREW }, (_, i) => i).filter(i => comes(i, planned(broken)));
+
+  it('is the wheels, the jacks, the board and the visor when it is only tyres', () => {
+    expect(out({})).toEqual(Array.from({ length: 16 }, (_, i) => i));
+  });
+
+  it('is more where there is more to do, and every one of them who has something in his hands', () => {
+    for (const broken of [{ frontWing: 0.2 }, { rearWing: 0.2 }, { frontWing: 0, rearWing: 0 }, { engine: 0.3 }, { engine: 0.3, frontWing: 0.2 }, { engine: 0.3, rearWing: 0.2 }] as Record<string, number>[]) {
+      const plan = planned(broken);
+      expect(out(broken).length, JSON.stringify(broken)).toBeGreaterThan(16);
+      const c = Object.assign(newCondition(), { parts: { ...newCondition().parts, ...broken } });
+      const T = stopTime(jobs(c));
+      for (let e = 0; e < T; e += 0.05) {
+        const s = scene({ e, T, plan, dx: 0, dz: 0, togo: 0, go: 0, held: false, now: e });
+        const busy = [...s.tools.map(t => t.who), s.wings.nose.who, s.wings.tail.who, s.flask.who].filter(i => i >= 0);
+        for (const i of busy) expect(comes(i, plan), `${JSON.stringify(broken)}: ${i} at ${e.toFixed(2)}`).toBe(true);
+      }
+    }
+  });
 });
 
 describe('coming and going', () => {

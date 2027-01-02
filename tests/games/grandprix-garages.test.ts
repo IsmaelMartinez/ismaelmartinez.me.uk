@@ -7,8 +7,8 @@ import { Soup } from '../../src/games/grandprix/gl/build';
 import { createTroupe, loadShapes, type Figure } from '../../src/games/grandprix/gl/figure';
 import { BAY, buildShell, garagesAt, glowOf, KEPT, kitAt, TENANTS } from '../../src/games/grandprix/gl/garage';
 import { HOUSES } from '../../src/games/grandprix/gl/house';
-import { buildPaddock } from '../../src/games/grandprix/gl/paddock';
-import { boxAt, PAVED, pitSide } from '../../src/games/grandprix/pits';
+import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
+import { BOX, boxAt, PAVED, pitSide } from '../../src/games/grandprix/pits';
 import { TEAM_IDS, type TeamId } from '../../src/games/grandprix/teams';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
 
@@ -203,6 +203,40 @@ describe('those in the garages', () => {
         expect(metal.length).toBeGreaterThan(60);
       }
     }
+  });
+  it('are not drawn behind the player’s car while it stands in its box, and nobody else’s ever are left out', () => {
+    const { mates, t, heading } = built('montmelo', false, 'albion');
+    const u = boxAt(TEAM_IDS.indexOf('albion') + 1);
+    const kit = kitAt(t, new Soup(), pitSide(t), u, heading(Math.floor(u / DS)));
+    const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
+    const box = kit.spot(0, BOX);
+    const centre = new THREE.Vector3();
+    let time = 0;
+    /** Everybody for two seconds with the car so far along from the box, and who is not there at the end of it. */
+    const gone = (along: number): Mate[] => {
+      for (let k = 0; k < 120; k++) {
+        time += 1 / 60;
+        centre.set(box[0] + fx * (along + 24), box[1], box[2] + fz * (along + 24));
+        for (const m of mates) m.act?.(time, 1 / 60, centre);
+      }
+      return mates.filter(m => m.pose.absent);
+    };
+    const behind = gone(0);
+    expect(behind.length).toBeGreaterThan(1);
+    expect(behind.every(m => m.team === 'albion')).toBe(true);
+    expect(gone(60)).toEqual([]);
+  });
+  it('are left out altogether by whoever draws them when they are not there', () => {
+    const people = createTroupe(figure, 1);
+    const grey = new THREE.Color(0.2, 0.2, 0.2);
+    people.wear(0, grey, grey, grey);
+    const drawn = (absent: boolean): boolean => {
+      people.pose(0, { x: 0, y: 0, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null, absent });
+      people.flush();
+      return people.mesh.children.some(o => o.visible && (o as THREE.Mesh).receiveShadow);
+    };
+    expect([drawn(false), drawn(true), drawn(false)]).toEqual([true, false, true]);
+    people.dispose();
   });
   it('are in the let bays too, half as many of them on a phone', () => {
     const [high, low] = [false, true].map(lite => built('montmelo', lite).mates.filter(m => m.team === null).length);

@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -251,7 +251,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
     const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
     const held: ReturnType<typeof gunOf>[] = [];
-    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, gun: undefined }));
+    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, gun: undefined, absent: false }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
@@ -459,6 +459,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (o.e > o.T + WATCH) doing = 'home';
         }
         const home = doing === 'home';
+        // Between stops it is what his car has taken so far that says who will be wanted, so nobody appears at the call.
+        const of = crew.team === team ? cars[player] : cars.find(c => c.entry.team === crew.team);
+        const plan = home && of ? planOf(of.health, side < 0) : o.plan;
         crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
         const s: Scene = home ? resting(o.now, kept) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
@@ -510,6 +513,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
+          pose.absent = !comes(i, plan);
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */

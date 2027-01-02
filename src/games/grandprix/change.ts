@@ -1241,7 +1241,7 @@ export function wheelwork(q: number, p: number, state: State, rear: boolean, y: 
   const feels = way * 0.17 * Math.sin(Math.PI * clamp((p - 1.88) / 0.2, 0, 1)) ** 2;
   const home = smooth(1.8, ON, p) - feels;
   const tips = smooth(0.5, 0.8, p) - smooth(1.36, 1.6, p);
-  const start = p3(-(2 * r + 0.2), r + 0.004 + 0.04 * tips * Math.abs(Math.sin(p * 9)), half + 0.6 - 0.16 * smooth(1.2, 1.42, q));
+  const start = p3(-(2 * r + 0.2), r + 0.004, half + 0.6 - 0.16 * smooth(1.2, 1.42, q));
   const ready = p3(0, y, half + 0.24);
   const comes = mix(start, ready, across);
   const brings = mix(comes, p3(0, y, 0), home);
@@ -1277,9 +1277,12 @@ export function wheelwork(q: number, p: number, state: State, rear: boolean, y: 
     posted(into.puller, -0.34 * (1 - behind), backs, 0.4 * (1 - behind), 0.55 - 0.05 * loads + (0.14 + 0.12 * way) * smooth(OFF, 1.55, q) - (0.14 + 0.12 * way) * down, palm(held, r, 0, first(low)), palm(held, r, 0, second(low)));
   }
   const low = 1 - smooth(1.99, 2.14, p);
+  // While it stands on the ground they are on its shoulders, so that he waits on a knee and nearly upright with his face clear of it; they are under it by the time it leaves the ground.
+  const lifts = smooth(1.2, 1.44, p);
+  const held = (round: number, carried: number): P3 => palm(brings, r, turn, round + (carried - round) * lifts);
   posted(
     into.fitter, (brings[0] - 0.18 - 0.16 * across) * (1 - letsGo) - 0.8 * letsGo, (comes[2] + half + (rear ? 0.32 : 0.33) - 0.04 * across) * (1 - enters) + 0.6 * enters + 0.55 * letsGo,
-    0.1 + 0.3 * across * (1 - letsGo), 0.55 - 0.03 * tips + 0.06 * across * (1 - enters) + 0.12 * letsGo, palm(brings, r, turn, first(low)), palm(brings, r, turn, second(low))
+    0.1 + 0.3 * across * (1 - letsGo), 0.55 - 0.03 * tips + 0.06 * across * (1 - enters) + 0.12 * letsGo, held(0.6, first(low)), held(Math.PI - 0.6, second(low))
   );
   return into;
 }
@@ -1596,6 +1599,12 @@ export const VISOR = 15;
 /** Who does the wings: at the lane end of it, at the garage end, with the new one, and with the old one. */
 const NOSE_MEN = [18, VISOR, 20, FIRE];
 const TAIL_MEN = [STEADY, 19, 21];
+/**
+ * Who comes out for it. The twelve at the wheels, the jacks, the board and the visor always; anybody else only for work that is there,
+ * or the car is lost in a crowd of its own colour. The rest are worked out all the same and not drawn.
+ */
+export const comes = (i: number, p: Plan): boolean =>
+  i <= VISOR || (p.front !== 'fine' && NOSE_MEN.includes(i)) || (p.rear !== 'fine' && TAIL_MEN.includes(i)) || (p.engine && i === STEADY) || i === tinkers(p) || (i === NOSE_MEN[0] && behind(p, 0) !== null);
 
 /** A trolley jack: its foot at `at`, its lever running out along `turn` and up at `tip`. */
 export const JACK = { pivot: [0.2, 0.17], saddle: 0.33, long: 1.06, bend: 0.35, top: 0.045, horn: 0.17 } as const;
@@ -1907,7 +1916,7 @@ function freeFrom(o: Stop, i: number, taken: boolean): number {
 }
 /**
  * What they do while the last of it is done: nobody stands like a post. Each in a time of his own bends to see how far it is, points
- * and calls, claps the others on, dries his hands, or pulls his cap straight; and all of it is over before the car may go.
+ * and calls, dries his hands, or pulls his cap straight; and all of it is over before the car may go.
  */
 function whiles(o: Stop, asks: Ask[], taken: (i: number) => boolean): void {
   const work = lastOf(o);
@@ -1939,13 +1948,10 @@ function whiles(o: Stop, asks: Ask[], taken: (i: number) => boolean): void {
       const shakes = 0.09 * Math.sin(beat * 13);
       hands(i % 2 ? by(p, 0.17, 0.12, 1.5) : by(p, 0.58, 0.1, 1.3 + shakes), i % 2 ? by(p, 0.58, -0.1, 1.3 + shakes) : by(p, 0.17, -0.12, 1.5));
       p.lean += 0.1 * q;
-    } else if (kind === 2) {
-      const wide = 0.05 + 0.13 * Math.abs(Math.sin(beat * 10));
-      hands(by(p, 0.34, wide, 1.22), by(p, 0.34, -wide, 1.22));
     } else if (kind === 3) {
       const rubs = 0.07 * Math.sin(beat * 12);
       hands(by(p, 0.17, 0.19, 0.82 + rubs), by(p, 0.17, -0.19, 0.82 - rubs));
-    } else {
+    } else if (kind === 4) {
       // From one foot to the other, a hand to his head.
       p.z += 0.03 * Math.sin(beat * 7) * q;
       hands(p.left, by(p, 0.13, -0.13, 1.66 + 0.03 * Math.sin(beat * 9)));

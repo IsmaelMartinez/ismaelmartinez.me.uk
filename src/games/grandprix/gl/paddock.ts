@@ -127,6 +127,8 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
   const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears, with: pal, as = 0 }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look>; with?: Pair; as?: 0 | 1 } = {}): void => {
     const i = n++;
     const p = spot(x, o, up);
+    // Behind the player's car as the camera over the lane sees it. While it stands there they are not drawn, or it is lost among them.
+    const behind = cares && o > PAVED && Math.abs(x) < 3.5;
     // Out on the wall in the rain it is jackets.
     const own = lookOf(id, i + 3, role);
     const look = { ...own, ...(role === 'crew' ? { tied: false, shirt: false } : {}), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
@@ -177,6 +179,7 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         at.copy(car);
         if (left <= 0) next(far);
         Object.assign(pose, plain);
+        pose.absent = behind && stood > 0.2;
         now(pose, since, dt);
         let want = 0;
         const other = pal?.of[1 - as];

@@ -122,7 +122,7 @@ export function buildPost({ t, P, slender, heading, lite }: Kit, p: Post, look: 
   });
 }
 
-/** Who stands on it: the one with the flags first, then one who watches the other way. */
+/** Who stands on it: the one with the flags first, then one who watches the other way, where there is room to see him. */
 export function crewOf({ t, heading, lite }: Kit, p: Post, look: Trackside['post'], first: number): Mate[] {
   const a = heading(p.i);
   const at = placer(t, p, a);
@@ -135,8 +135,8 @@ export function crewOf({ t, heading, lite }: Kit, p: Post, look: Trackside['post
   const flagman = stood(0, -0.35, 0.42, Math.PI + p.side * 0.45);
   const other = stood(1, 0.75, 0.85, -p.side * 0.5);
   other.pose.fold = true;
-  // In a town they stand close to the walls and one is as good as two, for a phone.
-  return lite && t.def.street ? [flagman] : [flagman, other];
+  // In a town they stand close to the walls and one is as good as two, for a phone. Behind a hut's counter the second is half a man on a white wall.
+  return (lite && t.def.street) || look.kind === 'hut' ? [flagman] : [flagman, other];
 }
 
 /** Three of them behind the rail, one on his knee, with lenses as long as an arm. */

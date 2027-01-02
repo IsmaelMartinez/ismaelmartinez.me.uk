@@ -28,11 +28,6 @@ const OWN: Partial<Record<What, { last: number; level: number; make: (d: Desk) =
     for (const [hz, l] of [[905, 0.5], [1490, 0.35], [2380, 0.22]]) d.ring(0.002, hz, 0.12, l);
     d.ring(0.07, 150, 0.03, 0.4);
   } },
-  land: { last: 0.4, level: 0.6, make: d => {
-    d.ring(0, 92, 0.07, 1.6, 0.7);
-    d.puff(0, 420, 0.6, 0.04, 1.6, 0.002);
-    d.ring(0.03, 128, 0.04, 0.7);
-  } },
   // Two tubes of paper: a thump of air and then the rustle of it.
   pop: { last: 1.6, level: 0.8, make: d => {
     d.ring(0, 74, 0.1, 1.7, 0.6);

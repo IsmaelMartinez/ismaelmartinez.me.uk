@@ -85,7 +85,6 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
     case 'bottles':
       // In among it while the bottles are open. The cups stand on everybody's left meanwhile, so the third man's is the furthest out, and lowest.
       return tall ? shows([0.9 - 0.5 * v, h + 0.5, 6.4], [aside || 0.05, h + 0.95, 0], 1.5, 1.45) : shows([1.9 - 1.1 * v, h + 0.35, 5.7], [0.22, h + 0.93, 0], 3, 1.4, 20, 60);
-    case 'hit': return shows([-1.15 + 0.5 * v + aside, h + 0.95, aside ? 5.2 : 4.2], [aside, h + (aside ? 0.95 : 1.2), 0], tall ? two(0.78) : 1.45, tall ? 1.2 : 0.95);
     case 'rest': {
       const a = 0.5 * Math.sin(time * 0.12) - 0.1;
       return shows([Math.sin(a) * 9.4, 2.7, Math.cos(a) * 9.4], [tall ? aside * 1.1 + (aside ? 0.45 : 1.1) * Math.sin(time * 0.21) : 0, tall ? 1.8 : 1.85, 0.2], tall ? 1.7 : 4, tall ? 1.9 : 1.9);

@@ -191,6 +191,20 @@ describe('what is still owed at the line', () => {
     forget(l);
     expect(held(l, spec, 28, 90, 1, 0, true, 1 / 120)).toBeLessThan(0.0001);
   });
+  it('is not paid at the end of a gear that is the driver\u2019s own to change', () => {
+    const paid = (manual: boolean): number => {
+      const s = session('race');
+      const me = s.cars[s.player];
+      s.manual = manual;
+      // Just short of what third will do, and the car that was not held is past it.
+      Object.assign(me, { owed: 1, vx: 48, gear: 3 });
+      s.limits.free = 52;
+      tickSession(s, GO, 1 / 120);
+      return s.limits.free;
+    };
+    expect(paid(true)).toBeLessThan(52);
+    expect(paid(false)).toBeGreaterThan(52);
+  });
   it('goes on the time of a qualifying lap', () => {
     const plain = session('quali');
     atLine(plain, monza, 0);

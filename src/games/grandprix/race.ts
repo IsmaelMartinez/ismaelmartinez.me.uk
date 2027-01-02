@@ -1892,8 +1892,8 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
     if (p.drawn) return driveBox(s, input, spec, drive, dt, events);
   }
   if (c.owed > 0 && !c.pit) {
-    // What was saved off the road is taken out of the engine, and the boost has no say in it.
-    c.owed = Math.max(0, c.owed - held(s.limits, spec, c.vx, sampleAt(t, c.profile, c.place.s), drive.throttle, drive.brake, pulls(c, c.vx), dt));
+    // What was saved off the road is taken out of the engine, and the boost has no say in it. In a gear that is the driver's to change, the car that was not held would have come to the end of it sooner.
+    c.owed = Math.max(0, c.owed - held(s.limits, spec, c.vx, sampleAt(t, c.profile, c.place.s), drive.throttle, drive.brake, pulls(c, s.manual ? Math.max(c.vx, s.limits.free) : c.vx), dt));
     drive.throttle = Math.min(drive.throttle, HOLD);
     footing.boost = 0;
   }

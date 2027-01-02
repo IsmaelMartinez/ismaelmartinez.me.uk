@@ -419,9 +419,10 @@ export function viewAt(p: Arrival, shots: readonly Shot[], t: number, aspect: nu
   const it = shots[shot];
   const f = clamp((t - it.from) / ((shots[shot + 1]?.from ?? p.lasts) - it.from), 0, 1.3);
   const slow = f * (1.6 - 0.6 * f);
-  // For whoever is calm the camera stands half way along its move, and only turns after what it is of.
+  // For whoever is calm the camera stands half way along its move, and only turns after what it is of: its lens goes by where that is half way too, or it would zoom as it turned.
   const [eye, at] = [between(it.eye, it.eye2, calm ? 0.5 : slow)!, between(it.at, it.at2, slow)!];
-  const far = Math.hypot(at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]);
+  const of = calm ? between(it.at, it.at2, 0.5)! : at;
+  const far = Math.hypot(of[0] - eye[0], of[1] - eye[1], of[2] - eye[2]);
   return { shot, eye, at, fov: clamp((Math.max(Math.atan(it.tall / far), Math.atan(it.wide / far / Math.min(aspect, 1.78))) * 360) / Math.PI, 16, 62) };
 }
 

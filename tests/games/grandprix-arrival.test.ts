@@ -81,6 +81,7 @@ describe('the arrival', () => {
       for (let k = 0; k < shots.length; k++) {
         const [a, b] = [shots[k].from + 0.01, (shots[k + 1]?.from ?? p.lasts) - 0.01];
         expect(viewAt(p, shots, b, 16 / 9, true).eye, name).toEqual(viewAt(p, shots, a, 16 / 9, true).eye);
+        expect(viewAt(p, shots, b, 16 / 9, true).fov, name).toBe(viewAt(p, shots, a, 16 / 9, true).fov);
         moved += Math.hypot(...viewAt(p, shots, b, 16 / 9).eye.map((v, e) => v - viewAt(p, shots, a, 16 / 9).eye[e]));
       }
       expect(moved, name).toBeGreaterThan(0.1);

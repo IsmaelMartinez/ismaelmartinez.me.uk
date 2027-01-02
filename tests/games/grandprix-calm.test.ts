@@ -195,12 +195,14 @@ describe('a stop, calm', () => {
 });
 
 describe('the films, calm', () => {
-  it('stand beside the road behind the menu, and keep the lens they began each picture with', () => {
+  // Overgrown from end to end there is no clear place, and in Monaco's tunnel nothing to be seen from a scaffold: neither is a reason to fly or to ride along.
+  it.each([['in the open', t, false], ['among trees everywhere', t, true], ['through a tunnel', buildTrack('monaco'), false]] as const)('stand beside the road behind the menu, and keep the lens they began each picture with: %s', (_, t, wood) => {
     const s = createSession(t, { mode: 'race', laps: 99, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 3, demo: true });
     s.phase = 'live';
     const me = s.cars[s.player];
     const rig = createRig();
     rig.calm = true;
+    if (wood) rig.leafy = () => true;
     let was: { p: THREE.Vector3; fov: number } | null = null;
     let cuts = 0;
     for (let f = 0; f < 60 * 60; f++) {

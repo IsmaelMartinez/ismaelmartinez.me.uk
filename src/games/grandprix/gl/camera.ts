@@ -574,13 +574,20 @@ export function createRig(): Rig {
           if (home && between(t, spot.s, spot.d, c, cars)) return true;
           return rig.leafy(t.x[i] - t.tz[i] * spot.d, t.z[i] + t.tx[i] * spot.d);
         };
+        const first = spot.s;
         for (let k = 0; spot.shot < 2 && hidden(); k++) {
           if (k < 10) spot.s = (spot.s + 7) % L;
+          // For whoever is calm it is never the air, which goes round: back towards the car, and if all of it is overgrown a branch in the picture is the lesser evil.
+          else if (calm && k < 16) spot.s = (first + L - 7 * (k - 9)) % L;
+          else if (calm) break;
           else spot.shot = 2;
           side = place();
         }
-        // A tunnel has nothing to be seen of it from a scaffold or from the air but its lining and its roof: there the camera rides along.
-        if (spot.shot === 1 ? roofed(t, c.place.s, gapTo(c.place.s, spot.s, L) + GONE_BY) : spot.shot === 2 && roofed(t, c.place.s, c.vx * IN_THE_AIR)) spot.shot = ABOARD;
+        // A tunnel has nothing to be seen of it from a scaffold or from the air but its lining and its roof: there the camera rides along, or for whoever is calm stands low by the wall.
+        if (spot.shot === 1 ? roofed(t, c.place.s, gapTo(c.place.s, spot.s, L) + GONE_BY) : spot.shot === 2 && roofed(t, c.place.s, c.vx * IN_THE_AIR)) {
+          spot.shot = calm ? 0 : ABOARD;
+          if (calm) side = place();
+        }
         spot.h = spot.shot === 0 ? 1.1 : 6.5;
         if (spot.shot === 2) spot.d = side;
         if (spot.shot === LEVEL) spot.d = room;

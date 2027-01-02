@@ -1260,7 +1260,7 @@ export function initCasksGame(): void {
     // The two of them, and whoever is out there with a lantern.
     if (dealing(story, line, cued?.name ?? null)) return 1044;
     // Two angels, a hook and him, in the one picture.
-    if (there === 'still' && story.flags.angels && (story.talk === 'angels' || company.has('remei'))) return 680;
+    if (there === 'still' && story.flags.angels && (story.talk === 'angels' || (busy() && company.has('remei')))) return 680;
     // Him in the box, under the picture of whoever is at the other end.
     if (narrow && onThePhone(story, line)) return x - 60;
     if (speaking && speaking !== 'paco' && speaking !== 'title') {
@@ -1348,7 +1348,8 @@ export function initCasksGame(): void {
     if (fluent) return start(from());
     sound.ready();
     root.classList.add('is-coming');
-    void learnt.then(() => root.classList.contains('is-coming') && (root.classList.remove('is-coming'), start(from())));
+    // By then he may have left the page and come back to another one like it, whose card is not this one's to put away.
+    void learnt.then(() => root.isConnected && root.classList.contains('is-coming') && (root.classList.remove('is-coming'), start(from())));
   }
 
   function start(from: Saved | null): void {
@@ -1763,7 +1764,10 @@ export function initCasksGame(): void {
   el('down-btn').addEventListener('click', () => start(load()));
   /** All of it goes quiet, and once it is, whatever has to be done to it can be done without a click. */
   let resting: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
   const quieten = (on: boolean, then?: () => void): void => {
+    // The page has been left, and what brings its sound down for good is not to be called off by an answer that comes late.
+    if (gone) return;
     clearTimeout(resting);
     sound.rest(on);
     music.rest(on);
@@ -1774,9 +1778,13 @@ export function initCasksGame(): void {
     const ctx = playing || mood ? (audio.effectsBus()?.ctx as AudioContext | undefined) : undefined;
     if (!ctx) return;
     if (document.hidden) quieten(true, () => void ctx.suspend());
-    else void ctx.resume().then(() => document.hidden || quieten(false));
+    // A phone may refuse in the middle of a call. Left down, the sound would stay down after it.
+    else void ctx.resume().catch(() => {}).then(() => document.hidden || quieten(false));
   });
-  document.addEventListener('astro:before-swap', () => quieten(true, audio.dispose), { once: true });
+  document.addEventListener('astro:before-swap', () => {
+    quieten(true, audio.dispose);
+    gone = true;
+  }, { once: true });
   loop.start();
   void fetchPast();
 }

@@ -81,7 +81,7 @@ class Flat extends Knot {
 
 const HZ = 60;
 const WEATHERS: readonly Weather[] = ['sun', 'rain', 'wind', 'fog'];
-function rig() {
+function rig(load: (url: string) => Promise<ArrayBuffer> = () => Promise.resolve(new ArrayBuffer(0))) {
   const speakers = new Knot();
   const sources: Flat[] = [];
   const ctx = {
@@ -96,7 +96,7 @@ function rig() {
     decodeAudioData: () => Promise.resolve({ duration: 6 })
   };
   const audio = { effectsBus: () => ({ ctx, out: speakers, level: 1 }) } as unknown as GameAudio;
-  const sound = createSound(audio, () => Promise.resolve(new ArrayBuffer(0)));
+  const sound = createSound(audio, load);
   /** So many seconds of it, a frame at a time. */
   const go = async (seconds: number, each: (sound: Sound, t: number) => void): Promise<void> => {
     const from = ctx.currentTime;
@@ -127,6 +127,30 @@ const own = (source: Flat, speakers: Knot): Knot => {
   return seek(speakers)!;
 };
 const CUES: Cue[] = ['weather', 'take', 'drop', 'pack', 'swig', 'moo', 'door', 'hum', 'ring', 'plates', 'bill', 'gasp', 'bray', 'cheer', 'throw', 'short', 'interval', 'dunk', 'bleat', 'hook', 'wake', 'choir', 'seats', 'eat', 'wash', 'bell', 'sail', 'climb', 'caught'];
+
+describe('a sound that did not come', () => {
+  it('is asked for again after a while, and not with every frame', async () => {
+    vi.useFakeTimers();
+    try {
+      let online = false;
+      let asks = 0;
+      const { go, sources } = rig(() => (asks++, online ? Promise.resolve(new ArrayBuffer(0)) : Promise.reject(new Error('no network'))));
+      const waves = (): Promise<void> => go(1, on => on.update('beach', 'sun', null, false));
+      await waves();
+      const first = asks;
+      await waves();
+      expect(asks).toBe(first);
+      expect(sources).toHaveLength(0);
+      online = true;
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waves();
+      expect(asks).toBe(2 * first);
+      expect(sources.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('no sound begins or ends with a click', () => {
   it('opens and shuts every step, wherever it is cut out of its recording', async () => {

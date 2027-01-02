@@ -257,7 +257,7 @@ describe('the car from behind', () => {
       expect(low.filter(f => f.every(q => q[0] < -1.8 && q[1] < 0.06 && Math.abs(q[2]) > 0.17 && Math.abs(q[2]) < 0.47) && f.some(q => q[1] < 0.045)), `${team}: a fence`).toEqual([]);
       // Across the whole of it there is something to meet, from just over the floor to near the tunnels' roof.
       for (const z of [-0.4, -0.25, -0.08, 0.08, 0.25, 0.4]) for (const y of [0.07, 0.13, 0.19]) {
-        const shut = low.some(([a, b, c]) => Math.abs(a[0] - b[0]) + Math.abs(a[0] - c[0]) < 0.002 && a[0] < -2 && y >= Math.min(a[1], b[1], c[1]) && y <= Math.max(a[1], b[1], c[1]) && z >= Math.min(a[2], b[2], c[2]) && z <= Math.max(a[2], b[2], c[2]));
+        const shut = low.some(f => f.every(q => Math.abs(q[0] - f[0][0]) < 0.002) && f[0][0] < -2 && off([f[0][0], y, z], f) < 1e-4);
         expect(shut, `${team} ${z} ${y}`).toBe(true);
       }
     }

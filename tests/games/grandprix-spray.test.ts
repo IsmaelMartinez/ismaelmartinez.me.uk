@@ -81,7 +81,8 @@ it('costs a phone no more than it did before there was a wall of it behind the c
   expect(montreal.over).toBeLessThan(2.9);
   // Which cars are near at Spa is a matter of the seed: over four of them it is 1.0 to 1.8.
   expect(spa.over).toBeLessThan(1.5);
-  expect(montreal.hides).toBeGreaterThan(0.3);
+  // A little of it is seen over from where the chase camera sits now; from half a metre lower it hid 0.3.
+  expect(montreal.hides).toBeGreaterThan(0.25);
   expect(spa.hides).toBeGreaterThan(0.09);
 });
 

@@ -9,7 +9,7 @@ import { BAY, buildShell, garagesAt, glowOf, KEPT, kitAt, TENANTS } from '../../
 import { HOUSES } from '../../src/games/grandprix/gl/house';
 import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
 import { BOX, boxAt, PAVED, pitSide } from '../../src/games/grandprix/pits';
-import { TEAM_IDS, TEAMS, type TeamId } from '../../src/games/grandprix/teams';
+import { TEAM_IDS, type TeamId } from '../../src/games/grandprix/teams';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
 
 let figure: Figure;
@@ -204,6 +204,47 @@ describe('those in the garages', () => {
       }
     }
   });
+  it('are not drawn behind the player’s car while it stands in its box, and nobody else’s ever are left out', () => {
+    const { mates, t, heading } = built('montmelo', false, 'albion');
+    const u = boxAt(TEAM_IDS.indexOf('albion') + 1);
+    const kit = kitAt(t, new Soup(), pitSide(t), u, heading(Math.floor(u / DS)));
+    const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
+    const centre = new THREE.Vector3();
+    let time = 0;
+    /** Everybody for two seconds with the car so far along from the box, and who is not there at the end of it. */
+    const gone = (along: number, o = BOX): Mate[] => {
+      const box = kit.spot(0, o);
+      for (let k = 0; k < 120; k++) {
+        time += 1 / 60;
+        centre.set(box[0] + fx * (along + 24), box[1], box[2] + fz * (along + 24));
+        for (const m of mates) m.act?.(time, 1 / 60, centre);
+      }
+      return mates.filter(m => m.pose.absent);
+    };
+    const behind = gone(0);
+    expect(behind.length).toBeGreaterThan(1);
+    expect(behind.every(m => m.team === 'albion')).toBe(true);
+    // Still out of its way as it pulls off, and back once it has gone.
+    expect(gone(5)).toEqual(behind);
+    gone(60);
+    // Three metres short of its marks is in its box all the same.
+    expect(gone(-3)).toEqual(behind);
+    expect(gone(60)).toEqual([]);
+    // And nobody makes room for one that only stands in the lane outside.
+    expect(gone(0, BOX - 4)).toEqual([]);
+  });
+  it('are left out altogether by whoever draws them when they are not there', () => {
+    const people = createTroupe(figure, 1);
+    const grey = new THREE.Color(0.2, 0.2, 0.2);
+    people.wear(0, grey, grey, grey);
+    const drawn = (absent: boolean): boolean => {
+      people.pose(0, { x: 0, y: 0, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null, absent });
+      people.flush();
+      return people.mesh.children.some(o => o.visible && (o as THREE.Mesh).receiveShadow);
+    };
+    expect([drawn(false), drawn(true), drawn(false)]).toEqual([true, false, true]);
+    people.dispose();
+  });
   it('are in the let bays too, half as many of them on a phone', () => {
     const [high, low] = [false, true].map(lite => built('montmelo', lite).mates.filter(m => m.team === null).length);
     expect(high).toBeGreaterThanOrEqual(8);
@@ -245,91 +286,5 @@ describe('those in the garages', () => {
     expect([-100, 100, 40].map(drawn)).toEqual([true, false, true]);
     people.dispose();
     Object.assign(figure, { most: was[0], view: was[1] });
-  });
-  /** The player's car comes down the lane, is worked on and goes: what the one who steps out does meanwhile. */
-  const stop = (id: 'montmelo' | 'interlagos', mine: TeamId) => {
-    const { mates, t, heading } = built(id, true, mine);
-    const u = boxAt(TEAMS[mine].rank);
-    const kit = kitAt(t, new Soup(), pitSide(t), u, heading(Math.floor(u / DS)));
-    const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
-    const zero = kit.spot(0, 0);
-    const places = (m: Mate): { x: number; o: number } => {
-      const [dx, dz] = [m.pose.x - zero[0], m.pose.z - zero[2]];
-      return { x: dx * fx + dz * fz, o: (dz * fx - dx * fz) * kit.side };
-    };
-    const ours = mates.filter(m => m.team === mine);
-    const before = ours.map(places);
-    const centre = new THREE.Vector3();
-    const log: { s: number; at: number; mate: { x: number; o: number }; pose: Mate['pose'] }[][] = ours.map(() => []);
-    let [at, v] = [-120, 27];
-    for (let k = 0; k < 60 * 30; k++) {
-      const s = k / 60;
-      if (at < 0) v = Math.min(27, Math.sqrt(2 * 9 * -at) + 0.02);
-      if (at >= -0.05 && s < 14) v = 0;
-      if (s >= 14) v = Math.min(28, v + 9 / 60);
-      at += v / 60;
-      const p = kit.spot(0, Math.abs(at) < 12 ? BOX : 4.1);
-      centre.set(p[0] + fx * (at + 24), p[1], p[2] + fz * (at + 24));
-      ours.forEach((m, i) => {
-        m.act!(s, 1 / 60, centre);
-        log[i].push({ s, at, mate: places(m), pose: { ...m.pose } });
-      });
-    }
-    return { ours, before, log, kit };
-  };
-  it('come out for the stop, one of the player’s own, and go back to what they were at', () => {
-    for (const [id, mine] of [['montmelo', 'faenza'], ['interlagos', 'rossa'], ['montmelo', 'didcot']] as const) {
-      const { before, log } = stop(id, mine);
-      const went = log.map((l, i) => Math.max(...l.map(q => Math.hypot(q.mate.x - before[i].x, q.mate.o - before[i].o))));
-      expect(went.filter(d => d > 0.01).length, `${id} ${mine}`).toBe(1);
-      const i = went.findIndex(d => d > 0.01);
-      const held = log[i].filter(q => q.at > -0.2 && q.at < 0.2 && q.s > 8);
-      expect(held.length).toBeGreaterThan(60);
-      // On the threshold by the time the car has stopped, and never where it, or anybody at its wheels, has to be.
-      for (const q of held) expect(Math.hypot(q.mate.x - 0.5, q.mate.o - (PAVED - 0.3))).toBeLessThan(0.08);
-      expect(Math.min(...log[i].map(q => q.mate.o))).toBeGreaterThan(BOX + 1 + 1.9);
-      // Glad of it as it goes, and back.
-      expect(Math.max(...log[i].filter(q => q.s > 14 && q.s < 17).map(q => Math.max(q.pose.left?.[1] ?? -99, q.pose.right?.[1] ?? -99) - q.pose.y))).toBeGreaterThan(1.55);
-      const last = log[i].at(-1)!.mate;
-      expect(Math.hypot(last.x - before[i].x, last.o - before[i].o)).toBeLessThan(0.02);
-    }
-  });
-  it('walk there: no faster than one walks, without a jump, and on feet that stay where they are put', () => {
-    const { ours, log } = stop('montmelo', 'didcot');
-    const i = log.findIndex(l => Math.hypot(l[0].mate.x - l[700].mate.x, l[0].mate.o - l[700].mate.o) > 1);
-    const people = createTroupe(figure, 1);
-    const grey = new THREE.Color(0.2, 0.2, 0.2);
-    people.wear(0, grey, grey, grey, 0, { ...ours[i].look, high: 1, wide: 1 });
-    const mesh = people.mesh.children[0] as THREE.Mesh;
-    const s = { uniforms: {} as Record<string, { value: THREE.DataTexture }>, vertexShader: '', fragmentShader: '', defines: {} };
-    (mesh.material as THREE.Material).onBeforeCompile(s as never, null as never);
-    const store = s.uniforms.bones.value.image.data as Float32Array;
-    const foot = (n: number): THREE.Vector3 => {
-      const p = figure.rest[n ? 'foot.R' : 'foot.L'].from;
-      const o = (n ? 14 : 8) * 12;
-      const at = (r: number): number => store[o + r * 4] * p.x + store[o + r * 4 + 1] * p.y + store[o + r * 4 + 2] * p.z + store[o + r * 4 + 3];
-      return new THREE.Vector3(at(0), at(1), at(2));
-    };
-    let [fastest, worst, walked] = [0, 0, 0];
-    const was = [foot(0), foot(1)];
-    log[i].forEach((q, k) => {
-      people.pose(0, { ...q.pose, dt: 1 / 60 });
-      const now = [foot(0), foot(1)];
-      if (k) {
-        const step = Math.hypot(q.pose.x - log[i][k - 1].pose.x, q.pose.z - log[i][k - 1].pose.z) * 60;
-        fastest = Math.max(fastest, step);
-        if (step > 1.1) {
-          walked++;
-          // Of two feet the slower is the one he stands on.
-          worst = Math.max(worst, Math.min(...now.map((p, n) => Math.hypot(p.x - was[n].x, p.z - was[n].z) * 60)));
-        }
-      }
-      now.forEach((p, n) => was[n].copy(p));
-    });
-    expect(walked).toBeGreaterThan(60);
-    expect(fastest).toBeLessThan(1.5);
-    // On a corner taken on a stride like this; it was over five before the way was a curve.
-    expect(worst).toBeLessThan(0.85);
-    people.dispose();
   });
 });

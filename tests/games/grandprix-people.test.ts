@@ -8,8 +8,7 @@ import { dressed } from '../../src/games/grandprix/gl/crew';
 import { bayAt, buildAwning, FLOOR, garagesAt, kitAt, lampsOn } from '../../src/games/grandprix/gl/garage';
 import { Soup as RealSoup } from '../../src/games/grandprix/gl/build';
 import { claps } from '../../src/games/grandprix/claps';
-import { buildPaddock, reacts, wentOf, type Mate } from '../../src/games/grandprix/gl/paddock';
-import type { PitStop } from '../../src/games/grandprix/race';
+import { buildPaddock, type Mate } from '../../src/games/grandprix/gl/paddock';
 import { CIRCUITS } from '../../src/games/grandprix/circuits';
 import { BOX, boxAt, fromLine, PAVED, pitSide } from '../../src/games/grandprix/pits';
 import { DRIVERS, TEAM_IDS, TEAMS } from '../../src/games/grandprix/teams';
@@ -945,36 +944,6 @@ describe('close to', () => {
   });
 });
 
-describe('after the stop', () => {
-  const stop = (more: Partial<PitStop>): PitStop => ({ phase: 'stop', left: 1, total: 4, jobs: [], off: 0, late: 0, held: false, ...more });
-  it('tells a perfect one from one like any other and from one that cost time', () => {
-    for (const [more, how] of [[{ gain: 0.3 }, 1], [{}, 0], [{ late: 1.4 }, -1]] as const) {
-      const p = stop(more);
-      expect(wentOf(p, 10)).toBeNull();
-      p.phase = 'out';
-      expect(wentOf(p, 11)).toEqual({ how, at: 11 });
-      expect(wentOf(p, 13), 'and does not start again').toEqual({ how, at: 11 });
-    }
-    const held = stop({ gain: 0.3, phase: 'out', wait: { by: -1, time: 0.5, past: [] } });
-    expect(wentOf(held, 12)!.how, 'one that was kept waiting').toBe(-1);
-    expect(wentOf(null, 1)).toBeNull();
-  });
-  it('is shown by arms in the air, or by hands on heads and hips', () => {
-    for (let seed = 0; seed < 12; seed++) {
-      const at = (how: number, since: number): Pose => {
-        const p = { ...standing };
-        reacts(p, how, since, seed);
-        return p;
-      };
-      const [glad, sorry] = [at(1, 0.6), at(-1, 1.4)];
-      expect(glad.mood!.smile).toBeGreaterThan(0.5);
-      expect(sorry.mood!.smile ?? 0).toBe(0);
-      expect(sorry.look![1], 'looks at the ground').toBeLessThan(0.5);
-      for (const p of [glad, sorry, at(0, 0.6)]) for (const h of [p.left, p.right]) if (h) expect(Math.hypot(h[0], h[1] - 1.45, h[2])).toBeLessThan(0.75);
-    }
-  });
-});
-
 describe('the pit wall and the garages', () => {
   /** Everybody there on one circuit, with nothing built round them. */
   const paddock = (id: 'montmelo' | 'interlagos', wet = false): { mates: Mate[]; t: ReturnType<typeof buildTrack>; car: (rank: number, away: number) => THREE.Vector3 } => {
@@ -992,67 +961,6 @@ describe('the pit wall and the garages', () => {
     };
     return { mates, t, car };
   };
-  it('answers a stop from the garage, at once and each in his own way', () => {
-    const { t, car } = paddock('montmelo');
-    const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
-    const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
-    for (const id of [TEAM_IDS[1], TEAM_IDS[4], TEAM_IDS[7]]) for (const how of [1, -1]) {
-      const mates = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing, mine: id });
-      const own = mates.filter(m => m.team === id);
-      const [dt, leaves] = [1 / 60, 5];
-      const ups = new Set<number>();
-      for (let e = -20; e < leaves + 1.6; e += dt) {
-        const at = car(TEAMS[id].rank, e < -4 ? -20 * (e + 4) : e < leaves ? 0 : -3.2 * (e - leaves) ** 2);
-        own.forEach((m, i) => {
-          m.act!(100 + e, dt, at, e > leaves ? { how, at: 100 + leaves } : null);
-          if (e < leaves) return;
-          const { pose: p } = m;
-          const high = [p.left, p.right].filter(h => h && h[1] - p.y > 1.6);
-          if (e < leaves + 0.6 && high.length) ups.add(i);
-          // A hand over a face that is glad belongs to a stop to be glad of.
-          if (how < 0) for (const h of high) expect(Math.hypot(h![0] - p.x, h![2] - p.z), 'a hand to the head').toBeLessThan(0.16);
-          if (how < 0) expect(p.mood?.smile ?? 0).toBe(0);
-        });
-      }
-      if (how > 0) expect(ups.size, id).toBeGreaterThanOrEqual(3);
-    }
-  });
-  it('cheers for a car that comes home on the podium: its own people at the wall and in the garage, each in his own way, and nobody else\'s', () => {
-    const { t, car } = paddock('montmelo');
-    const nothing = new Proxy({}, { get: () => () => undefined }) as unknown as Soup;
-    const heading = (i: number): number => Math.atan2(t.tz[(i + t.n) % t.n], t.tx[(i + t.n) % t.n]);
-    const id = TEAM_IDS[4];
-    const cheer = (won: boolean): { own: number; all: number; others: number; ways: number; starts: number[] } => {
-      const mates = buildPaddock({ t, P: () => nothing, heading, garages: garagesAt(() => true), signs: () => nothing, boards: () => nothing, mine: id });
-      const up = new Set<Mate>();
-      const ways = new Set<string>();
-      const starts = new Map<Mate, number>();
-      const dt = 1 / 60;
-      for (let e = -3; e < 3; e += dt) {
-        // By at speed, the flag at nought.
-        const at = car(TEAMS[id].rank, -60 * e);
-        for (const m of mates) {
-          m.act!(50 + e, dt, at, won && e > 0 ? { how: 1, at: 50 } : null);
-          const { pose: p } = m;
-          const high = [p.left, p.right].map(h => Boolean(h && h[1] - p.y > 1.6));
-          if (e < 0 || !high.some(Boolean) || (p.mood?.smile ?? 0) < 0.6) continue;
-          if (!up.has(m)) starts.set(m, e);
-          up.add(m);
-          if (e > 1.2 && e < 1.2 + dt) ways.add([...high, ...[p.left, p.right].map(h => h && Math.round((h[1] - p.y) * 20))].join());
-        }
-      }
-      const own = mates.filter(m => m.team === id);
-      return { own: own.filter(m => up.has(m)).length, all: own.length, others: [...up].filter(m => m.team !== id).length, ways: ways.size, starts: [...starts.values()] };
-    };
-    const won = cheer(true);
-    expect(won.own).toBeGreaterThanOrEqual(3);
-    expect(won.others).toBe(0);
-    expect(won.ways).toBeGreaterThan(1);
-    // Not as one man, and nobody late.
-    expect(Math.max(...won.starts)).toBeLessThan(1);
-    expect(new Set(won.starts.map(v => v.toFixed(2))).size).toBeGreaterThan(1);
-    expect(cheer(false).own).toBe(0);
-  });
   it('claps without one hand going through the other, and never two alike', () => {
     for (let n = 0; n < 40; n++) for (let k = 0; k < 300; k++) expect(claps(k / 60, n)).toBeGreaterThanOrEqual(0.03);
     const met = (n: number): number[] => Array.from({ length: 300 }, (_, k) => k).filter(k => claps(k / 60, n) < claps((k - 1) / 60, n) && claps(k / 60, n) <= claps((k + 1) / 60, n));

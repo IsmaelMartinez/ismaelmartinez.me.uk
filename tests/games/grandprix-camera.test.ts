@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { attend, createRig, OPENING, SHOTS, shotOf, takeOf, TALL, turned } from '../../src/games/grandprix/gl/camera';
-import { cornerOf, CREW, HUBS, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
+import { cornerOf, CREW, HUBS, isOut, isPushing, lands, LID, lidSide, scene, seconds, shoulder, shoved, snagOf, stand, type Scene, type Stop, walk, wingTimes, workClock } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, type Part } from '../../src/games/grandprix/damage';
 import { mendsAt, SNAGGED, story } from '../../src/games/grandprix/story';
 import { GANTRY } from '../../src/games/grandprix/gl/pitlane';
@@ -698,13 +698,14 @@ describe('the pictures of a stop', () => {
         const e = workClock(p);
         const way = shoved(off, late, 0, 99) - shoved(off, late, 0, since);
         const pushing = Math.abs(way) > 0.05;
-        const q = scene({ e, T: total - late, plan: planOf(me.health), dx: off, dz: 0, togo: 0, go: 0, held: false, now: e, late, push: way });
+        const o: Stop = { e, T: total - late, plan: planOf(me.health), dx: off, dz: 0, togo: 0, go: 0, held: false, now: e, late, push: way };
+        const q = scene(o);
         walk(men, q.asks, DT);
         rig.box(me, since / total, 1, s.track, DT);
         if (takeOf(p, false, planOf(me.health)) !== 'push' || !pushing || since < 1.1) continue;
         rig.camera.updateMatrixWorld();
         rig.camera.updateProjectionMatrix();
-        const mine = heads({ ...q, asks: men } as unknown as Scene).filter((_, i) => [1, 4, 7, 10, ...(off < 0 ? [19, 21] : [18, 20])].includes(i));
+        const mine = heads({ ...q, asks: men } as unknown as Scene).filter((_, i) => isPushing(o, i) && isOut(i, o.plan, o, false, false));
         const there = mine.map(h => new THREE.Vector3(me.x + Math.cos(me.a) * h[0] - Math.sin(me.a) * h[2], me.y + h[1], me.z + Math.sin(me.a) * h[0] + Math.cos(me.a) * h[2]).project(rig.camera)).filter(v => Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 && v.z < 1).length;
         slowest = Math.min(slowest, there);
         shown++;
@@ -1063,56 +1064,6 @@ describe('the pictures of a stop', () => {
     expect(felt).toBeGreaterThanOrEqual(3);
     expect(most).toBeGreaterThan(0.002);
     expect(most).toBeLessThan(0.007);
-  });
-
-  it('has those who cheer in the picture as the car goes, on a phone held upright', () => {
-    for (const id of ['montmelo', 'interlagos'] as const) {
-      const s = field(id, false, true);
-      const me = s.cars[0];
-      s.phase = 'live';
-      const box = boxAt(TEAMS[me.entry.team].rank);
-      putOnTrack(s.track, me, (s.track.length + box - 70) % s.track.length, laneOffset(s.track, box - 70, box));
-      Object.assign(me, { lap: 0, dist: s.track.length + box - 70, vx: 26, boxing: true });
-      const rig = createRig();
-      rig.camera.aspect = 0.56;
-      const bot = lineDriver(0.93);
-      const men = Array.from({ length: CREW }, (_, i) => stand(i));
-      let away = -1;
-      const seen: [number, number][] = [];
-      const side = pitSide(s.track);
-      let base = { x: 0, y: 0, z: 0, a: 0 };
-      for (let f = 0; f < 60 * 25 && away < 0.95; f++) {
-        for (let k = 0; k < 2; k++) tickSession(s, bot(s), DT / 2);
-        const p = me.pit;
-        if (p?.phase === 'stop') {
-          base = { x: me.x, y: me.y, z: me.z, a: me.a };
-          if (rig.box(me, 1 - p.left / p.total, side, s.track, DT)) rig.snap();
-          away = 0;
-        } else {
-          if (away >= 0) away += DT;
-          rig.follow(s.track, me, DT, false);
-        }
-        if (away < 0 || !p) continue;
-        const T = p.total - p.late;
-        const e = p.phase === 'stop' ? workClock(p) : T + away;
-        const q = scene({ e, T, plan: planOf(me.health), dx: 0, dz: 0, togo: p.phase === 'stop' ? 0 : -Math.hypot(me.x - base.x, me.z - base.z), go: 1, held: false, luck: 0, now: e, away: p.phase === 'stop' ? undefined : away, mood: 'perfect' });
-        walk(men, q.asks, DT);
-        if (![0.3, 0.6].some(w => Math.abs(away - w) < DT / 2)) continue;
-        rig.camera.updateMatrixWorld();
-        rig.camera.updateProjectionMatrix();
-        const inside = men.filter(m => {
-          const up = [m.left, m.right].filter(h => h && h[1] > m.hip + 0.55);
-          if (!up.length) return false;
-          return [[m.x, m.hip + 0.72, m.z], ...up].every(h => {
-            const v = new THREE.Vector3(base.x + Math.cos(base.a) * h![0] - Math.sin(base.a) * h![2] * side, base.y + h![1], base.z + Math.sin(base.a) * h![0] + Math.cos(base.a) * h![2] * side).project(rig.camera);
-            return Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.95 && v.z < 1;
-          });
-        });
-        seen.push([away, inside.length]);
-      }
-      expect(seen).toHaveLength(2);
-      for (const [at, n] of seen) expect(n, `${id} at ${at.toFixed(1)}`).toBeGreaterThanOrEqual(at < 0.45 ? 8 : 6);
-    }
   });
 
   it('have no air hose across the lens', () => {

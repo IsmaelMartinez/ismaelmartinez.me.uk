@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, COVER, createRoom, CREW, faceOf, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, WELCOME, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, createRoom, CREW, gunOf, HUBS, isOut, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -120,7 +120,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const [v, ix] = [new THREE.Vector3(), [...flat.index!.array]];
     for (let k = 0; k < at.count; k++) {
       const [x, z] = [at.getX(k), at.getY(k)];
-      const out = 0.034 + 1.6 * z * z + 0.008 * Math.sin(x * 70 + z * 35) + 5 * Math.max(0, x - 0.03) ** 2;
+      // Clear of the fingertips, which are seen through it from the cockpit otherwise.
+      const out = 0.052 + 1.6 * z * z + 0.008 * Math.sin(x * 70 + z * 35) + 5 * Math.max(0, x - 0.03) ** 2;
       v.copy(wrist).addScaledVector(along, 0.105 + x + 0.012 * Math.sin(z * 45)).addScaledVector(palm, out).addScaledVector(thumb, z);
       // The right one is the left one in a glass.
       at.setXYZ(k, -v.x, v.y, v.z);
@@ -251,12 +252,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
     const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
     const held: ReturnType<typeof gunOf>[] = [];
-    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, mood: undefined, gun: undefined }));
+    /** Who is to be seen. */
+    const out = men.map(() => false);
+    const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, gun: undefined, absent: false }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
-    /** Seconds that a new driver has been standing there. */
-    let met = 0;
-    /** Since when their own has been standing in the lane, home among the first three. */
-    let won = 0;
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
     /** How far the car's wheels had turned when it stopped, which is how the crew's have to go on. */
     let rolled = 0;
@@ -335,6 +334,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         there = true;
         owed = 1 / 15;
         kept.fill(false);
+        out.fill(false);
         for (const w of old) w.visible = false;
         for (const id in pieces) pieces[id].visible = false;
       },
@@ -463,12 +463,13 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (o.e > o.T + WATCH) doing = 'home';
         }
         const home = doing === 'home';
+        // Between stops it is what his car has taken so far that says who will be wanted, so nobody appears at the call.
+        let of = cars[player];
+        // No closure, in a loop that is run for every crew in every frame.
+        if (crew.team !== team) for (const c of cars) if (c.entry.team === crew.team) of = c;
+        const plan = home ? planOf(of.health, side < 0) : o.plan;
         crew.busy = home ? Math.max(0, crew.busy - dt) : 3.5;
-        // A car that is shown at its box without having come in has a new driver in it, who puts a hand up to them.
-        const mine = cars[player];
-        met = home && wall && !mine.pit && !mine.vx && mine.entry.team === crew.team && gap(mine) < 1 ? met + dt : 0;
-        won = home && wall && figure.home && mine.finished && gap(mine) < 12 ? won + dt : 0;
-        const s: Scene = home ? resting(o.now, kept, met, won) : scene(o, room);
+        const s: Scene = home ? resting(o.now, kept) : scene(o, room);
         const [dx, dz] = home ? [0, 0] : [o.dx, o.dz];
         // To the car where it stopped, not where it should have.
         const share = s.asks.map((a, i) => (home ? NOWHERE : moved(o, late, i, a.x)));
@@ -507,7 +508,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pose.hip = m.hip;
           pose.lean = m.lean;
           pose.step = m.stride;
-          pose.run = clamp(m.pace / RUN, 0, 1);
+          pose.run = runOf(m);
           pose.left = m.left;
           pose.right = m.right;
           pose.look = m.look;
@@ -515,10 +516,13 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pose.up = m.up;
           pose.grip = home ? undefined : s.asks[i].grip;
           pose.faces = home ? undefined : s.asks[i].faces;
-          if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
+          if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.08];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
-          pose.mood = doing === 'gone' ? faceOf(o, i) : met > WELCOME.claps || won ? GLAD : undefined;
+          // Nobody goes out like a lamp beside a car either: between stops not before it is far off.
+          const back = (doing === 'called' || (home && near > 80)) && Math.hypot(m.x - s.asks[i].x, m.z - s.asks[i].z) < 0.1;
+          out[i] = isOut(i, plan, home ? null : o, out[i], back);
+          pose.absent = !out[i];
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */
@@ -695,7 +699,6 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
 
 /** A new one that is home is drawn as the crew's until it holds, and not twice. */
 const onCar = (w: Scene['wings']['nose']): Scene['wings']['nose']['car'] => (w.car === 'fine' && w.fresh ? 'gone' : w.car);
-const GLAD = { smile: 0.95, open: 0.2, strain: 0 };
 const NOWHERE = [0, 0] as const;
 /** For `set` alone: where something goes. */
 const spot: P3 = [0, 0, 0];

@@ -5,7 +5,7 @@ import { BASE, speedProfile } from '../../src/games/grandprix/car';
 import { CIRCUITS, type CircuitId } from '../../src/games/grandprix/circuits';
 import { createMarshals, FLAG } from '../../src/games/grandprix/flags';
 import { GONE, wearOf } from '../../src/games/grandprix/gl/marks';
-import { createCloths } from '../../src/games/grandprix/gl/posts';
+import { createCloths, crewOf } from '../../src/games/grandprix/gl/posts';
 import type { Pose } from '../../src/games/grandprix/gl/figure';
 import { BELT, buildTrack, DS, gapTo, type Track } from '../../src/games/grandprix/track';
 import { brakeBoards, CASTS, postsOf, rubberOf, TRACKSIDE } from '../../src/games/grandprix/trackside';
@@ -184,6 +184,16 @@ describe('the marshals', () => {
     const leader = car(at - 25, 60, { lap: 2, dist: 3 * t.length + (at - 25) * DS });
     expect(after([slow, leader], 1).shown[6]).toBe(FLAG.blue);
     expect([...after([slow, car(at - 25, 60)], 1).shown].some(f => f === FLAG.blue)).toBe(false);
+  });
+});
+
+describe('who stands on a post', () => {
+  it('is one man in a hut, where a second is half a man on its wall, and two in a tent', () => {
+    const t = tracks.get('monza')!;
+    const kit = { t, heading: () => 0, lite: false } as unknown as Parameters<typeof crewOf>[0];
+    const p = postsOf(t)[0];
+    const crew = (kind: string): number => crewOf(kit, p, { ...TRACKSIDE.monza.post, kind } as Parameters<typeof crewOf>[2], 0).length;
+    expect([crew('hut'), crew('tent')]).toEqual([1, 2]);
   });
 });
 

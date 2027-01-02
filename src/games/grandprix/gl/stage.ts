@@ -10,7 +10,7 @@ import { createWorld, type World } from './world';
 import type { Ranges } from './bodies';
 import { inHand, shapesOf, type Shapes } from './shapes';
 import { wearOf, type Wear } from './wear';
-import { aboard, createFleet, type Fleet } from './cars';
+import { createFleet, type Fleet } from './cars';
 import { loadLand, type Land } from './land';
 import { loadSights, type Lists } from './sights';
 import { createCrews, type BoardWords, type Crews } from './crew';
@@ -718,8 +718,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       const eye = rig.camera.position;
       crews?.update(cars, dt, eye, o.laps);
       steps?.update(dt, eye);
-      stage.fleet.update(cars, dt, rig.camera, drawn * RUNGS[pace.rung].scale, THRIFT[pace.thrift].sight);
-      if (rig.aboard) aboard(stage.fleet.views[player].root, stage.fleet.views[player].ride, rig.camera, rig.calm);
+      stage.fleet.update(cars, dt, rig.camera, drawn * RUNGS[pace.rung].scale, THRIFT[pace.thrift].sight, rig);
       rig.aboard = false;
       const me = cars[player];
       if (steps) spot.copy(steps.group.position);

@@ -170,6 +170,9 @@ export function drawnY(t: Track, s: number, d: number): number {
   return y;
 }
 
+/** How far the jacks have a car that stands at `y` off the ground: what the drawn ground adds is not theirs, and an eye in the car gets that by itself. */
+export const jacked = (v: { root: { position: { y: number } }; ride: Float32Array }, y: number): number => v.root.position.y - v.ride[0] - y;
+
 /** Where along a tyre's width it is felt for, as shares of half of it, and how much short of the full radius the rounded shoulder is there, m. */
 const TREAD = [[0, 0], [-0.8, 0.003], [0.8, 0.003], [-0.96, 0.016], [0.96, 0.016]] as const;
 /** What a tyre gives where it meets the road, m. */

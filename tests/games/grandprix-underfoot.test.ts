@@ -5,7 +5,7 @@ import { aboard, lies, seated, stand } from '../../src/games/grandprix/gl/cars';
 import { FRONT, REAR, ROLL, rolled, SMEAR } from '../../src/games/grandprix/gl/wheels';
 import { MIDDLE, pitSide, pitWall } from '../../src/games/grandprix/pits';
 import { buildTrack, DS, groundY, sampleAt, type Track } from '../../src/games/grandprix/track';
-import { drawnY, kerbCorner, kerbsOf, perch, SINK } from '../../src/games/grandprix/underfoot';
+import { drawnY, jacked, kerbCorner, kerbsOf, perch, SINK } from '../../src/games/grandprix/underfoot';
 
 /** Where `s` round and `d` across is on the map. */
 const placeAt = (t: Track, s: number, d: number): { x: number; z: number } => ({
@@ -133,6 +133,12 @@ describe('a wheel', () => {
       expect(root.worldToLocal(camera.position.clone()).distanceTo(new THREE.Vector3(-0.13, 0.8, 0))).toBeLessThan(1e-5);
       expect(camera.quaternion.angleTo(calm ? level : root.quaternion)).toBeLessThan(1e-3);
     }
+  });
+
+  it('and the jacks count for as much as they lift, with the paving under the car left to that', () => {
+    const root = new THREE.Object3D();
+    root.position.y = 50 + 0.034 + 0.1;
+    expect(jacked({ root, ride: new Float32Array([0.034, 0, 0]) }, 50)).toBeCloseTo(0.1, 5);
   });
 
   it('is held up by whatever is highest anywhere under its width', () => {

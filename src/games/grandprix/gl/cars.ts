@@ -254,7 +254,8 @@ export interface Fleet {
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
   later(): THREE.Object3D[];
   /** For the picture that `camera` is about to take, `high` dots high. */
-  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number): void;
+  /** `rider` is told of by the camera: one that is fixed to the player's car goes with its body, before anything is left out of the picture. */
+  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number, rider?: { aboard: boolean; calm: boolean }): void;
   /** For a picture as small as a phone's mirror: every car as the light one it is from farther off, by how large it is in there. Null puts all back. */
   small(from: THREE.Vector3 | null): void;
   /** For the picture that the road or a lake has of them, seen from `from`: nobody who is far off, and of the rest only what can be made out in it. Null puts all back. `still`: in the floor under a car that stands there to be looked at, which has the body itself, on a phone as well. */
@@ -714,7 +715,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         ...firsts.flatMap(k => (['fine', 'bent', 'torn'] as const).flatMap(is => [this.piece('nose', k, is), this.piece('tail', k, is)]))
       ];
     },
-    update(cars, dt, camera, high = 900, reach = 1) {
+    update(cars, dt, camera, high = 900, reach = 1, rider) {
       dots.value = high;
       const eye = camera.position;
       // Against a normal lens: through a long one a far car is a close one.
@@ -847,6 +848,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         }
         lamps?.place(k, v.root, lean, sat, k === player);
       }
+      if (rider?.aboard) aboard(views[player].root, views[player].ride, camera, rider.calm);
       camera.updateMatrixWorld();
       frame.setFromProjectionMatrix(taken.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       aside = Boolean(cars[player]?.pit);

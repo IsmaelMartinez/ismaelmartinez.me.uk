@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, RUN, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -120,7 +120,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     const [v, ix] = [new THREE.Vector3(), [...flat.index!.array]];
     for (let k = 0; k < at.count; k++) {
       const [x, z] = [at.getX(k), at.getY(k)];
-      const out = 0.034 + 1.6 * z * z + 0.008 * Math.sin(x * 70 + z * 35) + 5 * Math.max(0, x - 0.03) ** 2;
+      // Clear of the fingertips, which are seen through it from the cockpit otherwise.
+      const out = 0.052 + 1.6 * z * z + 0.008 * Math.sin(x * 70 + z * 35) + 5 * Math.max(0, x - 0.03) ** 2;
       v.copy(wrist).addScaledVector(along, 0.105 + x + 0.012 * Math.sin(z * 45)).addScaledVector(palm, out).addScaledVector(thumb, z);
       // The right one is the left one in a glass.
       at.setXYZ(k, -v.x, v.y, v.z);
@@ -504,7 +505,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pose.hip = m.hip;
           pose.lean = m.lean;
           pose.step = m.stride;
-          pose.run = clamp(m.pace / RUN, 0, 1);
+          pose.run = runOf(m);
           pose.left = m.left;
           pose.right = m.right;
           pose.look = m.look;
@@ -512,7 +513,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           pose.up = m.up;
           pose.grip = home ? undefined : s.asks[i].grip;
           pose.faces = home ? undefined : s.asks[i].faces;
-          if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.35];
+          if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.08];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
           pose.absent = !comes(i, plan);

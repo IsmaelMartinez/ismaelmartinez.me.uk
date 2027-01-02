@@ -5,7 +5,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, comes, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { runOf, NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, comes, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -1190,8 +1190,16 @@ describe('the visor', () => {
     }
     expect(least).toBeLessThan(0.03);
     expect(most).toBeGreaterThan(0.14);
-    // Over and back, and over again.
-    expect(turns).toBeGreaterThan(1);
+    // Over and back, and no scrubbing.
+    expect(turns).toBe(1);
+  });
+});
+
+describe('whoever carries a wheel low', () => {
+  it('shuffles with it and does not run, while somebody upright does', () => {
+    expect(runOf({ pace: 9, hip: 0.56 })).toBeLessThan(0.15);
+    expect(runOf({ pace: 9, hip: 0.92 })).toBe(1);
+    expect(runOf({ pace: 0, hip: 0.92 })).toBe(0);
   });
 });
 

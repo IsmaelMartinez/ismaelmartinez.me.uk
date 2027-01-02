@@ -1754,12 +1754,13 @@ const LEAVE = (o: Stop): number => o.T - 1.02;
 /** From when the visor is wiped, and for how long: after it the driver sees, and `gl/post.ts` may take the drops off the glass. */
 export const WIPES = [0.62, 0.48] as const;
 /** How far across the hand has been on its first way over, 0 to 1, at `e` on the crew's clock. */
-export const wipedAt = (e: number): number => clamp(((e - WIPES[0]) / WIPES[1]) * 4, 0, 1);
+export const wipedAt = (e: number): number => clamp(((e - WIPES[0]) / WIPES[1]) * 2, 0, 1);
 /** The middle of the driver's helmet, and how far from it the palm is that goes over the visor with a cloth under it. */
 export const VISOR_AT = [-0.1, 0.93, 0, 0.19] as const;
+/** Over and back. */
 const stroke = (o: Stop): P3 => {
   const u = clamp((o.e - WIPES[0]) / WIPES[1], 0, 1);
-  const a = 0.5 + 0.7 * Math.cos(u * TAU * 6);
+  const a = 0.5 + 0.7 * Math.cos(u * TAU * 4);
   return p3(VISOR_AT[0] + VISOR_AT[3] * Math.cos(a), VISOR_AT[1] - 0.04 * u, VISOR_AT[2] + VISOR_AT[3] * Math.sin(a));
 };
 /** Twice on the shoulder: done, and good luck. */
@@ -2415,6 +2416,8 @@ function brought(a: Me, m: Me, p: Vec, to: P3): P3 {
   const z = p[2] - a.z;
   return put(to, m.x + x * c - z * s, p[1], m.z + x * s + z * c);
 }
+/** How much of a run somebody is at, 0 to 1. Nobody runs on his knees: whoever is low shuffles, or he is laid out flat behind the wheel he carries. */
+export const runOf = (m: { pace: number; hip: number }): number => Math.min(clamp(m.pace / RUN, 0, 1), 0.12 + 0.88 * smooth(0.56, 0.86, m.hip));
 
 /** How near its marks a car is pushed, m, and how long after the work has begun it may still be rolling the last of it: nobody has a tool on it by then. */
 export const THERE = 0.35;

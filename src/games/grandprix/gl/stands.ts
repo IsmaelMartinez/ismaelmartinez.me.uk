@@ -255,7 +255,7 @@ export function erect(o: Build): void {
   for (const [p, end] of [[ribs[0], start < 0.5], [ribs[ribs.length - 1], along > long - 1]] as const) {
     if (!end) continue;
     if (kind === 'tubes') gable(o, p, rise);
-    else stairs(clad, steel, p.a, p.b, [p.ga, p.gb], p.y, rise);
+    else stairs(clad, steel, p.a, p.b, [p.ga, p.gb], p.y, rise, house.paint);
   }
 }
 
@@ -393,22 +393,27 @@ function scaffolding(o: Build, p: Frame, q: Frame, rise: number): void {
   }
 }
 
-/** The end of a stand: sheeted in, a rail up the slope, a door under the seats and the frame showing. `a` is its front, `b` its back. */
-function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground: [number, number], y: number, rise: number): void {
+/** How deep the sheet under the seats is at the end of a stand, and how far apart the floors of its frame. */
+const [SKIRT, FLOOR] = [1.5, 3.2];
+
+/**
+ * The end of a stand: a band of its own paint that follows the seats up, and under it the dark inside with the frame
+ * standing in front of it. `a` is its front, `b` its back.
+ */
+function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground: [number, number], y: number, rise: number, paint: V3): void {
   const deep = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const at = (f: number, up: number): V3 => [a[0] + (b[0] - a[0]) * f, up, a[1] + (b[1] - a[1]) * f];
-  wall(clad, a, b, ground, [y, y + rise], FRONT.steel, [0.7, 0.7, 0.69]);
-  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const low = (f: number): number => ground[0] + (ground[1] - ground[0]) * f;
+  const under = (f: number): number => Math.max(low(f), y + rise * f - SKIRT);
+  wall(clad, a, b, [under(0), under(1)], [y, y + rise], FRONT.steel, paint);
+  wall(clad, a, b, ground, [under(0), under(1)], FRONT.steel, [0.16, 0.165, 0.18]);
   bar(steel, at(0, y + 0.1), at(1, y + rise + 0.1), 0.16, CONCRETE, 0);
   bar(steel, at(0, y + 1.1), at(1, y + rise + 1.1), 0.04, [0.6, 0.6, 0.6]);
-  const low = (f: number): number => ground[0] + (ground[1] - ground[0]) * f;
   for (let f = 0; f <= 1.001; f += 1 / Math.max(2, Math.round(deep / 4))) bar(steel, at(f, low(f)), at(f, y + rise * f + 1.1), f > 0 && f < 0.99 ? 0.09 : 0.14, FRAME);
-  const f = Math.min(0.86, 1 - 2.2 / deep);
-  const head = y + rise * f - low(f) - 1.2;
-  if (deep > 8 && head > 2.4) {
-    const d = at(f, low(f) + 1);
-    steel.box(d[0], d[1], d[2], turn, 2.6, 2.6, 0.3, [0.55, 0.55, 0.53], 0.7);
-    steel.box(d[0], d[1], d[2], turn, 2.1, 2.3, 0.36, [0.03, 0.03, 0.035], 0.9);
+  // A tie across the frame at each floor, as far forward as there is room under the seats.
+  for (let up = FLOOR; up < rise; up += FLOOR) {
+    const from = clamp((low(1) + up + SKIRT - y) / rise, 0, 1);
+    if (from < 0.9) bar(steel, at(from, low(from) + up), at(1, low(1) + up), 0.14, FRAME, 0);
   }
 }
 

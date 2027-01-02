@@ -55,6 +55,13 @@ describe('the country round a circuit in its year', () => {
     expect(near('mexico', dome[0].x, dome[0].z)).toBeLessThan(900);
     for (const m of (await loadLand('imola')).marks) expect(near('imola', m.x, m.z), m.kind).toBeGreaterThan(40);
   });
+  it('has fields round Kyalami and Silverstone, and none of the sheds of today', async () => {
+    for (const [id, most] of [['kyalami', 350], ['silverstone', 150]] as const) {
+      const areas = (await loadLand(id)).blocks.map(({ foot }) => Math.abs(foot.reduce((sum, p, k) => sum + p[0] * foot[(k + 1) % foot.length][1] - foot[(k + 1) % foot.length][0] * p[1], 0)) / 2);
+      expect(areas.length, id).toBeGreaterThan(2);
+      expect(Math.max(...areas), id).toBeLessThanOrEqual(most);
+    }
+  });
   it('is lived in as each country is: pink walls by the Mediterranean only, and São Paulo on the skyline', () => {
     const south = new Set<CircuitId>(['monaco', 'imola', 'monza']);
     for (const id of SEASON) expect([...LIVING[id].homes, ...LIVING[id].blocks].includes(FRONT.plaster), id).toBe(south.has(id));

@@ -115,6 +115,9 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   who: T => screens.who({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, { ...DEFAULTS, name: 'Mmmmmmmmmmmmmmmm' }, 'en', go, go),
   named: T => hub({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, career(true, 2).c),
   rows: T => screens.grid({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
+  // After a go at the pit stop, with the most it can say; and screens for when something has gone wrong.
+  drill: T => screens.drilled(T, 'magnycours', { visit: { time: 21.44, parts: [8.21, 4.12, 9.11], plain: true, marks: { line: 'good', box: 'good', away: 'fair', exit: 'bad' }, cost: { line: 0.12, box: 0.08, way: 0.4 } } as never, had: 22.05, parts: [8.4, 4.02, 9.3] as never, times: { gold: 20.9, silver: 21.9, bronze: 23.4 }, flawless: 20.4, medal: 'silver', won: 'silver' }, go, go, go),
+  lost: T => screens.lost(T, go, go), unfetched: T => screens.unfetched(T, go, '/en/fun'),
   ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
 };
 const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, who: go, back: go });

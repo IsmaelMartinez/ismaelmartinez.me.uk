@@ -452,6 +452,7 @@
   .gp-keys { grid-template-columns: minmax(0, 1fr); gap: 0; } .gp-keys dd { margin-bottom: 7px; }
   .gp-head { flex-wrap: wrap; } .gp-table { font-size: 15px; } .gp-table td { padding-inline: 3px; } .gp-chip { margin-right: 4px; }
   .gp-tune { flex-wrap: wrap; } .gp-tune p { flex-basis: 100%; } .gp-lens { order: -2; flex-basis: 100% !important; max-width: none !important; }
+  .gp-parts div { padding-inline: .3em; } .gp-parts dd { font-size: 20px; } .gp-parts small { display: block; margin: 0; }
   .gp-offer { grid-template-columns: minmax(0, 1fr); } .gp-brief .gp-facts { gap: 2px 8px !important; } .gp-brief .gp-facts dd { font-size: 17px !important; }
   .gp-trait span { white-space: normal !important; } .gp-trait em small { display: none; } .gp-spec { font-size: 15px; } .gp-hear { gap: 4px; } .gp-hear .gp-sign { width: 30px; height: 30px; }
 }

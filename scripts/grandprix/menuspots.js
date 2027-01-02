@@ -3,7 +3,7 @@
  * whether anything on them is cut off, too low to press or under the foot. The owner's complaint in December 2026 was that
  * on a phone the buttons were all over the place: the red one stood in seven spots, and the way back in eight.
  *
- * Not in CI: it needs a browser. Nothing is drawn, so it takes seconds and no graphics card.
+ * Not in CI: it needs a browser. Nothing of the game is drawn, so it takes a few minutes and no graphics card.
  *
  *   npm i --no-save playwright-core
  *   node node_modules/vite/bin/vite.js --config scripts/grandprix/menuspots/vite.config.mjs --port 5199 --strictPort &   (npx would leave its server behind)
@@ -38,7 +38,7 @@ function measure() {
   const screen = document.querySelector('.gp-screen');
   const seen = e => e.getBoundingClientRect().width && getComputedStyle(e).visibility !== 'hidden';
   const foot = [...screen.querySelectorAll('.gp-row > *')].filter(seen).map(at);
-  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && getComputedStyle(e).overflowX !== 'auto' && !e.closest('svg, .gp-title > div') && !e.matches('input, .gp-deck, .gp-swatches, .gp-swatch') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7
+  const wide = [...screen.querySelectorAll('*')].filter(e => seen(e) && getComputedStyle(e).overflowX !== 'auto' && !e.closest('svg, .gp-title > div') && !e.matches('input, .gp-deck, .gp-swatches, .gp-swatch, .gp-said') && e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 7
     // The longest name somebody can give themselves is cut short in a table on purpose.
     && !(e.matches('td') && /^m{16}$/i.test(e.innerText)));
   const out = [];

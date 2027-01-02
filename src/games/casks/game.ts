@@ -14,6 +14,7 @@ import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK,
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { PLAYS } from './acting';
+import { keptFromGame, speakerOf } from './access';
 import { album } from './album';
 import { portion } from './balloons';
 import { bodyAt, dodge, FACE, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
@@ -155,6 +156,8 @@ export function initCasksGame(): void {
   const stage = el('stage');
   const spotBox = el('spots');
   const speech = el('speech');
+  // What a screen reader is told, which is the balloon and whose it is.
+  const heardAloud = el('heard');
   const tail = el('tail') as HTMLCanvasElement;
   const title = el('title') as HTMLCanvasElement;
   const told = el('sentence');
@@ -706,7 +709,7 @@ export function initCasksGame(): void {
   }
 
   /** Says as much of a line as goes in one balloon, to the end of a sentence, and keeps the rest. */
-  function utter(text: string): void {
+  function utter(text: string, name?: string | null): void {
     const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(speech);
     const most = speaking === 'tower' && mouth('tower').below ? 2 : story.place === 'square' && aloft({ x, y }) ? ROWS - 1 : ROWS;
     // Nor may it be taller than what there is over whoever says it, or it comes down over his face.
@@ -717,11 +720,13 @@ export function initCasksGame(): void {
       const rows = Math.round((speech.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight));
       return rows <= most && (rows < 3 || speech.offsetHeight * unit + 4 <= sky);
     };
-    const [, left] = portion(text, part => {
+    const [now, left] = portion(text, part => {
       speech.textContent = part;
       snug();
       return fits();
     });
+    // Told once it has been measured, and the name only at the head of a line.
+    heardAloud.textContent = name ? `${name}: ${now}` : now;
     rest = left;
     up = clock;
   }
@@ -950,7 +955,7 @@ export function initCasksGame(): void {
   function next(): void {
     speaking = line = null;
     cued = null;
-    speech.textContent = '';
+    speech.textContent = heardAloud.textContent = '';
     tail.hidden = true;
     left = 0;
     waiting = false;
@@ -992,7 +997,7 @@ export function initCasksGame(): void {
       heard.add(beat.line);
       telling.push(beat);
       drawTail(tail, beat.who === 'fernando' && !then);
-      utter(beat.of ? sentence(lines[beat.line], beat.of) : lines[beat.line]);
+      utter(beat.of ? sentence(lines[beat.line], beat.of) : lines[beat.line], speakerOf(beat.who, story, lines, nameOf));
       waiting = true;
       if (HEADS[stageOf(story)][beat.who as Cast]) mate = mouthOf(beat.who, story, { x, y }, sitting, camera).x;
       place(beat.who);
@@ -1527,7 +1532,7 @@ export function initCasksGame(): void {
     'keydown',
     e => {
       keyed = true;
-      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, #skip-btn, #adrift, a')) return;
+      if (!playing || e.ctrlKey || e.metaKey || e.altKey || keptFromGame(e.target as Element, root)) return;
       if (busy()) {
         if (e.key !== ' ' && e.key !== 'Enter' && e.key !== '.') return;
         e.preventDefault();

@@ -3238,6 +3238,8 @@ export const en = {
   'hint.steak2': "Use the steak, and choose “Slice it.” Just this once. I'll look the other way.",
   // Fernando's turn: the beach, last night. Everything here is said out loud, by him, and what is in brackets by nobody.
   'ui.paco': 'Paco', 'ui.fernando': 'Fernando', 'verb.praise': 'Praise', 'spot.moon': 'the moon', 'spot.murk': 'something grey', 'spot.dry': 'the dry sand', 'spot.hollow': 'the hollow in the sand', 'spot.smooth': 'the untouched sand',
+  // Who is speaking, for a screen reader, where the sentence line has no name for them.
+  'ui.voice.head': 'a voice in Paco’s head', 'ui.voice.crowd': 'everybody', 'ui.voice.mum': 'Mum', 'ui.voice.plumber': 'the plumber', 'ui.voice.rafters': 'somebody in the rafters', 'ui.voice.angel': 'an angel',
   'item.bottle': 'the bottle of promises', 'item.letter': 'the letter', 'item.message': 'the bottle, with a warning', 'item.paint': 'the white paint',
   'nt.card': '(Last night. The beach. Half past four in the morning.)',
   'nt.hush': "Shh! He's asleep.",

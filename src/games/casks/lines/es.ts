@@ -3222,6 +3222,8 @@ export const es: Lines = {
 
   // Anoche, a las cuatro y media: aquí manda Fernando, que quiere a todo el mundo.
   'ui.paco': 'Paco', 'ui.fernando': 'Fernando',
+  // Who is speaking, for a screen reader, where the sentence line has no name for them.
+  'ui.voice.head': 'una voz en la cabeza de Paco', 'ui.voice.crowd': 'todos', 'ui.voice.mum': 'mamá', 'ui.voice.plumber': 'el fontanero', 'ui.voice.rafters': 'alguien en las vigas', 'ui.voice.angel': 'un ángel',
   'verb.praise': 'Piropear a',
   'spot.moon': 'la luna', 'spot.dry': 'la arena seca', 'spot.hollow': 'el hueco en la arena', 'spot.smooth': 'la arena sin pisar',
   'spot.murk': 'una cosa gris',

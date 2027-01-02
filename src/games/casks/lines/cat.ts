@@ -3156,6 +3156,8 @@ export const cat: Lines = {
 
   // Ahir a la nit, a la platja, quan ja era tothom a casa. Tot li sembla bé.
   'ui.paco': 'en Paco', 'ui.fernando': 'Fernando',
+  // Who is speaking, for a screen reader, where the sentence line has no name for them.
+  'ui.voice.head': 'una veu dins el cap d’en Paco', 'ui.voice.crowd': 'tothom', 'ui.voice.mum': 'la mare', 'ui.voice.plumber': 'el lampista', 'ui.voice.rafters': 'algú a les bigues', 'ui.voice.angel': 'un àngel',
   'verb.praise': 'Afalagar',
   'spot.moon': 'la lluna',
   'spot.dry': 'la sorra eixuta',

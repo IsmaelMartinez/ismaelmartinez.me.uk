@@ -1309,7 +1309,7 @@ describe('a driver’s suit', () => {
     return { dress, lettered };
   };
   /** The last of the twelve things the card is told: a belt’s colour, and which place on the sheet of lettering. */
-  const stitched = (d: Float32Array): number[] => [...d.slice(11 * 4, 12 * 4)];
+  const stitched = (d: Float32Array): number[] => [...d.slice(10 * 4, 11 * 4)];
 
   it('has his number and his name lettered for it, and a belt off his helmet, and a mechanic has none of them', () => {
     const his = dressedAs(driverLook(driver));

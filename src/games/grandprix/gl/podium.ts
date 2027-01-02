@@ -47,7 +47,7 @@ export interface Podium {
   /** How much of a feast it is just now for those in the stands, 0 to 1. */
   stir(): number;
   /** Whether the camera is somewhere else altogether since the last picture. */
-  view(camera: THREE.PerspectiveCamera, calm?: boolean): boolean;
+  view(camera: THREE.PerspectiveCamera, calm?: boolean, soon?: number): boolean;
   /** Gives back what it borrowed, once it is over. */
   strike?(): void;
   dispose(): void;
@@ -344,8 +344,8 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
     stir: () => stirOf(plan, time),
-    view(camera, calm) {
-      const p = (calm ? calmPicture : picture)(plan, roundOf(plan, time), time, camera.aspect, stands);
+    view(camera, calm, soon = 0) {
+      const p = (calm ? calmPicture : picture)(plan, roundOf(plan, time + soon), time + soon, camera.aspect, stands);
       // The same picture asked for a second time is a cut as well, if another was meant to come between.
       const cut = p.what !== shot || p.since !== was;
       [shot, was] = [p.what, p.since];

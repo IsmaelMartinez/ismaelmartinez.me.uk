@@ -7,7 +7,7 @@ import { RATE, struck } from './pitsound';
 import { clamp } from '../engine/math';
 
 /** Two tubes of paper: a thump of air and then the rustle of it. Pure. */
-export const popped = (): Float32Array<ArrayBuffer> => struck(1.6, d => {
+const popped = (): Float32Array<ArrayBuffer> => struck(1.6, d => {
   d.ring(0, 74, 0.1, 1.7, 0.6);
   d.puff(0, 520, 0.5, 0.05, 2.2, 0.001);
   d.puff(0.02, 2600, 0.5, 0.25, 0.8, 0.02);

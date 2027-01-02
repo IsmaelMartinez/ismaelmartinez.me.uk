@@ -29,7 +29,7 @@ export const PLAIN: Story = { mine: -1, title: false, tall: [1, 1, 1] };
 
 /** `wide` is the way in, `close` all three, `one`, `two` and `three` each by himself on an upright screen, `stand` from up in it, `whole` the three and what is round them, and `rest` goes slowly to and fro. */
 export type View = 'wide' | 'close' | 'one' | 'two' | 'three' | 'stand' | 'whole' | 'rest';
-export const OWN = ['one', 'two', 'three'] as const;
+const OWN = ['one', 'two', 'three'] as const;
 interface Shot { at: number; what: View }
 /** Something to be heard, and how far to one side. */
 export interface Cue { at: number; what: 'pop'; x: number }

@@ -110,10 +110,6 @@ export type Quality = 'low' | 'medium' | 'high';
 
 /** Samples to a pixel in the studio, at the least, whatever a race is driven with. */
 const STILL = 2;
-/** Seconds at a time in which a podium is brought to where it was. */
-const REPLAYS = 0.1;
-/** And no more of it than this, in seconds: by then they only go round, and whoever left it on for ten minutes would wait for all ten. */
-const REPLAYED = 60;
 
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
   low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 2.4, sight: 0.6, behind: [3, 420], lite: true },
@@ -270,10 +266,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     scene.add(it.group);
     stage.fx?.clear();
     alone([who], true);
-    // In short steps: what is sprayed and how wet they are goes by how long it has been going on.
-    const been = Math.min(since, REPLAYED);
-    for (let at = 0; at < been; at += REPLAYS) it.update(Math.min(REPLAYS, been - at), rig.camera.position);
-    filmed = been;
+    it.update(since, rig.camera.position);
+    filmed = since;
     post.cut();
     return it.cars;
   };
@@ -836,7 +830,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     },
     film(cars, who, dt, look) {
       filmed += dt;
-      if (steps) void (steps.view(rig.camera, rig.calm) && post.cut());
+      if (steps) void (steps.view(rig.camera, rig.calm, dt) && post.cut());
       else {
         if (look) rig.pose(cars[who], look, pitSide(track!));
         else if (rig.garage(cars[who], filmed, pitSide(track!))) post.cut();

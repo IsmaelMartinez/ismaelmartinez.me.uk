@@ -18,7 +18,7 @@ export const APART = 7.6;
 /** Where the boards stand beside the noses of the three. */
 export const BOARD = { x: 2.05, z: 1.7 } as const;
 /** The middle between the driver and whoever greets him. */
-export const MEET = { x: -0.1, z: 2.05 } as const;
+const MEET = { x: -0.1, z: 2.05 } as const;
 /** Where the others stand about: clear of the wheels, the board and the camera, whichever way round the two of them are. */
 const ROUND = [[-1.25, 1.42], [-0.72, 1.14], [0.42, 1.14], [1.0, 1.42]] as const;
 /** What they do there, and from how far into it, so that no two are at the same place in the same take. */

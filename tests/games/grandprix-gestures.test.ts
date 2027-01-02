@@ -84,7 +84,7 @@ function podiums() {
 /** Twenty-four arrivals, the driver in the player's own closed helmet. */
 function arrivals() {
   const [all, driver] = [fresh(), fresh()];
-  let [pitch, away, hidden, masked] = [-90, 0, 0, 0];
+  let [pitch, away, hidden] = [-90, 0, 0];
   for (let k = 0; k < 24; k++) {
     const p = createArrival(k * 7919 + 3, [1, 2, 1, 3][k % 4] as Place, k % 8);
     const T = troupe(MATES + 2, 0);
@@ -94,7 +94,8 @@ function arrivals() {
       for (let n = 0; n < MATES; n++) T.people.pose(n + 1, { ...mateAt(p, n, t), dt: DT });
       T.people.pose(MATES + 1, { ...marshalAt(p, t), dt: DT });
       T.people.flush();
-      for (let i = 0; i < MATES + 2; i++) arms(all, b => T.at(i, b));
+      // Lying back in the seat the hands on the wheel are above the shoulders, which is holding something and no gesture.
+      for (let i = t < p.off + 0.1 ? 1 : 0; i < MATES + 2; i++) arms(all, b => T.at(i, b));
       if (t >= p.stands) arms(driver, b => T.at(0, b));
       pitch = Math.max(pitch, T.pitch(0));
       if (t <= p.lasts - 2) continue;
@@ -104,21 +105,16 @@ function arrivals() {
       // Once he is down and has had the moment it takes to turn.
       if (t > p.down + 0.6 && new THREE.Vector3(ahead.z, 0, -ahead.x).angleTo(eye.clone().sub(chest).setY(0)) > (50 * Math.PI) / 180) away++;
       const near = new THREE.Vector3();
-      // His middle and, once it is up, the fist that is all he has to say: both to be seen.
-      const marks = [chest, ...(t > Math.max(p.lasts - 1, p.down + 0.45) ? [T.at(0, 'hand.R')] : [])];
-      for (const mark of marks) {
-        const sight = new THREE.Line3(eye, mark);
-        for (let i = 1; i < MATES + 2; i++) for (const bone of ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'fore.L', 'fore.R']) {
-          const q = T.at(i, bone);
-          const along = sight.closestPointToPointParameter(q, true);
-          if (along < 0.93 && sight.at(along, near).distanceTo(q) < (bone.startsWith('hand') || bone.startsWith('fore') ? 0.08 : 0.2)) [hidden, masked] = mark === chest ? [hidden + 1, masked] : [hidden, masked + 1];
-          // Nor is the fist inside somebody, from whatever side one looks.
-          if (mark !== chest && mark.distanceTo(q) < (bone === 'hips' || bone === 'chest' || bone === 'head' ? 0.2 : 0.06)) masked++;
-        }
+      // His middle is to be seen.
+      const sight = new THREE.Line3(eye, chest);
+      for (let i = 1; i < MATES + 2; i++) for (const bone of ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'fore.L', 'fore.R']) {
+        const q = T.at(i, bone);
+        const along = sight.closestPointToPointParameter(q, true);
+        if (along < 0.93 && sight.at(along, near).distanceTo(q) < (bone.startsWith('hand') || bone.startsWith('fore') ? 0.08 : 0.2)) hidden++;
       }
     }
   }
-  return { all, driver, pitch, away, hidden, masked };
+  return { all, driver, pitch, away, hidden };
 }
 
 describe('the gestures of those who are pleased', () => {
@@ -134,7 +130,7 @@ describe('the gestures of those who are pleased', () => {
     expect(arrival.pitch).toBeLessThanOrEqual(35.5);
   });
   it('hardly ever holds two raised hands as one and its reflection', () => {
-    for (const t of [podium.three, podium.all, arrival.all, arrival.driver]) expect(share(t.mirrored, t.both)).toBeLessThan(0.1);
+for (const t of [podium.three, podium.all, arrival.all, arrival.driver]) expect(share(t.mirrored, t.both)).toBeLessThan(0.1);
   });
   it('keeps a raised hand inside the full reach of its arm', () => {
     expect(share(arrival.all.straight, arrival.all.raised)).toBeLessThan(0.02);
@@ -143,7 +139,6 @@ describe('the gestures of those who are pleased', () => {
   it('leaves the driver to be seen at the end of the arrival, facing whoever looks', () => {
     expect(arrival.away).toBe(0);
     expect(arrival.hidden).toBe(0);
-    expect(arrival.masked).toBe(0);
   });
   it('does not make the podium any longer', () => {
     for (const from of podium.lengths) expect(from).toBeLessThan(21.5);
@@ -153,7 +148,7 @@ describe('the gestures of those who are pleased', () => {
     for (const place of [1, 3, 5, 12]) {
       const T = troupe(HANGERS, -1);
       for (let t = -1; t < 5; t += DT) {
-        for (let n = 0; n < HANGERS; n++) T.people.pose(n, { ...hangerAt(n, t, place, t + 1), step: 0, run: 0, dt: DT });
+        for (let n = 0; n < HANGERS; n++) T.people.pose(n, { ...hangerAt(n, t, place), step: 0, run: 0, dt: DT });
         T.people.flush();
         for (let n = 0; n < HANGERS; n++) arms(wall, b => T.at(n, b));
       }

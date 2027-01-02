@@ -50,27 +50,35 @@ describe('a driver who is glad', () => {
   it('does the same for the same race and something else in the next one', () => {
     for (const joy of JOYS) {
       const races = Array.from({ length: 40 }, (_, k) => createGlad(k, joy, k));
-      const told = races.map(g => g.acts.slice(0, 5).map(a => `${a.what}${a.hand}`).join());
-      expect(new Set(told).size).toBeGreaterThan(36);
+      // Which gesture it is, not how many: they begin differently from race to race, and do not end up in a handful of ways.
+      expect(new Set(races.map(g => g.acts.map(a => `${a.what}${a.hand}`).join())).size).toBeGreaterThan(14);
       races.slice(1).forEach((g, k) => expect(g.acts[0].what).not.toBe(races[k].acts[0].what));
       expect(createGlad(7, joy, 7).acts).toEqual(races[7].acts);
     }
   });
-  it('never does the same thing twice running, uses both hands, and does a good many things', () => {
-    for (const joy of JOYS) for (let seed = 0; seed < 30; seed++) {
+  it('does one thing and at most one more, two more for a title, and no thing twice', () => {
+    for (const joy of [-1, 0, 1, 2, 3] as Joy[]) for (let seed = 0; seed < 30; seed++) {
       const { acts } = createGlad(seed, joy, seed);
-      acts.slice(1).forEach((a, k) => expect(a.what).not.toBe(acts[k].what));
-      const seen = acts.filter(a => a.at < 24);
-      expect(new Set(seen.map(a => a.what)).size).toBeGreaterThan(joy === 1 ? 3 : 4);
-      expect(new Set(seen.map(a => a.hand)).size).toBeGreaterThan(1);
+      expect(acts.length, `${joy} ${seed}`).toBe(joy === 3 ? 3 : 2);
+      expect(new Set(acts.map(a => a.what)).size).toBe(acts.length);
+    }
+  });
+  it('keeps both arms up once on the way home from a win or a title', () => {
+    for (const joy of [2, 3] as Joy[]) for (let seed = 0; seed < 60; seed++) {
+      // Room for it at once, only later, or nowhere.
+      for (const [free, times] of [[[[0, 20]], 1], [[[4, 9]], 1], [[[0, 2.6]], 1], [[], 0]] as [[number, number][], number][]) {
+        const { acts } = createGlad(seed, joy, seed, 0, undefined, { free });
+        expect(acts.filter(a => a.what === 'arms').length, `${joy} ${seed} ${JSON.stringify(free)}`).toBe(times);
+      }
     }
   });
   it('is wilder for a win than for a third place, and for a title than for a win', () => {
-    // How far the hands go in a second, over many races.
+    // How far the hands go, over many races.
     const [third, win, title] = JOYS.map(joy => {
       let far = 0;
       for (let seed = 0; seed < 24; seed++) {
-        const g = createGlad(seed, joy, seed);
+        // With a road to let go on, as the game always gives it.
+        const g = createGlad(seed, joy, seed, 0, undefined, { free: [[0, 30]] });
         const was = [0, 1].map(h => wrist(g.at(0, 1), h));
         for (const t of ALL) {
           const now = g.at(t, 1);
@@ -219,7 +227,8 @@ describe('a driver who is glad', () => {
     }
     // It was 38 degrees from upright, and never came back to it.
     expect(out).toBeLessThan(30);
-    expect(upright).toBeGreaterThan(200);
+    // Two or three swings a wave, and there are few frames of it.
+    expect(upright).toBeGreaterThan(60);
   });
   it('moves no elbow much faster than its hand', () => {
     for (const seed of [3, 11]) for (const joy of [1, 3] as Joy[]) {
@@ -252,13 +261,15 @@ describe('a driver who is glad', () => {
     }
     expect(seen).toBeGreaterThan(100);
   });
-  it('rests in between, for a moment and no longer', () => {
-    for (const joy of JOYS) for (let seed = 0; seed < 30; seed++) {
-      const { acts } = createGlad(seed, joy, seed);
-      const rests = acts.slice(1).map((a, k) => a.at - acts[k].to);
-      for (const r of rests) {
-        expect(r).toBeGreaterThan(0.1);
-        expect(r).toBeLessThan(1.5);
+  it('has both hands on the wheel and the head still for two seconds between one thing and the next, and after the last', () => {
+    for (const joy of [-1, 0, 1, 2, 3] as Joy[]) for (let seed = 0; seed < 30; seed++) {
+      const g = createGlad(seed, joy, seed);
+      g.acts.slice(1).forEach((a, k) => expect(a.at - g.acts[k].to).toBeGreaterThanOrEqual(2));
+      // Once what was thrown has settled.
+      for (const [k, a] of g.acts.entries()) for (let t = a.to + 1; t < (g.acts[k + 1]?.at ?? a.to + 20); t += 0.1) {
+        const now = g.at(t, 1);
+        expect(Math.max(...now.arms.map(q => q.off)), `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(0.05);
+        expect(Math.max(Math.abs(now.turn), Math.abs(now.nod), Math.abs(now.tip)), `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(0.03);
       }
     }
   });

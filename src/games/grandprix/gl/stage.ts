@@ -363,7 +363,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   };
   /** What both scenes after the flag need to be built. */
   const homeFor = (field: Racer[], who: number, top: number[], seed: number): [as: string, work: () => InParts<Home>] =>
-    [[who, ...top, seed].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who))];
+    [[who, ...top, seed, rig.camera.aspect < 0.75].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who), rig.camera.aspect < 0.75)];
   const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): [as: string, work: () => InParts<Podium>] =>
     [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmetOf(who))];
   const rehearsal = createRehearsal((group, wanted) => {

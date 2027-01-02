@@ -449,6 +449,8 @@ const LAP = 0.075;
 const rests = (p: Pose, n: number): boolean => ((p.rests ?? 0) & (1 << n)) > 0;
 
 export interface Pose {
+  /** A cut: be there at once, and do not walk over. */
+  anew?: boolean;
   x: number;
   y: number;
   z: number;
@@ -2511,7 +2513,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const mx = p.x - r.x;
       const mz = p.z - r.z;
       const gone = now.gone = hypot(mx, mz);
-      if (gone > 1.2) r.fresh = true;
+      if (gone > 1.2 || p.anew) r.fresh = true;
       now.fresh = r.fresh;
       settles(r, p, dt);
       F.set(Math.cos(r.face.at), 0, Math.sin(r.face.at));

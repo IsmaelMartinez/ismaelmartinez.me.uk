@@ -38,7 +38,7 @@ function played(p: Arrival, say: Said): void {
     return [0, 4, 8].map(r => d[o + r] * q.x + d[o + r + 1] * q.y + d[o + r + 2] * q.z + d[o + r + 3]);
   };
   for (let t = 0; t < p.lasts; t += DT) {
-    people.pose(0, { ...driverAt(p, t), dt: DT });
+    people.pose(0, { ...driverAt(p, t), anew: p.skips > 0 && t >= p.down && t - DT < p.down, dt: DT });
     for (let n = 0; n < MATES; n++) people.pose(n + 1, { ...mateAt(p, n, t), dt: DT });
     people.pose(MATES + 1, { ...marshalAt(p, t), dt: DT });
     people.flush();
@@ -182,9 +182,10 @@ describe('the arrival', () => {
     expect(win).toBeLessThan(8.9);
     const told = Array.from({ length: 200 }, (_, k) => {
       const p = createArrival(k * 7919 + 3, 1);
-      return [p.up, p.turns, p.before, p.far, ...p.mates.map(m => m.deed)].join();
+      return [p.up, p.before, p.far, ...p.mates.map(m => m.deed)].join();
     });
-    expect(new Set(told).size).toBeGreaterThan(110);
+    // Two arms, two sides, two ends and which of two has the helmet: which gesture, and not how many.
+    expect(new Set(told).size).toBe(16);
     const shots = shotsOf(createArrival(30, 1));
     shots.slice(1).forEach((q, k) => expect(q.from - shots[k].from).toBeGreaterThan(0.6));
   });
@@ -293,41 +294,121 @@ describe('getting out of the car', () => {
   });
 
   const over = (p: Arrival, t: number, side: 'left' | 'right'): number => driverAt(p, t)[side]![1] - driverAt(p, t).y - driverAt(p, t).hip;
-  it('makes one gesture on the seat: up once, held, and down once, with the other hand well below', () => {
+  it('makes one gesture for a win, on the seat: one arm, up once, held, and down once', () => {
     for (const p of nine) for (const side of ['right', 'left'] as const) {
       let [ups, was] = [0, false];
       const held: number[] = [];
-      for (let t = p.stands - 0.35; t < p.down; t += DT) {
-        // Above his chest is a gesture.
-        const high = over(p, t, side) > 0.55;
+      for (let t = p.stands - 0.35; t < p.lasts; t += DT) {
+        // Above his chest is a gesture, and a hand that is nowhere in particular hangs.
+        const high = driverAt(p, t)[side] !== null && over(p, t, side) > 0.55;
         if (high && !was) ups++;
         was = high;
         if (high && t > p.stands + 0.3 && t < p.goes) held.push(over(p, t, side));
       }
-      expect(ups, `place ${p.place} ${side}`).toBe(side === 'right' ? 1 : 0);
+      expect(ups, `place ${p.place} ${side}`).toBe(side === 'right' && p.place === 1 ? 1 : 0);
       // It stays where it got to: no pumping, and no second thoughts.
-      if (side === 'right') expect(Math.max(...held) - Math.min(...held), `place ${p.place}`).toBeLessThan(0.02);
-      expect(p.goes - p.stands).toBeGreaterThan(0.85);
+      if (held.length) expect(Math.max(...held) - Math.min(...held), `place ${p.place}`).toBeLessThan(0.01);
     }
+    for (const p of nine) if (p.place === 1) expect(p.goes - p.stands).toBeGreaterThan(0.85);
+    // Anybody else straightens up and gets out.
+    else expect(p.goes - p.stands, `place ${p.place}`).toBeLessThan(0.5);
+  });
+  it('stands still up there and on the ground: no turning from side to side, and nothing in his hands once he is down', () => {
     for (const p of nine) {
-      for (let t = p.stands + 0.6; t < p.goes; t += DT) expect(over(p, t, 'right') - over(p, t, 'left'), `place ${p.place} at ${t.toFixed(2)}`).toBeGreaterThan(0.15);
-      expect(over(p, p.down - 0.3, 'right'), `place ${p.place}`).toBeLessThan(0.1);
+      for (let t = p.stands - 0.35; t < p.goes - 0.2; t += DT) expect(driverAt(p, t).a - stanceOf(p, t).a, `place ${p.place}`).toBe(0);
+      for (let t = p.down; t < p.lasts; t += DT) expect([driverAt(p, t).left, driverAt(p, t).right]).toEqual([null, null]);
     }
   });
-  it('takes it round from one side to the other and does not hang about, or he is a shop dummy', () => {
-    for (const p of nine) {
-      const ways: number[] = [];
-      for (let t = p.stands - 0.35; t < p.goes; t += DT) ways.push(driverAt(p, t).a - stanceOf(p, t).a);
-      expect(Math.max(...ways), `place ${p.place}`).toBeGreaterThan(0.18);
-      expect(Math.min(...ways), `place ${p.place}`).toBeLessThan(-0.18);
-      expect(p.goes - p.stands, `place ${p.place}`).toBeLessThanOrEqual(1.3);
-    }
-  });
-  it('has the knees in it as the arm gets there, or only his arm is glad', () => {
-    for (const p of nine) {
+  it('has the knees in it as the winner\'s arm gets there, or only his arm is glad', () => {
+    for (const p of nine.filter(q => q.place === 1)) {
       const hips = Array.from({ length: 30 }, (_, k) => driverAt(p, p.stands + 0.05 + k * DT).hip);
-      expect(0.92 - Math.min(...hips), `place ${p.place}`).toBeGreaterThan(0.04);
+      expect(0.92 - Math.min(...hips)).toBeGreaterThan(0.04);
       expect(driverAt(p, p.goes - 0.05).hip - Math.min(...hips)).toBeGreaterThan(0.02);
+    }
+  });
+});
+
+describe('the ones who run in, and the one who waves the car in', () => {
+  const all = ([1, 2, 3] as const).flatMap(place => [1, 3, 44].map(seed => createArrival(seed, place)));
+  it('lay a hand on him and leave it there, or pat twice and stop, and the rest clap', () => {
+    for (const p of all) {
+      expect(p.mates.map(m => m.deed).sort()).toEqual(['clap', 'clap', 'clap', 'hug', 'pat', 'thump']);
+      expect(p.thumps.length).toBeLessThanOrEqual(4);
+      p.mates.forEach((m, n) => {
+        if (m.deed === 'clap') return;
+        // Two pats of 0.46 s at the slowest, and then it does not stir.
+        const from = m.comes + 1.2;
+        for (let t = from; t < from + 1; t += DT) for (const side of ['left', 'right'] as const) {
+          expect(mateAt(p, n, t)[side]?.[1] ?? 0, `${m.deed} at ${t.toFixed(2)}`).toBeCloseTo(mateAt(p, n, from)[side]?.[1] ?? 0, 2);
+        }
+      });
+    }
+  });
+  it('do not hop, nor raise an arm before they set off', () => {
+    for (const p of all) p.mates.forEach((m, n) => {
+      for (let t = 0; t < p.lasts; t += DT) {
+        const now = mateAt(p, n, t);
+        expect(now.y).toBe(0);
+        if (t < m.goes) for (const hand of [now.left, now.right]) if (hand) expect(hand[1]).toBeLessThan(1.45);
+      }
+    });
+  });
+  it('has the marshal beckon once, and then stand', () => {
+    for (const p of all) {
+      let [times, was] = [0, false];
+      for (let t = 0; t < p.stops - 0.35; t += DT) {
+        const out = marshalAt(p, t).right![1] > 1.55;
+        if (out && !was) times++;
+        was = out;
+      }
+      expect(times).toBe(1);
+      for (let t = p.stops + 0.4; t < p.lasts; t += DT) expect([marshalAt(p, t).left, marshalAt(p, t).right]).toEqual([null, null]);
+    }
+  });
+});
+
+describe('the climb on an upright screen', () => {
+  const pairs = ([1, 2, 3] as const).flatMap(place => [1, 3, 44].map(seed => [createArrival(seed, place), createArrival(seed, place, 0, true)] as const));
+  it('is seen as far as the first leg over, and then cut to him on the ground among them', () => {
+    for (const [wide, tall] of pairs) {
+      expect(wide.skips).toBe(0);
+      expect(wide.down - tall.down).toBeCloseTo(tall.skips, 6);
+      expect(tall.skips).toBeGreaterThan(1.3);
+      expect(tall.lasts).toBeCloseTo(wide.lasts - tall.skips, 6);
+      // One foot is over the side on the pod, and the next moment both are on the ground.
+      expect(driverAt(tall, tall.down - DT).feet![1][1]).toBeCloseTo(tall.pod, 1);
+      for (const foot of driverAt(tall, tall.down + 0.05).feet!) expect(foot[1]).toBeLessThan(0.02);
+      const shots = shotsOf(tall);
+      expect(shots).toHaveLength(shotsOf(wide).length);
+      expect(shots.at(-1)!.from).toBe(tall.down);
+      shots.slice(1).forEach((q, k) => expect(q.from - shots[k].from).toBeGreaterThan(0.6));
+      expect(noisesOf(tall).filter(q => q.what === 'land' || (q.what === 'boot' && q.at >= tall.down))).toEqual([]);
+    }
+  });
+  it('has him in the middle of the tall picture as he gets out, and is there at once after the cut', () => {
+    const camera = new THREE.PerspectiveCamera(50, 390 / 844);
+    for (const [, p] of pairs) {
+      const shots = shotsOf(p);
+      let was: number[] | null = null;
+      played(p, (t, n, at) => {
+        if (n) return;
+        const head = at('head');
+        if (t >= p.goes + 0.2) {
+          const q = viewAt(p, shots, t, camera.aspect);
+          camera.fov = q.fov;
+          camera.position.set(...q.eye);
+          camera.lookAt(...q.at);
+          camera.updateProjectionMatrix();
+          camera.updateMatrixWorld();
+          const on = new THREE.Vector3(head[0], head[1] + 0.16, head[2]).project(camera);
+          expect(Math.max(Math.abs(on.x), Math.abs(on.y)), `place ${p.place} at ${t.toFixed(2)}`).toBeLessThan(0.9);
+        }
+        // From the first frame after the cut he is where he will be standing: he does not walk over from the pod.
+        if (t >= p.down && t < p.down + 0.2) {
+          if (was) expect(Math.hypot(head[0] - was[0], head[2] - was[2])).toBeLessThan(0.05);
+          was = [...head];
+        } else if (t >= p.down + 0.2) was = null;
+      });
     }
   });
 });

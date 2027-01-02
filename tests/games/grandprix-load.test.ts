@@ -176,6 +176,22 @@ describe('the next circuit', () => {
     await expect(one).resolves.toBeUndefined();
     expect(log).toContain('crew');
   });
+  it('says that the picture is wanted again once a circuit is laid afresh on a card that was lost, turned or not', async () => {
+    const heard: Record<string, () => void> = {};
+    const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');
+    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
+    await quiet();
+    // A frame of the studio measures the targets, which is what a race's own frame does first.
+    stage.studio();
+    stage.leave();
+    stage.studio();
+    expect(stage.stale).toBe(false);
+    heard.webglcontextlost();
+    heard.webglcontextrestored();
+    await vi.waitFor(() => expect(stage.busy).toBe(false));
+    expect(stage.stale).toBe(true);
+    stage.dispose();
+  });
   it('takes the podium up where it was after a card that was lost, and does not begin it again', async () => {
     const heard: Record<string, () => void> = {};
     const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');

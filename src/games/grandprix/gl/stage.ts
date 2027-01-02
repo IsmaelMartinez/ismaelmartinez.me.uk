@@ -144,6 +144,8 @@ export interface Stage {
   work: number;
   readonly strain: number;
   resize(w: number, h: number): void;
+  /** True from a change of size, or a circuit laid afresh, until a frame is drawn: whoever holds the picture still draws it again. */
+  readonly stale: boolean;
   frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean; laps?: number; /** Whether engines are running on the spot. */ hot?: boolean }): void;
   /** Where the people sit, for whoever plans the way home. */
   readonly seats: Float32Array;
@@ -437,6 +439,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   const settle = (mine: number, fleet: Fleet | null): void => {
     if (mine !== loads || fleet !== stage.fleet) return;
     busy = false;
+    stale = true;
     if (!renderer.getContext().isContextLost()) lost = false;
   };
   /** Whatever goes wrong while it is made ready, nothing is being made ready any more. */
@@ -546,6 +549,9 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     },
     get busy() {
       return busy;
+    },
+    get stale() {
+      return stale;
     },
     get seats() {
       return stage.world?.surfaces.mood.seats ?? NOBODY;

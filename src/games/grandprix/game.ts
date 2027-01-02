@@ -2168,7 +2168,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (parlour) return parlour.frame(dt, pad?.axes);
     if (held) return;
     if (photo) return photo.frame(dt, pad?.axes ?? []);
-    if (!run || !stage?.world || paused || (run.over && run.shown)) return;
+    if (!run || !stage?.world || paused || (run.over && run.shown)) return still();
     clock += dt;
     if (scene) {
       scene.time += dt;
@@ -2213,16 +2213,13 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (!run) return;
 
     const rig = stage.rig;
-    rig.lift = me.pit?.phase === 'stop' && stage.fleet ? stage.fleet.views[s.player].root.position.y - me.y : 0;
+    rig.lift = liftOf(run);
     let blur = 1;
     if (demoing) {
       if (rig.tv(s.track, me, dt)) stage.cut();
       blur = 0.3;
       if (stage.fleet) stage.fleet.ghost(null);
-    } else if (run.intro > 0) {
-      if (rig.intro(s.track, me, 1 - run.intro / INTRO, { cars: s.cars, luck: run.luck, foe: s.cars.find(c => c.entry.driver.id === run!.rival) ?? null })) stage.cut();
-      blur = 0.3;
-    } else if (s.phase === 'done') {
+    } else if (run.intro <= 0 && s.phase === 'done') {
       if (!count(run)) return overtaken();
       run.after += dt;
       foresee(run);
@@ -2254,15 +2251,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       }
       if (!run.shown && run.after > (home ? home.lasts : 3)) finish();
       if (scene) return;
-    } else if (me.pit?.phase === 'stop' && rig.view !== 'cockpit') {
-      if (rig.box(me, 1 - me.pit.left / me.pit.total, pitSide(s.track), s.track, dt)) stage.cut();
-      blur = 0.3;
-    } else {
-      // So near to everything the blur of speed would leave nothing to steer by.
-      laned += ((me.pit ? 1 : 0) - laned) * Math.min(1, dt * 2.5);
-      blur = 1 - 0.75 * laned;
-      rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)) || glances(pad));
-    }
+    } else blur = aim(run, dt, pad);
     if (!run) return;
     if (run.ghost) stage.fleet?.ghost(me.lap >= 0 ? ghostAt(run.ghost, s.time - me.lapStart) : null, me, rig.camera.position);
 
@@ -2302,6 +2291,45 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       if (felt.force) rumble(felt.force, felt.ms, true);
       buzz(felt.buzz);
     }
+  }
+
+  /** How far the jacks have the player's car off the ground, which the eye goes up with. */
+  const liftOf = (r: Run): number => {
+    const me = r.s.cars[r.s.player];
+    return me.pit?.phase === 'stop' && stage?.fleet ? stage.fleet.views[r.s.player].root.position.y - me.y : 0;
+  };
+  /** Points the camera at a race that is still being driven, and says how much blur of speed goes with it. */
+  function aim(r: Run, dt: number, pad: Pad | null): number {
+    const { s } = r;
+    const me = s.cars[s.player];
+    const { rig } = stage!;
+    if (r.intro > 0) {
+      if (rig.intro(s.track, me, 1 - r.intro / INTRO, { cars: s.cars, luck: r.luck, foe: s.cars.find(c => c.entry.driver.id === r.rival) ?? null })) stage!.cut();
+      return 0.3;
+    }
+    if (me.pit?.phase === 'stop' && rig.view !== 'cockpit') {
+      if (rig.box(me, 1 - me.pit.left / me.pit.total, pitSide(s.track), s.track, dt)) stage!.cut();
+      return 0.3;
+    }
+    // So near to everything the blur of speed would leave nothing to steer by.
+    laned += ((me.pit ? 1 : 0) - laned) * Math.min(1, dt * 2.5);
+    rig.follow(s.track, me, dt, KEYS.behind.some(k => keys.has(k)) || glances(pad));
+    return 1 - 0.75 * laned;
+  }
+  /**
+   * A race that is held has no frames of its own, so after a turn of the screen or a drag of the window the old picture was
+   * stretched into the new shape behind the menu. It is drawn once more as it stands: nothing moves, only the camera is framed anew.
+   */
+  function still(): void {
+    if (!run || !stage?.world || !stage.stale || stage.busy || stage.lost || (site && !site.up)) return;
+    const { s } = run;
+    const me = s.cars[s.player];
+    stage.rig.lift = liftOf(run);
+    // A canvas made afresh behind the menu has a camera that has not been told which one was chosen.
+    stage.rig.view = settings.view;
+    aim(run, 0, null);
+    const rear = settings.rear && run.intro <= 0 && s.phase !== 'done' && !run.over && me.pit?.phase !== 'stop' && !brakeFor(s);
+    stage.frame(s.cars, s.player, 0, { aid: settings.line && s.phase !== 'done' && !opens(run), rush: 0, flash: 0, fade, blur: 0, rear, shine: settings.shine, laps: s.mode === 'race' && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });
   }
 
   /** How the screen is held. */

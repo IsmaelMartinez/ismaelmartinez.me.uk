@@ -43,7 +43,7 @@ describe('the screens of the Grand Prix', () => {
     const set = loadSettings();
     const crew = (): Driver[] => DRIVERS.slice(0, 2);
     const all = [
-      hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back }),
+      hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: go, race: go, options: go, back }),
       options(T, set, go, back), showroom(T, 'verdant', { pick: go, look: go, hear: go, step: go, take: go, back, crew }).el, showroom(T, 'verdant', { pick: go, look: go, hear: go, step: go, take: null, back, crew }).el, howTo(T, 'keys', back), ask('', 'yes', 'no', go, back),
       lost(T, go, back), lost(T, null, back), seasonEnd(T, newCareer(), 'rookie', go, back)
     ];
@@ -90,7 +90,7 @@ describe('the screens of the Grand Prix', () => {
     const shelf = { best: { monza: 90 }, finish: { monza: 2 }, stops: { monza: 6.1 }, won: {}, wet: () => true };
     const el = circuits(T, 'Race', shelf as never, 'monza', go, go, go);
     const [all, least] = ['.gp-facts > div', '.gp-facts > .least'].map(q => [...el.querySelectorAll(`${q} dt`)].map(d => d.textContent));
-    expect(all).toHaveLength(5);
-    expect(all.filter(t => !least.includes(t))).toEqual([T.weather, T.bestFinish, T.yourBest]);
+    expect(all).toHaveLength(4);
+    expect(all.filter(t => !least.includes(t))).toEqual([T.bestFinish, T.yourBest]);
   });
 });

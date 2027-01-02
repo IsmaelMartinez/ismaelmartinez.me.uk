@@ -35,7 +35,7 @@ const round = (c: Career, place: number): void => {
   order.splice(place - 1, 0, 'you');
   recordRound(c, order);
 };
-const hubGo = { named: null, rival: go, change: go, qualify: go, race: go, drill: go, back: go };
+const hubGo = { named: null, rival: go, change: go, qualify: go, race: go, drill: go, options: go, back: go };
 
 describe('the grid of a race nobody qualified for', () => {
   it('has a newcomer in the middle, and then where they finished last, but never in the first five', () => {
@@ -187,9 +187,9 @@ describe('the foot of a screen', () => {
     const set = loadSettings();
     const rows = [{ id: 'you', team: 'faenza' as const, value: '' }];
     return {
-      title: screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, drill: go, options: go, how: go }),
+      title: screens.title(T, null, 'rookie', { won: 0, medals: 0 }, { season: go, fresh: go, single: go, trial: go, options: go, how: go }),
       hub: screens.hub(T, c, undefined, set, () => false, hubGo),
-      circuits: screens.circuits(T, 'x', { ...shelf, race: { set, change: go, drill: go } }, 'monza', go, go, go),
+      circuits: screens.circuits(T, 'x', { ...shelf, race: { set, options: go, drill: go } }, 'monza', go, go, go),
       trial: screens.circuits(T, 'x', shelf, 'monza', go, go, go),
       grid: screens.grid(T, 'monza', rows, null, 0, go, go),
       results: screens.results(T, 'monza', rows, null, null, null, [screens.button('a', go, 'back'), [], screens.button('b', go, 'main')], { level: 'rookie' }),
@@ -223,8 +223,20 @@ describe('the season’s page', () => {
     const lit = el.querySelectorAll<HTMLElement>('.gp-rivals .on');
     expect(lit).toHaveLength(1);
     expect(el.querySelector('.gp-prize')!.textContent).toMatch(/Go two races up on .* is yours/);
-    lit[0].click();
+    // The others wait until they are asked for.
+    const shown = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.gp-rivals .gp-card')].filter(q => !q.hidden);
+    const change = el.querySelector<HTMLElement>('.gp-change')!;
+    expect(shown()).toHaveLength(1);
+    change.click();
+    expect(shown().length).toBeGreaterThan(1);
+    shown()[1].click();
+    expect(named).not.toBe(near);
+    expect(shown().map(q => q.classList.contains('on'))).toEqual([true]);
+    // A press on the one shown brings them up as well, and a second press on the one named lets them go.
+    shown()[0].click();
+    el.querySelector<HTMLElement>('.gp-rivals .on')!.click();
     expect(named).toBeNull();
+    expect(shown()).toHaveLength(0);
     expect(el.querySelector('.gp-prize')!.textContent).toBe(T.noRival);
   });
   it('says what a change of level means once the season is on', () => {
@@ -234,6 +246,16 @@ describe('the season’s page', () => {
     expect(at()).not.toContain(said);
     round(c, 1);
     expect(at()).toContain(said);
+  });
+});
+
+describe('the camera there was', () => {
+  it('is read as the nearest of the two there are', () => {
+    for (const [was, now] of [['low', 'chase'], ['pod', 'cockpit'], ['chase', 'chase'], ['cockpit', 'cockpit'], ['nose', 'chase']]) {
+      localStorage.setItem('arcade-gp-settings', JSON.stringify({ view: was }));
+      expect(loadSettings().view, was).toBe(now);
+    }
+    localStorage.clear();
   });
 });
 

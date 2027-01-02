@@ -83,7 +83,7 @@ const chip = (team: TeamId): HTMLElement => h('span', { class: 'gp-chip', style:
 
 /** Where the sound and full-screen buttons go on a screen that carries them. */
 const corner = (): HTMLElement => h('div', { class: 'gp-corner' });
-/** And where the music's own setting goes (`jukebox.ts`). */
+/** And where what the music is playing goes (`jukebox.ts`). */
 const jukebox = (): HTMLElement => h('div', { class: 'gp-music' });
 /**
  * The foot of every screen, always in sight however long the screen is: the way back at the left, the way on at the right,
@@ -144,7 +144,6 @@ export interface Actions {
   fresh: Go;
   single: Go;
   trial: Go;
-  drill: Go;
   options: Go;
   how: Go;
 }
@@ -169,7 +168,7 @@ export function title(T: Strings, career: Career | null, level: Difficulty, tall
   const el = screen('gp-title gp-shade', corner(),
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), record.length ? h('div', { class: 'gp-record' }, facts(record)) : h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' }, button(T.trial, a.trial, '', tally.medals ? fill(T.medalsN, { n: tally.medals, of }) : ''), button(T.single, a.single, '', tally.won ? fill(T.winsN, { n: tally.won, of }) : '')),
-    foot(null, [button(T.how, a.how), button(T.options, a.options), button(T.drillGo, a.drill), career ? button(T.newSeason, a.fresh) : null],
+    foot(null, [button(T.how, a.how), button(T.options, a.options), career ? button(T.newSeason, a.fresh) : null],
       !career ? button(T.newSeason, a.fresh, 'main') : seasonOver(career) ? button(T.seasonEnded, a.season, 'main') : button(T.carryOn, a.season, 'main', `${career.round + 1}/${of} \u00b7 ${T[level]}`)));
   // The logo is two words in two pieces, which would be read as one.
   el.setAttribute('aria-label', 'Super Paddock');
@@ -194,7 +193,7 @@ export const trackLength = (id: CircuitId): number => {
 };
 
 /** A figure and what it is; one with `least` is the first to go where there is no room for them all. */
-type Fact = [string, Child | Child[], ('least' | 'place' | 'sky')?];
+type Fact = [string, Child | Child[], ('least' | 'place')?];
 const facts = (list: Fact[]): HTMLElement => h('dl', { class: 'gp-facts' }, list.map(([k, v, least]) => h('div', least ? { class: least } : {}, h('dt', {}, k), h('dd', {}, v))));
 
 /** Whether there is news of stops to give: there are some, and nobody has gone out to a race that has them yet. */
@@ -270,8 +269,8 @@ export interface HubActions {
   drill?: Go;
   /** A look at the cars. */
   cars?: Go;
-  /** Who is driving. */
-  who?: Go;
+  /** The settings of a race, which are all in the options. */
+  options: Go;
   back: Go;
 }
 export function hub(T: Strings, c: Career, best: number | undefined, set: Settings, wet: () => boolean, a: HubActions): HTMLElement {
@@ -280,23 +279,36 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   // The duel comes first: it is what the round is about. The nearest rival is named already, so that whoever just presses on has somebody to beat.
   const choices = rivalChoices(c);
   const prize = h('p', { class: 'gp-prize', 'aria-live': 'polite' });
+  // Only the one named is shown, until another is wanted.
+  let open = false;
+  const change = button(T.rivalChange, () => turn(!open), 'gp-change');
+  const turn = (to: boolean): void => {
+    open = to;
+    change.setAttribute('aria-expanded', String(open));
+    cards.forEach(o => (o.hidden = !open && !o.classList.contains('on')));
+  };
   const cards = choices.map(rival => {
     const team = c.seats[rival];
     const lit = rival === a.named;
     const card = h('button', { type: 'button', class: `gp-card ${lit ? 'on' : ''}`, 'aria-pressed': String(lit) }, h('strong', {}, chip(team), driverById(rival).name), h('span', {}, `${TEAMS[team].name}${c.round && !canClimb(c) ? ` \u00b7 ${fill(T.ptsN, { n: c.points[rival] ?? 0 })}` : ''}`));
     card.addEventListener('click', () => {
+      if (!open) return turn(true);
       const on = !card.classList.contains('on');
       cards.forEach(o => (o.classList.toggle('on', on && o === card), o.setAttribute('aria-pressed', String(on && o === card))));
       a.rival(on ? rival : null);
       prize.textContent = on ? promise(T, c, rival) : T.noRival;
+      turn(false);
+      // With nobody named the card has gone from under the keyboard.
+      if (!on) change.focus({ preventScroll: true });
     });
     return card;
   });
+  turn(false);
   prize.textContent = a.named ? promise(T, c, a.named) : T.noRival;
   const table_ = c.round ? championship(T, c) : c.last ? h('p', { class: 'gp-fight' }, fill(T.lastYear, { n: c.last[0], points: c.last[1] })) : null;
   const duel = c.rival
     ? h('div', { class: 'gp-col' }, h('div', { class: 'gp-duel' }, h('strong', {}, chip(c.seats[c.rival]), fill(T.rivalNow, { name: driverById(c.rival).name })), pips(c.duel, RIVAL_TARGET), h('p', {}, c.duel || decides(c) ? stake(T, c, c.rival, c.duel) : `${T.duelLevel}. ${promise(T, c, c.rival)}`)), table_)
-    : h('div', { class: 'gp-col gp-pick' }, h('h3', {}, T.rivalPick), prize, h('div', { class: 'gp-rivals' }, cards));
+    : h('div', { class: 'gp-col gp-pick' }, h('h3', {}, a.named ? T.yourRival : T.rivalPick), prize, h('div', { class: 'gp-rivals' }, cards, change), table_);
   const news = h('div', {});
   const said = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   // Nobody can say they were not told once they have gone out to race.
@@ -307,7 +319,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
     }
     go();
   };
-  const drill = a.drill && button(T.drillFirst, a.drill);
+  const drill = a.drill && button(T.drill, a.drill);
   const tell = (): void => {
     const list = stopNews(T, set, planOf(T, set.toll, set.laps));
     news.replaceChildren(...list);
@@ -321,12 +333,9 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const record = lifetime(c);
   const past = ([[T.titles, c.titles], [T.wins, record.wins], [T.podiums, record.podiums], [T.poles, record.poles], [T.defended, c.defended ?? 0]] as [string, number][]).filter(([, v]) => v).map(([k, v]): Fact => [k, k === T.defended && (c.run ?? 0) > 1 ? fill(T.inRow, { n: c.run! }) : String(v)]);
   return screen('gp-solid', h('div', { class: 'gp-panel gp-hub' },
-    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${num(T, trackLength(id) / 1000, 2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, circuitMap(id, 'gp-map'), myCar(T, mine, T.theCars, a.cars!))),
+    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${num(T, trackLength(id) / 1000, 2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, myCar(T, mine, T.theCars, a.cars!))),
     h('div', { class: 'gp-cols' }, duel,
-      h('div', { class: 'gp-col' }, c.rival ? null : table_, raceOptions(T, set, () => {
-        a.change();
-        tell();
-      }, wet, a.who), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
+      h('div', { class: 'gp-col' }, circuitMap(id, 'gp-map'), raceLine(T, set, wet(), a.options), said, news, past.length ? h('div', { class: 'gp-record' }, h('h3', {}, T.careerRecord), facts(past)) : null)),
     foot(button(T.back, a.back, 'back'), [drill, button(T.qualify, out(a.qualify))], button(fill(T.raceFrom, { n: a.from ?? startOf(c) }), out(a.race), 'main'))));
 }
 /** The table round the player, with where that leaves them over it. A press opens the whole of it. */
@@ -386,9 +395,11 @@ export interface After {
 export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | null, round: RoundResult | null, c: Career | null, buttons: [back: Child, others: Child[], main: Child], after: After): HTMLElement {
   const n = rows.findIndex(r => r.id === PLAYER.id) + 1;
   const { stops = [], notes = [], offer, was, rain, short, better } = after;
+  // Offered in one quiet line under the table: the duel and who came where are read first, and there is one way on.
+  const offered = (q: string, label: string, go: Go): HTMLElement => h('p', { class: 'gp-offer' }, `${q} `, h('button', { type: 'button', class: 'gp-link', onclick: go }, label));
+  const offers = [rain ? offered(`${T.rainHard} ${T.rainNote}`, T.rainHelp, rain) : null,
+    offer ? offered(fill(T[offer.to === 'rookie' || (offer.to === 'pro' && after.level === 'ace') ? 'tooHard' : 'tooEasy'], { level: T[offer.to] }), fill(T.raceOn, { level: T[offer.to] }), offer.go) : null];
   const news: HTMLElement[] = [];
-  if (rain) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, T.rainHard), h('p', {}, T.rainNote)), button(T.rainHelp, rain)));
-  if (offer) news.push(h('div', { class: 'gp-offer' }, h('div', {}, h('strong', {}, fill(offer.to === 'rookie' || (offer.to === 'pro' && after.level === 'ace') ? T.tooHard : T.tooEasy, { level: T[offer.to] })), c && !seasonOver(c) ? h('p', {}, T.staysPut) : null), button(fill(T.raceOn, { level: T[offer.to] }), offer.go)));
   if (round?.duel && rival && c) {
     const name = driverById(rival).name;
     const { score, seat, settled } = round;
@@ -405,7 +416,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
   // What brings somebody back for another go stands right under the place, where it is read: below the table it was under the buttons.
   const told = [`${placeOf(T, id)} \u00b7 ${T.difficulty}: ${T[after.level]}`, ...[short && short.s < NEARLY ? fill(T.shortOf, { s: num(T, short.s, 1), name: short.name }) : '', better ? fill(T.bestRace, { s: num(T, better, 1) }) : ''].filter(Boolean).flatMap(q => ['\u00a0\u00b7 ', h('strong', {}, q)])];
   return screen('gp-side', h('div', { class: 'gp-panel' },
-    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), told), news.length ? h('div', { class: 'gp-newsrow' }, news) : null, line, field(T, rows, rival),
+    head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), told), news.length ? h('div', { class: 'gp-newsrow' }, news) : null, line, field(T, rows, rival), offers,
     h('div', { class: 'gp-tail' }, stops.length ? h('div', { class: 'gp-stops' }, facts(stops), after.visit ? h('p', { class: 'gp-marks' }, markChips(T, after.visit)) : null) : null, notes.map(q => h('p', { class: 'gp-note' }, q))), foot(...buttons)));
 }
 
@@ -681,7 +692,7 @@ export interface Shelf {
   /** The car it will be driven in, and the way to another. */
   car?: { team: TeamId; go: Go };
   /** A race and its settings, and the practice of a stop for somebody who has not heard of them. */
-  race?: { set: Settings; change: Go; drill: Go; who?: Go };
+  race?: { set: Settings; options: Go; drill: Go };
 }
 const METALS = ['gold', 'silver', 'bronze'];
 /** Sixteen circuits, and what there is to know about the one in hand. */
@@ -693,8 +704,9 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
   const map = h('div', { class: 'gp-plan' });
   const name = h('h3');
   const info = h('div');
+  const setup = h('div');
   const prizes = h('div', { class: 'gp-prizes' });
-  const drill = race && button(T.drillFirst, race.drill);
+  const drill = race && button(T.drill, race.drill);
   const start = button(times ? T.drive : T.race, () => go(now), 'main');
   let news: HTMLElement[] = [];
   const open = (id: CircuitId): void => {
@@ -705,11 +717,11 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     const at = finish[id];
     info.replaceChildren(facts([
       [T.length, `${num(T, trackLength(id) / 1000, 2)} km`, 'least'],
-      ...(shelf.wet ? [[T.weather, shelf.wet(id) ? T.wet : T.dry, 'sky']] as Fact[] : []),
       ...(!times && at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] as Fact[] : []),
       // A record there is none of yet is only worth a line where it is what one has come for.
       ...(best[id] || times ? [[T.yourBest, best[id] ? put_(best[id]) : '\u2013']] as Fact[] : []),
       ...(shelf.stops?.[id] ? [[T.bestStop, `${num(T, shelf.stops[id], 2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));
+    if (race) setup.replaceChildren(raceLine(T, race.set, Boolean(shelf.wet?.(id)), race.options));
     if (drill) drill.hidden = !news.length;
     if (!times) return;
     const put = (list: Record<Medal, number> | null): void => prizes.replaceChildren(...MEDALS.map(([m]) => h('p', { class: `gp-medal ${m} ${won[id] === m ? 'won' : ''}` }, names[m], h('b', {}, list ? put_(list[m]) : '\u2026'))));
@@ -726,7 +738,7 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
       circuitMap(id, ''), h('strong', {}, placeOf(T, id)),
       won[id] && times ? h('span', { class: `gp-medal ${won[id]}` }, names[won[id]])
         // The best place there so far, so that sixteen of them are something to fill.
-        : finish[id] ? h('span', { class: finish[id] <= 3 ? `gp-medal ${METALS[finish[id] - 1]}` : '' }, fill(T.finished, { n: finish[id] })) : h('span', {}, CIRCUITS[id].country));
+        : finish[id] ? h('span', { class: finish[id] <= 3 ? `gp-medal ${METALS[finish[id] - 1]}` : '' }, fill(T.finished, { n: finish[id] })) : null);
     b.addEventListener('click', () => {
       cards.forEach(o => (o.classList.toggle('on', o === b), o.setAttribute('aria-pressed', String(o === b))));
       open(id);
@@ -738,44 +750,18 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
   return screen('gp-solid', h('div', { class: 'gp-panel' },
     head(title_, T.pickCircuit, car && myCar(T, car.team, T.pickCar, car.go)),
     h('div', { class: 'gp-shelf' }, h('div', { class: 'gp-circuits' }, cards),
-      h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, shelf.drill ? h('p', { class: 'gp-note' }, shelf.drill) : null, race ? raceOptions(T, race.set, () => {
-        race.change();
-        open(now);
-      }, undefined, race.who) : null)), foot(button(T.back, back, 'back'), [drill], start)));
+      h('div', { class: 'gp-brief' }, map, name, info, times ? prizes : null, shelf.drill ? h('p', { class: 'gp-note' }, shelf.drill) : null, race ? setup : null)), foot(button(T.back, back, 'back'), [drill], start)));
 }
 
-type Of<V> = [V, string | (() => string)][];
-const laps = (T: Strings): Of<number> => [3, 5, 10].map(n => [n, fill(T.lapsN, { n })]);
+type Of<V> = [V, string][];
 const levels = (T: Strings): Of<Difficulty> => LEVELS.map(d => [d, T[d]]);
 const tolls = (T: Strings): Of<Settings['toll']> => [['none', T.off], ['tyres', T.on], ['damage', T.wearDamage]];
+const WEARS: Record<Settings['toll'], keyof Strings> = { none: 'wearNone', tyres: 'wearTyres', damage: 'wearBoth' };
 
-/**
- * The choices that change a race the most, offered where the race is chosen: buttons that step through their values, and are at once
- * what there is to know of them. What is chosen counts for a season and a single race alike. A season knows its weather: `wet`.
- */
-export function raceOptions(T: Strings, s: Settings, change: () => void, wet?: () => boolean, who?: Go): HTMLElement {
-  const all: (() => void)[] = [];
-  const row = <K extends keyof Settings>(label: string, key: K, of: Of<Settings[K]>, said: (now: string) => [string, string] = now => [label, now]): HTMLElement => {
-    const [name, value] = [h('span'), h('small')];
-    all.push(() => {
-      const now = of.find(o => o[0] === s[key])?.[1] ?? '';
-      [name.textContent, value.textContent] = said(typeof now === 'string' ? now : now());
-    });
-    return h('button', { type: 'button', class: 'gp-btn', onclick: () => {
-      s[key] = of[(of.findIndex(o => o[0] === s[key]) + 1) % of.length][0];
-      change();
-      all.forEach(f => f());
-    } }, name, value);
-  };
-  const el = h('div', { class: 'gp-extras' }, row(T.difficulty, 'difficulty', levels(T)), row(T.raceLaps, 'laps', laps(T)),
-    row(T.weather, 'weather', [['auto', () => (wet ? `${T.weatherAuto}: ${(wet() ? T.wet : T.dry).toLowerCase()}` : T.weatherAuto)], ['dry', T.weatherDry], ['wet', T.weatherWet]]),
-    row(T.tyreWear, 'toll', tolls(T), now => {
-      const plan = planOf(T, s.toll, s.laps).toLowerCase();
-      return plan ? [`${T.tyreWear}: ${now.toLowerCase()}`, `${T.pitPlan}: ${plan}`] : [T.tyreWear, now];
-    }));
-  all.forEach(f => f());
-  if (who) el.append(whoButton(T, s, who));
-  return el;
+/** The choices that change a race the most, said in one line where the race is chosen, and a press of it goes to where they are made. */
+export function raceLine(T: Strings, s: Settings, wet: boolean, go: Go): HTMLElement {
+  const line = [T[s.difficulty], fill(T.lapsN, { n: s.laps }), (wet ? T.wet : T.dry).toLowerCase(), T[WEARS[s.toll]]].join(' \u00b7 ');
+  return h('button', { type: 'button', class: 'gp-btn gp-setup', 'aria-label': `${T.options}: ${line}`, onclick: go }, h('span', {}, line), sign(SIGNS.on));
 }
 
 /** Every setting there is, each with all it can be in view. From a race that is on hold what counts at once comes first, and `resume` is the way back to it. */
@@ -801,18 +787,19 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
     show();
     return h('div', { class: 'gp-set', role: 'group', 'aria-label': label }, h('span', {}, label), h('div', { class: 'gp-segs' }, all));
   };
-  const group = (name: string, note: string, ...kids: HTMLElement[]): HTMLElement => h('section', { class: 'gp-group' }, h('h3', {}, name, note ? h('small', {}, note) : null), kids);
+  const group = (name: string, note: string, ...kids: Child[]): HTMLElement => h('section', { class: 'gp-group' }, h('h3', {}, name, note ? h('small', {}, note) : null), kids);
   const aid = (label: string, key: 'autoBrake' | 'steady'): HTMLElement => pick(label, key, [['off', T.off], ['wet', T.inRain], ['on', T.on]]);
-  const now = resume ? T.atOnce : '';
   const race = group(T.race, resume ? T.fromNext : '', pick(T.difficulty, 'difficulty', levels(T) as [Difficulty, string][]), pick(T.laps, 'laps', [[3, '3'], [5, '5'], [10, '10']]),
     pick(T.weather, 'weather', [['auto', T.weatherAuto], ['dry', T.weatherDry], ['wet', T.weatherWet]]), pick(T.tyreWear, 'toll', tolls(T) as [Settings['toll'], string][]));
-  const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
-  const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
-    flag(T.rear, 'rear'), flag(T.shine, 'shine'));
+  const help = group(T.groupHelp, '', flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'),
+    // The throttle that looks after itself is a thumb's alone.
+    handheld() || s.autoGas ? flag(T.autoGas, 'autoGas') : null, flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
+  const look = group(T.groupLook, '', pick(T.view, 'view', [['chase', T.chase], ['cockpit', T.cockpit]]),
+    h('details', { class: 'gp-more' }, h('summary', {}, T.quality), h('div', { class: 'gp-group' }, pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]), flag(T.rear, 'rear'), flag(T.shine, 'shine'))));
   // The keyboard begins at the first setting, not at the button for the next song. From a race it begins at the way back to it.
   if (!resume) race.querySelector('[aria-pressed=true]')?.setAttribute('data-first', '');
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(), who ? whoButton(T, s, who) : null,
-    h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]),
+  return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), who ? whoButton(T, s, who) : null,
+    h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]), jukebox(),
     foot(button(T.back, back, 'back'), [], resume && button(T.resume, resume, 'main'))));
 }
 
@@ -875,11 +862,11 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
       h('p', {}, `${T.voiceCredit}: `, h('a', { href: GO_CREDIT.source, target: '_blank', rel: 'noopener' }, `${GO_CREDIT.text} (freesound.org)`), ', ', h('a', { href: GO_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.voiceCut}`),
       h('p', {}, `${T.motionCredit}: ${MOTION_CREDIT}`),
       h('p', {}, h('a', { href: noticesUrl, target: '_blank', rel: 'noopener' }, T.allCredits))),
-    foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
+    foot(button(T.back, back, 'back'), [on && button(T.drill, on.drill)], on && button(on.label, on.go, 'main'))));
 }
 
 export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go, leave = T.quit): HTMLElement {
-  return dialog('dialog', screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
+  return dialog('dialog', screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null,
     foot(button(leave, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main')))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */

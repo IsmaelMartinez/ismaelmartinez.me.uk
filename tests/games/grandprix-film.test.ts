@@ -118,14 +118,17 @@ describe('what is built while the menu is up', () => {
     vi.restoreAllMocks();
   });
 
-  /** Says who one is, on whichever screen has the way to it. */
+  /** Says who one is, by way of the options where that is not where one is, and comes back. */
   const call = (name: string, nation: string): void => {
+    const line = root().querySelector<HTMLElement>('.gp-setup');
+    line?.click();
     root().querySelector<HTMLElement>('.gp-who')!.click();
     const field = root().querySelector('input')!;
     field.value = name;
     field.dispatchEvent(new Event('input'));
     [...root().querySelectorAll<HTMLElement>('.gp-nation')].find(b => b.textContent === nation)!.click();
     root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+    if (line) root().querySelector<HTMLElement>('.gp-btn.back')!.click();
   };
 
   it('is repainted with the name and the flag the player gives on the way to it, which go out with them', async () => {
@@ -133,7 +136,6 @@ describe('what is built while the menu is up', () => {
     press(T.newSeason);
     call('Marta Puig', 'Scotland');
     await vi.advanceTimersByTimeAsync(500);
-    expect(root().querySelector('.gp-who')!.textContent).toContain('Marta Puig');
     expect([out!.name, out!.short, out!.nation]).toEqual(['Marta Puig', 'PUI', 'SCO']);
     press(T.qualify);
     await vi.advanceTimersByTimeAsync(6000);

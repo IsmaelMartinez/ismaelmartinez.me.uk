@@ -268,29 +268,32 @@ describe('the setting for the music', () => {
 
   it('has its place in the options and on the pause menu', () => {
     const [T, go] = [STRINGS.en, () => {}];
-    for (const el of [options(T, { ...DEFAULTS }, go, go), options(T, { ...DEFAULTS }, go, go, go), pause(T, '', true, go, go, go, go)]) expect(el.querySelectorAll('.gp-music')).toHaveLength(1);
+    for (const el of [options(T, { ...DEFAULTS }, go, go), options(T, { ...DEFAULTS }, go, go, go)]) expect(el.querySelectorAll('.gp-music')).toHaveLength(1);
+    // Nothing of it over a race that is held.
+    expect(pause(T, '', true, go, go, go, go).querySelector('.gp-music')).toBeNull();
   });
 
   it.each(Object.entries(STRINGS))('%s: says whether it is on and what is playing, and keeps up with the button in the corner', (_, T) => {
     let on = true;
     let tune = TUNES.race[0];
-    const box = createJukebox(T, { music: { now: () => tune, skip: () => void (tune = TUNES.race[5]) }, on: () => on, flip: () => void (on = !on) });
-    const [flag, next] = box.el.querySelectorAll('button');
+    const box = createJukebox(T, { music: { now: () => tune, skip: () => void (tune = TUNES.race[5]) }, on: () => on });
+    const [next, more] = box.el.querySelectorAll('button');
     const deck = box.el.querySelector<HTMLElement>('.gp-tune')!;
-    expect(flag.textContent).toBe(T.musicCredit);
-    expect(flag.getAttribute('aria-checked')).toBe('true');
+    // The corner's button is the one switch there is.
+    expect(more).toBeUndefined();
     expect(deck.textContent).toContain(TUNES.race[0].title);
     expect(next.textContent).toBe(T.nextTrack);
     next.click();
     expect(deck.textContent).toContain(TUNES.race[5].title);
     expect(deck.textContent).toContain(artistOf(TUNES.race[5]));
-    flag.click();
-    expect([on, flag.getAttribute('aria-checked'), deck.hidden]).toEqual([false, 'false', true]);
-    // Switched by the other button, and a track that has ended by itself.
+    on = false;
+    box.update();
+    expect(deck.hidden).toBe(true);
+    // Back on, with a track that has ended by itself.
     on = true;
     tune = TUNES.race[2];
     box.update();
-    expect([flag.getAttribute('aria-checked'), deck.hidden]).toEqual(['true', false]);
+    expect(deck.hidden).toBe(false);
     expect(deck.textContent).toContain(TUNES.race[2].title);
   });
 });

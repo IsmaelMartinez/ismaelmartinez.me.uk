@@ -8,6 +8,7 @@ let frames: number[] = [];
 let aimed: number[] = [];
 let stale = false;
 let rigs: { view: string }[] = [];
+let mirrors: boolean[] = [];
 vi.mock('../../src/games/grandprix/gl/land', () => ({ loadLand: async () => {} }));
 vi.mock('../../src/games/grandprix/gl/assets', () => ({ loadAssets: async () => ({}) }));
 vi.mock('../../src/games/grandprix/gl/stage', () => ({
@@ -17,7 +18,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       get stale() { return stale; },
       busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: { position: { y: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: (_t: unknown, _c: unknown, dt: number) => void aimed.push(dt), camera: { position: { x: 0, z: 0 } } },
-      load: async () => {}, recast: async () => {}, resize: () => void (stale = true), frame: (_c: unknown, _p: number, dt: number) => void (stale = false, frames.push(dt)),
+      load: async () => {}, recast: async () => {}, resize: () => void (stale = true), frame: (_c: unknown, _p: number, dt: number, o: { rear?: boolean }) => void (stale = false, frames.push(dt), mirrors.push(Boolean(o?.rear))),
       strike: nothing, cut: nothing, film: nothing, dispose: nothing
     };
     rigs.push(made.rig);
@@ -41,6 +42,7 @@ describe('a still picture on a screen that changes shape', () => {
     frames = [];
     aimed = [];
     rigs = [];
+    mirrors = [];
     localStorage.setItem('arcade-gp-settings', JSON.stringify({ weather: 'dry', starts: 9, view: 'cockpit' }));
   });
   afterEach(() => {
@@ -64,6 +66,8 @@ describe('a still picture on a screen that changes shape', () => {
     await wait(15_000);
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', bubbles: true, cancelable: true }));
     expect(root().textContent).toContain(T.resume);
+    // Nothing is left over the picture behind the menu: no instruments, and the last one drawn has no mirror.
+    expect([root().querySelector<HTMLElement>('.gp-hud')!.hidden, root().classList.contains('gp-rear'), mirrors.at(-1)]).toEqual([true, false, false]);
     // Held: nothing is drawn while nothing changes.
     frames = [];
     aimed = [];

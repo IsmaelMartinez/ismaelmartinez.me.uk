@@ -1189,8 +1189,24 @@ describe('the pictures of a stop', () => {
     expect(Math.min(...jolts) - tail).toBeLessThan(0.05);
   });
 
+  it('show the tyres of whoever is six metres ahead over the car they are chased from', () => {
+    const s = field('monza', true, true);
+    const me = s.cars[s.player];
+    const rig = createRig();
+    rig.view = 'chase';
+    rig.camera.aspect = 1.78;
+    for (const speed of [20, 80]) {
+      me.vx = speed;
+      for (let f = 0; f < 120; f++) rig.follow(s.track, me, DT, false);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const seen = (ahead: number, up: number): number => new THREE.Vector3(me.x + Math.cos(me.a) * ahead, me.y + up, me.z + Math.sin(me.a) * ahead).project(rig.camera).y;
+      expect(seen(4, 0), `${speed}`).toBeGreaterThan(seen(-0.4, 0.95));
+    }
+  });
+
   it('give the road more of an upright phone than the sky, on the level and on a hill, and leave a wide screen as it was', () => {
-    for (const [aspect, from, until] of [[0.46, 0.2, 0.36], [1.78, 0, 0.2]]) for (const id of ['monza', 'spa'] as const) {
+    for (const [aspect, from, until] of [[0.46, 0.2, 0.36], [1.78, 0, 0.24]]) for (const id of ['monza', 'spa'] as const) {
       const s = field(id, true, true);
       const me = s.cars[s.player];
       const rig = createRig();

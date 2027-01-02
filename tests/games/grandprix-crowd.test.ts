@@ -530,7 +530,9 @@ describe('how loud they are', () => {
         uproarOf(m, k % 90, 0, right, out);
       }
     };
-    spend(6000);
+    // Long enough for the compiler to have had its last word. Half warmed, what is measured is the compiler's: Node 26 leaves some 3.7 kB a
+    // frame in its middle tier and 0.6 in its top one, which it reaches after 15 000 (Node 24: 4.4 and 1.1, after 11 500).
+    spend(40000);
     const each: number[] = [];
     for (let k = 0; k < 9; k++) {
       const before = process.memoryUsage().heapUsed;

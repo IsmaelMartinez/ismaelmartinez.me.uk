@@ -495,19 +495,21 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk, take: n
   shout: { last: 0.95, level: 1.5, make: d => {
     for (const [hz, from] of [[200, 0], [170, 0.018], [225, 0.031]]) [0, 0.31, 0.62].forEach((at, k) => go(d, from + at, 0.27, hz * (1 + 0.04 * k)));
   } },
-  // "This way", in as many words.
+  // "This way": two pats of a glove. It was two made notes going up, just before the word, and a made throat says nothing.
   here: { last: 0.36, level: 0.42, make: d => {
-    d.throat(0, 0.1, 205, 0.6);
-    d.throat(0.13, 0.2, 262, 0.7);
+    for (const [t, l] of [[0, 0.7], [0.13, 1]]) {
+      d.puff(t, 850, 0.8, 0.014, 1.2 * l, 0.001);
+      d.puff(t, 2100, 0.7, 0.006, 0.5 * l, 0.0005);
+    }
   } },
   // "Go, go!" from two.
   gogo: { last: 0.66, level: 1.2, make: d => {
     for (const [hz, from] of [[210, 0], [176, 0.026]]) [0, 0.32].forEach((at, k) => go(d, from + at, 0.28, hz * (1 + 0.05 * k)));
   } },
-  // The same men in the driver's ear: narrow, dry, and cut off at both ends by the button.
+  // Their button in the driver's ear: on, air, off. Narrow and dry, and nobody pretends to talk: two made voices holding a note, right after
+  // the real one, were the oddest thing in a stop.
   radio: { last: 0.62, level: 0.8, make: d => {
     d.puff(0, 2600, 0.9, 0.012, 1.2, 0.001);
-    for (const [hz, from, last] of [[185, 0.05, 0.42], [226, 0.09, 0.4]]) d.throat(from, last, hz, 1.6);
     d.rush(0.03, 0.5, 2100, 1.2, 0.22);
     d.puff(0.53, 2300, 0.9, 0.012, 1, 0.001);
   } },

@@ -99,6 +99,8 @@ export const SHEEN = 0.5;
 /** How much of what comes off still water is lost in it, and how much of the horizon's colour its edge and its rings give back. */
 /** A phone has no reflections, and its puddle is mostly this dark, which any deeper reads as paint. */
 export const DEEP = { full: 0.42, lite: 0.38 };
+/** How much of the sky's colour a car's own light gives: to what is painted, by its colour, and to anything however black. */
+export const SIDE = { paint: 1, black: 0.028 };
 export const GLEAM = 0.3;
 /** What the dried line is painted, near and far off: far off it loses the sky's glare as it pales and must be paler to show at all, and near to that would be whiter than any dry road. */
 export const DRIED = { near: 0.27, far: 0.46 };
@@ -1408,6 +1410,8 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
   });
 
   const tube = noTube();
+  /** The cars alone have a soft light from the left of the picture and above: without it they are a black shape on black tarmac. It is the sky's, so there is none in the studio, which has lamps. */
+  const side = { value: sky.horizon };
   const car: Surfaces['car'] = (m, fin, still) => {
     m.name += `${fin ? '-fin' : ''}${still ? '-still' : ''}`;
     return dress(m, s => {
@@ -1424,10 +1428,18 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
           // Some of them are turned inside out, as the whole of a crew is that stands on the left.
           .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing', '(gl_FrontFacing == (vOwn.y < 1.5))'));
       }
+      s.uniforms.side = side;
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 side;');
       worldPos(s, `${declare}${fin ? 'attribute vec2 aFin; varying vec2 vFin;' : ''}`, `${set}${fin ? 'vFin = aFin;' : ''}`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <map_fragment>', '#include <map_fragment>\nvec3 sh = texture2D(gmap, (vW.xz - gbox.xy) * gbox.zw, 2.5).rgb; float indoors = smoothstep(0.5, 0.9, sh.r * sh.g); float gDark = 1.0 - 0.72 * indoors; float gShade = sh.b;')
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vec3(0.20, 0.16, 0.10) * indoors;')
+        // By the shape and not by what is printed or moulded on it, or it would crawl. Black rubber and carbon get a little of their own.
+        .replace('#include <opaque_fragment>', /* glsl */ `{
+          float lit = clamp(dot(nonPerturbedNormal, vec3(-0.52, 0.62, 0.59)) * 0.8 + 0.2, 0.0, 1.0);
+          outgoingLight += (diffuseColor.rgb * ${SIDE.paint.toFixed(3)} + ${SIDE.black.toFixed(3)}) * side * (lit * lit * (1.0 - indoors));
+        }
+        #include <opaque_fragment>`)
         .replace('#include <opaque_fragment>', `#include <opaque_fragment>\ngl_FragColor.a = ${many ? 'mod(vOwn.y, 2.0) > 0.5 ? 0.0 : 0.05' : still ? '0.0' : '0.05'};`);
       if (round) {
         // Rubber swallows a low sun: lit square on by a golden one it is a warm black, never brown. The rims are metal and keep theirs.

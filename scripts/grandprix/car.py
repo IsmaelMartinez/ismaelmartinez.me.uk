@@ -316,6 +316,9 @@ tunnel('diff_out', 0.158, 0.480, -1.50, -2.02, 0.80, bulge=0.010)
 def fence(name, y, x0, x1, high, low=0.040):
     top = [(x0 + (x1 - x0) * t, 0.058 + (sweep(t) - 0.052) * high) for t in np.linspace(0, 1, 9)]
     plate(name, top + [(x1 + 0.012, low + 0.022), (x1 + 0.05, low), (x0, low)], y, 0.006, 'carbon', bevel=0)
+# The mouth is closed by a dark face, or from behind the fences and what can be seen between them read as a comb.
+for x, y0, y1, top in ((-2.056, -0.154, 0.154, 0.262), (-2.016, -0.480, -0.154, 0.214), (-2.016, 0.154, 0.480, 0.214)):
+    add('diff_back', [(x, y0, 0.048), (x, y0, top), (x, y1, top), (x, y1, 0.048)], [(0, 1, 2, 3)], 'carbon', smooth=False)
 slab('diff_lip', [(-2.018, 0.480), (-2.024, 0.480), (-2.024, 0.158), (-2.018, 0.158)], 0.212, 0.240, 'carbon', 0); slab('diff_lip2', [(-2.018, -0.158), (-2.024, -0.158), (-2.024, -0.480), (-2.018, -0.480)], 0.212, 0.240, 'carbon', 0)
 for y in (0.30, 0.44): strut(f'diff_stay{y}', (-1.98, y, 0.222), (-1.80, y * 0.55, 0.325), 0.006, 0.004, 'arm')
 
@@ -724,9 +727,8 @@ def rear_wing(S):
     else:
         bow = (lambda u: (1.0, 0.085 * (1 - smooth(0.1, 0.8, u)), 0)) if r['beam'] == 'gull' else None
         wing('rw_beam', -1.97, 0.400, 0.25, 0.492, 12, 'paint', 0.10, 0.08, 7 if not bow else 13, bow); wing('rw_beam2', -2.185, 0.462, 0.10, 0.492, 34, 'carbon', 0.09, 0.08, 7 if not bow else 13, bow)
-    for y in S['fences']:
-        edge = y in (S['fences'][0], S['fences'][-1])
-        fence('strake', y, -1.46 if edge else -1.60, -2.07 if y < 0.2 else -2.03, 1.03 if y < 0.2 else 0.86 if edge else 0.80)
+    fence('strake', 0.154, -1.46, -2.07, 1.03)
+    fence('strake', 0.480, -1.46, -2.03, 0.86)
 
 def top_side(S):
     """The engine's cover and the way the air goes in. Between x -1.45 and -0.85 it comes off in the hands of two of the crew, and a lid is opened in its flank."""

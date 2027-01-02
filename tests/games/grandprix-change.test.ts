@@ -5,7 +5,7 @@ import { createSession, lateFor, tickSession } from '../../src/games/grandprix/r
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lineDriver } from './grandprix-policies';
 import { buildTrack } from '../../src/games/grandprix/track';
-import { runOf, NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, comes, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
+import { isOut, runOf, NOTHING, VISOR, VISOR_AT, WIPES, LID, BEAT, BOX, along, AWAY, braces, CLEAR, countOf, comes, CREW, crumpled, glanceOf, GUN, heldAt, HUBS, hung, JACK, lets, lever, luckOf, MANNERS, moodOf, moved, NOSE, OFF, ON, on, RATCHET, REACH, resting, RUN, scene, seconds, shoulder, shoved, stand, TAIL, THERE, tilt, walk, WATCH, wheelwork, wingTimes, type Man, type Mood, type P3, type Piece, type Prop, type Scene, type State, type Stop } from '../../src/games/grandprix/change';
 import { jobs, newCondition, planOf, stopTime, WHEELS, type Part } from '../../src/games/grandprix/damage';
 
 const CORNERS = [{ rear: false, y: 0.325, r: 0.325, half: 0.16 }, { rear: true, y: 0.335, r: 0.335, half: 0.225 }];
@@ -1192,6 +1192,20 @@ describe('the visor', () => {
     expect(most).toBeGreaterThan(0.14);
     // Over and back, and no scrubbing.
     expect(turns).toBe(1);
+  });
+});
+
+describe('who is to be seen', () => {
+  const o = (push: number): Stop => ({ e: -1, T: 5, plan: NOTHING, dx: push, dz: 0, togo: 0, go: 0, held: false, now: 0, late: 1.5, push });
+  const seen = (at: Stop | null, was = false, back = false): number[] => Array.from({ length: CREW }, (_, i) => i).filter(i => i > VISOR && isOut(i, NOTHING, at, was, back));
+  it('is whoever helps to push, two at the end it is pushed from, and nobody else for tyres alone', () => {
+    expect(seen(o(0))).toEqual([]);
+    expect(seen(o(1.5))).toEqual([19, 21]);
+    expect(seen(o(-1.5))).toEqual([18, 20]);
+  });
+  it('is whoever has been out, until he is back', () => {
+    expect(seen(null, true)).toHaveLength(CREW - VISOR - 1);
+    expect(seen(null, true, true)).toEqual([]);
   });
 });
 

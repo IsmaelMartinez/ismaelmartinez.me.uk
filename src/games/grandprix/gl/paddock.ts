@@ -180,8 +180,10 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
         ours = far < OURS;
         stood = cares && ours && car.distanceTo(at) < 0.4 * dt ? stood + dt : Math.max(0, stood - 2 * dt);
-        const off = Math.hypot(car.x - box[0], car.z - box[2]);
-        served = off < 2.5 && car.distanceTo(at) < 0.4 * dt ? served + dt : 0;
+        const [bx, bz] = [car.x - box[0], car.z - box[2]];
+        const off = Math.hypot(bx, bz);
+        // It may have stopped well short of its marks, but hardly beside them.
+        served = off < 3.8 && Math.abs(bz * Math.cos(kit.h) - bx * Math.sin(kit.h)) < 2 && car.distanceTo(at) < 0.4 * dt ? served + dt : 0;
         at.copy(car);
         if (left <= 0) next(far);
         Object.assign(pose, plain);

@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, isPushing, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, COVER, createRoom, CREW, gunOf, HUBS, isOut, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -334,6 +334,7 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
         there = true;
         owed = 1 / 15;
         kept.fill(false);
+        out.fill(false);
         for (const w of old) w.visible = false;
         for (const id in pieces) pieces[id].visible = false;
       },
@@ -518,9 +519,9 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.08];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
-          // Whoever has been out is seen until he is home again and the car is far off: the car is whole by then, and would want nobody.
-          if (comes(i, plan) || (!home && isPushing(o, i))) out[i] = true;
-          else if (doing === 'called' || (home && near > 80 && Math.hypot(m.x - s.asks[i].x, m.z - s.asks[i].z) < 0.1)) out[i] = false;
+          // Nobody goes out like a lamp beside a car either: between stops not before it is far off.
+          const back = (doing === 'called' || (home && near > 80)) && Math.hypot(m.x - s.asks[i].x, m.z - s.asks[i].z) < 0.1;
+          out[i] = isOut(i, plan, home ? null : o, out[i], back);
           pose.absent = !out[i];
           people.pose(i, pose);
         });

@@ -10,6 +10,7 @@ import { createSession, putOnTrack, tickSession, type Racer, type Session } from
 import { entriesOf, newCareer } from '../../../src/games/grandprix/season';
 import { TEAMS } from '../../../src/games/grandprix/teams';
 import { buildTrack, DS, type Track } from '../../../src/games/grandprix/track';
+import { jacked } from '../../../src/games/grandprix/underfoot';
 import { lineDriver } from '../../../tests/games/grandprix-policies';
 
 type Three = [number, number, number];
@@ -113,7 +114,7 @@ function tick(): void {
   if (me.pit?.phase !== 'stop' && was === 'stop') left = clock;
   // As game.ts has it.
   const { rig } = stage;
-  rig.lift = me.pit?.phase === 'stop' ? stage.fleet!.views[s.player].root.position.y - me.y : 0;
+  rig.lift = me.pit?.phase === 'stop' ? jacked(stage.fleet!.views[s.player], me.y) : 0;
   const box = me.pit?.phase === 'stop' && rig.view !== 'cockpit';
   if (box ? rig.box(me, 1 - me.pit!.left / me.pit!.total, pitSide(t), t, DT) : filming) stage.cut();
   if (!box) rig.follow(t, me, DT, false);

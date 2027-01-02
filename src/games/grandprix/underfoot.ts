@@ -118,6 +118,7 @@ function section(t: Track, j: number, d: number): number {
   const high = (c: number): number => {
     const x = from + wide * VERGE[c];
     if (!c) return t.y[j] - side * x * t.bank[j] - 0.02;
+    if (c === VERGE.length - 1) return foot;
     return edge + (foot - edge) * clamp((x - t.half) / Math.max(0.5, wall - t.half), 0, 1) - 0.015;
   };
   const low = high(c - 1);
@@ -168,6 +169,9 @@ export function drawnY(t: Track, s: number, d: number): number {
   }
   return y;
 }
+
+/** How far the jacks have a car that stands at `y` off the ground: what the drawn ground adds is not theirs, and an eye in the car gets that by itself. */
+export const jacked = (v: { root: { position: { y: number } }; ride: Float32Array }, y: number): number => v.root.position.y - v.ride[0] - y;
 
 /** Where along a tyre's width it is felt for, as shares of half of it, and how much short of the full radius the rounded shoulder is there, m. */
 const TREAD = [[0, 0], [-0.8, 0.003], [0.8, 0.003], [-0.96, 0.016], [0.96, 0.016]] as const;

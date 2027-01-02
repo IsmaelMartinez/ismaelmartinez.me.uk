@@ -164,13 +164,15 @@ export function aboard(root: THREE.Object3D, ride: Float32Array, camera: THREE.O
 /**
  * Where wheel `hub` of a car has to sit, in the car's own height, to stand on what is under it, and no further from `rest`
  * than a wheel can travel: beyond that the footing is a drop at the road's edge, or a car put where its place knows nothing of.
+ * `turn` is how far it is steered, since it stands across the way it points.
  */
-export function seated(t: Track, from: number, root: THREE.Object3D, hub: { x: number; z: number }, half: number, R: number, rest: number): number {
+export function seated(t: Track, from: number, root: THREE.Object3D, hub: { x: number; z: number }, half: number, R: number, rest: number, turn = 0): number {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
   const e = frame4.makeRotationFromQuaternion(root.quaternion).elements;
   const at = root.position;
   const x = at.x + e[0] * hub.x + e[4] * rest + e[8] * hub.z;
   const z = at.z + e[2] * hub.x + e[6] * rest + e[10] * hub.z;
-  const y = (perch(t, from, x, z, e[8], e[9], e[10], half, R) - at.y - e[1] * hub.x - e[9] * hub.z) / e[5];
+  const y = (perch(t, from, x, z, e[8] * cos + e[0] * sin, e[9] * cos + e[1] * sin, e[10] * cos + e[2] * sin, half, R) - at.y - e[1] * hub.x - e[9] * hub.z) / e[5];
   return rest + clamp(y - rest, -FAR_OFF, FAR_OFF);
 }
 
@@ -252,7 +254,8 @@ export interface Fleet {
   /** What is not on any car yet and may be before the end: wheels at speed, a wing off, a new one. Only to be made ready. */
   later(): THREE.Object3D[];
   /** For the picture that `camera` is about to take, `high` dots high. */
-  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number): void;
+  /** `rider` is told of by the camera: one that is fixed to the player's car goes with its body, before anything is left out of the picture. */
+  update(cars: Racer[], dt: number, camera: THREE.PerspectiveCamera, high?: number, reach?: number, rider?: { aboard: boolean; calm: boolean }): void;
   /** For a picture as small as a phone's mirror: every car as the light one it is from farther off, by how large it is in there. Null puts all back. */
   small(from: THREE.Vector3 | null): void;
   /** For the picture that the road or a lake has of them, seen from `from`: nobody who is far off, and of the rest only what can be made out in it. Null puts all back. `still`: in the floor under a car that stands there to be looked at, which has the body itself, on a phone as well. */
@@ -712,7 +715,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         ...firsts.flatMap(k => (['fine', 'bent', 'torn'] as const).flatMap(is => [this.piece('nose', k, is), this.piece('tail', k, is)]))
       ];
     },
-    update(cars, dt, camera, high = 900, reach = 1) {
+    update(cars, dt, camera, high = 900, reach = 1, rider) {
       dots.value = high;
       const eye = camera.position;
       // Against a normal lens: through a long one a far car is a close one.
@@ -751,7 +754,6 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         const lift = work?.lift ?? LEVEL;
         const lf = lift[0];
         const lr = lift[1];
-        if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         // A kerb goes by a block at a time, on the side that is on it; everything else shakes a car as it comes.
         const kerbed = kerbOf(c);
         const rough = kerbed ? 0.003 : c.surface === 'road' ? 0.0015 : c.surface === 'paving' ? 0.004 : 0.03;
@@ -765,6 +767,8 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         const footed = eye.distanceToSquared(at) < FOOTED[Number(coarse)] ** 2;
         if (footed) stand(t, c.place.i, v.root, v.ride, dt > 0 ? Math.min(1, dt * 30) : 1);
         else v.ride.fill(0);
+        // After that, or the jack's tilt would be taken for the ground's.
+        if (lf !== lr) v.root.rotateZ((lf - lr) / (FRONT.x - REAR.x));
         at.y += v.ride[0] + v.jolt + 0.5 * CURB * Math.abs(v.curbed) + lf + ((lr - lf) * FRONT.x) / (FRONT.x - REAR.x);
         v.root.rotateZ(v.ride[1]);
         v.root.rotateX(v.ride[2]);
@@ -836,7 +840,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
             // Whatever the body does, a wheel stays on the ground: it only hangs a little as the crew lift the car.
             const end = front ? lf : lr;
             const rest = front ? FRONT.y : REAR.y;
-            o.position.y = hung(end) + (footed ? seated(t, c.place.i, v.root, o.position, HALF[front ? 'front' : 'rear'], rest, rest - end) : rest - end);
+            o.position.y = hung(end) + (footed ? seated(t, c.place.i, v.root, o.position, HALF[front ? 'front' : 'rear'], rest, rest - end, front ? o.rotation.y : 0) : rest - end);
           } else {
             o.quaternion.copy(lean);
             o.position.y = sat;
@@ -844,6 +848,7 @@ export function createFleet(t: Track, shapes: Shapes, wear: Wear, mats: Surfaces
         }
         lamps?.place(k, v.root, lean, sat, k === player);
       }
+      if (rider?.aboard) aboard(views[player].root, views[player].ride, camera, rider.calm);
       camera.updateMatrixWorld();
       frame.setFromProjectionMatrix(taken.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       aside = Boolean(cars[player]?.pit);

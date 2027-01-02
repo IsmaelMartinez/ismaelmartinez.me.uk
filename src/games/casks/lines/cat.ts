@@ -3156,6 +3156,8 @@ export const cat: Lines = {
 
   // Ahir a la nit, a la platja, quan ja era tothom a casa. Tot li sembla bé.
   'ui.paco': 'en Paco', 'ui.fernando': 'Fernando',
+  // Who is speaking, for a screen reader, where the sentence line has no name for them.
+  'ui.voice.head': 'una veu dins el cap d’en Paco', 'ui.voice.crowd': 'tothom', 'ui.voice.mum': 'la mare', 'ui.voice.plumber': 'el lampista', 'ui.voice.rafters': 'algú a les bigues', 'ui.voice.angel': 'un àngel',
   'verb.praise': 'Afalagar',
   'spot.moon': 'la lluna',
   'spot.dry': 'la sorra eixuta',
@@ -4245,6 +4247,8 @@ export const cat: Lines = {
 
   // Rèpliques, mirades, un cargol i una dentadura.
   'ui.sure': 'Segur? Torna-hi, i ho oblido tot.',
+  'ui.lost': 'Una part del joc no ha arribat. Comprova la connexió i torna a carregar la pàgina.',
+  'ui.reload': 'Tornar a carregar la pàgina',
   'look.menuTuesday': 'La mateixa carta. Algú ha repassat «Pastís de vedella» amb guix nou. I a sota, més petit: «Dimarts. Renteu-vos les mans.»',
   'moan.menuTuesday': 'Els dimarts, diu. Molt bé. Perfecte. I què se suposa que n’he de fer, jo, dels DIMECRES?',
   'moan.stallTuesday': 'UN dia a la setmana! …I han fet cua nou anys davant d’aquesta porta. Ja callo.',

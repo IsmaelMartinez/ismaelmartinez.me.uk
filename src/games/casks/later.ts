@@ -16,6 +16,9 @@ const nowhere = { x: 0, y: 0, r: 0 } as const;
 
 /** Whether they are here. */
 export let here = false;
+/** Whether they have failed to come twice, which in Chromium is for good on this page. */
+export let lost = false;
+let failed = false;
 let coming: Promise<void> | null = null;
 
 /** Everywhere that is drawn by what comes later. */
@@ -115,5 +118,9 @@ function unpack(all: Across): void {
 
 /** Has them fetched, once, however often it is asked, and again for as long as they do not come. */
 export function fetchPast(): Promise<void> {
-  return (coming ??= import('./across').then(unpack, () => new Promise<void>(done => setTimeout(done, 3000)).then(() => ((coming = null), fetchPast()))));
+  return (coming ??= import('./across').then(unpack, () => {
+    lost = failed;
+    failed = true;
+    return new Promise<void>(done => setTimeout(done, 3000)).then(() => ((coming = null), fetchPast()));
+  }));
 }

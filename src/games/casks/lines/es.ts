@@ -3222,6 +3222,8 @@ export const es: Lines = {
 
   // Anoche, a las cuatro y media: aquí manda Fernando, que quiere a todo el mundo.
   'ui.paco': 'Paco', 'ui.fernando': 'Fernando',
+  // Who is speaking, for a screen reader, where the sentence line has no name for them.
+  'ui.voice.head': 'una voz en la cabeza de Paco', 'ui.voice.crowd': 'todos', 'ui.voice.mum': 'mamá', 'ui.voice.plumber': 'el fontanero', 'ui.voice.rafters': 'alguien en las vigas', 'ui.voice.angel': 'un ángel',
   'verb.praise': 'Piropear a',
   'spot.moon': 'la luna', 'spot.dry': 'la arena seca', 'spot.hollow': 'el hueco en la arena', 'spot.smooth': 'la arena sin pisar',
   'spot.murk': 'una cosa gris',
@@ -4117,6 +4119,8 @@ export const es: Lines = {
 
   // Tuesday, and what is different after it.
   'ui.sure': '¿Todo? ¿Hasta lo de la vaca? Púlsalo otra vez.',
+  'ui.lost': 'Una parte del juego no ha llegado. Revisa la conexión y vuelve a cargar la página.',
+  'ui.reload': 'Volver a cargar la página',
   'look.menuTuesday': 'La misma pizarra. Alguien ha repasado «Pastel de ternera» con tiza. Y debajo, en pequeño: «Los martes. Lavarse las manos.»',
   'moan.menuTuesday': 'Pone «los martes». Muy bien. Estupendo. ¿Y uno qué hace un MIÉRCOLES?',
   'moan.stallTuesday': '¡UN día a la semana! …Se pasaron nueve años delante de esa puerta. Me callo.',

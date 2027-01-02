@@ -14,6 +14,7 @@ import { DRIPPING, ENTRANCE, ENTRY, FLOOR, H, HEADS, ADMIRES, ASIDE, BURN, MARK,
 import { PIXEL } from './pixels';
 import { rollAt } from './pub';
 import { PLAYS } from './acting';
+import { keptFromGame, speakerOf } from './access';
 import { album } from './album';
 import { portion } from './balloons';
 import { bodyAt, dodge, FACE, FACELESS, faceAt, keepOff, onlookers, ROOM, type Box } from './clear';
@@ -37,10 +38,10 @@ import { spoken } from './lines/spoken';
 import { leftIn, self, served, sitDown } from './me';
 import { picked, stillWaits, toSay, waitsFor, type Order, type Waits } from './order';
 import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, questionOf, whereabouts, words } from './question';
-import { acrossOf, between, cropFor, shotOf, type Shot } from './view';
+import { between, cropFor, roomIn, shotOf, type Shot } from './view';
 import { landed } from './ways';
 import { sentence } from './words';
-import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
+import { choral, gapAt, nightLook, unpacking, fetchPast, rise, awaits, lost } from './later';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 170;
@@ -147,13 +148,16 @@ export function initCasksGame(): void {
   // What is written on the page is here, and what is said comes after the first picture.
   const lines = JSON.parse(el('casks-lines').textContent || '{}') as Lines;
   let fluent = false;
-  const learnt = spoken(el('casks-lines').dataset.lang as Locale).then(all => {
+  let wordless = false;
+  const learnt = spoken(el('casks-lines').dataset.lang as Locale, () => (wordless = true)).then(all => {
     Object.assign(lines, all);
     fluent = true;
   });
   const stage = el('stage');
   const spotBox = el('spots');
   const speech = el('speech');
+  // What a screen reader is told, which is the balloon and whose it is.
+  const heardAloud = el('heard');
   const tail = el('tail') as HTMLCanvasElement;
   const title = el('title') as HTMLCanvasElement;
   const told = el('sentence');
@@ -526,7 +530,9 @@ export function initCasksGame(): void {
 
   /** How much of the picture there is room for, which goes by the shape of the frame and by nothing that is in it. */
   function measure(): void {
-    room = acrossOf(stage.clientWidth, stage.clientHeight);
+    room = roomIn(stage, canvas);
+    // The zoom has been taken off to measure, so it is put on again even if it comes out the same. Nothing is painted in between.
+    laid = '';
     stage.classList.toggle('is-tall', room < W);
     cut = true;
     frame(0);
@@ -703,7 +709,7 @@ export function initCasksGame(): void {
   }
 
   /** Says as much of a line as goes in one balloon, to the end of a sentence, and keeps the rest. */
-  function utter(text: string): void {
+  function utter(text: string, name?: string | null): void {
     const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(speech);
     const most = speaking === 'tower' && mouth('tower').below ? 2 : story.place === 'square' && aloft({ x, y }) ? ROWS - 1 : ROWS;
     // Nor may it be taller than what there is over whoever says it, or it comes down over his face.
@@ -714,11 +720,13 @@ export function initCasksGame(): void {
       const rows = Math.round((speech.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom)) / parseFloat(lineHeight));
       return rows <= most && (rows < 3 || speech.offsetHeight * unit + 4 <= sky);
     };
-    const [, left] = portion(text, part => {
+    const [now, left] = portion(text, part => {
       speech.textContent = part;
       snug();
       return fits();
     });
+    // Told once it has been measured, and the name only at the head of a line.
+    heardAloud.textContent = name ? `${name}: ${now}` : now;
     rest = left;
     up = clock;
   }
@@ -947,7 +955,7 @@ export function initCasksGame(): void {
   function next(): void {
     speaking = line = null;
     cued = null;
-    speech.textContent = '';
+    speech.textContent = heardAloud.textContent = '';
     tail.hidden = true;
     left = 0;
     waiting = false;
@@ -989,7 +997,7 @@ export function initCasksGame(): void {
       heard.add(beat.line);
       telling.push(beat);
       drawTail(tail, beat.who === 'fernando' && !then);
-      utter(beat.of ? sentence(lines[beat.line], beat.of) : lines[beat.line]);
+      utter(beat.of ? sentence(lines[beat.line], beat.of) : lines[beat.line], speakerOf(beat.who, story, lines, nameOf));
       waiting = true;
       if (HEADS[stageOf(story)][beat.who as Cast]) mate = mouthOf(beat.who, story, { x, y }, sitting, camera).x;
       place(beat.who);
@@ -1406,10 +1414,21 @@ export function initCasksGame(): void {
     if (c) renderer.loft(c);
   }
 
+  /** Says that something has not come, and only while somebody is waiting for it. It goes by itself if the thing arrives. */
+  function missed(): void {
+    const waited = (wordless && !fluent && root.classList.contains('is-coming')) || (lost && awaits(story));
+    const note = el('adrift');
+    if (note.hidden === !waited) return;
+    note.hidden = !waited;
+    // It takes its room from the list beside it.
+    lay();
+  }
+
   const loop = createGameLoop(
     dt => {
       clock += dt;
       music.update();
+      missed();
       if (!playing) return;
       hush = hushAt(line, queue.length ? hush : null);
       sound.update(stageOf(story), story.weather, hush, crowded(story));
@@ -1503,7 +1522,7 @@ export function initCasksGame(): void {
   root.addEventListener(
     'click',
     e => {
-      if (!playing || !busy() || (e.target as Element).closest('.game-header, #skip-btn')) return;
+      if (!playing || !busy() || (e.target as Element).closest('.game-header, #skip-btn, #adrift')) return;
       e.stopPropagation();
       e.preventDefault();
       const fine = (e.target as Element).closest('[data-verb="moan"]') ? untouched() : [];
@@ -1517,7 +1536,7 @@ export function initCasksGame(): void {
     'keydown',
     e => {
       keyed = true;
-      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, #skip-btn, a')) return;
+      if (!playing || e.ctrlKey || e.metaKey || e.altKey || keptFromGame(e.target as Element, root)) return;
       if (busy()) {
         if (e.key !== ' ' && e.key !== 'Enter' && e.key !== '.') return;
         e.preventDefault();
@@ -1694,20 +1713,30 @@ export function initCasksGame(): void {
 
   for (const c of root.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]')) drawIcon(c, c.dataset.icon as Icon);
 
-  const saved = load();
-  paintTitle(title, lines['ui.title'], !!saved);
-  if (saved) {
-    const on = el('resume-btn');
-    on.hidden = false;
-    on.addEventListener('click', () => begins(() => saved));
-    el('start-btn').textContent = lines['ui.again'];
+  /** The title card by what is saved now: another tab may have got further, or begun again, since this one was opened. */
+  function titled(): void {
+    const saved = load();
+    paintTitle(title, lines['ui.title'], !!saved);
+    el('resume-btn').hidden = !saved;
+    el('start-btn').textContent = lines[saved ? 'ui.again' : 'ui.start'];
     // He knows how it begins, and may well not remember where he had got to.
-    el('start-lead').textContent = lines[whereabouts(saved.story)];
-    story = saved.story;
+    el('start-lead').textContent = lines[saved ? whereabouts(saved.story) : 'ui.intro'];
+    story = saved?.story ?? createStory();
+    sitting = !saved;
+    settle(saved?.at ?? null);
   }
   panel.inert = spotBox.inert = true;
   measure();
-  settle(saved?.at ?? null);
+  titled();
+  listenUntilSwap(window, 'storage', () => {
+    if (!playing && !root.classList.contains('is-over')) titled();
+  });
+  // Read when it is pressed and not when the page was opened, or an old tab would put him back and save that over the newer.
+  el('resume-btn').addEventListener('click', () => begins(load));
+  // A save that has turned up since has to be seen before this press is judged, so that it still takes two.
+  el('start-btn').addEventListener('click', titled);
+  // Only ever by hand. The story is saved as it goes, so there is nothing to put by first.
+  el('reload-btn').addEventListener('click', () => location.reload());
   // Everything there is to lose is lost with one press, so it takes two, and looking away is a no. It is asked
   // over the buttons, which stay where they are, and whoever has pressed it twice in a hurry has pressed it once.
   const twice = (button: HTMLElement, question: HTMLElement, then: () => void): void => {
@@ -1748,7 +1777,6 @@ export function initCasksGame(): void {
     else void ctx.resume().then(() => document.hidden || quieten(false));
   });
   document.addEventListener('astro:before-swap', () => quieten(true, audio.dispose), { once: true });
-  sitting = !saved;
   loop.start();
   void fetchPast();
 }

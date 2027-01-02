@@ -8,7 +8,7 @@ import { PATIENCE, dawdled, fedUp } from '../../src/games/casks/morning';
 import { MANY, asking, laidOut, questionOf, unseen, words } from '../../src/games/casks/question';
 import { SPEECH } from '../../src/games/casks/talk';
 import { act, begin, choices, createStory, plain, run, type Beat, type Story } from '../../src/games/casks/story';
-import { acrossOf, between, cropFor, shotOf, type Sight } from '../../src/games/casks/view';
+import { acrossOf, between, cropFor, roomIn, shotOf, type Sight } from '../../src/games/casks/view';
 import { seededRng } from '../../src/games/engine/math';
 import { EARLY, LATE, said, staged, wander } from './casks-play';
 
@@ -25,6 +25,19 @@ describe('Two Casks: the frame round the picture', () => {
     for (const [w, h] of [[348, 270], [418, 390], [300, 330]]) expect(acrossOf(w, h)).toBeGreaterThanOrEqual(372);
     // And before anything has been laid out there is no telling.
     expect(acrossOf(0, 0)).toBe(640);
+  });
+
+  it('is not measured by what the last frame left of the canvas, or a phone turned on its side keeps its upright zoom', () => {
+    // As on a phone on its side: 588 wide, and as tall as the canvas in it, which is 16 by 9 of its own width.
+    const picture = { style: { width: '169.312%', height: 'auto' } };
+    const frame = {
+      clientWidth: 588,
+      get clientHeight() {
+        return (588 * (parseFloat(picture.style.width) || 100) * 9) / 1600;
+      },
+    };
+    expect(roomIn(frame, picture)).toBe(640);
+    expect(picture.style).toEqual({ width: '', height: '' });
   });
 
   it('keeps him in it wherever he is, and never goes past the edge of the picture', () => {

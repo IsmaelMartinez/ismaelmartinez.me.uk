@@ -11,5 +11,9 @@ const TONGUES: Record<Locale, () => Promise<Lines>> = {
 /** What the page is handed at once: what is written on it before anybody has said anything. */
 export const written = (all: Lines): Partial<Lines> => Object.fromEntries(Object.entries(all).filter(([key]) => key.startsWith('ui.')));
 
-/** Asked again for as long as it does not come. */
-export const spoken = (lang: Locale): Promise<Lines> => TONGUES[lang]().catch(() => new Promise<Lines>(done => setTimeout(() => done(spoken(lang)), 3000)));
+/** Asked again for as long as it does not come. `lost` is told from the second no on, since Chromium never asks the network twice and only a new page will do there. */
+export const spoken = (lang: Locale, lost: () => void = () => {}, again = false): Promise<Lines> =>
+  TONGUES[lang]().catch(() => {
+    if (again) lost();
+    return new Promise<Lines>(done => setTimeout(() => done(spoken(lang, lost, true)), 3000));
+  });

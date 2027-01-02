@@ -264,6 +264,19 @@ describe.skipIf(!hasDist)('build output', () => {
     });
   });
 
+  it('gives every page that exists in another language a description in that language', () => {
+    const about = (file: string): string | undefined => readFileSync(file, 'utf-8').match(/<meta name="description" content="([^"]*)"/)?.[1];
+    const pages = readdirSync('dist/en', { recursive: true, encoding: 'utf-8' }).filter(file => file.endsWith('index.html'));
+    expect(pages.length).toBeGreaterThan(15);
+    for (const file of pages) for (const locale of ['es', 'cat']) {
+      if (!existsSync(`dist/${locale}/${file}`)) continue;
+      // An old address that only sends people on.
+      if (readFileSync(`dist/en/${file}`, 'utf-8').includes('http-equiv="refresh"')) continue;
+      expect(about(`dist/${locale}/${file}`), `${locale}/${file}`).toBeTruthy();
+      expect(about(`dist/${locale}/${file}`), `${locale}/${file}`).not.toBe(about(`dist/en/${file}`));
+    }
+  });
+
   // Super Paddock's page does without the layout, so what the layout gives
   // every other page is checked here for it.
   describe('the Grand Prix page stands on its own', () => {

@@ -24,7 +24,7 @@ const credit = creditFor(TUNES);
 const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
 ---
 
-<Layout title={lines['ui.title']} lang={lang}>
+<Layout title={lines['ui.title']} description={lines['ui.intro']} lang={lang}>
   <section class="casks-section">
     <div class="container">
       <a href={getLocalizedPath('/fun', lang)} class="back-link">← {t('fun.backToFun')}</a>

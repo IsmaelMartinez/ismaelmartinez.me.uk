@@ -25,7 +25,7 @@ vi.mock('../../src/games/grandprix/gl/stage', async () => {
     seen.stages++;
     const nothing = (): void => {};
     return seen.stage = {
-      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      gone: false, busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, uproar: {}, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: async () => { if (seen.broken) throw new Error('no circuit'); }, recast: async () => {}, prepare: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, show: (cars: unknown) => cars, dispose: nothing, rehearse: nothing,
       podium: (...o: unknown[]) => (seen.podia.push(JSON.stringify(o.slice(1))), o[0]),
@@ -121,9 +121,17 @@ describe('a career on the device', () => {
 
   it('calls the player what another window has just called them', async () => {
     await season(newCareer('pro'));
-    expect(root().querySelector('.gp-who small')!.textContent).toBe(T.you);
+    const named = async (): Promise<string> => {
+      root().querySelector<HTMLElement>('.gp-setup')!.click();
+      await wait(200);
+      const name = root().querySelector('.gp-who small')!.textContent!;
+      root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+      await wait(200);
+      return name;
+    };
+    expect(await named()).toBe(T.you);
     await elsewhere(SETTINGS, { toll: 'none', laps: 3, name: 'Marta Puig', nation: 'SCO' });
-    expect(root().querySelector('.gp-who small')!.textContent).toBe('Marta Puig');
+    expect(await named()).toBe('Marta Puig');
   });
 
   it('leaves the name for what is under it at a press of a phone\u2019s Enter, which does not say where the key lies', async () => {
@@ -133,6 +141,8 @@ describe('a career on the device', () => {
       return { left: 0, width: 100, top: [...root().querySelectorAll('*')].indexOf(this) * 50, height: 20 } as DOMRect;
     });
     await season(newCareer('pro'));
+    root().querySelector<HTMLElement>('.gp-setup')!.click();
+    await wait(200);
     root().querySelector<HTMLElement>('.gp-who')!.click();
     await wait(200);
     const field = root().querySelector<HTMLInputElement>('.gp-name')!;

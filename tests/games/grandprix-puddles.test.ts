@@ -6,6 +6,7 @@ import { DEEP, DRIED, GLEAM, PUDDLES, SHEEN, WATER } from '../../src/games/grand
 import source from '../../src/games/grandprix/gl/materials.ts?raw';
 import stage from '../../src/games/grandprix/gl/stage.ts?raw';
 import game from '../../src/games/grandprix/game.ts?raw';
+import { DEFAULTS } from '../../src/games/grandprix/records';
 import { circuits } from '../../src/games/grandprix/screens';
 import { createRaceSound } from '../../src/games/grandprix/sound';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -302,8 +303,10 @@ describe('before a single race', () => {
   it('says whether it will be wet or dry where the circuit is chosen, in every language, and not how likely it was', () => {
     for (const T of Object.values(STRINGS)) {
       for (const [wet, word] of [[true, T.wet], [false, T.dry]] as const) {
-        const el = circuits(T, T.single, { ...shelf, wet: () => wet }, 'monza', go, go, go);
-        expect(said(el)).toContain(`${T.weather}${word}`);
+        const el = circuits(T, T.single, { ...shelf, wet: () => wet, race: { set: { ...DEFAULTS }, options: go, drill: go } }, 'monza', go, go, go);
+        // Said once, in the line of the race's settings.
+        expect(el.querySelector('.gp-setup')!.textContent).toContain(` · ${word.toLowerCase()} · `);
+        expect(said(el).join(' ')).not.toContain(T.weather);
         expect(said(el).join(' ')).not.toContain('%');
       }
     }

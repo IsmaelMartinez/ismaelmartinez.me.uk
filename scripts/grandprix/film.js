@@ -11,7 +11,7 @@
  *   A stop:  {"circuit":"montmelo","broken":{"frontWing":0},"moments":[{"in":40},{"stop":0.5},{"stop":3},{"left":0.6},{"out":1}]}
  *   A road:  {"circuit":"monza","quality":"low","size":[844,390],"from":1200,"speed":80,"frames":6}
  *
- * Both:   wet (false), `dried` (0; how far a wet line has dried, as `driedBy` in race.ts has it; for a road, several of them as well), quality ("high"), size ([800,450]), dpr (1), view ("chase", "low", "pod" or "cockpit"), cols (3).
+ * Both:   wet (false), `dried` (0; how far a wet line has dried, as `driedBy` in race.ts has it; for a road, several of them as well), quality ("high"), size ([800,450]), dpr (1), view ("chase" or "cockpit"), cols (3).
  * Stop:   `broken` is what is left of each part (`PARTS` in damage.ts; 0 = gone); the tyres are always worn. `moments`, in the order
  *         they come: metres before the box, seconds into the stop, seconds before it ends, seconds after it. For movement ask
  *         for some a tenth of a second apart. `cam` in the spec or in a moment takes the picture from a place on the car instead

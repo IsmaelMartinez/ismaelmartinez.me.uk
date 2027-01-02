@@ -32,6 +32,7 @@ import { createContest, forecast } from './forecast';
 import type { Assets } from './gl/assets';
 import { loadLand } from './gl/land';
 import type { Stage } from './gl/stage';
+import { jacked } from './underfoot';
 import { OPENING, VIEWS } from './views';
 import { createPlaces } from './places';
 import { createHud, type Aim, type Call } from './hud';
@@ -376,6 +377,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const other = (hands === 'touch') !== (what === 'touch');
     hands = what;
     root.classList.toggle('gp-pad', what === 'pad');
+    // The pads have a button for the pits, so the car's strip does not say the word as well, before a thumb has touched anything either.
+    root.classList.toggle('gp-touching', what === 'touch');
     // What is left to the thumbs, the automatic throttle above all, is theirs only while they drive.
     touch.active = what === 'touch';
     hud.keys({ keys: T.space, pad: padName('boost'), touch: '' }[what], { keys: keyName('KeyT'), pad: padName('pit'), touch: '' }[what], gasKey());
@@ -472,7 +475,9 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
     if (parlour?.key(code)) return sound.tick();
-    const all = [...holder.querySelectorAll<HTMLElement>('button, summary, input[type=text], .gp-out')].filter(b => b.offsetParent && getComputedStyle(b).visibility !== 'hidden');
+    const all = [...holder.querySelectorAll<HTMLElement>('button, summary, input[type=text], .gp-out')]
+      // What lies in a fold that is shut has a box all the same, but will not be focused, and the arrows would stick at it.
+      .filter(b => b.offsetParent && getComputedStyle(b).visibility !== 'hidden' && !b.closest('details:not([open]) > :not(summary)'));
     const from = document.activeElement as HTMLElement | null;
     if (!from || !all.includes(from)) return void (all.find(b => b.classList.contains('main')) ?? all[0])?.focus();
     const a = from.getBoundingClientRect();
@@ -612,7 +617,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   // The switches are found by their ids, so they are in the page for this and then wait to be put on a screen.
   wireSoundToggles(audio);
   // The button does the switching for both, so that the two always say the same.
-  const jukebox = createJukebox(T, { music, on: () => !audio.isMusicMuted(), flip: () => tools.querySelector<HTMLElement>('#music-btn')!.click() });
+  const jukebox = createJukebox(T, { music, on: () => !audio.isMusicMuted() });
   tools.remove();
   holding(hands);
   void readKeys().then(() => holding(hands));
@@ -635,7 +640,6 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (e.pointerType === 'touch') {
       holding('touch');
       thumbs.el.hidden = !driving();
-      root.classList.add('gp-touching');
     }
     if (driving() && (run!.intro > 0 || run!.s.phase === 'done')) act('');
   });
@@ -795,8 +799,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       // Another window's news may draw a page in a tab that has let go of everything: nothing is laid there until somebody looks.
       if (asleep) return;
       if (fits(id, wet, entries, kept)) {
-        // Not under the film, which would stop for it.
-        if (!run && site!.up && !down && (site!.bare || cast(site!.entries) !== cast(entries))) dress(entries).catch(() => {});
+        // Not under the film, which would stop for it, nor over one that is still being dressed, as after a new name.
+        if (!run && filming !== asked && site!.up && !down && (site!.bare || cast(site!.entries) !== cast(entries))) dress(entries).catch(() => {});
         return;
       }
       asked++;
@@ -897,7 +901,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     }
     show(null);
     hud.bind(s, run.rival, {
-      title: mode === 'quali' ? T.quali : kind === 'drill' ? T.drillShort : T.trial, aims: aims(run), best: kind === 'drill' ? best : null,
+      title: mode === 'quali' ? T.quali : kind === 'drill' ? T.drill : T.trial, aims: aims(run), best: kind === 'drill' ? best : null,
       tip: settings.starts < TAUGHT, box: settings.stops < TAUGHT_BOX, leave: settings.aways < TAUGHT_AWAY
     });
     hud.coax(!settings.knowsBoost && settings.sawBoost);
@@ -943,6 +947,10 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     sound.hush(true);
     bench = screens.pause(T, site && !site.up ? T.building : padGone ? T.padGone : spins > 1 && !helps(settings.steady, Boolean(run.s.track.def.wet)) ? T.steadyHint : '', true, resume, () => (unpause(), run!.again()), () => options(() => reopen(), true), () => (unpause(), leave()), canShoot(run) ? shoot : undefined, run.kind === 'trial' ? T.quitTrial : T.quit);
     show(bench);
+    // Nothing is read behind the menu: the instruments go, and the picture is drawn once more without the mirror.
+    hud.el.hidden = true;
+    root.classList.remove('gp-rear');
+    redraw(true);
   }
   /** Not from among the crew, nor before there is anything to see. */
   const canShoot = (r: Run): boolean => Boolean(stage?.world && !stage.lost && site?.up && !r.s.cars[r.s.player].pit && r.intro <= 0 && r.s.phase !== 'done');
@@ -952,10 +960,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const taken = createPhoto(T, {
       stage: () => (stage && !stage.busy && !stage.lost && site?.up ? stage : null), track: s.track, cars: s.cars, player: s.player, laps: s.laps, shine: settings.shine,
       title: `${screens.placeOf(T, id)}  \u00b7  Super Paddock`,
-      back() {
-        hud.el.hidden = false;
-        reopen();
-      }
+      back: reopen
     });
     show(taken.el);
     hud.el.hidden = true;
@@ -1740,7 +1745,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   function menu(): void {
     const practise = (): void => (drillBack = home, pickDrill());
     show(screens.title(T, career, settings.difficulty, tally(), {
-      season, fresh, single: pickSingle, trial: pickTrial, drill: practise, options: () => options(menu),
+      season, fresh, single: pickSingle, trial: pickTrial, options: () => options(menu),
       how: () => show(screens.howTo(T, hands, menu, { label: !career ? T.newSeason : seasonOver(career) ? T.seasonEnded : T.carryOn, go: career ? season : fresh, drill: practise }))
     }, root.dataset.arcade));
     page = menu;
@@ -1939,7 +1944,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
       qualify: () => (enlist(pick.rival), qualify()),
       race: () => (enlist(pick.rival), race(grid ?? gridOf(career!))),
       cars: () => visit(c.seats[PLAYER.id], season, () => entriesOf(c), t => screens.wayTo(T, c, pick.rival, t)),
-      who: () => who(season),
+      options: () => options(season),
       drill: () => {
         drillBack = season;
         drill(id, wetRound(c, id, settings.weather));
@@ -1969,9 +1974,8 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     // The weather is drawn as a circuit is looked at and not as it is raced, so that it can be laid meanwhile. Nobody's first race is run in the rain, unless they ask for it.
     const luckOf = (id: CircuitId): number => luck.get(id) ?? (luck.set(id, settings.starts ? Math.random() : 1), luck.get(id)!);
     const next = (): void => scout(SCOUT, looked, rains(looked, luckOf(looked), settings.weather), singleGrid(settings.car, luckOf(looked)));
-    const change = (): void => (saveSettings(settings), next());
     show(screens.circuits(T, T.single, {
-      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), places: bestPlaces(), won: {}, wet: id => rains(id, luckOf(id), settings.weather), times: null, race: { set: settings, change, drill: drillHere, who: () => who(again) }, car: { team: settings.car, go: () => pickCar(again) }
+      best: bestLaps(), stops: bestStops(), finish: bestFinishes(), places: bestPlaces(), won: {}, wet: id => rains(id, luckOf(id), settings.weather), times: null, race: { set: settings, options: () => options(again), drill: drillHere }, car: { team: settings.car, go: () => pickCar(again) }
     }, looked, id => (looked = id, next()), id => single(id, luckOf(id)), home));
     next();
   }
@@ -2264,7 +2268,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     }
     // On the way home it is for the people to be heard.
     music.duck(run.shown ? 1 : run.home ? 0.3 : tuneOf(me.pit));
-    if (ears?.state === 'running' && !run.shown) sound.update(s, dt, rig.view === 'cockpit' || rig.view === 'pod', stage.uproar);
+    if (ears?.state === 'running' && !run.shown) sound.update(s, dt, rig.view === 'cockpit', stage.uproar);
     else sound.stop();
     if (s.phase === 'live' && !run.shown) {
       const felt = motors.step(me, dt);
@@ -2276,7 +2280,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   /** How far the jacks have the player's car off the ground, which the eye goes up with. */
   const liftOf = (r: Run): number => {
     const me = r.s.cars[r.s.player];
-    return me.pit?.phase === 'stop' && stage?.fleet ? stage.fleet.views[r.s.player].root.position.y - me.y : 0;
+    return me.pit?.phase === 'stop' && stage?.fleet ? jacked(stage.fleet.views[r.s.player], me.y) : 0;
   };
   /** Points the camera at a race that is still being driven, and says how much blur of speed goes with it. */
   function aim(r: Run, dt: number, pad: Pad | null): number {
@@ -2300,16 +2304,14 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
    * A race that is held has no frames of its own, so after a turn of the screen or a drag of the window the old picture was
    * stretched into the new shape behind the menu. It is drawn once more as it stands: nothing moves, only the camera is framed anew.
    */
-  function redraw(): void {
-    if (!run || !stage?.world || !stage.stale || stage.busy || stage.lost || (site && !site.up)) return;
+  function redraw(anyway = false): void {
+    if (!run || !stage?.world || !(anyway || stage.stale) || stage.busy || stage.lost || (site && !site.up)) return;
     const { s } = run;
-    const me = s.cars[s.player];
     stage.rig.lift = liftOf(run);
     // A canvas made afresh behind the menu has a camera that has not been told which one was chosen.
     stage.rig.view = settings.view;
     aim(run, 0, null);
-    const rear = settings.rear && run.intro <= 0 && s.phase !== 'done' && !run.over && me.pit?.phase !== 'stop' && !brakeFor(s);
-    stage.frame(s.cars, s.player, 0, { aid: settings.line && s.phase !== 'done' && !opens(run), rush: 0, flash: 0, fade, blur: 0, rear, shine: settings.shine, laps: s.mode === 'race' && !run.shown ? s.laps : 0, dried: s.dried, hot: s.phase === 'grid' });
+    stage.frame(s.cars, s.player, 0, { aid: settings.line && s.phase !== 'done' && !opens(run), rush: 0, flash: 0, fade, blur: 0, rear: false, shine: settings.shine, laps: s.mode === 'race' && !run.shown ? s.laps : 0, dried: s.dried, hot: s.phase === 'grid' });
   }
 
   /** How the screen is held. */

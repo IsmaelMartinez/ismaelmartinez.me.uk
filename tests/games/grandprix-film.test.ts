@@ -59,7 +59,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     };
     return {
       studio: () => (studios = 1, studio), leave: () => void (studios = 0),
-      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: (t: Track, entries: Entry[]) => (mine(entries), built.push(`${t.id}${t.def.wet ? ' wet' : ''}`), taken()),
       recast: (entries: Entry[]) => (mine(entries), recasts++, taken()), resize: nothing, frame: nothing, strike: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars,
@@ -118,14 +118,17 @@ describe('what is built while the menu is up', () => {
     vi.restoreAllMocks();
   });
 
-  /** Says who one is, on whichever screen has the way to it. */
+  /** Says who one is, by way of the options where that is not where one is, and comes back. */
   const call = (name: string, nation: string): void => {
+    const line = root().querySelector<HTMLElement>('.gp-setup');
+    line?.click();
     root().querySelector<HTMLElement>('.gp-who')!.click();
     const field = root().querySelector('input')!;
     field.value = name;
     field.dispatchEvent(new Event('input'));
     [...root().querySelectorAll<HTMLElement>('.gp-nation')].find(b => b.textContent === nation)!.click();
     root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+    if (line) root().querySelector<HTMLElement>('.gp-btn.back')!.click();
   };
 
   it('is repainted with the name and the flag the player gives on the way to it, which go out with them', async () => {
@@ -133,7 +136,6 @@ describe('what is built while the menu is up', () => {
     press(T.newSeason);
     call('Marta Puig', 'Scotland');
     await vi.advanceTimersByTimeAsync(500);
-    expect(root().querySelector('.gp-who')!.textContent).toContain('Marta Puig');
     expect([out!.name, out!.short, out!.nation]).toEqual(['Marta Puig', 'PUI', 'SCO']);
     press(T.qualify);
     await vi.advanceTimersByTimeAsync(6000);

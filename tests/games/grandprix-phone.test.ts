@@ -10,7 +10,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
     const nothing = (): void => {};
     return {
       get lost() { return card.lost; },
-      busy: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: { position: { x: 0, y: 0, z: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
+      busy: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: { position: { x: 0, y: 0, z: 0 } } })) }, world: { lights: nothing }, fx: { spark: nothing, burst: nothing },
       rig: { view: 'chase', salute: () => false, forget: nothing, kick: nothing, tv: () => false, box: () => false, intro: () => false, follow: nothing, camera: { position: { x: 0, z: 0 } } },
       load: async () => {}, recast: async () => {}, resize: nothing, frame: nothing, strike: nothing, studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing }), leave: nothing, cut: nothing, film: nothing, podium: (cars: unknown) => cars, show: (cars: unknown) => cars, dispose: nothing
     };
@@ -99,6 +99,18 @@ describe('on a phone', () => {
     await wait(1500);
     expect(paused() || onTitle()).toBe(false);
   };
+
+  it('does not say Pit in the car’s strip, beside the pads’ own button, even before a thumb has touched anything', async () => {
+    await wait();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+    document.dispatchEvent(new Event('astro:before-swap'));
+    document.body.innerHTML = '<div id="gp"></div>';
+    vi.resetModules();
+    const { initGrandPrix } = await import('../../src/games/grandprix/game');
+    initGrandPrix(root(), T, () => ({ steer: 0, throttle: 0, brake: 0, boost: false }));
+    await wait();
+    expect(root().classList.contains('gp-touching')).toBe(true);
+  });
 
   it('a swipe back pauses the race and goes on with it, and leaves the page only from the title', async () => {
     expect(steps).toBe(1);

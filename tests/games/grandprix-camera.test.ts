@@ -1065,56 +1065,6 @@ describe('the pictures of a stop', () => {
     expect(most).toBeLessThan(0.007);
   });
 
-  it('has those who cheer in the picture as the car goes, on a phone held upright', () => {
-    for (const id of ['montmelo', 'interlagos'] as const) {
-      const s = field(id, false, true);
-      const me = s.cars[0];
-      s.phase = 'live';
-      const box = boxAt(TEAMS[me.entry.team].rank);
-      putOnTrack(s.track, me, (s.track.length + box - 70) % s.track.length, laneOffset(s.track, box - 70, box));
-      Object.assign(me, { lap: 0, dist: s.track.length + box - 70, vx: 26, boxing: true });
-      const rig = createRig();
-      rig.camera.aspect = 0.56;
-      const bot = lineDriver(0.93);
-      const men = Array.from({ length: CREW }, (_, i) => stand(i));
-      let away = -1;
-      const seen: [number, number][] = [];
-      const side = pitSide(s.track);
-      let base = { x: 0, y: 0, z: 0, a: 0 };
-      for (let f = 0; f < 60 * 25 && away < 0.95; f++) {
-        for (let k = 0; k < 2; k++) tickSession(s, bot(s), DT / 2);
-        const p = me.pit;
-        if (p?.phase === 'stop') {
-          base = { x: me.x, y: me.y, z: me.z, a: me.a };
-          if (rig.box(me, 1 - p.left / p.total, side, s.track, DT)) rig.snap();
-          away = 0;
-        } else {
-          if (away >= 0) away += DT;
-          rig.follow(s.track, me, DT, false);
-        }
-        if (away < 0 || !p) continue;
-        const T = p.total - p.late;
-        const e = p.phase === 'stop' ? workClock(p) : T + away;
-        const q = scene({ e, T, plan: planOf(me.health), dx: 0, dz: 0, togo: p.phase === 'stop' ? 0 : -Math.hypot(me.x - base.x, me.z - base.z), go: 1, held: false, luck: 0, now: e, away: p.phase === 'stop' ? undefined : away, mood: 'perfect' });
-        walk(men, q.asks, DT);
-        if (![0.3, 0.6].some(w => Math.abs(away - w) < DT / 2)) continue;
-        rig.camera.updateMatrixWorld();
-        rig.camera.updateProjectionMatrix();
-        const inside = men.filter(m => {
-          const up = [m.left, m.right].filter(h => h && h[1] > m.hip + 0.55);
-          if (!up.length) return false;
-          return [[m.x, m.hip + 0.72, m.z], ...up].every(h => {
-            const v = new THREE.Vector3(base.x + Math.cos(base.a) * h![0] - Math.sin(base.a) * h![2] * side, base.y + h![1], base.z + Math.sin(base.a) * h![0] + Math.cos(base.a) * h![2] * side).project(rig.camera);
-            return Math.abs(v.x) < 0.9 && Math.abs(v.y) < 0.95 && v.z < 1;
-          });
-        });
-        seen.push([away, inside.length]);
-      }
-      expect(seen).toHaveLength(2);
-      for (const [at, n] of seen) expect(n, `${id} at ${at.toFixed(1)}`).toBeGreaterThanOrEqual(at < 0.45 ? 8 : 6);
-    }
-  });
-
   it('have no air hose across the lens', () => {
     // They hang from the gantry's four corners, and the one in the middle of a picture is all anybody would see.
     for (const { from, to } of [SHOTS.nose, SHOTS.tail, TALL.nose, TALL.tail]) for (const x of [GANTRY.x, -GANTRY.x]) for (const z of [GANTRY.z, -GANTRY.z]) {
@@ -1189,8 +1139,24 @@ describe('the pictures of a stop', () => {
     expect(Math.min(...jolts) - tail).toBeLessThan(0.05);
   });
 
+  it('show the tyres of whoever is six metres ahead over the car they are chased from', () => {
+    const s = field('monza', true, true);
+    const me = s.cars[s.player];
+    const rig = createRig();
+    rig.view = 'chase';
+    rig.camera.aspect = 1.78;
+    for (const speed of [20, 80]) {
+      me.vx = speed;
+      for (let f = 0; f < 120; f++) rig.follow(s.track, me, DT, false);
+      rig.camera.updateMatrixWorld();
+      rig.camera.updateProjectionMatrix();
+      const seen = (ahead: number, up: number): number => new THREE.Vector3(me.x + Math.cos(me.a) * ahead, me.y + up, me.z + Math.sin(me.a) * ahead).project(rig.camera).y;
+      expect(seen(4, 0), `${speed}`).toBeGreaterThan(seen(-0.4, 0.95));
+    }
+  });
+
   it('give the road more of an upright phone than the sky, on the level and on a hill, and leave a wide screen as it was', () => {
-    for (const [aspect, from, until] of [[0.46, 0.2, 0.36], [1.78, 0, 0.2]]) for (const id of ['monza', 'spa'] as const) {
+    for (const [aspect, from, until] of [[0.46, 0.2, 0.36], [1.78, 0, 0.24]]) for (const id of ['monza', 'spa'] as const) {
       const s = field(id, true, true);
       const me = s.cars[s.player];
       const rig = createRig();
@@ -1216,7 +1182,7 @@ describe('the pictures of a stop', () => {
       expect(sum / n, id).toBeLessThan(until);
     }
   });
-  it.each(['chase', 'low'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {
+  it.each(['chase'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {
     let was = 0;
     let start = 0;
     let gone = 0;

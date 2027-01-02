@@ -21,7 +21,7 @@ vi.mock('../../src/games/grandprix/gl/stage', () => ({
       busy: false, lost: false, least: 0, thrift: { mirror: 1, hud: 1, sight: 1 }, work: 0, strain: 0, fleet: null as unknown, world: null as unknown, fx: { spark: nothing, burst: nothing }, rig,
       load: async () => {
         s.world = { lights: nothing };
-        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ root: {} })) };
+        s.fleet = { ghost: nothing, views: Array.from({ length: 16 }, () => ({ ride: [0], root: {} })) };
       },
       recast: async () => {}, resize: nothing, frame: (_c: unknown, _p: unknown, _dt: number, o: Drawn) => void drawn.push({ flash: o.flash, rush: o.rush, blur: o.blur }), strike: nothing, leave: nothing, cut: nothing, film: nothing, dispose: nothing,
       studio: () => ({ hang: nothing, dress: async () => true, draw: nothing, dispose: nothing })
@@ -221,6 +221,22 @@ describe('where a screen puts the keyboard', () => {
     await wait();
     // Back in the pause menu, on the button that led out of it.
     expect(focused()).toContain(T.options);
+  });
+
+  it('walks past what lies in a fold that is shut, which takes no focus in a browser', async () => {
+    // jsdom lays nothing out, so the three that matter are given a place: one under another, the shut one between.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const more = this.closest('.gp-more');
+      const top = !more ? (this.getAttribute('aria-pressed') === 'true' && this.textContent === T.chase ? 0 : -999) : this.tagName === 'SUMMARY' ? 100 : 50;
+      return { left: 0, top, width: 40, height: 20 } as DOMRect;
+    });
+    await boot();
+    press(T.options);
+    await wait();
+    button(T.chase).focus();
+    key('ArrowDown');
+    expect(document.activeElement!.tagName).toBe('SUMMARY');
   });
 
   it('is on the name for who is driving, with the flag that is chosen brought into sight, and P is a letter there', async () => {

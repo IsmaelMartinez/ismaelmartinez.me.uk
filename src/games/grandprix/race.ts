@@ -1638,7 +1638,8 @@ function flying(s: Session, c: Racer, p: PitStop, u: number, boost: boolean, dt:
   const crossed = over && p.free === undefined;
   if (over) p.free = (p.free ?? -dt) + dt;
   const at = over ? p.free! : (u - L.out) / Math.max(5, c.vx);
-  const pressed = p.push === undefined && boost && at > -TRY;
+  // Whoever still owes for a cut has no boost, and no press at the line either, or its shove would be banked and go off later.
+  const pressed = p.push === undefined && boost && !c.owed && at > -TRY;
   if (pressed) p.push = at;
   if (p.push === undefined || !(crossed || (pressed && over))) return;
   const well = Math.abs(p.push) <= AWAY;
@@ -1652,7 +1653,7 @@ function flying(s: Session, c: Racer, p: PitStop, u: number, boost: boolean, dt:
 export function lineIn(s: Session): number | null {
   const c = s.cars[s.player];
   const p = c.pit;
-  if (p?.phase !== 'out' || !p.total || p.push !== undefined || c.finished) return null;
+  if (p?.phase !== 'out' || !p.total || p.push !== undefined || c.finished || c.owed) return null;
   if (p.free !== undefined) return p.free <= AWAY ? p.free : null;
   return (fromLine(s.track, c.place.s) - laneOf(s.track).out) / Math.max(5, c.vx);
 }

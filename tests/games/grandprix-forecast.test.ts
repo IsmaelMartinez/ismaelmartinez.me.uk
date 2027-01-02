@@ -1,7 +1,7 @@
 /** What a stop is told to be worth, against what it turns out to be, and what there is still to win once the car is let go. */
 import { describe, expect, it } from 'vitest';
 import { afterStops, createContest, forecast, rivalsAtExit, stopCosts, visit } from '../../src/games/grandprix/forecast';
-import { AWAY, callPit, counts, createSession, putOnTrack, tickSession, TAP, timeGap, type RaceEvent, type Session } from '../../src/games/grandprix/race';
+import { AWAY, callPit, counts, createSession, lineIn, putOnTrack, tickSession, TAP, timeGap, type RaceEvent, type Session } from '../../src/games/grandprix/race';
 import { fromLine, laneOf, lanePath, PIT_LIMIT, pitSide } from '../../src/games/grandprix/pits';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { buildTrack, DS, type Track } from '../../src/games/grandprix/track';
@@ -211,6 +211,26 @@ describe('the flying exit', () => {
       expect(mashed.time, `${rate} a second`).toBeGreaterThanOrEqual(held.time - 0.02);
       expect(mashed.cheers).toBe(0);
     }
+  });
+});
+
+describe('a flying exit with a cut still to be paid for', () => {
+  // The debt is not paid in the lane, and whoever owes has no boost: so nothing asks for one, and none is banked for later.
+  it.each(['montreal', 'silverstone', 'kyalami'] as const)('at %s is neither asked for nor cheered nor kept', id => {
+    const s = leaving(id);
+    const me = s.cars[s.player];
+    const bot = lineDriver();
+    Object.assign(me, { owed: 2, boost: 0.5 });
+    let [asked, lit, told] = [0, 0, 0];
+    for (let k = 0; k < 20 / FINE && me.pit; k++) {
+      if (lineIn(s) !== null) asked++;
+      if (counts(s)) lit++;
+      // Pressed at the line, as the hint used to ask.
+      const at = me.pit.free ?? (u(s) - laneOf(s.track).out) / PIT_LIMIT;
+      for (const e of tickSession(s, { ...bot(s), boost: at >= 0 && at < 0.2 }, FINE)) if (e.type === 'away') told++;
+    }
+    expect([asked, lit, told, me.shove]).toEqual([0, 0, 0, 0]);
+    expect([me.owed, me.boost]).toEqual([2, 0.5]);
   });
 });
 

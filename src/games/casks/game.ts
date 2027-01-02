@@ -40,7 +40,7 @@ import { MANY, asking, createStuck, itemName, parting, thread, unseen, laidOut, 
 import { between, cropFor, roomIn, shotOf, type Shot } from './view';
 import { landed } from './ways';
 import { sentence } from './words';
-import { choral, gapAt, nightLook, unpacking, fetchPast, rise } from './later';
+import { choral, gapAt, nightLook, unpacking, fetchPast, rise, awaits, lost } from './later';
 
 const SAVE = 'arcade-save-casks';
 const WALK = 170;
@@ -147,7 +147,8 @@ export function initCasksGame(): void {
   // What is written on the page is here, and what is said comes after the first picture.
   const lines = JSON.parse(el('casks-lines').textContent || '{}') as Lines;
   let fluent = false;
-  const learnt = spoken(el('casks-lines').dataset.lang as Locale).then(all => {
+  let wordless = false;
+  const learnt = spoken(el('casks-lines').dataset.lang as Locale, () => (wordless = true)).then(all => {
     Object.assign(lines, all);
     fluent = true;
   });
@@ -1408,10 +1409,17 @@ export function initCasksGame(): void {
     if (c) renderer.loft(c);
   }
 
+  /** Says that something has not come, and only while somebody is waiting for it. It goes by itself if the thing arrives. */
+  function missed(): void {
+    const waited = (wordless && !fluent && root.classList.contains('is-coming')) || (lost && awaits(story));
+    el('adrift').hidden = !waited;
+  }
+
   const loop = createGameLoop(
     dt => {
       clock += dt;
       music.update();
+      missed();
       if (!playing) return;
       hush = hushAt(line, queue.length ? hush : null);
       sound.update(stageOf(story), story.weather, hush, crowded(story));
@@ -1505,7 +1513,7 @@ export function initCasksGame(): void {
   root.addEventListener(
     'click',
     e => {
-      if (!playing || !busy() || (e.target as Element).closest('.game-header, #skip-btn')) return;
+      if (!playing || !busy() || (e.target as Element).closest('.game-header, #skip-btn, #adrift')) return;
       e.stopPropagation();
       e.preventDefault();
       const fine = (e.target as Element).closest('[data-verb="moan"]') ? untouched() : [];
@@ -1519,7 +1527,7 @@ export function initCasksGame(): void {
     'keydown',
     e => {
       keyed = true;
-      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, #skip-btn, a')) return;
+      if (!playing || e.ctrlKey || e.metaKey || e.altKey || (e.target as Element).closest?.('.game-header, #skip-btn, #adrift, a')) return;
       if (busy()) {
         if (e.key !== ' ' && e.key !== 'Enter' && e.key !== '.') return;
         e.preventDefault();
@@ -1696,20 +1704,30 @@ export function initCasksGame(): void {
 
   for (const c of root.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]')) drawIcon(c, c.dataset.icon as Icon);
 
-  const saved = load();
-  paintTitle(title, lines['ui.title'], !!saved);
-  if (saved) {
-    const on = el('resume-btn');
-    on.hidden = false;
-    on.addEventListener('click', () => begins(() => saved));
-    el('start-btn').textContent = lines['ui.again'];
+  /** The title card by what is saved now: another tab may have got further, or begun again, since this one was opened. */
+  function titled(): void {
+    const saved = load();
+    paintTitle(title, lines['ui.title'], !!saved);
+    el('resume-btn').hidden = !saved;
+    el('start-btn').textContent = lines[saved ? 'ui.again' : 'ui.start'];
     // He knows how it begins, and may well not remember where he had got to.
-    el('start-lead').textContent = lines[whereabouts(saved.story)];
-    story = saved.story;
+    el('start-lead').textContent = lines[saved ? whereabouts(saved.story) : 'ui.intro'];
+    story = saved?.story ?? createStory();
+    sitting = !saved;
+    settle(saved?.at ?? null);
   }
   panel.inert = spotBox.inert = true;
   measure();
-  settle(saved?.at ?? null);
+  titled();
+  listenUntilSwap(window, 'storage', () => {
+    if (!playing && !root.classList.contains('is-over')) titled();
+  });
+  // Read when it is pressed and not when the page was opened, or an old tab would put him back and save that over the newer.
+  el('resume-btn').addEventListener('click', () => begins(load));
+  // A save that has turned up since has to be seen before this press is judged, so that it still takes two.
+  el('start-btn').addEventListener('click', titled);
+  // Only ever by hand. The story is saved as it goes, so there is nothing to put by first.
+  el('reload-btn').addEventListener('click', () => location.reload());
   // Everything there is to lose is lost with one press, so it takes two, and looking away is a no. It is asked
   // over the buttons, which stay where they are, and whoever has pressed it twice in a hurry has pressed it once.
   const twice = (button: HTMLElement, question: HTMLElement, then: () => void): void => {
@@ -1750,7 +1768,6 @@ export function initCasksGame(): void {
     else void ctx.resume().then(() => document.hidden || quieten(false));
   });
   document.addEventListener('astro:before-swap', () => quieten(true, audio.dispose), { once: true });
-  sitting = !saved;
   loop.start();
   void fetchPast();
 }

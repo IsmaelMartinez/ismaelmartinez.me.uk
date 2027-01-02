@@ -12,6 +12,8 @@ export const en = {
   'ui.resume': 'Carry on',
   'ui.again': 'Start again',
   'ui.sure': "All of it? Press again, and I'll forget the lot.",
+  'ui.lost': 'Part of the game has not arrived. Check your connection and load the page again.',
+  'ui.reload': 'Load the page again',
   'ui.down': 'Back to the island',
   'ui.next': 'Click or tap for the next line ▸',
   'ui.nextKey': 'Enter for the next line ▸',

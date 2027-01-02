@@ -4245,6 +4245,8 @@ export const cat: Lines = {
 
   // Rèpliques, mirades, un cargol i una dentadura.
   'ui.sure': 'Segur? Torna-hi, i ho oblido tot.',
+  'ui.lost': 'Una part del joc no ha arribat. Comprova la connexió i torna a carregar la pàgina.',
+  'ui.reload': 'Tornar a carregar la pàgina',
   'look.menuTuesday': 'La mateixa carta. Algú ha repassat «Pastís de vedella» amb guix nou. I a sota, més petit: «Dimarts. Renteu-vos les mans.»',
   'moan.menuTuesday': 'Els dimarts, diu. Molt bé. Perfecte. I què se suposa que n’he de fer, jo, dels DIMECRES?',
   'moan.stallTuesday': 'UN dia a la setmana! …I han fet cua nou anys davant d’aquesta porta. Ja callo.',

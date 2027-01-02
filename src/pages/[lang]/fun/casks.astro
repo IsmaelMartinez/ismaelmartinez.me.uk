@@ -46,6 +46,12 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
           </div>
         </div>
 
+        <!-- For a download that has failed for good: under the picture, and over whichever card or verbs are up. -->
+        <div id="adrift" class="adrift" hidden>
+          <p role="alert">{lines['ui.lost']}</p>
+          <button type="button" id="reload-btn">{lines['ui.reload']}</button>
+        </div>
+
         <!-- The cards stand where the verbs go, so that the picture is never under them. -->
         <div id="start-overlay" class="sheet">
           <p id="start-lead" class="lead">{lines['ui.intro']}</p>
@@ -497,6 +503,45 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
   #casks-root#casks-root#casks-root:not(:global(.is-playing)) .help,
   #casks-root#casks-root#casks-root:not(:global(.is-playing)) .panel {
     display: none;
+  }
+
+  .adrift {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem 0.8rem;
+    padding: 0.5rem var(--space-sm);
+    text-align: center;
+    color: #ffffff;
+    background: var(--plum);
+    border: 2px solid var(--gold);
+  }
+
+  .adrift[hidden] {
+    display: none;
+  }
+
+  .adrift p {
+    margin: 0;
+    font-weight: 600;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  .adrift button {
+    min-height: 2.75rem;
+    padding: 0.4rem 1.2rem;
+    font: 700 1rem var(--font-sans);
+    color: var(--ink);
+    background: var(--gold);
+    border: 0;
+    cursor: pointer;
+  }
+
+  .adrift button:focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 2px;
   }
 
   .sheet,
@@ -1837,6 +1882,40 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
       flex: 1 1 auto;
       padding-inline: 0.3rem;
       font-size: 0.74rem;
+    }
+
+    /* Beside the picture and over the card or the verbs, which give it the room. */
+    #casks-root#casks-root:has(.adrift:not([hidden])) {
+      grid-template-rows: auto auto minmax(0, 1fr) auto;
+    }
+
+    #casks-root#casks-root:has(.adrift:not([hidden])) .game-area {
+      grid-row: 1 / 5;
+    }
+
+    #casks-root#casks-root:global(.is-playing):has(.adrift:not([hidden])) .game-area {
+      grid-row-end: 4;
+    }
+
+    #casks-root#casks-root:has(.adrift:not([hidden])) .help {
+      grid-area: 4 / 1;
+    }
+
+    #casks-root#casks-root:has(.adrift:not([hidden])) :is(.panel, .sheet) {
+      grid-area: 3 / 2 / 5 / 3;
+    }
+
+    #casks-root#casks-root .adrift {
+      grid-area: 2 / 2;
+      gap: 0.25rem;
+      padding: 0.25rem;
+      font-size: 0.75rem;
+    }
+
+    .adrift button {
+      min-height: 2.4rem;
+      padding-inline: 0.6rem;
+      font-size: 0.8rem;
     }
 
     .spoils .icon:nth-child(2) {

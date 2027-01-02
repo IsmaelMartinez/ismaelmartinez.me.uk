@@ -4117,6 +4117,8 @@ export const es: Lines = {
 
   // Tuesday, and what is different after it.
   'ui.sure': '¿Todo? ¿Hasta lo de la vaca? Púlsalo otra vez.',
+  'ui.lost': 'Una parte del juego no ha llegado. Revisa la conexión y vuelve a cargar la página.',
+  'ui.reload': 'Volver a cargar la página',
   'look.menuTuesday': 'La misma pizarra. Alguien ha repasado «Pastel de ternera» con tiza. Y debajo, en pequeño: «Los martes. Lavarse las manos.»',
   'moan.menuTuesday': 'Pone «los martes». Muy bien. Estupendo. ¿Y uno qué hace un MIÉRCOLES?',
   'moan.stallTuesday': '¡UN día a la semana! …Se pasaron nueve años delante de esa puerta. Me callo.',

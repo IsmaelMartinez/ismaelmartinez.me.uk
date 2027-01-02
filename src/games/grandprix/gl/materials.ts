@@ -100,7 +100,7 @@ export const SHEEN = 0.5;
 /** A phone has no reflections, and its puddle is mostly this dark, which any deeper reads as paint. */
 export const DEEP = { full: 0.42, lite: 0.38 };
 /** How much of the sky's colour a car's own light gives: to what is painted, by its colour, and to anything however black. */
-export const SIDE = { paint: 1, black: 0.04 };
+export const SIDE = { paint: 1, black: 0.028 };
 export const GLEAM = 0.3;
 /** What the dried line is painted, near and far off: far off it loses the sky's glare as it pales and must be paler to show at all, and near to that would be whiter than any dry road. */
 export const DRIED = { near: 0.27, far: 0.46 };

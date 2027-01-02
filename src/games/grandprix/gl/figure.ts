@@ -78,10 +78,6 @@ export interface Figure extends Shapes {
   most: number;
   /** It rains on whoever is not under a roof. */
   wet?: boolean;
-  /** How the player's stop went, once the car is off again, and when that was: set by the stage, answered by those at the garage (`paddock.ts`). */
-  went?: { how: number; at: number } | null;
-  /** When the player came home among the first three, which they answer in the same way. */
-  home?: { how: number; at: number } | null;
   /** What people do who were recorded doing it. */
   takes: Takes;
   /** What is looked through, so that those drawn in full are ones who can be seen. */
@@ -488,6 +484,8 @@ export interface Pose {
   over?: number;
   /** What the face does, each from 0 to 1. Left out, it goes with the work: set over anything heavy, shouting with a fist in the air. */
   mood?: { smile?: number; open?: number; strain?: number };
+  /** Not there at all: posed, so that he is where he should be when he is wanted, and not drawn. */
+  absent?: boolean;
   /** How closed the hands are, flat at 0, hanging loose at 0.6 and round a handle at 1, or the left and the right. Left out, they close on what they are given. */
   grip?: number | readonly [number, number];
   /** Which way the palm of either hand has to face, a length of one; nought where it is as the arm has it. */
@@ -1727,6 +1725,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
 
   /** What each of them carries from one picture to the next. */
   interface Row {
+    absent: boolean;
     fresh: boolean;
     x: number;
     z: number;
@@ -1805,7 +1804,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     tail: number;
   }
   const people: Row[] = Array.from({ length: count }, (_, i) => ({
-    fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
+    absent: false, fresh: true, x: 0, z: 0, wx: 0, wz: 0, gait: (i * 0.381) % 1, going: 0, walks: false, feet: [0, 1].map(() => ({ x: 0, z: 0, a: 0, up: false, t: 1, gx: 0, gz: 0, high: 0, tip: 0 })), down: null, mood: [0, 0, 0], blink: (i * 1.37) % 4,
     roll: 0, weight: 0, hip: { at: 0.94, v: 0 }, back: { at: 0.1, v: 0 }, turned: { at: 0.1, v: 0 }, nods: { at: 0.1, v: 0 }, face: { at: 0.1, v: 0 }, up: 1, high: { at: 0.94, v: 0 }, over: 0, chest: 0, soon: { at: 0, v: 0 }, heft: { at: 0, v: 0 }, wrung: { at: 0, v: 0 }, lopsided: { at: 0, v: 0 }, out: [0, 0],
     vx: 0, vz: 0, sx: 0, sz: 0, ox: 0, oz: 0, px: 0, pz: 0, push: 0, list: 0, stoop: 0, grip: [0.5, 0.5], drawn: [1, 1], hoist: [0, 0], turn: [0, 0], arms: [0, 1].map(() => ({ kind: 0, idle: false, lap: V(), t: 1, long: 0.3, goal: V(), aim: V(), off: V(), on: V(), was: V(), went: V(), turned: V(), lies: { nose: V(), way: V(), about: V(), cups: false }, held: 0, elbow: V(), way: { at: 1, long: 1, turn: V(), spin: V(), far: 0, from: 0, on: 0, out: 0 } })), clock: (i * 7.13) % 40, tall: 1, wide: 1, woman: false, shirt: false, helmet: true, roofed: false, stands: (i % 4) as Row['stands'], eyes: [0, 0, 0, 0, 0], tail: 0
   }));
@@ -2587,6 +2586,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const r = people[i];
       const dt = now.dt = Math.min(0.1, p.dt ?? beat);
       r.clock += dt;
+      r.absent = Boolean(p.absent);
       if (p.take) {
         now.fresh = r.fresh;
         return wears(i, p, p.take);
@@ -2742,7 +2742,7 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const lens = view ? clamp(tall_ / 0.42, 0.45, 1.2) : 1;
       if (view) seenBy.multiplyMatrices(view.matrixWorldInverse, group.matrixWorld);
       for (let i = 0; i < count; i++) {
-        range[i] = eye ? hypot(at[i * 3] - eye.x, at[i * 3 + 1] - eye.y, at[i * 3 + 2] - eye.z) : 0;
+        range[i] = people[i].absent ? Infinity : eye ? hypot(at[i * 3] - eye.x, at[i * 3 + 1] - eye.y, at[i * 3 + 2] - eye.z) : 0;
         // Whoever is out of the picture has to be a good deal nearer than those in it.
         aside[i] = 0;
         if (view && range[i] > 1) {

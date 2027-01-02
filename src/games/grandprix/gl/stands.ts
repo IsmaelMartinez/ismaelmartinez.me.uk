@@ -39,23 +39,25 @@ interface House {
   banks?: number;
   /** Metres of bank thrown up for them where the land is flat (`mounds` in `onlookers.ts`). */
   mounds?: number;
+  /** And about how many metres of it along the straights of the first half of the lap, where a flat place would be all lawn and sky. */
+  along?: number;
   /** The colours of the smoke they let off there on the great occasions. */
   smoke?: V3[];
 }
 const [RED, WHITE, NAVY, BLUE, GREEN, GOLD, GREY]: V3[] = [[0.46, 0.035, 0.03], [0.6, 0.6, 0.58], [0.04, 0.08, 0.26], [0.05, 0.17, 0.46], [0.03, 0.2, 0.1], [0.62, 0.42, 0.04], [0.32, 0.33, 0.35]];
 export const HOUSE: Record<CircuitId, House> = {
-  kyalami: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [GREEN, GOLD], paint: [0.05, 0.24, 0.13], home: [GOLD, GREEN], warm: 0.3, banks: 600, mounds: 260 },
+  kyalami: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [GREEN, GOLD], paint: [0.05, 0.24, 0.13], home: [GOLD, GREEN], warm: 0.3, banks: 600, mounds: 480 },
   mexico: { main: 'slab', roofed: 'slab', open: 'bowl', seats: [GREEN, RED], paint: [0.5, 0.1, 0.12], home: [GREEN, RED], warm: 0.45, mounds: 160, smoke: [[0.06, 0.28, 0.12], [0.62, 0.05, 0.04]] },
-  interlagos: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [BLUE, GOLD], paint: [0.06, 0.3, 0.14], home: [GOLD, GREEN], share: 0.35, warm: 0.2, banks: 700, mounds: 200, smoke: [[0.5, 0.38, 0.06], [0.06, 0.29, 0.12]] },
-  montmelo: { main: 'mast', roofed: 'mast', open: 'bowl', seats: [GREY, RED], paint: [0.5, 0.06, 0.05], home: [GOLD, RED], warm: 0.2, banks: 600, mounds: 260 },
+  interlagos: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [BLUE, GOLD], paint: [0.06, 0.3, 0.14], home: [GOLD, GREEN], share: 0.35, warm: 0.2, banks: 700, mounds: 320, smoke: [[0.5, 0.38, 0.06], [0.06, 0.29, 0.12]] },
+  montmelo: { main: 'mast', roofed: 'mast', open: 'bowl', seats: [GREY, RED], paint: [0.5, 0.06, 0.05], home: [GOLD, RED], warm: 0.2, banks: 600, mounds: 520 },
   imola: { main: 'shed', roofed: 'slab', open: 'tubes', seats: [RED, GREY], paint: [0.5, 0.05, 0.04], home: [RED, GOLD], share: 0.35, banks: 600, mounds: 160, smoke: [[0.62, 0.05, 0.04], [0.62, 0.6, 0.56], [0.06, 0.28, 0.12]] },
   monaco: { main: 'tubes', roofed: 'tubes', open: 'tubes', seats: [NAVY, WHITE], paint: [0.5, 0.05, 0.05], home: [WHITE, RED], warm: 0.2, banks: 160 },
   montreal: { main: 'tubes', roofed: 'shed', open: 'tubes', seats: [GREY, BLUE], paint: [0.1, 0.22, 0.5], home: [RED, WHITE] },
-  magnycours: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [BLUE, WHITE], paint: [0.07, 0.16, 0.5], home: [BLUE, WHITE], mounds: 260 },
-  silverstone: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [NAVY, RED], paint: [0.06, 0.12, 0.32], home: [WHITE, RED], warm: -0.4, banks: 800, mounds: 520 },
+  magnycours: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [BLUE, WHITE], paint: [0.07, 0.16, 0.5], home: [BLUE, WHITE], mounds: 360 },
+  silverstone: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [NAVY, RED], paint: [0.06, 0.12, 0.32], home: [WHITE, RED], warm: -0.4, banks: 2000, mounds: 520, along: 800 },
   hockenheim: { main: 'shed', roofed: 'mast', open: 'bowl', seats: [GREY, BLUE], paint: [0.12, 0.13, 0.15], home: [GOLD, RED], mounds: 120 },
-  hungaroring: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [RED, GREEN], paint: [0.5, 0.06, 0.05], home: [RED, GREEN], banks: 700, mounds: 200 },
-  spa: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [RED, GOLD], paint: [0.13, 0.07, 0.045], home: [RED, GOLD], warm: -0.5, banks: 700, mounds: 160 },
+  hungaroring: { main: 'vault', roofed: 'vault', open: 'bowl', seats: [RED, GREEN], paint: [0.5, 0.06, 0.05], home: [RED, GREEN], banks: 700, mounds: 420 },
+  spa: { main: 'shed', roofed: 'shed', open: 'tubes', seats: [RED, GOLD], paint: [0.13, 0.07, 0.045], home: [RED, GOLD], warm: -0.5, banks: 700, mounds: 360 },
   monza: { main: 'slab', roofed: 'slab', open: 'tubes', seats: [GREY, RED], paint: [0.44, 0.42, 0.37], home: [RED, GOLD], share: 0.32, mounds: 140, smoke: [[0.62, 0.05, 0.04], [0.62, 0.6, 0.56], [0.06, 0.28, 0.12]] },
   estoril: { main: 'slab', roofed: 'slab', open: 'bowl', seats: [BLUE, WHITE], paint: [0.06, 0.2, 0.46], home: [GREEN, RED], warm: 0.35, banks: 400, mounds: 160 },
   suzuka: { main: 'mast', roofed: 'mast', open: 'bowl', seats: [BLUE, RED], paint: [0.62, 0.62, 0.6], home: [WHITE, RED], share: 0.25, banks: 400, mounds: 120 },
@@ -253,7 +255,7 @@ export function erect(o: Build): void {
   for (const [p, end] of [[ribs[0], start < 0.5], [ribs[ribs.length - 1], along > long - 1]] as const) {
     if (!end) continue;
     if (kind === 'tubes') gable(o, p, rise);
-    else stairs(clad, steel, p.a, p.b, [p.ga, p.gb], p.y, rise);
+    else stairs(clad, steel, p.a, p.b, [p.ga, p.gb], p.y, rise, house.paint);
   }
 }
 
@@ -391,22 +393,27 @@ function scaffolding(o: Build, p: Frame, q: Frame, rise: number): void {
   }
 }
 
-/** The end of a stand: sheeted in, a rail up the slope, a door under the seats and the frame showing. `a` is its front, `b` its back. */
-function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground: [number, number], y: number, rise: number): void {
+/** How deep the sheet under the seats is at the end of a stand, and how far apart the floors of its frame. */
+const [SKIRT, FLOOR] = [1.5, 3.2];
+
+/**
+ * The end of a stand: a band of its own paint that follows the seats up, and under it the dark inside with the frame
+ * standing in front of it. `a` is its front, `b` its back.
+ */
+function stairs(clad: Soup, steel: Soup, a: number[], b: number[], ground: [number, number], y: number, rise: number, paint: V3): void {
   const deep = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const at = (f: number, up: number): V3 => [a[0] + (b[0] - a[0]) * f, up, a[1] + (b[1] - a[1]) * f];
-  wall(clad, a, b, ground, [y, y + rise], FRONT.steel, [0.7, 0.7, 0.69]);
-  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const low = (f: number): number => ground[0] + (ground[1] - ground[0]) * f;
+  const under = (f: number): number => Math.max(low(f), y + rise * f - SKIRT);
+  wall(clad, a, b, [under(0), under(1)], [y, y + rise], FRONT.steel, paint);
+  wall(clad, a, b, ground, [under(0), under(1)], FRONT.steel, [0.16, 0.165, 0.18]);
   bar(steel, at(0, y + 0.1), at(1, y + rise + 0.1), 0.16, CONCRETE, 0);
   bar(steel, at(0, y + 1.1), at(1, y + rise + 1.1), 0.04, [0.6, 0.6, 0.6]);
-  const low = (f: number): number => ground[0] + (ground[1] - ground[0]) * f;
   for (let f = 0; f <= 1.001; f += 1 / Math.max(2, Math.round(deep / 4))) bar(steel, at(f, low(f)), at(f, y + rise * f + 1.1), f > 0 && f < 0.99 ? 0.09 : 0.14, FRAME);
-  const f = Math.min(0.86, 1 - 2.2 / deep);
-  const head = y + rise * f - low(f) - 1.2;
-  if (deep > 8 && head > 2.4) {
-    const d = at(f, low(f) + 1);
-    steel.box(d[0], d[1], d[2], turn, 2.6, 2.6, 0.3, [0.55, 0.55, 0.53], 0.7);
-    steel.box(d[0], d[1], d[2], turn, 2.1, 2.3, 0.36, [0.03, 0.03, 0.035], 0.9);
+  // A tie across the frame at each floor, as far forward as there is room under the seats.
+  for (let up = FLOOR; up < rise; up += FLOOR) {
+    const from = clamp((low(1) + up + SKIRT - y) / rise, 0, 1);
+    if (from < 0.9) bar(steel, at(from, low(from) + up), at(1, low(1) + up), 0.14, FRAME, 0);
   }
 }
 

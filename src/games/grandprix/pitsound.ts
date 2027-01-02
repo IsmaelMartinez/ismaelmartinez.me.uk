@@ -30,7 +30,7 @@ const SAID = { shout: 1.8, gogo: 1.8, call: 1.7 } as const;
 const isWord = (n: Noise): n is keyof typeof WORDS => n in WORDS;
 
 export type Noise =
-  | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'clap' | 'shout' | 'horn'
+  | 'loosen' | 'tighten' | 'jack' | 'drop' | 'thud' | 'hub' | 'click' | 'free' | 'seat' | 'slap' | 'set' | 'ratchet' | 'latch' | 'step' | 'board' | 'shout' | 'horn'
   | 'scrape' | 'heave' | 'hose' | 'scuff' | 'creak' | 'call' | 'gust' | 'splat'
   | 'here' | 'knock' | 'gogo' | 'radio' | 'thump'
   | 'bite' | 'again' | 'slam';
@@ -106,13 +106,11 @@ const TYRES = 4.4;
 /** One gun is heard before the others, and which one is another matter each time: how loud each of the four is, by how far it is from that one. */
 const LEAD = [1, 0.64, 0.46, 0.36];
 /** As many recordings of these as there are, so that no two stops are the same one. */
-const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, clap: 3, drop: 2, call: 2 };
+const TAKES: Partial<Record<Noise, number>> = { loosen: 3, tighten: 3, drop: 2, call: 2 };
 /** What has a slap of water under it in the rain, and how much. */
 const SPLASHES: Partial<Record<Noise, number>> = { thud: 1, drop: 1.25, step: 0.45, slap: 0.5, loosen: 0.55, tighten: 0.6, again: 0.6, scuff: 0.6 };
 /** The board is heard a moment before the engine is let go, or it is not heard at all: it is flat steel, high and dry. */
 export const LETS = 0.045;
-/** Claps wait until the car is out of its own noise. */
-const CLAPS = 0.9;
 /** Seconds after a perfect stop has gone that they are heard over the radio, and for how long the engine makes room for it. */
 const RADIO = [1.5, 0.45] as const;
 /**
@@ -260,14 +258,8 @@ function listOf({ jobs, gone, late, side, mood, luck = 0, snag = -1, mends = 3, 
   // "Go!", the moment the car may, whatever they make of the stop: how many say it, and how often, is what they make of it.
   add(mood === 'perfect' ? 'shout' : mood === 'good' ? 'gogo' : 'call', T, 0.15 * side);
   if (mood === 'poor' || mood === 'held') list[list.length - 1].take = mood === 'held' ? 1 : 0;
-  // What they think of it, once the car is out of its own noise.
-  if (mood === 'perfect') {
-    add('radio', T + RADIO[0]);
-    [0, 0.17, 0.33, 0.52, 0.68, 0.9].forEach((at, k) => add('clap', T + CLAPS + at, side * (0.6 - 0.24 * k), 0.9 + 0.05 * ((k * 3) % 5), 1.1 - 0.09 * k));
-  } else if (mood === 'good') {
-    // A few of them are content with it.
-    [0, 0.21, 0.5].forEach((at, k) => add('clap', T + CLAPS + at, side * (0.5 - 0.35 * k), 0.94 + 0.05 * k, 0.8 - 0.1 * k));
-  }
+  // And nobody claps: they stand and watch it go.
+  if (mood === 'perfect') add('radio', T + RADIO[0]);
   return list.sort((a, b) => a.at - b.at);
 }
 
@@ -356,7 +348,7 @@ export function createFollower(): (p: PitStop, health: Condition, side: 1 | -1, 
       const begun = -p.late - 1e-3;
       seen.set(p, h = { stop: stopAs(p, health, side, wet), at: e - begun < GAP ? begun : e, held: 0 });
     }
-    // Nobody claps a car that has been let go and still stands there: the rest is for when it is off.
+    // Nobody says well done to a car that has been let go and still stands there: that is for when it is off.
     const to = p.phase === 'out' ? Math.min(Math.max(h.at, stopTime(p.jobs)) + dt, off ? Infinity : stopTime(p.jobs) + STANDS) : e;
     const from = Math.max(h.at, to - GAP);
     h.at = Math.max(h.at, to);
@@ -486,10 +478,6 @@ const MAKE: Record<Noise, { last: number; level: number; make: (d: Desk, take: n
       for (const [hz, m] of [[1480, 1], [2060, 0.8], [2750, 0.4]]) d.ring(t, hz, 0.009, m * l);
     }
     d.puff(0.09, 1500, 0.9, 0.04, 0.4, 0.04);
-  } },
-  clap: { last: 0.12, level: 2, make: d => {
-    for (const [t, l] of [[0, 0.5], [0.007, 0.7], [0.013, 1]]) d.puff(t, 1350, 1.1, t < 0.01 ? 0.003 : 0.02, l, 0.0005);
-    d.puff(0.013, 2700, 0.8, 0.01, 0.5, 0.0005);
   } },
   // "Go! Go! Go!" from three of them, until the recording is here: grown men, and the word's own mouth.
   shout: { last: 0.95, level: 1.5, make: d => {
@@ -749,7 +737,7 @@ export const THUMPS: Partial<Record<Noise, number>> = { jack: 0.9, drop: 1, hub:
 /** How loud either is with the helmet on. */
 const IN = { felt: 0.9, heard: 0.55 };
 /** What is only for the driver it belongs to. */
-const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'clap', 'shout', 'call', 'gogo', 'radio']);
+const OURS: ReadonlySet<Noise> = new Set<Noise>(['horn', 'shout', 'call', 'gogo', 'radio']);
 /** No two stops of a race are the same recordings played back: each a little higher or lower, louder or softer, and never sooner. */
 export function played(q: Cue, seed: number): { rate: number; level: number; late: number } {
   const luck = seededRng((seed + 1) * 7919 + Math.round(q.at * 1000) * 31 + Math.round((q.pan + 1) * 50) * 977);
@@ -894,10 +882,8 @@ export function createPitSound(ctx: BaseAudioContext, out: AudioNode, air: Audio
         const side = clamp(Math.sin(Math.atan2(at.z - me.z, at.x - me.x) - me.a) * (1 - near), -0.9, 0.9);
         const loud = (level * (own ? 1 : 0.8)) / (1 + (d / 11) ** 1.25);
         for (const q of list) {
-          // Nobody claps or sounds a horn for the player's sake at another box.
+          // Nobody sounds a horn for the player's sake at another box.
           if (!own && OURS.has(q.noise)) continue;
-          // Nor are bare hands heard through a helmet and over an engine.
-          if (inside && q.noise === 'clap') continue;
           // The word is never the one that is left out.
           if (count() >= (own ? VOICES : OTHERS) && !isWord(q.noise)) continue;
           // In a slow frame they are still as far apart as they should be.

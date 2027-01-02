@@ -7,13 +7,11 @@
  */
 import * as THREE from 'three';
 import { type Soup, type V3 } from './build';
-import type { Figure, P3, Pose } from './figure';
+import type { P3, Pose } from './figure';
 import { bayAt, BAY, DEEP, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, type Look, type Role } from './looks';
-import { moodOf } from '../change';
-import { claps, CUPPED, lot } from '../claps';
-import { boxAt, PAVED, pitSide } from '../pits';
-import type { PitStop } from '../race';
+import { lot } from '../claps';
+import { BOX, boxAt, PAVED, pitSide } from '../pits';
 import { TEAM_IDS, type TeamId } from '../teams';
 import { DS, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -29,57 +27,7 @@ export interface Mate {
   /** Under the lamps of a garage. */
   lit?: boolean;
   /** What there is to do, for as long as anybody can see it. `centre` is what the shadows are drawn round, `LEAD` in front of the player's car. */
-  act?(time: number, dt: number, centre: THREE.Vector3, went?: Went | null): void;
-}
-
-/** How the player's stop went and when the car left: 1 for a perfect one, 0 for one like any other, -1 for one that cost time. */
-export type Went = NonNullable<Figure['went']>;
-const told = new WeakMap<PitStop, Went>();
-export function wentOf(p: PitStop | null, time: number): Went | null {
-  if (p?.phase !== 'out' || !p.total) return null;
-  const had = told.get(p);
-  if (had) return had;
-  // The same word as the crew's.
-  const went = { how: { perfect: 1, good: 0, poor: -1, held: -1 }[moodOf(p, p.wait?.time)], at: time };
-  told.set(p, went);
-  return went;
-}
-/** Seconds after the car has gone that somebody is still full of it. */
-const FULL = 3.2;
-/** Somebody who has watched it go: both arms up or a fist for a perfect stop, a hand to the head for a poor one, a clap for the rest. */
-export function reacts(m: Pose, how: number, since: number, seed: number): void {
-  const near = (ahead: number, left: number, up: number): P3 => [m.x + Math.cos(m.a) * ahead + Math.sin(m.a) * left, m.y + up, m.z + Math.sin(m.a) * ahead - Math.cos(m.a) * left];
-  const kind = Math.floor(lot(seed, 53) * (how < 0 ? 3 : 5));
-  Object.assign(m, { left: null, right: null, fold: false, flat: false, up: undefined, ear: undefined, grip: undefined, lean: 0.03, over: 0.28 });
-  if (how < 0) {
-    // Nobody shouts. A hand on the head, both of them, or on the hips, and a look at the ground.
-    m.mood = { strain: 0.8, open: 0.1 };
-    if (kind < 2) m.right = near(0.05, -0.1, 1.76);
-    if (kind === 1) m.left = near(0.05, 0.1, 1.76);
-    if (kind === 2) [m.left, m.right] = [near(0.05, 0.2, 0.99), near(0.05, -0.2, 0.99)];
-    m.grip = kind === 2 ? 0.5 : 0.3;
-    if (since > 0.9) [m.look, m.lean] = [near(1.2, 0.5 * Math.sin(since * 4.5), 0.35), 0.1];
-    return;
-  }
-  const beat = since * (7 + 4 * lot(seed, 54));
-  // They have been leaning in to see: it brings them up straight, and some on to their toes.
-  if (how > 0) m.hip = Math.min(m.hip + 0.02 + 0.02 * Math.max(0, Math.sin(beat)), 0.97);
-  if (how > 0 && kind < 3) {
-    m.mood = { smile: 0.9, open: 0.55 };
-    m.grip = 1;
-    // One fist, both, or both and then a clap over the head.
-    const up = 1.82 + 0.09 * Math.sin(beat) - 0.12 * THREE.MathUtils.smoothstep(since, 1.6, FULL);
-    m.right = near(0.14, -0.26, up);
-    if (kind) m.left = near(0.14, 0.26, up + 0.03 + 0.05 * Math.sin(beat + 0.7));
-    if (kind === 2 && since > 0.75) {
-      const apart = claps(since, seed, 0.13);
-      [m.left, m.right, m.grip] = [near(0.2, apart, 1.86 + CUPPED), near(0.2, -apart, 1.86), 0.12];
-    }
-  } else {
-    m.mood = { smile: how > 0 ? 0.9 : 0.5, open: how > 0 ? 0.3 : 0 };
-    const apart = claps(since, seed);
-    [m.left, m.right, m.grip] = [near(0.31, apart, 1.26 + CUPPED), near(0.31, -apart, 1.26), 0.12];
-  }
+  act?(time: number, dt: number, centre: THREE.Vector3): void;
 }
 
 export interface PaddockSite {
@@ -108,86 +56,6 @@ const OURS = 13;
 type Does = [odds: number, long: number, what: (m: Pose, since: number, dt: number) => void];
 /** The stand on the wall: its middle and half its length, how high one stands on it, and where that begins and ends beyond the wall. */
 const PERCH = { x: 1.5, half: 1.65, up: 0.5, from: 0.42, to: 1.16, roof: 2.72 } as const;
-
-/** How fast somebody walks who is in no hurry, how near the car is by then, and how far it has gone before he turns back. */
-const [STROLL, NEAR, GONE] = [1.25, 75, 45];
-/**
- * One of the player's own people leaves what he is at when the car comes down the lane, stands on the threshold for as long as
- * it is worked on, sends it off with a fist and a clap, and walks back: from where he works, round by a corner, to the last place.
- */
-function stepsOut(mate: Mate, kit: Kit, [from, by, to_]: [number, number][], up: number): void {
-  const { pose, act: works } = mate;
-  const board = mate.look.board;
-  // A curve, not a corner: feet that are down cannot turn on the spot.
-  const marks = Array.from({ length: 17 }, (_, k) => k / 16).map(f => {
-    const [x, o] = [0, 1].map(q => (1 - f) ** 2 * from[q] + 2 * f * (1 - f) * by[q] + f * f * to_[q]);
-    return kit.spot(x, o, up);
-  });
-  const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
-  const middle = kit.spot(0, 0);
-  const legs = marks.slice(1).map((p, k) => Math.hypot(p[0] - marks[k][0], p[2] - marks[k][2]));
-  const long = legs.reduce((a, b) => a + b, 0);
-  const lane = kit.h - (kit.side * Math.PI) / 2;
-  const near = (ahead: number, left: number, tall: number): P3 => [pose.x + Math.cos(pose.a) * ahead + Math.sin(pose.a) * left, pose.y + tall, pose.z + Math.sin(pose.a) * ahead - Math.cos(pose.a) * left];
-  let [gone, speed, stood, since] = [0, 0, 0, 0];
-  let was: P3 | null = null;
-  const seed = kit.h * 7 + from[0];
-  mate.act = (time, dt, centre, went) => {
-    const car: P3 = [centre.x - fx * LEAD, centre.y + 0.55, centre.z - fz * LEAD];
-    const [dx, dz] = [car[0] - middle[0], car[2] - middle[2]];
-    const [along, over] = [dx * fx + dz * fz, (dz * fx - dx * fz) * kit.side];
-    const pace = was && dt ? Math.hypot(car[0] - was[0], car[2] - was[2]) / dt : 99;
-    was = car;
-    // Out on the track it is nobody's business in here.
-    const comes = over > 0.8 && over < PAVED && along > -NEAR && along < GONE;
-    if (Math.abs(along) < 2 && comes && pace < 0.4) [stood, since] = [stood + dt, 0];
-    else if (stood) since += dt;
-    if (!comes) stood = 0;
-    if (!comes && gone <= 0) return works!(time, dt, centre, went);
-    const want = comes ? long - gone : -gone;
-    // Up to a walk and down from it again, with what is left of the way.
-    speed += clamp(Math.sign(want) * Math.min(STROLL, 0.12 + Math.sqrt(2.4 * Math.abs(want))) - speed, -3 * dt, 3 * dt);
-    const next = Math.abs(want) < 0.012 ? gone + want : clamp(gone + speed * dt, 0, long);
-    const walks = Math.abs(want) > 0.012;
-    gone = next;
-    let [k, rest] = [0, gone];
-    while (k < legs.length - 1 && rest > legs[k]) rest -= legs[k++];
-    const [a, b] = [marks[k], marks[k + 1]];
-    const f = legs[k] ? rest / legs[k] : 0;
-    [pose.x, pose.y, pose.z] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-    const to = walks ? Math.atan2(b[2] - a[2], b[0] - a[0]) + (want < 0 ? Math.PI : 0) : lane + clamp(Math.atan2(Math.sin(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane), Math.cos(Math.atan2(car[2] - pose.z, car[0] - pose.x) - lane)), -0.8, 0.8);
-    pose.a += clamp(Math.atan2(Math.sin(to - pose.a), Math.cos(to - pose.a)) * 6, -4, 4) * dt;
-    Object.assign(pose, { hip: 0.94, lean: 0.03, run: walks ? clamp(0.12 + 0.16 * Math.abs(speed), 0.06, 0.34) : 0, left: null, right: null, look: comes ? car : null, ear: undefined, fold: false, flat: false, up: undefined, grip: undefined, mood: undefined });
-    const holds = (): void => {
-      pose.left = near(0.27, 0.1, 1.09);
-      pose.up = 'left';
-    };
-    if (board) holds();
-    if (walks) return;
-    const quick = 0.05 + 0.2 * lot(seed, 8);
-    if (stood && since > quick && went && went.how && since < FULL) {
-      reacts(pose, went.how, since - quick, seed);
-      if (board) {
-        // The board stays where it is, and the other hand says it.
-        if (went.how > 0) pose.right = near(0.14, -0.26, 1.82 + 0.09 * Math.sin(since * 9));
-        holds();
-      }
-    } else if (stood && since > 0.35) {
-      pose.grip = 1;
-      if (since < 1.7) pose.right = near(0.2 + 0.05 * Math.sin(since * 9), -0.24, 1.62 + 0.09 * Math.sin(since * 9));
-      else if (!board && since < 5) {
-        const apart = claps(since - 1.7, seed);
-        [pose.left, pose.right, pose.grip] = [near(0.32, apart, 1.2 + CUPPED), near(0.32, -apart, 1.2), 0.12];
-      }
-    } else {
-      // Hands on his hips, and in closer the longer it lasts.
-      pose.lean = 0.03 + 0.09 * clamp(stood / 4, 0, 1);
-      pose.grip = 0.5;
-      pose.right = near(0.05, -0.2, 0.99);
-      if (!board) pose.left = near(0.05, 0.2, 0.99);
-    }
-  };
-}
 
 /** Two who know each other: where each of them stands, and whether he has eyes for the other just now. */
 export interface Pair {
@@ -250,7 +118,6 @@ function follows(m: Pose, stood: number, seed: number, h: number, screens: P3 | 
 function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hire) {
   const { spot, side, h } = kit;
   const car = new THREE.Vector3();
-  const box = spot(0, 0);
   const facing = (deg: number): number => h + side * (deg * Math.PI) / 180;
   let n = 0;
   /**
@@ -260,6 +127,9 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
   const mate = (role: Role, x: number, o: number, up: number, deg: number, does: Does[], { most = 1, more = {}, wears, with: pal, as = 0 }: { most?: number; more?: Partial<Pose>; wears?: Partial<Look>; with?: Pair; as?: 0 | 1 } = {}): void => {
     const i = n++;
     const p = spot(x, o, up);
+    // Behind the player's car as the camera over the lane sees it. While it stands there they are not drawn, or it is lost among them.
+    const behind = o > PAVED && Math.abs(x) < 3.5;
+    const box = kit.spot(0, BOX);
     // Out on the wall in the rain it is jackets.
     const own = lookOf(id, i + 3, role);
     const look = { ...own, ...(role === 'crew' ? { tied: false, shirt: false } : {}), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
@@ -282,6 +152,9 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     let ours = false;
     /** For how long it has stood there. */
     let stood = 0;
+    /** For how long it has been still in the box itself, and not in the lane beside it. */
+    let served = 0;
+    let gone = false;
     const at = new THREE.Vector3();
     const next = (far: number): void => {
       turns++;
@@ -298,7 +171,7 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     left *= lot(seed, 0);
     mates.push({
       pose, lit: inside && o > PAVED, suit: vest ? VEST : look.shirt ? shirt[0] : paint, trim: vest ? VEST : look.shirt ? shirt[1] : trim, hat: trim, team: id, look,
-      act(time, dt, centre, went) {
+      act(time, dt, centre) {
         car.set(centre.x - Math.cos(h) * LEAD, centre.y + 0.55, centre.z - Math.sin(h) * LEAD);
         since += dt;
         left -= dt;
@@ -307,13 +180,20 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
         ours = far < OURS;
         stood = cares && ours && car.distanceTo(at) < 0.4 * dt ? stood + dt : Math.max(0, stood - 2 * dt);
+        const [bx, bz] = [car.x - box[0], car.z - box[2]];
+        const off = Math.hypot(bx, bz);
+        // It may have stopped well short of its marks, but hardly beside them.
+        served = off < 3.8 && Math.abs(bz * Math.cos(kit.h) - bx * Math.sin(kit.h)) < 2 && car.distanceTo(at) < 0.4 * dt ? served + dt : 0;
         at.copy(car);
         if (left <= 0) next(far);
         Object.assign(pose, plain);
+        // Out of the picture until it has really gone.
+        gone = behind && (served > 0.2 || (gone && off < 9));
+        pose.absent = gone;
         now(pose, since, dt);
         let want = 0;
         const other = pal?.of[1 - as];
-        if (pal) pal.free[as] = !watching && !(cares && went && time - went.at < FULL);
+        if (pal) pal.free[as] = !watching;
         if (pal && other && pal.free[0] && pal.free[1]) {
           const [who, long] = wordOf(pal, time);
           if (who >= 0) {
@@ -345,16 +225,8 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         }
         const turned = Math.atan2(Math.sin(pose.a - home), Math.cos(pose.a - home));
         pose.a = home + turned + clamp((want - turned) * 3, -2, 2) * dt;
-        // Then it is gone, and it shows how that went, on each of them in his own time.
-        // Whoever stands nearest sees it first.
-        const off = Math.hypot(pose.x - box[0], pose.z - box[2]);
-        const after = cares && went ? time - went.at - 0.04 - 0.022 * off - 0.22 * lot(seed, 8) : -1;
         // The longer it stands the closer they look.
         if (watching && stood > 1 && !pose.flat && !pose.up) pose.lean += 0.1 * THREE.MathUtils.smoothstep(stood, 1, 3);
-        if (after > 0 && after < FULL && (went!.how || lot(seed, 9) < 0.5) && off < 18) {
-          pose.look = car.toArray() as P3;
-          reacts(pose, went!.how, after, seed);
-        }
         // Turned well away from what he leant on, he has let go of it.
         if (pose.flat && Math.abs(turned) > 0.6) Object.assign(pose, { left: null, right: null, flat: false, lean: Math.min(pose.lean, 0.1) });
       }
@@ -716,13 +588,6 @@ export function buildPaddock({ t, P, heading, garages, signs, boards, lite = fal
         types(spot(1, PAVED + 2, 1.5));
         if (id === mine || !next) polishes();
         else gauges(BAY + 0.7, PAVED + 2.2);
-      }
-      // The one by the spare nose, or whoever has the board where nobody polishes it.
-      if (id === mine) {
-        const at: [number, number] = way === 2 ? [1.3, PAVED + 2.35] : [2.1, PAVED + 2.2];
-        const p = spot(at[0], at[1]);
-        const he = mates.find(m => m.team === id && Math.hypot(m.pose.x - p[0], m.pose.z - p[2]) < 0.05);
-        if (he) stepsOut(he, kit, [at, [0.45, PAVED + 2.5], [0.5, PAVED - 0.3]], FLOOR);
       }
     }
     // One or two in the doorway, clear of the way in: arms folded, on the radio, or talking to one another.

@@ -1,4 +1,4 @@
-/** Chance that is the same every time, and the one clap there is, for the crew, the garages and the podium alike. */
+/** Chance that is the same every time, and the one clap there is, for the fans and the marshals. */
 
 /** From 0 to 1, always the same for the same two numbers. */
 export const lot = (a: number, b: number): number => {

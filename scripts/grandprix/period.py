@@ -84,6 +84,31 @@ def gone(name, head, data, x, z, r, stands=False):
     if stands: data['stands'] = packed([(h, q) for h, q in items(data['stands'], 2, 2) if not near(q)])
 
 
+def rural(name, head, data, most, farms):
+    """Fields where an industrial park stands now: nothing with more floor than `most` square metres, but for a farmhouse
+    where one in so many of the big ones stood, none within 250 m of another."""
+    line, _ = centreline(name)
+    area = lambda q: abs(np.dot(q[:, 0], np.roll(q[:, 1], 1)) - np.dot(q[:, 1], np.roll(q[:, 0], 1))) / 2
+    kept, houses = [], []
+    for h, q in items(data['buildings'], 3, 1):
+        if area(q) <= most:
+            kept.append((h, q))
+            continue
+        x, z = np.round(q.mean(0))
+        if len(houses) < farms and 90 < away([[x, z]], line)[0] < 600 and all(np.hypot(x - a, z - b) > 250 for a, b in houses):
+            houses.append((x, z))
+            kept.append(([4, 50, 0], np.array([[x - 7, z - 4], [x + 7, z - 4], [x + 7, z + 4], [x - 7, z + 4]])))
+    data['buildings'] = packed(kept)
+
+
+def veld(name, head, data, clear):
+    """And no yards, car parks or streets of it further than `clear` metres from the road."""
+    line, _ = centreline(name)
+    far = away(middles(head), line) > clear
+    data['cover'][far & np.isin(data['cover'], (PAVED, YARD, TOWN))] = GRASS
+    data['roads'] = packed([(h, q) for h, q in items(data['roads'], 2, 1) if h[1] >= 70 or away(q, line).max() <= clear])
+
+
 def green(name, head, data):
     """Grass inside the lap where there are car parks and works yards now."""
     p, _ = centreline(name)
@@ -123,6 +148,9 @@ def paths(name, head, data):
 
 
 STEPS = {
+    # Kyalami ran through smallholdings and open veld; Silverstone's sheds and the white halls along its first half are of this century.
+    'kyalami': [(rural, 350, 5), (veld, 60)],
+    'silverstone': [(rural, 150, 3)],
     # The old straights ran through closed forest from the Nordkurve to the stadium; it was felled in 2002.
     'hockenheim': [(forest, 440, 5540, 110)],
     # The sports palace of 1968 under its copper dome, and none of the ballpark of 2019.

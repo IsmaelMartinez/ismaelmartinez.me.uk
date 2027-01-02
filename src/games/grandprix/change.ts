@@ -2248,7 +2248,7 @@ function keeps(o: Stop, asks: Ask[]): void {
 const PUSHERS = [1, 4, 7, 10];
 /** And two more from the garage's side, at its rear wing or its nose, whichever way it has to go: they are there first. Not where there is a wing to change. */
 const leaners = (o: Stop): readonly (readonly [number, 1 | -1])[] => (!o.push || (o.push > 0 ? o.plan.rear : o.plan.front) !== 'fine' ? [] : o.push > 0 ? [[21, -1], [19, 1]] : [[18, 1], [20, -1]]);
-const isPushing = (o: Stop, i: number): boolean => Boolean(o.push) && (PUSHERS.includes(i) || leaners(o).some(([k]) => k === i));
+export const isPushing = (o: Stop, i: number): boolean => Boolean(o.push) && (PUSHERS.includes(i) || leaners(o).some(([k]) => k === i));
 /** Well off its marks: two at the front tyres and two at the back, with straight arms and their weight behind them, until it is where it should be. */
 function pushes(o: Stop, asks: Ask[]): void {
   const late = o.late ?? 0;

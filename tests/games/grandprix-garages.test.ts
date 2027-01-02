@@ -209,11 +209,11 @@ describe('those in the garages', () => {
     const u = boxAt(TEAM_IDS.indexOf('albion') + 1);
     const kit = kitAt(t, new Soup(), pitSide(t), u, heading(Math.floor(u / DS)));
     const [fx, fz] = [Math.cos(kit.h), Math.sin(kit.h)];
-    const box = kit.spot(0, BOX);
     const centre = new THREE.Vector3();
     let time = 0;
     /** Everybody for two seconds with the car so far along from the box, and who is not there at the end of it. */
-    const gone = (along: number): Mate[] => {
+    const gone = (along: number, o = BOX): Mate[] => {
+      const box = kit.spot(0, o);
       for (let k = 0; k < 120; k++) {
         time += 1 / 60;
         centre.set(box[0] + fx * (along + 24), box[1], box[2] + fz * (along + 24));
@@ -224,7 +224,11 @@ describe('those in the garages', () => {
     const behind = gone(0);
     expect(behind.length).toBeGreaterThan(1);
     expect(behind.every(m => m.team === 'albion')).toBe(true);
+    // Still out of its way as it pulls off, and back once it has gone.
+    expect(gone(5)).toEqual(behind);
     expect(gone(60)).toEqual([]);
+    // And nobody makes room for one that only stands in the lane outside.
+    expect(gone(0, BOX - 4)).toEqual([]);
   });
   it('are left out altogether by whoever draws them when they are not there', () => {
     const people = createTroupe(figure, 1);

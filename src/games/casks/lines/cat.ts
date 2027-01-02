@@ -2414,7 +2414,7 @@ export const cat: Lines = {
   'moan.urn': 'Tres-centes dotze persones, d’una en una, darrere d’una cortina. I encara van lligar el llapis.',
   'moan.slate': 'Avui sopa, demà sopa. A casa això era una amenaça.',
   'moan.block': 'Ja és una planta. Han fet vegetarians fins i tot els mobles.',
-  'steak.give': 'Ho he deixat als peus del bistec. Ja hi havia altres ofrenes. Algú hi ha deixat una forquilla.',
+  'steak.give': "Ho he posat als peus del bistec i m'ho he tornat a endur. Ja té ofrenes. Algú hi ha deixat una forquilla.",
   'scales.any': 'Pesa el que pesa. Això tenen, les balances: cap conversa.',
   'scales.cask': 'L’agulla ha fet dues voltes, s’ho ha rumiat i s’ha aturat a «PER MOLTS ANYS».',
   'hide.up': 'Un ganxo lliure. Pensa en rosa, Paco. Pensa en sal.',

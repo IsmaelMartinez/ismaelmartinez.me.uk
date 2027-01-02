@@ -6,7 +6,7 @@
 import { ask, asked, cue, has, paco, say, type Beat, type Item, type Story, type Verb } from './beats';
 import type { LineKey } from './lines/en';
 import { SETTLED, type Spot } from './places';
-import { act, plain } from './story';
+import { act, handle, plain } from './story';
 import { eat } from './uphill';
 
 /** Whether there is a plate in front of him and a place laid for it. */
@@ -28,13 +28,15 @@ export function self(s: Story, verb: Verb): Beat[] {
 
 /** What of his has changed hands, or got him anywhere. */
 const standing = ({ items, flags, talk }: Story): string => JSON.stringify([items, flags, talk]);
-const after = (s: Story, verb: Verb, spot: Spot, item?: Item): string => {
+const after = (s: Story, go: (then: Story) => Beat[]): Story => {
   const then = structuredClone(s);
-  for (const beat of act(then, verb, spot, item)) if ('change' in beat) beat.change(then);
-  return standing(then);
+  for (const beat of go(then)) if ('change' in beat) beat.change(then);
+  return then;
 };
-/** Whether it gets him anywhere to hand it over, and not only as far as a word with them would. */
-const gets = (s: Story, item: Item, spot: Spot): boolean => ![standing(s), after(s, 'talk', spot)].includes(after(s, 'give', spot, item));
+/** Whether it gets him anywhere to hand it over, or to use it there, and not only as far as a word with them would. */
+const gets = (s: Story, verb: Verb, item: Item, spot: Spot): boolean => ![standing(s), standing(after(s, x => act(x, 'talk', spot)))].includes(standing(after(s, x => act(x, verb, spot, item))));
+/** Whether it was meant for what he stands before and not for him: it gets him somewhere there, and he is not going to eat it. */
+export const past = (s: Story, item: Item, spot: Spot): boolean => gets(s, 'use', item, spot) && has(after(s, x => handle(x, 'use', item)), item);
 /** Whoever has looked at the right thing and then gone to the right person has left it in his trousers, and is told so once. */
 export const leftIn = (s: Story, item: Item, spot: Spot): Beat[] =>
-  s.talk || s.place === 'night' || asked(s, 'left.in') || !has(s, item) || plain(spot, s) !== 'talk' || !gets(s, item, spot) ? [] : [...say('fernando', 'me.left'), ask('left.in')];
+  s.talk || s.place === 'night' || asked(s, 'left.in') || !has(s, item) || plain(spot, s) !== 'talk' || !gets(s, 'give', item, spot) ? [] : [...say('fernando', 'me.left'), ask('left.in')];

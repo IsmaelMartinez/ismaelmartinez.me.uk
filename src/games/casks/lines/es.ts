@@ -2436,7 +2436,7 @@ export const es: Lines = {
   'moan.urn': 'Trescientas doce personas, de una en una, detrás de una cortina. Y aun así ataron el lápiz.',
   'moan.slate': 'Hoy sopa, mañana sopa. En mi casa eso era una amenaza.',
   'moan.block': 'Ahora es una planta. Aquí han hecho vegetarianos hasta a los muebles.',
-  'steak.give': 'Lo he dejado a los pies del chuletón. Había más ofrendas. Alguien le ha traído un tenedor.',
+  'steak.give': 'Se lo he puesto a los pies al chuletón y me lo he vuelto a llevar. Ya tiene ofrendas. Alguien le ha traído un tenedor.',
   'scales.any': 'Pesa lo que pesa. Es lo malo de las básculas. No dan conversación.',
   'scales.cask': 'La aguja ha dado dos vueltas, se lo ha pensado y se ha parado en «ENHORABUENA».',
 

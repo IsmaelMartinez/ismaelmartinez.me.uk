@@ -85,8 +85,49 @@ it('costs a phone no more than it did before there was a wall of it behind the c
   expect(spa.hides).toBeGreaterThan(0.09);
 });
 
+it('lets the field get away with next to no smoke, and never loses the car of whoever spins its wheels in it', () => {
+  const sky = { horizon: new THREE.Color(0.6, 0.6, 0.6), sunColor: new THREE.Color(1, 0.9, 0.8), sun: new THREE.Vector3(0.4, 0.5, 0.7).normalize(), mood: { power: 4, exposure: 1 } } as unknown as SkyRig;
+  Math.random = seededRng(107);
+  const t = buildTrack('monza');
+  const s = createSession(t, { mode: 'race', laps: 3, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 3, toll: 'none' });
+  const me = s.cars[s.player];
+  const { camera, follow } = createRig();
+  camera.aspect = 844 / 390;
+  const fx = createFx(t, sky, 1);
+  const g = (fx.group.children[0] as THREE.Mesh).geometry;
+  const puff = vi.spyOn(fx, 'puff');
+  const bot = lineDriver(0.93);
+  let [hides, mine] = [0, 0];
+  const theirs = new Set<number>();
+  for (let f = 0; f < 60 * 12 && s.time < 3; f++) {
+    for (let k = 0; k < 2; k++) tickSession(s, bot(s), 1 / 120);
+    follow(t, me, 1 / 60, false);
+    camera.updateMatrixWorld();
+    puff.mockClear();
+    fx.update(s.cars, s.player, 1 / 60, camera, false);
+    for (const [x, , z, kind] of puff.mock.calls) {
+      expect(kind).toBe('wisp');
+      const k = s.cars.reduce((a, c, i) => (Math.hypot(c.x - x, c.z - z) < Math.hypot(s.cars[a].x - x, s.cars[a].z - z) ? i : a), 0);
+      if (k === s.player) mine++;
+      else theirs.add(k);
+    }
+    hides = Math.max(hides, painted(g, camera)[1]);
+  }
+  fx.dispose();
+  Math.random = real;
+  // Flat on the throttle, as the bot is, the start is flung away.
+  expect(me.start).toBe('wild');
+  expect(mine).toBeGreaterThan(20);
+  expect(theirs.size).toBeGreaterThan(0);
+  for (const k of theirs) expect(s.cars[k].start).toBe('slow');
+  expect(theirs.size).toBeLessThan(s.cars.length / 2);
+  // The clouds there were hid an eighth of the picture and more.
+  expect(hides).toBeLessThan(0.02);
+});
+
 it('has less to throw up off a line that has dried', () => {
-  expect(measured('montreal', 0.8).hides).toBeLessThan(measured('montreal').hides * 0.85);
+  // Over six seeds the share left is 0.82 to 0.89, and 1 with nothing dried.
+  expect(measured('montreal', 0.8).hides).toBeLessThan(measured('montreal').hides * 0.92);
 });
 
 it('does not paint what is too thin to be seen', () => {

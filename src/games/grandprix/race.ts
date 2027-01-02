@@ -486,6 +486,8 @@ export const LAUNCH = [0.45, 0.9] as const;
 const BOTCHED = 0.6;
 export const revsOf = (c: Racer): number => (c.rpm - IDLE) / (REDLINE - IDLE);
 const launchOf = (c: Racer): Launch => (revsOf(c) <= LAUNCH[0] ? 'slow' : revsOf(c) < LAUNCH[1] ? 'perfect' : 'wild');
+/** How well a rival gets away, as it stands this moment: launches are not all alike. */
+const getaway = (c: Racer): number => 0.86 + 0.1 * Math.sin(c.mood * 5);
 /**
  * The engine out of gear. Slow enough to be caught with a key, which knows only all and nothing: held down it runs on into the
  * red, and let go it hangs long enough for the next tap to come in time.
@@ -519,6 +521,8 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
       if (grade === 'perfect') me.boost = clamp(me.boost + 0.25, 0, 1);
       else me.botched = BOTCHED;
       me.start = grade;
+      // Whoever is caught badly by it has made a mess of theirs, which is seen.
+      for (const c of s.cars) if (c !== me) c.start = getaway(c) < 0.78 ? 'slow' : 'perfect';
       events.push({ type: 'go' }, { type: 'launch', grade });
     }
     return events;
@@ -2388,8 +2392,7 @@ function driveRival(s: Session, k: number, dt: number): void {
     c.brake = clamp(pressed / brakeForce(c.spec, c.vx), 0, 1);
     c.throttle = 0;
   } else {
-    // Launches are not all alike.
-    const launch = s.time < 4 ? 0.86 + 0.1 * Math.sin(c.mood * 5) : 1;
+    const launch = s.time < 4 ? getaway(c) : 1;
     ax = Math.min(driveForce(c.spec, c.vx) * launch * c.hurt.power + (c.boosting ? BOOST.shove * (s.duel?.dares && s.duel.car === k ? 1 : 0.6) : 0) - air - 9.81 * t.grade[c.place.i], (target - c.vx) * 6 + 1);
     c.brake = 0;
     c.throttle = clamp(ax / 8 + 0.35, 0, 1);

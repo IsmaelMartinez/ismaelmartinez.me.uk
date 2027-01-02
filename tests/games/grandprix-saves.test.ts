@@ -460,7 +460,7 @@ describe('a career on the device', () => {
     await wait(1500);
     key('Enter');
     await wait(500);
-    expect(seen.podia[0]).toContain('"title":true');
+    expect(seen.podia[0]).toMatch(/,true\]$/);
   }, 30000);
 
   it('tells the champion of the season that was won, whatever another window has begun since', async () => {

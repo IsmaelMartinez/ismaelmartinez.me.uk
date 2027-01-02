@@ -222,7 +222,7 @@ describe('what comes after the flag', () => {
     await wait(500);
     expect(root().querySelector('.gp-crown')).not.toBeNull();
     expect(seen.shown).toHaveLength(1);
-    expect(seen.shown[0]).toContain('"title":true');
+    expect(seen.shown[0]).toMatch(/,true\]$/);
     // That of a race that was won is known while the car rolls home.
     if (place === 1) expect(seen.rehearsed[1]).toBe(seen.shown[0]);
     await wait(1000);

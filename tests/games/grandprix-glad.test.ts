@@ -57,11 +57,10 @@ describe('a driver who is glad', () => {
       expect(createGlad(7, joy, 7).acts).toEqual(races[7].acts);
     }
   });
-  it('does one thing and no more, one more for a title, and not that one twice', () => {
+  it('does one thing and no more, for a title as well', () => {
     for (const joy of [-1, 0, 1, 2, 3] as Joy[]) for (let seed = 0; seed < 30; seed++) {
       const { acts } = createGlad(seed, joy, seed);
-      expect(acts.length, `${joy} ${seed}`).toBe(joy === 3 ? 2 : 1);
-      expect(new Set(acts.map(a => a.what)).size).toBe(acts.length);
+      expect(acts.length, `${joy} ${seed}`).toBe(1);
     }
   });
   it('lets go with both hands only where the road does, and in time to be seen', () => {
@@ -83,7 +82,7 @@ describe('a driver who is glad', () => {
   it('has no winner put one fist up in the car, which is what he does on the seat', () => {
     for (let seed = 0; seed < 60; seed++) for (const a of createGlad(seed, 2, seed).acts) expect(['pump', 'one']).not.toContain(a.what);
   });
-  it('is wilder for a win than for a third place, and for a title than for a win', () => {
+  it('is wilder for a win than for a third place, and no calmer for a title', () => {
     // How far the hands go, over many races.
     const [third, win, title] = JOYS.map(joy => {
       let far = 0;
@@ -103,7 +102,7 @@ describe('a driver who is glad', () => {
       return far / 24 / 24;
     });
     expect(win / third).toBeGreaterThan(1.15);
-    expect(title / win).toBeGreaterThan(1.08);
+    expect(title / win).toBeGreaterThan(0.95);
   });
   it('throws nothing about faster than an arm can, and no hand jumps', () => {
     for (const joy of JOYS) for (let seed = 0; seed < 20; seed++) {
@@ -218,7 +217,7 @@ describe('a driver who is glad', () => {
         longest = Math.max(longest, run);
       }
     }
-    expect(raised).toBeGreaterThan(1000);
+    expect(raised).toBeGreaterThan(600);
     // It was 175: a drainpipe.
     expect(widest).toBeLessThan(151);
     // It was over three seconds.
@@ -272,12 +271,11 @@ describe('a driver who is glad', () => {
     }
     expect(seen).toBeGreaterThan(100);
   });
-  it('has both hands on the wheel and the head still for two seconds between one thing and the next, and after the last', () => {
+  it('has both hands on the wheel and the head still once it is done', () => {
     for (const joy of [-1, 0, 1, 2, 3] as Joy[]) for (let seed = 0; seed < 30; seed++) {
       const g = createGlad(seed, joy, seed);
-      g.acts.slice(1).forEach((a, k) => expect(a.at - g.acts[k].to).toBeGreaterThanOrEqual(2));
       // Once what was thrown has settled.
-      for (const [k, a] of g.acts.entries()) for (let t = a.to + 1; t < (g.acts[k + 1]?.at ?? a.to + 20); t += 0.1) {
+      for (const a of g.acts) for (let t = a.to + 1; t < a.to + 20; t += 0.1) {
         const now = g.at(t, 1);
         expect(Math.max(...now.arms.map(q => q.off)), `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(0.05);
         expect(Math.max(Math.abs(now.turn), Math.abs(now.nod), Math.abs(now.tip)), `${joy} ${seed} at ${t.toFixed(2)}`).toBeLessThan(0.03);

@@ -32,9 +32,9 @@ import { atBox, helmetIn, podiumInParts, type Helmet, type InParts, type Podium 
 import { byAndBy, createRehearsal } from './rehearsal';
 import { besides, boxAt, comingBy, fromLine, laneOf, laneOffset, pitSide } from '../pits';
 import { silence, uproarOf, type Uproar } from './mood';
-import type { Cue, Story } from '../ceremony';
+import type { Cue } from '../ceremony';
 import { createGlad, type Glad } from '../glad';
-import { teamCheers, type Arrival } from '../arrival';
+import type { Arrival } from '../arrival';
 import type { Look } from '../showcase';
 import { TEAMS } from '../teams';
 import type { Entry, Racer } from '../race';
@@ -110,10 +110,6 @@ export type Quality = 'low' | 'medium' | 'high';
 
 /** Samples to a pixel in the studio, at the least, whatever a race is driven with. */
 const STILL = 2;
-/** Seconds at a time in which a podium is brought to where it was. */
-const REPLAYS = 0.1;
-/** And no more of it than this, in seconds: by then they only go round, and whoever left it on for ten minutes would wait for all ten. */
-const REPLAYED = 60;
 
 const LEVELS: Record<Quality, { sheet: number; trees: number; sward: number; near: number; shot: number; cast: boolean; shadow: number; samples: number; livery: number; pixels: number; most: number; fx: number; fancy: boolean; rear: number; shine: number; speck: number; sight: number; behind: [number, number]; lite: boolean }> = {
   low: { sheet: 2048, trees: 0.55, sward: 0, near: 55, shot: 192, cast: false, shadow: 1024, samples: 0, livery: 512, pixels: 1.35, most: 1.1e6, fx: 0.5, fancy: false, rear: 256, shine: 0.3, speck: 2.4, sight: 0.6, behind: [3, 420], lite: true },
@@ -151,14 +147,14 @@ export interface Stage {
   readonly seats: Float32Array;
   /** What is heard of the people in the stands where the car is, or the podium. */
   readonly uproar: Uproar;
-  /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. `told` is what there is to say of the race. */
-  podium(field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): Racer[];
+  /** Puts the first three (places in `field`) on the podium, and gives back the field with the player's car parked in front of it. `crowned` is for a season that was won. */
+  podium(field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): Racer[];
   /** The car of one of those three rolls up to its board, and its driver gets out. Gives back the field with it in the lane, and says how long it lasts. */
   arrive(field: Racer[], who: number, top: number[], seed?: number): { cars: Racer[]; plan: Arrival };
   /** What is to be heard at that podium, and how far into it we are; nothing while there is none. */
   readonly feast: { cues: readonly Cue[]; time: number } | null;
   /** Has one of them built and with the card while something else is on, so that the cut to it finds everything there. What is asked for again in other words is built anew. */
-  rehearse(what: 'home' | 'podium', field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): void;
+  rehearse(what: 'home' | 'podium', field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): void;
   /** A car on show at its own box. */
   show(field: Racer[], who: number): Racer[];
   /** The studio the cars are chosen in, on this card but with nothing of a circuit in it, made when it is first asked for. The field on the circuit makes room for it, so a `recast` is due before anybody drives. */
@@ -243,10 +239,10 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   const helmetOf = (k: number): Helmet | null => (stage.fleet ? helmetIn(stage.fleet.views[k].root) : null);
   const NOBODY = new Float32Array(0);
   /** Puts that up. `hand` is the field as whoever asked for it has it: after a lost card it is given the cars of the new one, which goes on `since` seconds in, as the clock of it is theirs, and with it the shape of the screen it was planned for, whatever that has been turned to since. */
-  const comesIn = (field: Racer[], who: number, top: number[], seed: number, hand: Racer[] = [], since = 0, tall = upright()): { cars: Racer[]; plan: Arrival } => {
+  const comesIn = (field: Racer[], who: number, top: number[], seed: number, hand: Racer[] = [], since = 0): { cars: Racer[]; plan: Arrival } => {
     stage.strike();
-    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed, tall));
-    staged = at => void comesIn(field, who, top, seed, hand, at, tall);
+    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed));
+    staged = at => void comesIn(field, who, top, seed, hand, at);
     steps = it;
     scene.add(it.group);
     stage.fx?.clear();
@@ -259,21 +255,19 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     return { cars: hand, plan: it.plan };
   };
   /** The same for the podium. */
-  const crowns = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>, since = 0): Racer[] => {
+  const crowns = (field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean, since = 0): Racer[] => {
     stage.strike();
     if (!track || !sky) return field;
-    staged = at => void crowns(field, who, top, title, seed, told, at);
-    const it = rehearsal.take('podium', field, ...podiumFor(field, who, top, title, seed, told));
+    staged = at => void crowns(field, who, top, title, seed, crowned, at);
+    const it = rehearsal.take('podium', field, ...podiumFor(field, who, top, title, seed, crowned));
     steps = it;
     // Whoever did not want to see the car come in has no use for it any more.
     rehearsal.drop('home');
     scene.add(it.group);
     stage.fx?.clear();
     alone([who], true);
-    // In short steps: what is sprayed and how wet they are goes by how long it has been going on.
-    const been = Math.min(since, REPLAYED);
-    for (let at = 0; at < been; at += REPLAYS) it.update(Math.min(REPLAYS, been - at), rig.camera.position);
-    filmed = been;
+    it.update(since, rig.camera.position);
+    filmed = since;
     post.cut();
     return it.cars;
   };
@@ -361,13 +355,11 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (wanted()) pace.hold(false);
     }
   };
-  /** Whether the screen is a phone's, held upright. */
-  const upright = (): boolean => rig.camera.aspect < 0.75;
   /** What both scenes after the flag need to be built. */
-  const homeFor = (field: Racer[], who: number, top: number[], seed: number, tall = upright()): [as: string, work: () => InParts<Home>] =>
-    [[who, ...top, seed, tall].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who), tall)];
-  const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): [as: string, work: () => InParts<Podium>] =>
-    [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmetOf(who))];
+  const homeFor = (field: Racer[], who: number, top: number[], seed: number): [as: string, work: () => InParts<Home>] =>
+    [[who, ...top, seed].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, helmetOf(who))];
+  const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, crowned?: boolean): [as: string, work: () => InParts<Podium>] =>
+    [[who, ...top, title, seed, crowned].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, crowned, helmetOf(who))];
   const rehearsal = createRehearsal((group, wanted) => {
     const mine = loads;
     return warm(renderer, scene, q.samples, [group], () => mine === loads && wanted());
@@ -732,7 +724,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       else spot.set(me.x + Math.cos(me.a) * 24, me.y, me.z + Math.sin(me.a) * 24);
       // The whole team is on its feet as whoever comes home on the podium goes by, and quiet once he is being filmed.
       const figure = assets!.figure;
-      figure.home = teamCheers(Boolean(me.finished), me.position, Boolean(steps)) ? figure.home ?? { how: 1, at: time } : null;
+      // As the car goes by them, and not once anything is being filmed, or they wave behind every picture of it.
+      figure.home = me.finished && me.position <= 3 && !steps ? figure.home ?? { how: 1, at: time } : null;
       figure.went = wentOf(me.pit, time) ?? figure.home;
       const mine = fromLine(track!, me.place.s);
       const leaving = me.pit?.phase === 'out' && mine > laneOf(track!).out;
@@ -786,11 +779,11 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     get feast() {
       return steps && 'cues' in steps ? steps : null;
     },
-    podium: (field, who, top, title, seed, told) => crowns(field, who, top, title, seed, told),
-    rehearse(what, field, who, top, title, seed, told) {
+    podium: (field, who, top, title, seed, crowned) => crowns(field, who, top, title, seed, crowned),
+    rehearse(what, field, who, top, title, seed, crowned) {
       if (!track || !sky || lost) return;
       if (what === 'home') void rehearsal.begin(what, field, ...homeFor(field, who, top, seed ?? 1));
-      else void rehearsal.begin(what, field, ...podiumFor(field, who, top, title, seed, told));
+      else void rehearsal.begin(what, field, ...podiumFor(field, who, top, title, seed, crowned));
     },
     show(field, who) {
       stage.strike();
@@ -837,7 +830,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     },
     film(cars, who, dt, look) {
       filmed += dt;
-      if (steps) void (steps.view(rig.camera, rig.calm) && post.cut());
+      if (steps) void (steps.view(rig.camera, rig.calm, dt) && post.cut());
       else {
         if (look) rig.pose(cars[who], look, pitSide(track!));
         else if (rig.garage(cars[who], filmed, pitSide(track!))) post.cut();

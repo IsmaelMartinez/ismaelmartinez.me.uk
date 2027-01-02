@@ -20,9 +20,8 @@ import { isHome } from './nations';
 import { wantsPit, WHEELS } from './damage';
 import { BOARD, brakeFor, callStands, pressPit, calls as brakeNow, classification, createDrill, flagTime, createSession, crewTime, flagged, HOME, nextLap, pointless, POINTS, putOnTrack, resetPlayer, revsOf, RIVAL_PACE, softFor, softLasts, lineIn, counts, sectorShares, specFor, TAP, takenOn, tickSession, timeGap, TRACE_STEP, winnerTime, type Difficulty, type Entry, type Mode, type Racer, type RaceEvent, type Session, type Visit, wonBy, wrongWay } from './race';
 import { fromLine, laneOf, pitSide } from './pits';
-import { engineAt, noisesOf, type Arrival } from './arrival';
+import { noisesOf, type Arrival } from './arrival';
 import { FROM, joyOf, rideHome, rideSeen, ridesSeen, takeAt, trustOf, type Ride, willBe } from './home';
-import type { Story } from './ceremony';
 import type { Joy } from './glad';
 import { circuitOf, driverById, entriesOf, fightOf, gridOf, harder, newCareer, nextSeason, qualifiers, recordRound, lifetime, qualifiedGrid, rivalChoices, seasonOver, singleGrid, standings, startOf, type Career } from './season';
 import { climb, signOf } from './rungs';
@@ -93,8 +92,6 @@ interface Run {
   end?: () => void;
   /** The career in which this race won a better seat. */
   won?: Career;
-  /** What its podium has to tell of it: settled once, before the win is counted. */
-  told?: Partial<Story>;
   /** What of the scenes to come has been built, out of sight. */
   rehearsed?: { home?: boolean; podium?: boolean };
   /** Whether a seat has been won has been looked into. */
@@ -1485,7 +1482,6 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     });
     const place = rows.findIndex(q => q.id === PLAYER.id) + 1;
     // Asked before this race is counted among the wins.
-    if (place <= 3) r.told = toldOf(r);
     offerFinish(r.id, place, level);
     // Water that has beaten somebody is answered once with help for it, and says nothing of the level they are at.
     const beaten = Boolean(s.track.def.wet) && falls > 1 && !(s.steady && s.autoBrake);
@@ -1600,14 +1596,12 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   }
 
   // ---- the scenes that end a race ----
-  /** What is heard while the driver climbs out, by the clock of the scene; and with the last of it, the podium. */
+  /** What is heard beside the car, by the clock of the scene; and after it, the podium. */
   function comesIn(on: Scene, p: Arrival): void {
     if (ears?.state === 'running') {
-      sound.runs(run!.s.cars[on.who].entry.team, engineAt(p, on.time));
-      const all = noisesOf(p);
+      const all = noisesOf();
       for (on.heard ??= 0; on.heard < all.length && all[on.heard].at <= on.time; on.heard++) sound.heard(all[on.heard].what);
     }
-    if (heard && on.time > (p.place === 1 ? p.stands : p.over)) music.play('podium');
     if (on.time > p.lasts) onward();
   }
   let applause: FeastSound | null = null;
@@ -1642,8 +1636,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     fade = 0;
     card.addEventListener('click', onward);
     show(card);
-    // The record for the winners waits until they are up.
-    if (heard && !more.plan) music.play('podium');
+    if (heard) music.play('podium');
   }
   /** At the flag: how glad they are, and with that everything there is of the way home. */
   function goHome(r: Run): void {
@@ -1666,28 +1659,14 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     if (what === 'home') return stage!.rehearse?.(what, r.s.cars, r.s.player, top, '', r.luck);
     stage!.rehearse?.(what, r.s.cars, r.s.player, top, ...feastOf(r, crowned));
   }
-  /** What is on the board behind them, by which chance it goes, and what it has to tell. */
-  const feastOf = (r: Run, crowned: boolean): [title: string, seed: number, told: Partial<Story>] =>
-    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, { ...r.told, waved: Boolean(r.home?.glad.acts.some(a => a.what === 'wave')), ...(crowned && { title: true }) }];
-  /** The car comes to the board with its place on it, and whoever drove it climbs out. */
+  /** What is on the board behind them, by which chance it goes, and whether it is for a season. */
+  const feastOf = (r: Run, crowned: boolean): [title: string, seed: number, crowned: boolean] => [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, crowned];
+  /** The car at the board with its place on it, and whoever drove it among the crew. */
   function arrive(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;
     const on = stage!.arrive?.(cars, player, top, r.luck);
     if (!on) return next();
     roll(on.cars, player, screens.homeCard(T, hands), next, { plan: on.plan });
-  }
-  /** What the ceremony makes something of: whom it was against and how near, how far the player came, and whether it is the first time. */
-  function toldOf(r: Run): Partial<Story> {
-    const { cars, player, foe } = r.s;
-    const top = r.order!.slice(0, 3);
-    const mine = top.indexOf(player);
-    const gaps = gapsOf(r.s);
-    const [me, it] = [player, foe].map(k => gaps.find(g => g.car === k));
-    return {
-      rival: top.indexOf(foe), gap: me && it && me.laps === it.laps && Math.abs(me.seconds - it.seconds) < 1 ? 0.5 : 3, duel: foe < 0 ? 0 : Math.sign(cars[foe].position - cars[player].position),
-      // The grid is the order they are in.
-      first: mine === 0 && tally().won === 0, gained: player - mine
-    };
   }
   /** `crowned` is the season that was won with it, as it was counted: another window may have begun the next one since. */
   function podium(r: Run, top: number[], crowned: Career | null | false, next: () => void): void {
@@ -1733,7 +1712,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     const now = reseated(cars, c);
     const top = standings(c).slice(0, 3).map(q => now.findIndex(k => k.entry.driver.id === q.id));
     changed(now, next, () => {
-      roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, { title: true }), player, screens.titleCard(T, c, hands), next);
+      roll(stage!.podium(now, player, top, T.champion, run!.luck + 1, true), player, screens.titleCard(T, c, hands), next);
       audio.playSfx('score');
       sound.cheer(1.6);
     });

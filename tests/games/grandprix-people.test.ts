@@ -37,7 +37,7 @@ beforeAll(async () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) });
   const packed = readFileSync(new URL('../../src/games/grandprix/assets/crew.bin', import.meta.url)).toString('base64');
   const plain = new THREE.Texture();
-  figure = { ...(await loadShapes(`data:application/octet-stream;base64,${packed}`)), mask: plain, normal: plain, staff: plain, staffN: plain, faces: plain, headMask: plain, headN: plain, most: 1e9 };
+  figure = { ...(await loadShapes(`data:application/octet-stream;base64,${packed}`)), mask: plain, normal: plain, staff: plain, staffN: plain, faces: plain, headMask: plain, headN: plain, takes: {} as Figure['takes'], most: 1e9 };
 });
 
 const standing: Pose = { x: 0, y: 0, z: 0, a: 0, hip: 0.93, lean: 0.03, step: 0, run: 0, left: null, right: null };
@@ -1309,7 +1309,7 @@ describe('a driver’s suit', () => {
     return { dress, lettered };
   };
   /** The last of the twelve things the card is told: a belt’s colour, and which place on the sheet of lettering. */
-  const stitched = (d: Float32Array): number[] => [...d.slice(11 * 4, 12 * 4)];
+  const stitched = (d: Float32Array): number[] => [...d.slice(10 * 4, 11 * 4)];
 
   it('has his number and his name lettered for it, and a belt off his helmet, and a mechanic has none of them', () => {
     const his = dressedAs(driverLook(driver));

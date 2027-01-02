@@ -1,5 +1,5 @@
 /**
- * The ceremony: three steps across the start straight, the first three on them
+ * The podium: three steps across the start straight, the first three on them
  * with their cups, the player's car parked in front and their teams at the foot
  * of it, under paper in the winner's colours. Everything stands in the podium's
  * own metres: x to the right of whoever is looking, z towards them.
@@ -7,15 +7,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CAR, calmPicture, picture } from './feastfilms';
-import { createTroupe, type Figure, type P3 } from './figure';
+import { createTroupe, type Figure, type P3, type Take } from './figure';
 import type { Lacquer } from './finish';
 import { SPONSOR } from './livery';
 import { gloves } from './cars';
 import { driverLook, helmeted, lookOf } from './looks';
 import { createShower } from './shower';
 import { buildStage, DRESSINGS } from './staging';
-import { celebrates, createCeremony, CUPS, DEEP, PLAIN, roundOf, STEPS, stirOf, type Cue, type Story, type View } from '../ceremony';
-import { cheers, createFans, homesOf, HOSTS } from '../fans';
+import { celebrates, createCeremony, CUPS, DEEP, roundOf, STEPS, stirOf, type Cue, type View } from '../ceremony';
+import { cheers, createFans } from '../fans';
 import { pitSide } from '../pits';
 import type { Racer } from '../race';
 import { TEAM_IDS, TEAMS, type Driver, type TeamId } from '../teams';
@@ -24,11 +24,7 @@ import { clamp } from '../../engine/math';
 
 /** How far past the line it stands: clear of the gantry, with a straight behind it either way. */
 const AT = 46;
-const FANS = 14;
-/** Where the middle of a helmet is on the figure as it was modelled. */
-const LID: P3 = [0, 1.665, 0.015];
-/** The winner with his feet apart, the second on one leg, the third leaning back. */
-const STANDS = [1, 0, 3] as const;
+const FANS = 10;
 
 const smooth = (a: number, b: number, v: number): number => {
   const q = clamp((v - a) / (b - a), 0, 1);
@@ -51,7 +47,7 @@ export interface Podium {
   /** How much of a feast it is just now for those in the stands, 0 to 1. */
   stir(): number;
   /** Whether the camera is somewhere else altogether since the last picture. */
-  view(camera: THREE.PerspectiveCamera, calm?: boolean): boolean;
+  view(camera: THREE.PerspectiveCamera, calm?: boolean, soon?: number): boolean;
   /** Gives back what it borrowed, once it is over. */
   strike?(): void;
   dispose(): void;
@@ -98,15 +94,15 @@ export function atOnce<T>(work: InParts<T>): T {
 }
 
 export const createPodium = (...as: Parameters<typeof podiumInParts>): Podium => atOnce(podiumInParts(...as));
-/** `top` is the first three, as places in `field`. `title` goes on the wall behind them, and `helmet` on the player's head. What they do is drawn from `seed` and from `told`, which is what there is to say of the race. */
-export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, told: Partial<Story> = {}, helmet: Helmet | null = null): InParts<Podium> {
+/** `top` is the first three, as places in `field`. `title` goes on the wall behind them, and `helmet` on the player's head. `crowned` is for a season that was won, and not only a race. */
+export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, field: Racer[], mine: number, top: number[], title: string, seed = 1, crowned = false, helmet: Helmet | null = null): InParts<Podium> {
   const looks = top.slice(0, 3).map(k => {
     const { driver } = field[k].entry;
     if (k !== mine) return driverLook(driver);
     const { r, g, b } = gloves(driver.helmet);
     return helmeted(driver, [r, g, b], Boolean(helmet));
   });
-  const story: Story = { ...PLAIN, mine: top.indexOf(mine), wet: Boolean(t.def.wet), tall: [0, 1, 2].map(n => looks[n]?.high ?? 1) as [number, number, number], ...told };
+  const story = { mine: top.indexOf(mine), title: crowned, tall: [0, 1, 2].map(n => looks[n]?.high ?? 1) as [number, number, number] };
   const plan = createCeremony(seed, story);
   const lite = figure.most < 12;
   const dress = DRESSINGS[t.id];
@@ -141,7 +137,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
 
   yield made;
   // ---- the steps ------------------------------------------------------------
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const built = buildStage(dress, lite, floor);
   solid(built.solid, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })));
   const red = keep(new THREE.MeshStandardMaterial({ color: dress.carpet, roughness: 0.92 }));
@@ -213,7 +208,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   });
   const wall = keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.7 }));
   solid(built.walls, wall).castShadow = false;
-  const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
 
   yield made;
   // ---- cups and a wreath --------------------------------------------------------
@@ -276,21 +270,8 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   wreath.frustumCulled = false;
 
   yield made;
-  // ---- a bottle each: green glass, gold foil down the neck and a pale label
-  const glass = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22 }));
-  const shape = (): THREE.BufferGeometry => {
-    const g = new THREE.LatheGeometry(P([[0, 0], [0.05, 0], [0.052, 0.012], [0.052, 0.07], [0.0525, 0.071], [0.0525, 0.165], [0.052, 0.166], [0.052, 0.21], [0.044, 0.25], [0.024, 0.29], [0.0195, 0.31], [0.0165, 0.4], [0.02, 0.402], [0.02, 0.418], [0.0155, 0.42], [0.0155, 0.43], [0, 0.43]]), 16);
-    const y = g.getAttribute('position');
-    const ink = new Float32Array(y.count * 3);
-    for (let k = 0; k < y.count; k++) ink.set(y.getY(k) > 0.27 ? [0.62, 0.42, 0.1] : y.getY(k) > 0.0705 && y.getY(k) < 0.1655 ? [0.72, 0.68, 0.56] : [0.012, 0.05, 0.022], k * 3);
-    g.setAttribute('color', new THREE.BufferAttribute(ink, 3));
-    return g;
-  };
-  const bottles = STEPS.map(() => solid(shape(), glass));
-
-  yield made;
   // ---- the people -----------------------------------------------------------------
-  const folk = keep(createTroupe(figure, 3 + FANS + HOSTS, true, false, true));
+  const folk = keep(createTroupe(figure, 3 + FANS, true));
   yield made;
   group.add(folk.mesh);
   const wear = (n: number, id: TeamId, driver?: Driver): void => {
@@ -301,7 +282,7 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
     if (sum < 0.16) suit.addScalar(0.05);
     const second = new THREE.Color(paint.second === paint.base ? paint.accent : paint.second);
     if (second.r + second.g + second.b > 2.2) second.setRGB(0.62, 0.62, 0.6);
-    const look = driver ? { ...looks[n]!, stands: STANDS[n] } : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false };
+    const look = driver ? looks[n]! : { ...lookOf(id, n, n % 3 ? 'crew' : 'staff'), helmet: false };
     folk.wear(n, suit, second, second, TEAM_IDS.indexOf(id), look, false, driver ? 0.42 : 0.2);
   };
   yield made;
@@ -310,58 +291,19 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   if (worn) group.add(worn.mesh);
   yield made;
   const glad = createFans(plan, FANS, seed);
-  const homes = homesOf(glad);
-  const fans = homes.map(({ x, z }, n) => {
-    wear(3 + n, team(glad[n].own));
-    return { x, z, y: floor(x, z), a: Math.atan2(-0.4 - z, -x * 0.9) };
-  });
+  const floors = glad.map(({ x, z }) => floor(x, z));
+  glad.forEach((f, n) => wear(3 + n, team(f.own)));
   yield made;
-  // Whoever hands the cups up, in the blazer of the club.
-  for (let n = 0; n < HOSTS; n++) {
-    const k = 3 + FANS + n;
-    const navy = new THREE.Color(0x141c33);
-    folk.wear(k, navy, navy, navy, -1, { ...lookOf(null, n * 4 + (Math.abs(seed) % 3), 'marshal'), helmet: false, cap: false, ears: 0, coat: true, open: 0.5, worn: 0, slacks: [0.16, 0.155, 0.15], shoes: [0.03, 0.02, 0.015], gloves: undefined, pads: false }, false, 0.2);
-  }
-  yield made;
-  // The small cameras of those who film it.
-  const film = solid(mergeGeometries([box(0.075, 0.1, 0.17, 0, 0, 0), new THREE.CylinderGeometry(0.034, 0.03, 0.06, 12).rotateX(Math.PI / 2).translate(0, 0.012, 0.11), box(0.05, 0.05, 0.06, -0.055, 0.03, -0.05)].map(g => (g.index ? g.toNonIndexed() : g)))!, dark);
-  const films = [film, ...Array.from({ length: 3 }, () => {
-    const m = new THREE.Mesh(film.geometry, dark);
-    group.add(m);
-    return m;
-  })];
-
-  yield made;
-  // ---- what lies where the winner stood in the foam: it spreads, and darkens the carpet
-  const pool = print(128, 128, c => {
-    for (let k = 0; k < 26; k++) {
-      const [a, d, r] = [hash(k) * 7, hash(k + 40) * 34, 9 + 17 * hash(k + 80)];
-      const g = c.createRadialGradient(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r * 0.55, 64 + Math.cos(a) * d, 64 + Math.sin(a) * d, r);
-      g.addColorStop(0, 'rgba(8,6,6,.5)');
-      g.addColorStop(1, 'rgba(8,6,6,0)');
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }
-  });
-  const wetGround = keep(new THREE.MeshStandardMaterial({ map: pool, transparent: true, depthWrite: false, roughness: 0.42, opacity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  const puddle = solid(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), wetGround);
-  puddle.castShadow = false;
-  puddle.position.set(0, STEPS[0].h + 0.032, 0.05);
-
-  yield made;
-  // ---- paper, and what comes out of the bottles
+  // ---- paper
   const shower = keep(createShower({
-    bursts: plan.bursts, wet: story.wet, lite, gold: story.title, road: new THREE.Vector3(floor(0, 2), (floor(1, 2) - floor(-1, 2)) / 2, (floor(0, 4) - floor(0, 0)) / 4),
+    bursts: plan.bursts, wet: Boolean(t.def.wet), lite, gold: story.title, road: new THREE.Vector3(floor(0, 2), (floor(1, 2) - floor(-1, 2)) / 2, (floor(0, 4) - floor(0, 0)) / 4),
     inks: story.title ? ['#f3c21b', '#d99a12', '#ffe38a', winner.base] : [...[winner.base, winner.second, winner.accent].filter(q => new THREE.Color(q).getHSL({ h: 0, s: 0, l: 0 }).l > 0.12), '#f3c21b', '#f1efe8']
   }));
   group.add(shower.group);
   yield made;
-  const [soaked, foamed] = [[0, 0, 0], [0, 0, 0]];
-  const counted = [0, 0, 0];
-  const heads: (P3 | null)[] = [null, null, null];
   const stands: -1 | 1 = pitSide(t) * way > 0 ? 1 : -1;
-  const UP = new THREE.Vector3(0, 1, 0);
-  const ahead = new THREE.Vector3();
+  /** Everything a pose asks for besides what was recorded. */
+  const worn_ = (take: Take, y: number, dt: number, mood: { smile: number; open: number }): Parameters<typeof folk.pose>[1] => ({ x: 0, y, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null, take, dt, mood });
 
   let time = 0;
   let was = -1;
@@ -385,52 +327,25 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
       for (let n = 0; n < 3; n++) {
         if (top[n] === undefined) {
           folk.pose(n, { x: 0, y: -50, z: 0, a: 0, hip: 0.93, lean: 0, step: 0, run: 0, left: null, right: null });
-          cups[n].visible = bottles[n].visible = false;
+          cups[n].visible = false;
           continue;
         }
-        const { pose, cup: c, bottle: b } = celebrates(plan, n, time);
-        pose.dt = dt;
-        folk.pose(n, pose);
+        const { take, cup: c, smile, open } = celebrates(plan, figure.takes, n, time);
+        folk.pose(n, worn_(take, STEPS[n].h + 0.02, dt, { smile, open }));
         cups[n].position.set(...c.at);
         cups[n].rotation.set(0, c.turn, c.tilt, 'YXZ');
-        bottles[n].position.set(...b.at);
-        bottles[n].quaternion.setFromUnitVectors(UP, ahead.set(...b.way));
-        shower.foam(n, b, dt, time, heads);
-        folk.skull(n, moved);
-        spot.set(...LID).applyMatrix4(moved);
-        heads[n] = [spot.x, spot.y, spot.z];
-        if (worn && n === story.mine) worn.follow(moved);
-        // ---- how wet he is by now, and what still lies on him
-        const more = shower.hits[n] - counted[n];
-        counted[n] = shower.hits[n];
-        soaked[n] += (1 - soaked[n]) * (1 - Math.exp(-more / 90));
-        foamed[n] += (1 - foamed[n]) * (1 - Math.exp(-more / 110));
-        foamed[n] *= Math.exp(-dt / 9);
-        folk.drench(n, soaked[n], foamed[n], 0.75);
+        if (worn && n === story.mine) {
+          folk.skull(n, moved);
+          worn.follow(moved);
+        }
       }
-      const wide = 0.7 + 1.15 * soaked[0];
-      puddle.visible = soaked[0] > 0.02;
-      puddle.scale.set(wide, 1, Math.min(1.4, wide));
-      wetGround.opacity = 0.8 * Math.min(1, soaked[0] * 1.6);
       folk.chest(0, wreath.matrix);
-      let shot = 0;
-      for (let n = 0; n < FANS + HOSTS; n++) {
-        const pose = cheers(plan, glad, fans, n, time, floor);
-        pose.dt = dt;
-        folk.pose(3 + n, pose);
-        if (!pose.films || shot >= films.length) continue;
-        // In the hand that is at his eye.
-        const m = films[shot++];
-        m.position.set(...(pose.right as P3)).y += 0.045;
-        m.position.addScaledVector(ahead.set(Math.cos(pose.a), 0, Math.sin(pose.a)), 0.02);
-        m.rotation.set(-0.22, Math.PI / 2 - pose.a, 0, 'YXZ');
-      }
-      films.forEach((m, k) => (m.visible = k < shot));
+      for (let n = 0; n < FANS; n++) folk.pose(3 + n, worn_(cheers(plan, figure.takes, glad, n, time, floors[n]), floors[n], dt, { smile: 0.8, open: 0.1 }));
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
     stir: () => stirOf(plan, time),
-    view(camera, calm) {
-      const p = (calm ? calmPicture : picture)(plan, roundOf(plan, time), time, camera.aspect, stands);
+    view(camera, calm, soon = 0) {
+      const p = (calm ? calmPicture : picture)(plan, roundOf(plan, time + soon), time + soon, camera.aspect, stands);
       // The same picture asked for a second time is a cut as well, if another was meant to come between.
       const cut = p.what !== shot || p.since !== was;
       [shot, was] = [p.what, p.since];

@@ -305,10 +305,6 @@ export function jointsOf(a: ArmPose, wheel: V3 = WRIST, clear = true): { root: V
   bend(a, wheel, clear);
   return joints;
 }
-/** How many things are done on the way home: one, said and left alone, and for a title one more. */
-const MOST: Record<Joy, number> = { [-1]: 1, 0: 1, 1: 1, 2: 1, 3: 2 };
-/** The least that both hands are back on the wheel for before the next, seconds. */
-const QUIET = 2;
 /** How large it all is and how quick. */
 const SIZE: Record<Joy, number> = { [-1]: 0.35, 0: 0.5, 1: 0.7, 2: 1, 3: 1.05 };
 const PACE: Record<Joy, number> = { [-1]: 0.62, 0: 0.8, 1: 0.84, 2: 1, 3: 1.1 };
@@ -338,26 +334,20 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
   /** Whether both hands can be off from then on, all through it, and the first time from `at` on that they can. */
   const lets = (at: number): boolean => !free || free.some(([a, b]) => at >= a && at + UPHELD / pen.pace <= b);
   const room = (at: number): number | undefined => (lets(at) ? at : free!.find(([a, b]) => a >= at && b - a >= UPHELD / pen.pace)?.[0]);
-  const others = shuffled(FIRST[joy], roll).filter(a => !first.includes(a));
-  const deck = [...first, ...others].slice(0, MOST[joy]);
-  for (let what of deck) {
-    if (acts.length && t + TAKES > ends) break;
-    if (what === 'arms') {
-      const when = room(t);
-      // Nor both hands off the wheel where it has to be held, nor so late that nobody is looking.
-      if (when === undefined || when > LATEST || when + TAKES > ends) what = others.find(a => a !== 'arms' && !deck.includes(a))!;
-      else t = when;
-    }
-    const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;
-    if (to) hand = to.side > 0 ? 1 : 0;
-    else if (what === 'wave' && stands && roll() < 0.8) hand = stands > 0 ? 1 : 0;
-    else if (acts.length && roll() < 0.68) hand = hand ? 0 : 1;
-    const from = t;
-    t = ACTS[what](pen, t, hand);
-    acts.push({ what, at: from, to: t, hand: what === 'arms' ? 2 : hand });
-    // Then nothing at all for a while: both hands on the wheel, looking where he is going.
-    t += QUIET + pen.some(0, 0.5);
+  // One thing is done on the way home, and then left alone.
+  let what = first[0];
+  if (what === 'arms') {
+    const when = room(0);
+    // Nor both hands off the wheel where it has to be held, nor so late that nobody is looking.
+    if (when === undefined || when > LATEST || when + TAKES > ends) what = shuffled(FIRST[joy], roll).find(a => a !== 'arms')!;
+    else t = when;
   }
+  const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;
+  if (to) hand = to.side > 0 ? 1 : 0;
+  else if (what === 'wave' && stands && roll() < 0.8) hand = stands > 0 ? 1 : 0;
+  const from = t;
+  t = ACTS[what](pen, t, hand);
+  acts.push({ what, at: from, to: t, hand: what === 'arms' ? 2 : hand });
   const pose: GladPose = { arms: [{ ...FREE }, { ...FREE }], turn: 0, nod: 0, tip: 0, clear: true };
   /** When both are off the wheel, and which of them stays on it where the car has to be steered. */
   const both = acts.filter(a => a.hand === 2);

@@ -223,6 +223,22 @@ describe('where a screen puts the keyboard', () => {
     expect(focused()).toContain(T.options);
   });
 
+  it('walks past what lies in a fold that is shut, which takes no focus in a browser', async () => {
+    // jsdom lays nothing out, so the three that matter are given a place: one under another, the shut one between.
+    vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const more = this.closest('.gp-more');
+      const top = !more ? (this.getAttribute('aria-pressed') === 'true' && this.textContent === T.chase ? 0 : -999) : this.tagName === 'SUMMARY' ? 100 : 50;
+      return { left: 0, top, width: 40, height: 20 } as DOMRect;
+    });
+    await boot();
+    press(T.options);
+    await wait();
+    button(T.chase).focus();
+    key('ArrowDown');
+    expect(document.activeElement!.tagName).toBe('SUMMARY');
+  });
+
   it('is on the name for who is driving, with the flag that is chosen brought into sight, and P is a letter there', async () => {
     const seen: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };

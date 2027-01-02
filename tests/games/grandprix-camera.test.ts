@@ -1232,7 +1232,7 @@ describe('the pictures of a stop', () => {
       expect(sum / n, id).toBeLessThan(until);
     }
   });
-  it.each(['chase', 'low'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {
+  it.each(['chase'] as const)('let the car go away from whoever is watching, from behind it in the %s view', view => {
     let was = 0;
     let start = 0;
     let gone = 0;

@@ -32,8 +32,6 @@ interface Mount {
 const MOUNTS: Record<View, Mount> = {
   // High enough to see whoever is close in front over one's own airbox, wheels and all.
   chase: { back: 6.1, up: 2.55, look: 9, lookUp: 0.65, fov: [52, 74], lag: 0.6 },
-  low: { back: 4.5, up: 1.32, look: 12, lookUp: 0.8, fov: [56, 82], lag: 0.45 },
-  pod: { back: 0.98, up: 1.22, look: 16, lookUp: 0.35, fov: [64, 84], lag: 0 },
   cockpit: { back: 0.13, up: 0.815, look: 20, lookUp: -1.6, fov: [64, 79], lag: 0 }
 };
 
@@ -843,7 +841,7 @@ export function createRig(): Rig {
       camera.quaternion.slerp(aim, settle);
       // An upright phone has to open wider, or it shows a wheel and half a sidepod.
       const open = camera.aspect < 0.75 ? 66 : 42;
-      lens(open + (home - open) * settle, rig.view === 'chase' || rig.view === 'low' ? 0.4 : 0.1);
+      lens(open + (home - open) * settle, rig.view === 'chase' ? 0.4 : 0.1);
       return cut;
     }
   };

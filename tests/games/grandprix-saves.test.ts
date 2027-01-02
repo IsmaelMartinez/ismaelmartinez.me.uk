@@ -121,9 +121,17 @@ describe('a career on the device', () => {
 
   it('calls the player what another window has just called them', async () => {
     await season(newCareer('pro'));
-    expect(root().querySelector('.gp-who small')!.textContent).toBe(T.you);
+    const named = async (): Promise<string> => {
+      root().querySelector<HTMLElement>('.gp-setup')!.click();
+      await wait(200);
+      const name = root().querySelector('.gp-who small')!.textContent!;
+      root().querySelector<HTMLElement>('.gp-btn.back')!.click();
+      await wait(200);
+      return name;
+    };
+    expect(await named()).toBe(T.you);
     await elsewhere(SETTINGS, { toll: 'none', laps: 3, name: 'Marta Puig', nation: 'SCO' });
-    expect(root().querySelector('.gp-who small')!.textContent).toBe('Marta Puig');
+    expect(await named()).toBe('Marta Puig');
   });
 
   it('leaves the name for what is under it at a press of a phone\u2019s Enter, which does not say where the key lies', async () => {
@@ -133,6 +141,8 @@ describe('a career on the device', () => {
       return { left: 0, width: 100, top: [...root().querySelectorAll('*')].indexOf(this) * 50, height: 20 } as DOMRect;
     });
     await season(newCareer('pro'));
+    root().querySelector<HTMLElement>('.gp-setup')!.click();
+    await wait(200);
     root().querySelector<HTMLElement>('.gp-who')!.click();
     await wait(200);
     const field = root().querySelector<HTMLInputElement>('.gp-name')!;

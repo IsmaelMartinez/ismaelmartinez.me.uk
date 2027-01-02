@@ -7,7 +7,7 @@ import { createHud } from '../../src/games/grandprix/hud';
 import { flagOf, isHome, NATION_IDS, paintFlag, regionOf } from '../../src/games/grandprix/nations';
 import { loadSettings, saveSettings } from '../../src/games/grandprix/records';
 import { createSession } from '../../src/games/grandprix/race';
-import { nationName, options, raceOptions, table, who } from '../../src/games/grandprix/screens';
+import { nationName, options, table, who } from '../../src/games/grandprix/screens';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { STRINGS } from '../../src/games/grandprix/strings';
 import { asMe, cleanName, DRIVERS, NAME_MOST, PLAYER, shortOf } from '../../src/games/grandprix/teams';
@@ -163,15 +163,13 @@ describe('the screen that asks', () => {
     el.querySelector<HTMLElement>('.gp-btn.back')!.click();
     expect(left).toBe(1);
   });
-  it('is one press from the choosing of a race and from the options', () => {
+  it('is one press from the options, which are one press from the choosing of a race, and not from over a held one', () => {
     let asked = 0;
     const set = loadSettings();
-    for (const el of [raceOptions(T, set, go, undefined, () => asked++), options(T, set, go, go, undefined, () => asked++)]) {
-      const b = el.querySelector<HTMLElement>('.gp-who')!;
-      expect(b.getAttribute('aria-label')).toBe('Driver: You, Catalonia');
-      b.click();
-    }
-    expect(asked).toBe(2);
+    const b = options(T, set, go, go, undefined, () => asked++).querySelector<HTMLElement>('.gp-who')!;
+    expect(b.getAttribute('aria-label')).toBe('Driver: You, Catalonia');
+    b.click();
+    expect(asked).toBe(1);
     expect(options(T, set, go, go, go).querySelector('.gp-who')).toBeNull();
   });
   it('names the player in a table by what they call themselves, still marked out', () => {

@@ -5,7 +5,7 @@ import { tyreGrip } from '../../src/games/grandprix/damage';
 import { callPit, createSession, tickSession, type Session } from '../../src/games/grandprix/race';
 import { drivenGap, newForm, nextPace } from '../../src/games/grandprix/form';
 import { bestStops, DEFAULTS, loadSettings, offerStop, saveSettings, type Settings } from '../../src/games/grandprix/records';
-import { hub, options, raceOptions, results } from '../../src/games/grandprix/screens';
+import { hub, options, planOf, results } from '../../src/games/grandprix/screens';
 import { entriesOf, newCareer } from '../../src/games/grandprix/season';
 import { lifeOf, pitPlans, pitRadio, pitWindow, stopPays, type Word } from '../../src/games/grandprix/stops';
 import { STRINGS } from '../../src/games/grandprix/strings';
@@ -50,23 +50,26 @@ describe('the setting for tyre wear and damage', () => {
 
 describe('stops on the screens', () => {
   const RACE = T.raceFrom.split('{')[0];
-  const open = (set: Settings): { el: HTMLElement; went: () => number } => {
-    let went = 0;
+  const open = (set: Settings): { el: HTMLElement; went: () => number; asked: () => number } => {
+    let [went, asked] = [0, 0];
     const go = (): void => {};
-    return { el: hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: () => went++, race: () => went++, back: go }), went: () => went };
+    return { el: hub(T, newCareer(), undefined, set, () => false, { named: null, rival: go, change: go, qualify: () => went++, race: () => went++, options: () => asked++, back: go }), went: () => went, asked: () => asked };
   };
   const press = (el: HTMLElement, label: string): void => [...el.querySelectorAll('button')].find(b => b.textContent!.startsWith(label))!.click();
+  const line = (set: Settings): string => open(set).el.querySelector('.gp-setup')!.textContent!;
 
-  it('is one setting wherever it is changed: on the season’s page, for a single race or in the options', () => {
+  it('is said with the rest of the race in one line on the season’s page, which leads to where it is changed', () => {
+    expect(line({ ...DEFAULTS, toll: 'none' })).toBe('Easy · 3 laps · dry · no wear');
+    expect(line({ ...DEFAULTS, toll: 'tyres' })).toBe('Easy · 3 laps · dry · tyres wear');
+    expect(line({ ...DEFAULTS, difficulty: 'ace', laps: 10, toll: 'damage' })).toBe('Hard · 10 laps · dry · wear and damage');
+    const { el, asked } = open({ ...DEFAULTS });
+    expect(el.querySelectorAll('.gp-setup')).toHaveLength(1);
+    el.querySelector<HTMLElement>('.gp-setup')!.click();
+    expect(asked()).toBe(1);
     const set: Settings = { ...DEFAULTS, toll: 'none' };
-    press(open(set).el, T.tyreWear);
-    expect(set.toll).toBe('tyres');
-    press(raceOptions(T, set, () => {}), T.tyreWear);
-    expect(set.toll).toBe('damage');
     const row = [...options(T, set, () => {}, () => {}).querySelectorAll('.gp-set')].find(r => r.textContent!.startsWith(T.tyreWear))!;
-    [...row.querySelectorAll('button')].find(b => b.textContent === T.off)!.click();
-    expect(set.toll).toBe('none');
-    expect(open(set).el.textContent).not.toContain(T.pitPlan);
+    [...row.querySelectorAll('button')].find(b => b.textContent === T.on)!.click();
+    expect(set.toll).toBe('tyres');
   });
 
   it('gives the news once, until a race has been gone to', () => {
@@ -79,14 +82,11 @@ describe('stops on the screens', () => {
     expect(open(set).el.textContent).not.toContain(T.newStops);
   });
 
-  it('says on which laps to stop, and nothing once stops are off', () => {
-    const set: Settings = { ...DEFAULTS, laps: 3 };
-    expect(open(set).el.textContent).toContain('lap 1 or 2');
-    expect(open({ ...set, laps: 5 }).el.textContent).toContain('lap 2 or 3');
-    expect(open({ ...set, laps: 10 }).el.textContent).toContain('lap 4 to 6');
-    const none: Settings = { ...set, toll: 'none' };
+  it('says on which laps to stop on the grid, and nothing once stops are off', () => {
+    expect([3, 5, 10].map(n => planOf(T, 'tyres', n))).toEqual(['Lap 1 or 2', 'Lap 2 or 3', 'Lap 4 to 6']);
+    expect(planOf(T, 'none', 3)).toBe('');
+    const none: Settings = { ...DEFAULTS, toll: 'none' };
     const off = open(none).el;
-    expect(off.textContent).not.toContain(T.pitPlan);
     expect(off.textContent).not.toContain(T.newStops);
     press(off, RACE);
     expect(none.knowsStops).toBe(false);

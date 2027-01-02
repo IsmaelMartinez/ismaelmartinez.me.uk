@@ -2,7 +2,7 @@
 import type { CircuitId } from './circuits';
 import type { Quality } from './gl/stage';
 import { LEVELS, type Difficulty, type Visit } from './race';
-import type { View } from './gl/camera';
+import { VIEWS, type View } from './views';
 import type { Medal } from './medals';
 import type { Toll } from './damage';
 import type { Forecast } from './weather';
@@ -293,7 +293,8 @@ export function loadSettings(): Settings {
     difficulty: oneOf(s.difficulty, LEVELS, DEFAULTS.difficulty),
     car: oneOf(s.car, TEAM_IDS, DEFAULTS.car), circuit: oneOf(s.circuit, SEASON, DEFAULTS.circuit),
     quality: oneOf(s.graphics ?? (s.quality === 'low' || (s.quality === 'medium' && !handheld()) ? s.quality : 'auto'), ['auto', ...GRADES] as const, DEFAULTS.quality),
-    view: oneOf(s.view, ['chase', 'low', 'pod', 'cockpit'], DEFAULTS.view),
+    // There were two more, low behind the car and on the airbox: each is read as the one nearest to it.
+    view: oneOf(({ low: 'chase', pod: 'cockpit' } as Record<string, unknown>)[s.view as string] ?? s.view, VIEWS, DEFAULTS.view),
     line: flag(s.line, DEFAULTS.line), autoBrake: unasked ? 'off' : help(s.autoBrake, DEFAULTS.autoBrake), manual: flag(s.manual, DEFAULTS.manual),
     laps: oneOf(s.laps, [3, 5, 10], DEFAULTS.laps),
     autoGas: flag(s.autoGas, DEFAULTS.autoGas), toll,

@@ -100,6 +100,18 @@ describe('on a phone', () => {
     expect(paused() || onTitle()).toBe(false);
   };
 
+  it('does not say Pit in the car’s strip, beside the pads’ own button, even before a thumb has touched anything', async () => {
+    await wait();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('coarse'), addEventListener: () => {}, removeEventListener: () => {} }));
+    document.dispatchEvent(new Event('astro:before-swap'));
+    document.body.innerHTML = '<div id="gp"></div>';
+    vi.resetModules();
+    const { initGrandPrix } = await import('../../src/games/grandprix/game');
+    initGrandPrix(root(), T, () => ({ steer: 0, throttle: 0, brake: 0, boost: false }));
+    await wait();
+    expect(root().classList.contains('gp-touching')).toBe(true);
+  });
+
   it('a swipe back pauses the race and goes on with it, and leaves the page only from the title', async () => {
     expect(steps).toBe(1);
     await race();

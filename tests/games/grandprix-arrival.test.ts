@@ -260,6 +260,13 @@ describe('getting out of the car', () => {
     }
   });
 
+  it('leads with one fist and keeps the other well below it, and lets the first come down as he gets out', () => {
+    for (const p of nine) {
+      const over = (t: number, side: 'left' | 'right'): number => driverAt(p, t)[side]![1] - driverAt(p, t).y - driverAt(p, t).hip;
+      for (let t = p.stands + 0.6; t < p.over - 0.4; t += DT) expect(over(t, 'right') - over(t, 'left'), `place ${p.place} at ${t.toFixed(2)}`).toBeGreaterThan(0.15);
+      expect(over(p.down - 0.3, 'right'), `place ${p.place}`).toBeLessThan(0.1);
+    }
+  });
   it('pumps his fist a few times and then holds it, however long he stands there', () => {
     for (const p of nine) {
       // Left on the seat for three seconds longer than he ever is.

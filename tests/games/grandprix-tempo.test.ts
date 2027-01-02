@@ -142,8 +142,32 @@ describe('the weight of the cup', () => {
     }
     expect(seen).toBeGreaterThan(20);
   });
-  it('has nothing more for the player to do with his arms on the way up the stairs', () => {
-    for (const { plan, mine, poses } of played) for (let k = 0; k < (plan.parts[mine].gives - 1) * 60; k++) expect([poses[k].left, poses[k].right], `${k / 60}`).toEqual([null, null]);
+  it('has the player greet them from the top step with one hand, and not stand there like a dummy', () => {
+    for (const { plan, mine, poses, joints } of played) {
+      const { arrives, gives } = plan.parts[mine];
+      let up = 0;
+      for (let k = 0; k < (gives - 1) * 60; k++) {
+        expect(poses[k].left, `${k / 60}`).toBeNull();
+        if (joints[k].wR.y > joints[k].sR.y && Math.abs(k / 60 - arrives) < 1.2) up++;
+      }
+      expect(up / 60, `${mine}`).toBeGreaterThan(0.6);
+    }
+  });
+  it('stoops to take the cup, and does not squat for it', () => {
+    for (const { plan, mine, poses } of played) {
+      const gives = Math.floor(plan.parts[mine].gives * 60);
+      expect(0.932 - Math.min(...poses.slice(gives - 96, gives + 60).map(p => p.hip))).toBeLessThan(0.25);
+    }
+  });
+  it('gives at the knees under the winner\'s cup once it is up, and the cup goes with them', () => {
+    for (const { plan, mine, poses, joints } of played) {
+      if (mine) continue;
+      const from = plan.lifts[0];
+      const span = (list: number[]): number => Math.max(...list) - Math.min(...list);
+      const held = Array.from({ length: 60 }, (_, k) => Math.floor((from + 2) * 60) + k);
+      expect(span(held.map(k => poses[k].hip))).toBeGreaterThan(0.03);
+      expect(span(held.map(k => (joints[k].wL.y + joints[k].wR.y) / 2))).toBeGreaterThan(0.025);
+    }
   });
   it('climbs the stairs over the whole of each step, and does not hop them', () => {
     // No steeper anywhere than half as much again as the flight itself.

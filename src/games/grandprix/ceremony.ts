@@ -162,21 +162,23 @@ type Move = 'fist' | 'wave' | 'finger' | 'point' | 'heart' | 'hip' | 'tap';
 /** Where whoever hands the cups up stands, and how far in front of the step they are taken. */
 const GIVEN = 0.98;
 /** A cup is heavy and a body is not a lift: how long it takes to go down on the haunches and to come up with it. */
-const PACE = { down: 1.3, rise: 1.4, arms: 1.3 } as const;
+const PACE = { down: 1.3, rise: 1.52, arms: 1.3 } as const;
 /** It is taken in to the chest and from there pressed, and comes down the same way, no faster: how far up the chest is, how long to there and how long the rest. */
-const PRESS = { chest: 0.38, take: 0.6, up: 1.5, down: 1.9, rest: 0.7 } as const;
+const PRESS = { chest: 0.26, take: 0.6, up: 1.65, down: 2, slow: 2.55, rest: 0.7, last: 1 } as const;
 const raise = (up: Ramp, at: number): void => {
   up.to(at, PRESS.take, PRESS.chest);
   up.to(at + PRESS.take - 0.05, PRESS.up, 1);
 };
-const lower = (up: Ramp, at: number): void => {
-  up.to(at, PRESS.down, PRESS.chest);
-  up.to(at + PRESS.down - 0.15, PRESS.rest, 0);
+/** The winner's is the big one, and takes him longer to get down. */
+const lower = (up: Ramp, at: number, big = false): void => {
+  const long = big ? PRESS.slow : PRESS.down;
+  up.to(at, long, PRESS.chest);
+  up.to(at + long - 0.15, big ? PRESS.last : PRESS.rest, 0);
 };
 /** No hand is thrown so hard that it goes faster than this, metres a second. A short knock keeps its snap and a long way takes its time. */
 const FASTEST = 2.6;
 /** A figure asked to stand at 0.932 stands at what its legs give, `slack` lower, so a crouch takes that up at once or its first third is never seen. `deep` is what is seen, and any further down the figure puts a knee down, all at once. */
-const SQUAT = { slack: 0.065, deep: 0.2 } as const;
+const SQUAT = { slack: 0.065, deep: 0.17 } as const;
 /** The back comes after the hips, going down and coming up. */
 const BACK_LAGS = 0.22;
 /** Nearer its own shoulder than this a wrist folds the arm double and the elbow has no say where it goes: on its way past, a hand goes round in front. `at` is to the left, up and ahead of somebody of the usual height. */
@@ -393,8 +395,12 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       if (n) p.turn.to(p.arrives - 0.45, 0.6, 0);
       for (let k = Math.max(goes[n], 0) + 0.2; k < p.arrives; k += 0.4) hears(k, 'step', STEPS[n].x);
       stirs(Math.max(0, p.arrives - 0.7), p.arrives + 1.2, n ? 0.45 : 0.85);
-      // Not the player, who has only just had his arms up getting out of the car.
-      if (n !== mine && p.temper !== 'sulk') busy(n, 1, Math.max(0.1, p.arrives - 1.1), p.arrives + 1.3, ['wave', 'fist'], 0.2);
+      // Nobody gets to the top without a hand to them all. The player's is one wave, down again before he has a cup to think about.
+      if (n === mine) {
+        p.hands[1].much.to(p.arrives - 0.8, 0.9, 1);
+        for (const [at, out] of [[-0.8, 0.34], [0, 0.14], [0.27, 0.5], [0.54, 0.2]]) hand(n, 1, p.arrives + at, { ahead: 0.2, up: 1.7, out, grip: 0.12 }, 12, 0.75);
+        p.hands[1].much.to(p.arrives + 0.55, 1.1, 0);
+      } else if (p.temper !== 'sulk') busy(n, 1, Math.max(0.1, p.arrives - 1.1), p.arrives + 1.3, ['wave', 'fist'], 0.2);
     }
     c.roars.push(parts[0].arrives - 0.2);
     show(parts[0].arrives - 1.75, 'climb');
@@ -406,7 +412,8 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       p.gives = at;
       p.given.to(at, 0.75, 1);
       p.bent.to(at - PACE.down, PACE.down, 1);
-      p.bent.to(at + 0.05, PACE.rise, 0);
+      // Straightening as he takes it: stopped at the bottom with it at arm's length, he is a man stuck.
+      p.bent.to(at - 0.3, PACE.rise, 0);
       p.z.to(at - PACE.down, 0.8, 0.3);
       p.z.to(at + 0.1, 1, 0);
       p.smile.to(at, 1);
@@ -426,15 +433,20 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     const how = one(['both', 'swings', 'one']);
     c.told.push(`lift ${how}`);
     const from = t;
-    // The legs give and then drive it.
-    p.hip.to(from - 0.35, -0.06, 7, 1);
-    p.hip.to(from + 0.2, 0.01, 7, 0.8);
+    // In to the chest, and then the legs give and drive it up.
+    p.hip.to(from + 0.15, -0.07, 9, 1);
+    p.hip.to(from + 0.6, 0.012, 9, 0.8);
+    // And once it is up it is still heavy: a give at the knees, and another.
+    for (const k of [2.35, 2.95]) {
+      p.hip.to(from + k, -0.045, 9, 1);
+      p.hip.to(from + k + 0.28, 0, 9, 0.8);
+    }
     c.bursts[0] = from + 1.1;
     hears(from + 1.1, 'pop', 0);
     show(from - 0.15, 'over');
     show(from + 2.6, 'close', (['one', 'two', 'three'] as const)[Math.max(0, mine)]);
     raise(p.up, from);
-    lower(p.up, ends[0]);
+    lower(p.up, ends[0], true);
     stirs(from, ends[0] + 0.8, 1);
     p.open.to(from + 0.2, 0.7);
     p.open.to(from + 1.6, 0.25);
@@ -619,7 +631,7 @@ export interface Winner {
 /** Where whoever hands a cup up has it. */
 export function handedUp(c: Ceremony, n: number, u: number): P3 {
   const k = smooth(c.parts[n].gives - 1.05, c.parts[n].gives - 0.15, u);
-  return [STEPS[n].x, 1.02 + (STEPS[n].h + 0.3 - 1.02) * k, 1.08 + (GIVEN - 1.08) * k];
+  return [STEPS[n].x, 1.02 + (STEPS[n].h + 0.48 - 1.02) * k, 1.08 + (GIVEN - 1.08) * k];
 }
 /** Where a head is, or as good as: who looks at somebody looks there. */
 function faceOf(c: Ceremony, n: number, u: number): P3 {
@@ -671,7 +683,7 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   /** What is in his hands: the bottle, or his cup if anything. */
   const has = p.has.some(([from, to]) => u >= from && u < to);
   const hip = 0.932 - SQUAT.slack * smooth(0, 0.08, bent) - SQUAT.deep * bent + p.hip.at(u) + Math.sin(time * 1.5 + n * 2.1) * 0.006;
-  const lean = 0.02 - (n ? 0 : 0.07 * up) + 0.68 * stoop + p.lean.at(u);
+  const lean = 0.02 - (n ? 0 : 0.07 * up) + 0.54 * stoop + p.lean.at(u);
   const [cos, sin] = [Math.cos(a), Math.sin(a)];
   // On the stairs until he is up, and then on his step.
   const feet = (u < p.arrives ? underfoot(x, z) : s.h) + high;
@@ -692,13 +704,15 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     const swing = p.swing.at(u);
     // Pressed up in front, a little to his left and well ahead of the visor, and held a hand's breadth off centre: nobody holds a cup dead centre, and two arms that do are one arm and its reflection.
     const past = Math.max(0, Math.sin(Math.PI * up));
-    at = [0.32 * smooth(0, 0.5, past) + swing + 0.2 * single + 0.07 * up * (1 - single), 0.98 + up * (0.95 + Math.sin(time * 3.4) * 0.03 + Math.sin(time * 1.3) * 0.02) - Math.abs(swing) * 0.2 + 0.02 * single, 0.42 + 0.08 * past - up * 0.22];
+    at = [0.32 * smooth(0, 0.5, past) + swing + 0.2 * single + 0.07 * up * (1 - single), 0.9 + up * (1.03 + Math.sin(time * 3.4) * 0.03 + Math.sin(time * 1.3) * 0.02) - Math.abs(swing) * 0.2 + 0.02 * single, 0.42 + 0.08 * past - up * 0.22];
     tilt = -swing * 1.1;
   }
+  // What the knees give, the cup gives with them.
+  if (!n) at[1] += p.hip.at(u) * up;
   const DOWN: P3 = [0.32, 0.03 / tall, 0.46];
   // On his haunches with it, it is lower and further out: it comes up with him, and his head does not go into it.
   at[1] -= 0.18 * bent;
-  at[2] += 0.46 * stoop;
+  at[2] += 0.34 * stoop;
   at = mix(at, DOWN, stood);
   // Down past his chest, and not through it.
   at[2] += 0.16 * Math.sin(Math.PI * stood) * Number(!n);

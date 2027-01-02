@@ -245,9 +245,14 @@ export function driverAt(p: Arrival, t: number): Act {
     const kind = p.place > 1 ? 'one' : p.up;
     const beat = pumps(t - up - 0.45, p.place === 1 ? 3 : 2);
     const high = at(0.8 - (kind === 'punches' ? 0.24 : 0.17) * beat, 0.34, 1, 0.2);
-    const other = kind === 'one' ? at(0.4, 0.08, -1, 0.18) : kind === 'fists' ? at(0.62 - 0.1 * pumps(t - up - 0.6, 2), 0.44, -1, 0.16) : at(0.46 + 0.3 * beat, 0.3, -1, 0.24);
+    // Well below the first, whatever it does: two fists level with the helmet are a pair of goalposts.
+    const other = kind === 'one' ? at(0.4, 0.08, -1, 0.18) : kind === 'fists' ? at(0.4 - 0.08 * pumps(t - up - 0.6, 2), 0.42, -1, 0.18) : at(0.3 + 0.18 * beat, 0.28, -1, 0.26);
+    // The knees are in it as well, or only his arms are glad.
+    act.hip -= 0.035 * beat;
     const falls = smooth(p.over - 0.1, p.over + 0.45, t);
-    act.right = falls ? swing(high, at(0.18, 0.46, 1, 0.18), falls) : swing(sides[1], high, smooth(up, up + 0.55, t));
+    // Down it comes for balance, and goes on down towards where he is going: held out stiff he looks to have stuck there.
+    const lands = smooth(p.over + 0.3, p.down - 0.05, t);
+    act.right = falls ? swing(high, at(0.2 - 0.18 * lands, 0.42 - 0.08 * lands, 1, 0.22 + 0.1 * lands), falls) : swing(sides[1], high, smooth(up, up + 0.55, t));
     // The other is on the hoop by the time a foot leaves the seat, and stays there till he is all but down.
     const holds = smooth(p.over - 0.4, p.over, t);
     const gestures = swing(sides[0], other, smooth(up + 0.15, up + 0.65, t));
@@ -255,7 +260,7 @@ export function driverAt(p: Arrival, t: number): Act {
     act.left = t < p.down - 0.28 ? swing(gestures, p.hoop, holds) : t < p.down ? at(0.06, 0.34, -1, 0.18) : null;
     // And so does the other, or on its way up from out there it goes through whoever has just run in.
     if (t >= p.down - 0.28) act.right = null;
-    act.grip = [holds ? 0.7 : 1, 1 - 0.55 * falls];
+    act.grip = [holds ? 0.7 : 1, 1 - 0.35 * falls];
     act.mood = { smile: 1, open: 0.8 * (1 - falls) + 0.2 };
     act.look = t < p.over ? [6 * Math.cos(act.a * 1.4), 2.7, 6 * Math.sin(act.a * 1.4)] : t < p.over + 0.8 ? [0.1, 0.2, 1.2] : [s.x, 1.2, 3.4];
     return act;

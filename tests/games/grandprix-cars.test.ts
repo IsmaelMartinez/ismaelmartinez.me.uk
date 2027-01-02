@@ -248,3 +248,18 @@ it('has a rain lamp of each kind on more than one car and none of them on all, a
   for (const same of Object.values(kinds)) expect(new Set(same!.map(glass)).size).toBe(1);
   for (const list of parts.values()) for (const p of list) if (p.stuff !== 'paint') for (const uv of p.sheet) for (const v of uv) expect(Math.abs(v)).toBeLessThan(7.9);
 });
+
+describe('the car from behind', () => {
+  it('has a diffuser with one dark closed mouth and no comb of fences across it', () => {
+    for (const team of TEAM_IDS) for (const far of [false, true]) {
+      // Carbon behind the axle and below the gearbox.
+      const low = faces(pieces(partsOf(team, far)).filter(p => p.stuff === 'carbon')).filter(f => f.every(q => q[0] < -1.4 && q[1] < 0.3));
+      expect(low.filter(f => f.every(q => q[0] < -1.8 && q[1] < 0.06 && Math.abs(q[2]) > 0.17 && Math.abs(q[2]) < 0.47) && f.some(q => q[1] < 0.045)), `${team}: a fence`).toEqual([]);
+      // Across the whole of it there is something to meet, from just over the floor to near the tunnels' roof.
+      for (const z of [-0.4, -0.25, -0.08, 0.08, 0.25, 0.4]) for (const y of [0.07, 0.13, 0.19]) {
+        const shut = low.some(f => f.every(q => Math.abs(q[0] - f[0][0]) < 0.002) && f[0][0] < -2 && off([f[0][0], y, z], f) < 1e-4);
+        expect(shut, `${team} ${z} ${y}`).toBe(true);
+      }
+    }
+  });
+});

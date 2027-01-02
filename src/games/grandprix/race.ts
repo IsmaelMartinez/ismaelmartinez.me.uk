@@ -13,7 +13,8 @@ import {
   BOOST, GEARS, IDLE, NOSE, REDLINE, REVS, SHIFT_TIME, TAIL, TREAD, newBody, newFooting, pulls, speedProfile, stepBody,
   brakeForce, driveForce, lateralGrip, profileTime, type Body, type CarSpec, type DriveInput, type Footing, type Four
 } from './car';
-import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt } from './track';
+import { CAR_HALF, DS, gapTo, groundY, locate, sampleAt, surfaceAt, wrap, type Place, type Surface, type Track, waterAt, driedAt } from './track';
+import { rubberOn } from './trackside';
 import { effectsOf, hurtSpec, jobs, stopTime, mend, newCondition, SOFT, strike, wantsPit, type Condition, type Effects, type Job, type Part, type Toll } from './damage';
 import { shoved, smooth } from './change';
 import { touches } from './ride';
@@ -284,6 +285,8 @@ export interface Session {
   phase: 'grid' | 'live' | 'done';
   /** Seconds since the lights went out (or the flying lap began). */
   time: number;
+  /** How far a wet racing line has been dried by the driving done on it, 0 to `DRIEST`. */
+  dried: number;
   /** Seconds the start sequence has run. */
   wait: number;
   lights: number;
@@ -425,7 +428,7 @@ export function createSession(track: Track, o: SessionOptions): Session {
   for (let i = 0; i < track.n; i++) clock[i + 1] = clock[i] + DS / pace[i];
   return {
     track, mode: o.mode, level: o.difficulty, laps: o.laps, cars, clock, player: Math.max(0, o.entries.findIndex(e => e.player)),
-    phase: o.mode === 'race' ? 'grid' : 'live', time: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
+    phase: o.mode === 'race' ? 'grid' : 'live', time: 0, dried: 0, wait: 0, lights: 0, hold: 0.5 + rng() * 1.3,
     manual: Boolean(o.manual), autoBrake: Boolean(o.autoBrake), aid: { at: [], on: false, off: 0, lock: 0 }, wear: o.mode === 'race' && (o.toll ?? 'none') !== 'none', nursed: Boolean(o.nursed), damage: o.mode === 'race' && o.toll === 'damage', steady: Boolean(o.steady), pits: o.mode === 'race', demo: Boolean(o.demo), thumbs: false, duel: null, visit: null, offAt: -1, drill: false, warned: -1, foe: o.foe ? o.entries.findIndex(e => e.driver.id === o.foe) : -1, hunted: [], late: -9, past: 0, pushing: false, sector: 0, bestSectors: Array(SECTORS).fill(null),
     corner: -1, cleanLap: true, limits: newLimits(), stuck: 0, mark: { dist: -Infinity, at: 0 }, snag: { u: 0, time: 0 }, dip: 0, round: false, dry: true, trace: [], bestTrace: null, rng, aim: seededRng((o.seed ^ 0x9e3779b9) >>> 0), wits: seededRng((o.seed ^ 0x2f6b) >>> 0)
   };
@@ -521,6 +524,7 @@ export function tickSession(s: Session, input: DriveInput, dt: number): RaceEven
     return events;
   }
   s.time += dt;
+  s.dried = dryingOf(s);
   if (s.pits) for (let k = 0; k < s.cars.length; k++) {
     if (s.wear) wear(s, k, dt);
     if (k !== s.player || s.demo) turnIn(s, k, events);
@@ -1487,6 +1491,22 @@ function progress(t: Track, car: Racer, was: number): void {
   car.dist += gapTo(was, car.place.s, t.length);
 }
 
+/** As dry as a race ever leaves the line, and the cars' length of driving it takes to get there: sixteen cars over some ten laps. */
+export const DRIEST = 0.8;
+const CARRIED = 170;
+/** By how much `passes` laps' worth of tyres, the whole field's together, have dried the line: slowly at first, and never quite dry. */
+export const driedBy = (passes: number): number => {
+  const q = clamp(passes / CARRIED, 0, 1);
+  return DRIEST * q * q * (3 - 2 * q);
+};
+/** Only a race in the rain dries, by what has been driven in it: not a lap alone, nor a practice. */
+function dryingOf(s: Session): number {
+  if (s.mode !== 'race' || s.drill || !s.track.def.wet) return 0;
+  let driven = 0;
+  for (let k = 0; k < s.cars.length; k++) driven += Math.max(0, s.cars[k].dist);
+  return driedBy(driven / s.track.length);
+}
+
 /** Grip and drag of what a wheel can stand on, dry and wet. Wet grass is the worst of them: nothing to hold and nothing to slow the car. */
 const GROUND: Record<Surface, { grip: [number, number]; mud: [number, number] }> = {
   road: { grip: [1, 1], mud: [0, 0] }, kerb: { grip: [0.96, 0.8], mud: [0, 0] },
@@ -1518,7 +1538,8 @@ function stand(s: Session, c: Racer, dt: number): void {
     c.under[w] = on;
     footing.grip[w] = q.grip[wet] * (loose ? 1 : 1 - 0.24 * c.soil[w]);
     footing.mud[w] = q.mud[wet];
-    footing.float[w] = waterAt(t, i, d);
+    const u = c.place.s + cos * ahead - sin * right;
+    footing.float[w] = waterAt(t, u, d, s.dried ? driedAt(t, rubberOn(t), u, d, s.dried) : 0);
     if (loose) footing.rough += 0.25;
   }
   footing.wet = wet;
@@ -1785,7 +1806,8 @@ function drivePlayer(s: Session, input: DriveInput, dt: number, events: RaceEven
   stand(s, c, dt);
   const float = Math.max(...footing.float);
   if (float > 0.35 && s.dry && c.vx > 38) events.push({ type: 'splash', force: clamp(c.vx / 80, 0, 1) * float });
-  s.dry = float < (s.dry ? 0.35 : 0.1);
+  // One slap to a puddle: its edge goes in and out, so it is not over until the whole stretch of it is behind.
+  s.dry = float < 0.35 && (s.dry || !sampleAt(t, t.water, c.place.s));
   footing.grade = sampleAt(t, t.grade, c.place.s) * Math.cos(c.a - Math.atan2(t.tz[c.place.i], t.tx[c.place.i]));
   footing.dip = sampleAt(t, t.dip, c.place.s);
   c.tow = towFor(s, s.player);

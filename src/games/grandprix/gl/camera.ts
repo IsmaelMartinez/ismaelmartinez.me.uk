@@ -380,6 +380,8 @@ export function createRig(): Rig {
       return calm;
     },
     set calm(on) {
+      // A picture that flies or rides is over at once for somebody who has just asked for calm.
+      if (on && !calm && spot.shot > 1) spot.s = -1;
       calm = on;
     },
     kick(force) {

@@ -60,13 +60,13 @@ const floorCabinets = chain.map(id => {
     // Pre-formatted so the plaque format lives only in ArcadeCabinet.astro
     // and here, not in client code too.
     plaque: `EST. ${c.estYear}`,
-    isNew: Boolean(c.isNew),
+    ribbon: c.ribbonKey ? t(c.ribbonKey) : '',
     // The shroud hint shown while THIS cabinet is the newest unlocked one.
     hint: t('fun.arcade.locked.hint').replace('{game}', c.title)
   };
 });
 const floorIsland = Buffer.from(
-  JSON.stringify({ newLabel: t('fun.arcade.new'), cabinets: floorCabinets }),
+  JSON.stringify({ cabinets: floorCabinets }),
   'utf8'
 ).toString('base64');
 ---
@@ -105,7 +105,7 @@ const floorIsland = Buffer.from(
           color={first.color}
           href={getLocalizedPath(first.path, lang)}
           bestLabel={t('fun.arcade.best')}
-          newBadge={first.isNew ? t('fun.arcade.new') : undefined}
+          newBadge={first.ribbonKey ? t(first.ribbonKey) : undefined}
           estYear={first.estYear}
         />
         {/* The one mystery cabinet: a tarped silhouette that identifies
@@ -184,13 +184,13 @@ const floorIsland = Buffer.from(
     players: string;
     /** Ready-formatted "EST. 1974": the plaque format lives server-side. */
     plaque: string;
-    isNew: boolean;
+    /** What its ribbon says, already localized; empty for none. */
+    ribbon: string;
     /** Shroud copy naming this cabinet as the one that powers the next. */
     hint: string;
   }
 
   interface FloorData {
-    newLabel: string;
     cabinets: CabinetView[];
   }
 
@@ -218,10 +218,10 @@ const floorIsland = Buffer.from(
     return el.getAttributeNames().find(n => n.startsWith('data-astro-cid-')) ?? null;
   }
 
-  /** The localized "New" ribbon, added or removed to match the cabinet. */
-  function applyRibbon(clone: HTMLElement, isNew: boolean, label: string) {
+  /** The localized ribbon, added or removed to match the cabinet. */
+  function applyRibbon(clone: HTMLElement, label: string) {
     const existing = clone.querySelector<HTMLElement>('.new-ribbon');
-    if (!isNew) {
+    if (!label) {
       existing?.remove();
       return;
     }
@@ -268,7 +268,7 @@ const floorIsland = Buffer.from(
       setText(clone, '.chip-genre', meta.genre);
       setText(clone, '.chip-players', meta.players);
       setText(clone, '.est-plaque', meta.plaque);
-      applyRibbon(clone, meta.isNew, island.newLabel);
+      applyRibbon(clone, meta.ribbon);
       const best = clone.querySelector<HTMLElement>('.best-value');
       if (best) best.dataset.gameId = id;
       shroud.before(clone);

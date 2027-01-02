@@ -215,6 +215,15 @@ describe.skipIf(!hasDist)('build output', () => {
       }
     });
 
+    it('has Super Paddock say on the floor that it is still being made', () => {
+      const ribbon: Record<string, string> = { en: 'Work in progress', es: 'En obras', cat: 'En obres' };
+      for (const locale of locales) {
+        const island = readFileSync(`dist/${locale}/fun/index.html`, 'utf-8').match(/data-floor-data[^>]*>([^<]*)</)?.[1] ?? '';
+        const { cabinets } = JSON.parse(Buffer.from(island, 'base64').toString('utf-8')) as { cabinets: { id: string; ribbon: string }[] };
+        expect(cabinets.filter(c => c.ribbon).map(c => [c.id, c.ribbon]), locale).toEqual([['grandprix', ribbon[locale]]]);
+      }
+    });
+
     it('gives the adventure its page, in its own language alone', () => {
       const page = (locale: string) => readFileSync(`dist/${locale}/fun/casks/index.html`, 'utf-8');
       expect(page('en')).toContain('Moan about');

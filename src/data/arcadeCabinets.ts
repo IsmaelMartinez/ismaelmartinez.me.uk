@@ -14,8 +14,8 @@ export interface CabinetMeta {
   path: string;
   /** Year of the classic the cabinet homages, for its "EST. 1974" plaque. */
   estYear: number;
-  /** Shows the localized "New" ribbon on the cabinet. */
-  isNew?: boolean;
+  /** What the localized ribbon across the cabinet says, if it wears one. */
+  ribbonKey?: 'fun.arcade.new' | 'fun.arcade.wip.ribbon';
 }
 
 /**
@@ -106,7 +106,7 @@ export const CABINETS: Record<ChainGameId, CabinetMeta> = {
     color: '#ef4444',
     path: '/fun/grandprix',
     estYear: 1992,
-    isNew: true
+    ribbonKey: 'fun.arcade.wip.ribbon'
   },
   hotfix: {
     title: 'HOTFIX',

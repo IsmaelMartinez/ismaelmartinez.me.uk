@@ -161,8 +161,13 @@ const FREE = { ahead: 0.05, up: 0.82, out: 0.24 };
 type Move = 'fist' | 'wave' | 'finger' | 'point' | 'heart' | 'hip' | 'tap';
 /** Where whoever hands the cups up stands, and how far in front of the step they are taken. */
 const GIVEN = 0.98;
+/** Held up to him, so that he stoops for it and does not squat: how high over his step, how much of a crouch is left, and how long before he has it his hands set off. */
+const HIGH = 0.62;
+const STOOPS = 0.85;
+const REACHES = 0.8;
+const TAKES = 0.25;
 /** A cup is heavy and a body is not a lift: how long it takes to go down on the haunches and to come up with it. */
-const PACE = { down: 1.3, rise: 1.52, arms: 1.3 } as const;
+const PACE = { down: 1.45, rise: 1.52, arms: 1.3 } as const;
 /** It is taken in to the chest and from there pressed, and comes down the same way, no faster: how far up the chest is, how long to there and how long the rest. */
 const PRESS = { chest: 0.26, take: 0.6, up: 1.65, down: 2, slow: 2.55, rest: 0.7, last: 1 } as const;
 const raise = (up: Ramp, at: number): void => {
@@ -410,8 +415,8 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       const p = parts[n];
       const at = t + 0.95 + k * 0.55;
       p.gives = at;
-      p.given.to(at, 0.75, 1);
-      p.bent.to(at - PACE.down, PACE.down, 1);
+      p.given.to(at - TAKES, 0.75 + TAKES, 1);
+      p.bent.to(at - PACE.down, PACE.down, STOOPS);
       // Straightening as he takes it: stopped at the bottom with it at arm's length, he is a man stuck.
       p.bent.to(at - 0.3, PACE.rise, 0);
       p.z.to(at - PACE.down, 0.8, 0.3);
@@ -631,7 +636,7 @@ export interface Winner {
 /** Where whoever hands a cup up has it. */
 export function handedUp(c: Ceremony, n: number, u: number): P3 {
   const k = smooth(c.parts[n].gives - 1.05, c.parts[n].gives - 0.15, u);
-  return [STEPS[n].x, 1.02 + (STEPS[n].h + 0.48 - 1.02) * k, 1.08 + (GIVEN - 1.08) * k];
+  return [STEPS[n].x, 1.02 + (STEPS[n].h + HIGH - 1.02) * k, 1.08 + (GIVEN - 1.08) * k];
 }
 /** Where a head is, or as good as: who looks at somebody looks there. */
 function faceOf(c: Ceremony, n: number, u: number): P3 {
@@ -767,11 +772,13 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   /** And from where it hangs. */
   const hung = (k: 0 | 1): P3 => freed(k, [(k ? -1 : 1) * FREE.out, FREE.up, FREE.ahead]);
   if (theirs) {
-    // Down for it with both hands, or nothing in them yet.
-    const wants = u > p.gives - 0.3;
-    left = wants ? ears[0] : own[0].much > 0.02 ? hung(0) : null;
-    right = wants ? ears[1] : own[1].much > 0.02 ? hung(1) : null;
-    grip = wants ? [0.7, 0.7] : [own[0].grip, own[1].grip];
+    // One reach for it, from where they hang to its ears, open all the way and closed on arrival. Sent there at the last moment, they are two arms stuck out.
+    const reach = smooth(p.gives - REACHES, p.gives - 0.15, u);
+    const for_ = (k: 0 | 1): P3 | null => (reach > 0 ? mix(hung(k), ears[k], reach) : own[k].much > 0.02 ? hung(k) : null);
+    left = for_(0);
+    right = for_(1);
+    const closes = smooth(0.8, 1, reach);
+    grip = reach > 0 ? [0.25 + 0.45 * closes, 0.25 + 0.45 * closes] : [own[0].grip, own[1].grip];
   } else if (has) {
     // One round the neck with the thumb over it, and the other under its foot once it is up.
     right = neck;

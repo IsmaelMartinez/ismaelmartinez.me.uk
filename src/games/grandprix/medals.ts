@@ -21,6 +21,14 @@ export function medalTimes(t: Track): Record<Medal, number> {
 
 export const medalFor = (times: Record<Medal, number>, lap: number): Medal | null => MEDALS.find(([m]) => lap <= times[m])?.[0] ?? null;
 
+/** Seconds past bronze from which it is too far off to be the next thing to drive for. */
+const REACH = 1;
+/** What there is to go for against the clock with `best` in hand: the next medal up, and whether one's own best is the thing to beat first. */
+export function aimAt(times: Record<Medal, number>, best: number | null): { medal: Medal | null; own: boolean } {
+  const medal = [...MEDALS].reverse().find(([m]) => times[m] < (best ?? Infinity))?.[0] ?? null;
+  return { medal, own: best !== null && (!medal || (medal === 'bronze' && best - times.bronze > REACH)) };
+}
+
 /** A visit to the pits is timed against its own ground and its own way of doing it. */
 type Times = Record<CircuitId, readonly [number, number]>;
 /**

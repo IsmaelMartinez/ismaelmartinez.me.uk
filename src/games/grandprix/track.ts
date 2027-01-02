@@ -434,12 +434,49 @@ export function buildTrack(id: CircuitId, wet = false): Track {
   };
 }
 
-/** How wide a patch of standing water is to either side of its middle, metres. */
-export const POOL = 3.1;
-/** Depth of the water under a car, 0 to 1. */
-export function waterAt(t: Track, i: number, d: number): number {
-  const deep = t.water[i];
-  return deep ? deep * clamp(1.6 - Math.abs(d - t.waterD[i]) / (POOL * 0.62), 0, 1) : 0;
+/**
+ * The waves that crinkle a puddle's outline and a drying line's edges: radians a metre along and across, where each begins,
+ * and how much of it there is. The road's shader is written from these very numbers, so what is felt is what is seen.
+ */
+export const RIPPLES = [[0.7, 1.1, 1.3, 0.3], [1.3, -1.7, 4, 0.28], [2.3, 1.2, 2.1, 0.3], [0.9, -3.1, 5.4, 0.18], [3.7, -0.9, 0.7, 0.14]] as const;
+/** The two slower ones that take a puddle's middle from side to side and make it fat and thin: as above, with no across. */
+export const MEANDER = [0.33, 2, 0.75] as const;
+export const GIRTH = [0.47, 5, 0.25] as const;
+/** How a puddle is made up: the road's own water against how far off its middle (in `half`s, squared), the waves, and what has dried of it; and where there is little water it is `thin` everywhere, not merely small. */
+export const PUDDLE = { fill: 1.55, half: 2.35, crinkle: 0.75, dries: 1, thin: 1.25 } as const;
+/** And the line that dries: a wheel's track either side of it, how soft its edges, and how dry it may ever be. */
+export const DRYING = { clear: 0.6, wet: 2.1, ragged: 0.35, track: 0.84, tyre: 0.55, most: 0.85, heat: 0.45, hollow: 0.35 } as const;
+
+/** A wave that comes round a whole number of times a lap, or there would be a step at the line. */
+const wave = (t: Track, s: number, k: number): number => Math.round((k * t.length) / (2 * Math.PI)) * ((2 * Math.PI) / t.length) * s;
+const smooth = (a: number, b: number, v: number): number => {
+  const q = clamp((v - a) / (b - a), 0, 1);
+  return q * q * (3 - 2 * q);
+};
+const ripple = (t: Track, s: number, d: number): number => {
+  let sum = 0;
+  for (const [k, across, from, size] of RIPPLES) sum += size * Math.sin(wave(t, s, k) + across * d + from);
+  return sum;
+};
+
+/** How dry the road is here, 0 to 1, when the whole field's driving has come to `by`: the racing line only, the wheel tracks first, more where `rubber` is laid and less in a hollow. */
+export function driedAt(t: Track, rubber: ArrayLike<number>, s: number, d: number, by: number): number {
+  if (!by) return 0;
+  const off = Math.abs(d - sampleAt(t, t.line, s));
+  if (off > DRYING.wet + 1) return 0;
+  const band = 1 - smooth(DRYING.clear, DRYING.wet, off + DRYING.ragged * ripple(t, s, d));
+  const wheel = Math.max(0, 1 - ((off - DRYING.track) / DRYING.tyre) ** 2);
+  const heat = 0.75 + DRYING.heat * sampleAt(t, rubber, s) - DRYING.hollow * sampleAt(t, t.water, s);
+  return band * Math.min(DRYING.most, by * heat * (0.6 + 0.8 * wheel));
+}
+
+/** Depth of the water under a wheel, 0 to 1, where the road is `dried` that much. Lobes and ragged ends, now and then a bit by itself. */
+export function waterAt(t: Track, s: number, d: number, dried = 0): number {
+  const deep = sampleAt(t, t.water, s);
+  if (!deep) return 0;
+  const off = d - sampleAt(t, t.waterD, s) + MEANDER[2] * Math.sin(wave(t, s, MEANDER[0]) + MEANDER[1]);
+  const q = off / (PUDDLE.half * (1 + GIRTH[2] * Math.sin(wave(t, s, GIRTH[0]) + GIRTH[1])));
+  return clamp(PUDDLE.fill * deep - q * q + PUDDLE.crinkle * ripple(t, s, d) - PUDDLE.dries * dried, 0, 1) * Math.min(1, PUDDLE.thin * deep);
 }
 
 /** The smoothest path that fits the road: least bending, solved coarse to fine. */

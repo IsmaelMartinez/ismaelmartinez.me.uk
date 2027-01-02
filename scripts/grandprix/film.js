@@ -11,7 +11,7 @@
  *   A stop:  {"circuit":"montmelo","broken":{"frontWing":0},"moments":[{"in":40},{"stop":0.5},{"stop":3},{"left":0.6},{"out":1}]}
  *   A road:  {"circuit":"monza","quality":"low","size":[844,390],"from":1200,"speed":80,"frames":6}
  *
- * Both:   wet (false), quality ("high"), size ([800,450]), dpr (1), view ("chase", "low", "pod" or "cockpit"), cols (3).
+ * Both:   wet (false), `dried` (0; how far a wet line has dried, as `driedBy` in race.ts has it; for a road, several of them as well), quality ("high"), size ([800,450]), dpr (1), view ("chase", "low", "pod" or "cockpit"), cols (3).
  * Stop:   `broken` is what is left of each part (`PARTS` in damage.ts; 0 = gone); the tyres are always worn. `moments`, in the order
  *         they come: metres before the box, seconds into the stop, seconds before it ends, seconds after it. For movement ask
  *         for some a tenth of a second apart. `cam` in the spec or in a moment takes the picture from a place on the car instead
@@ -39,7 +39,7 @@ const [asked, folder = join(tmpdir(), 'paddock-film'), other] = process.argv.sli
 if (!asked) throw new Error('what is to be filmed? See the head of this file.');
 const spec = { quality: 'high', size: [800, 450], view: 'chase', ...JSON.parse(existsSync(asked) ? readFileSync(asked, 'utf8') : asked) };
 if (!spec.moments === (spec.from === undefined)) throw new Error('either `moments` of a stop or `from` of a road');
-const shots = spec.moments ?? [spec.from].flat().flatMap(from => [...Array(spec.frames ?? 6)].map((_, k) => ({ from, k })));
+const shots = spec.moments ?? [spec.from].flat().flatMap(from => [spec.dried ?? 0].flat().flatMap(dried => [...Array(spec.frames ?? 6)].map((_, k) => ({ from, dried, k }))));
 /** By checkout, a row of { label, picture }. */
 const films = [];
 const servers = [];
@@ -58,7 +58,7 @@ try {
     for (const [k, shot] of shots.entries()) {
       film.push(await page.evaluate(q => window.page.shoot(q), shot));
       // The end of a stretch.
-      if (shot.from !== undefined && shots[k + 1]?.from !== shot.from) {
+      if (shot.from !== undefined && (shots[k + 1]?.from !== shot.from || shots[k + 1]?.dried !== shot.dried)) {
         const seen = await page.evaluate(() => window.page.flicker());
         if (seen) film.push(seen);
       }

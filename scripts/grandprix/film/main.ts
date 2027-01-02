@@ -14,9 +14,9 @@ import { lineDriver } from '../../../tests/games/grandprix-policies';
 
 type Three = [number, number, number];
 interface Cam { from: Three; to: Three; fov?: number }
-interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; finer?: number }
+interface Spec { circuit: CircuitId; wet?: boolean; quality: Quality; view: View; cam?: Cam; broken?: Partial<Record<Part, number>>; moments?: Moment[]; speed?: number; finer?: number; dried?: number | number[] }
 interface Moment { in?: number; stop?: number; left?: number; out?: number; cam?: Cam | null }
-interface Stretch { from: number; k: number }
+interface Stretch { from: number; dried: number; k: number }
 interface Cell { label: string; picture: string }
 
 const DT = 1 / 60;
@@ -67,7 +67,7 @@ function bad(): string {
   for (let i = 0; i < dots.length; i += 4) if ([0, 1, 2].some(k => (dots[i + k] & 0x7c00) === 0x7c00)) n++;
   return n ? `, ${n} BAD DOTS` : '';
 }
-const draw = (blur: number): void => stage.frame(s.cars, s.player, DT, { aid: false, shine: true, rear: me.pit?.phase !== 'stop', rush: me.vx / 90, flash: 0, fade: 1, laps: s.laps, blur });
+const draw = (blur: number): void => stage.frame(s.cars, s.player, DT, { aid: false, shine: true, rear: me.pit?.phase !== 'stop', rush: me.vx / 90, flash: 0, fade: 1, laps: s.laps, blur, dried });
 const picture = (): string => canvas.toDataURL('image/jpeg', 0.92);
 
 function start(): void {
@@ -157,6 +157,8 @@ function moment(m: Moment): Cell {
 // A stretch of road.
 
 let run = 0;
+/** How far the line has dried in the picture being taken. */
+let dried = 0;
 /** The last three frames, the sum of their flicker, and what of it there was where. */
 let past: ImageData[] = [];
 let shares: number[] = [];
@@ -176,7 +178,8 @@ function roll(): void {
   draw(1);
 }
 
-function stretch({ from, k }: Stretch): Cell {
+function stretch({ from, k, dried: by }: Stretch): Cell {
+  dried = by;
   if (!k) {
     start();
     s.phase = 'live';
@@ -198,7 +201,7 @@ function stretch({ from, k }: Stretch): Cell {
   past.push(copy.getImageData(0, 0, w, h));
   if (past.length > 3) past.shift();
   if (past.length === 3) compare();
-  return { label: `${from} m, frame ${k + 1}: at ${run.toFixed(1)} m${bad()}`, picture: shot };
+  return { label: `${from} m, dried ${by}, frame ${k + 1}: at ${run.toFixed(1)} m${bad()}`, picture: shot };
 }
 
 function compare(): void {
@@ -235,7 +238,10 @@ const page = {
     dice = 7;
     await stage.load(t, s.cars.map(c => c.entry), s.player);
     start();
-    if (o.moments) begin();
+    if (o.moments) {
+      dried = [o.dried ?? 0].flat()[0];
+      begin();
+    }
   },
   shoot: (q: Moment | Stretch): Cell => ('from' in q ? stretch(q) : moment(q)),
   /** How much of the stretch flickered, and where. Nothing with fewer than three frames. */

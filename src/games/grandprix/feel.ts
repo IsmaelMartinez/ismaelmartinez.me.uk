@@ -151,3 +151,12 @@ export const pushAt = (t: number): number => smooth(0, 0.13, t) * (1 - smooth(0.
 
 /** One block of a kerb under the wheels: up and down again as `turn` goes from one whole number to the next, and never below the road. */
 export const thump = (turn: number): number => 0.5 - 0.5 * Math.cos(2 * Math.PI * turn);
+
+/** How much of the ghost is left to see from near to far: it never stands between the driver and the road. */
+const GHOST_FAINT = 0.05;
+const ease = (from: number, to: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+/** 0 to 1, by the metres from the ghost to the player's car and from the ghost to whoever is looking: the nearer of the two has it. */
+export const ghostShow = (car: number, eye: number): number => GHOST_FAINT + (1 - GHOST_FAINT) * Math.min(ease(4, 28, car), ease(7, 24, eye));

@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CAR, picture } from './feastfilms';
+import { CAR, calmPicture, picture } from './feastfilms';
 import { createTroupe, type Figure, type P3 } from './figure';
 import type { Lacquer } from './finish';
 import { SPONSOR } from './livery';
@@ -51,7 +51,7 @@ export interface Podium {
   /** How much of a feast it is just now for those in the stands, 0 to 1. */
   stir(): number;
   /** Whether the camera is somewhere else altogether since the last picture. */
-  view(camera: THREE.PerspectiveCamera): boolean;
+  view(camera: THREE.PerspectiveCamera, calm?: boolean): boolean;
   /** Gives back what it borrowed, once it is over. */
   strike?(): void;
   dispose(): void;
@@ -430,8 +430,8 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
       folk.flush(group.worldToLocal(eyeHere.copy(eye)));
     },
     stir: () => stirOf(plan, time),
-    view(camera) {
-      const p = picture(plan, roundOf(plan, time), time, camera.aspect, stands);
+    view(camera, calm) {
+      const p = (calm ? calmPicture : picture)(plan, roundOf(plan, time), time, camera.aspect, stands);
       // The same picture asked for a second time is a cut as well, if another was meant to come between.
       const cut = p.what !== shot || p.since !== was;
       [shot, was] = [p.what, p.since];

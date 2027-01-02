@@ -12,7 +12,7 @@ import * as screens from '../../../src/games/grandprix/screens';
 import { entriesOf, fightOf, newCareer, nextSeason, recordRound, rivalChoices, type Career } from '../../../src/games/grandprix/season';
 import { TUNES } from '../../../src/games/grandprix/soundtrack';
 import { STRINGS } from '../../../src/games/grandprix/strings';
-import { PLAYER, TEAMS } from '../../../src/games/grandprix/teams';
+import { DRIVERS, PLAYER, TEAMS } from '../../../src/games/grandprix/teams';
 
 const go = (): void => {};
 /** Four rounds in, with a win in the last of them. */
@@ -103,6 +103,10 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
     return screens.seasonEnd(T, { ...c, settled: [3, 1], began: 'faenza', seats: { ...c.seats, you: 'rossa' } }, 'pro', go, go);
   },
   how: T => screens.howTo(T, 'touch', go, { label: T.carryOn, go, drill: go }),
+  keys: T => screens.howTo(T, 'keys', go, { label: T.carryOn, go, drill: go }), pad: T => screens.howTo(T, 'pad', go),
+  // The cards over the scenes that end a race, with the longest names there are.
+  podium: T => screens.podiumCard({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, 'interlagos', [PLAYER, ...longest].map((d, k) => ({ id: d.id, team: k ? (k === 1 ? 'verdant' : 'emerald') : 'faenza' })), 'touch'),
+  seat: T => screens.seatCard(T, 'faenza', 'verdant', 'keys'), crown: T => screens.titleCard(T, career(true, 2).c, 'pad'),
   pause: T => screens.pause(T, '', true, go, go, go, go, go),
   photo: T => screens.photo(T, 40, [12, 70], { lens: go, save: go, back: go }).el,
   held: T => screens.options(T, { ...DEFAULTS }, go, go, go),
@@ -111,6 +115,9 @@ const PAGES: Record<string, (T: (typeof STRINGS)['en']) => HTMLElement> = {
   who: T => screens.who({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, { ...DEFAULTS, name: 'Mmmmmmmmmmmmmmmm' }, 'en', go, go),
   named: T => hub({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, career(true, 2).c),
   rows: T => screens.grid({ ...T, you: 'Mmmmmmmmmmmmmmmm' }, 'mexico', career(true, 2).rows, career(true, 2).foe, 0.4, go, go, 'Lap 1 or 2'),
+  // After a go at the pit stop, with the most it can say; and screens for when something has gone wrong.
+  drill: T => screens.drilled(T, 'magnycours', { visit: { time: 21.44, parts: [8.21, 4.12, 9.11], plain: true, marks: { line: 'good', box: 'good', away: 'fair', exit: 'bad' }, cost: { line: 0.12, box: 0.08, way: 0.4 } } as never, had: 22.05, parts: [8.4, 4.02, 9.3] as never, times: { gold: 20.9, silver: 21.9, bronze: 23.4 }, flawless: 20.4, medal: 'silver', won: 'silver' }, go, go, go),
+  lost: T => screens.lost(T, go, go), unfetched: T => screens.unfetched(T, go, '/en/fun'),
   ask: T => screens.ask(fill(T.replaceSave, { n: 12 }), T.yesNew, T.keep, go, go)
 };
 const hub = (T: (typeof STRINGS)['en'], c: Career): HTMLElement => screens.hub(T, c, 82.4, { ...DEFAULTS }, () => false, { named: rivalChoices(c)[0], rival: go, change: go, qualify: go, race: go, drill: go, cars: go, who: go, back: go });
@@ -119,6 +126,8 @@ const circuits = (T: (typeof STRINGS)['en'], race: boolean): HTMLElement => scre
   ...(race ? { race: { set: { ...DEFAULTS }, change: go, drill: go, who: go }, car: { team: 'rossa', go } } : {})
 }, 'magnycours', go, go, go);
 
+/** The two with the most letters to their names. */
+const longest = [...DRIVERS].sort((a, b) => b.name.length - a.name.length).slice(0, 2);
 const showroom = (T: (typeof STRINGS)['en'], team: 'faenza' | 'rossa', look: boolean, on: 'faenza' | 'rossa' | 'azur' | 'emerald' = team, near = false, duel = 0): HTMLElement => {
   const c = { ...newCareer(), duel };
   c.seats[PLAYER.id] = team;

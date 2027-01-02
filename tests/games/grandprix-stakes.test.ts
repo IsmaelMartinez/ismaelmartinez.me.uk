@@ -162,7 +162,7 @@ describe('what the next race is worth', () => {
     round(none, 14);
     expect(line(none)).toBe(`${T.standings}${T.firstPoint}`);
     const one = eve(9, 'didcot', { you: 1, serra: 80 });
-    expect(['en', 'es', 'cat'].map(l => /\b1 pt\S*/.exec(screens.hub(STRINGS[l as 'en'], one, undefined, { ...DEFAULTS }, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back: go }).querySelector('.gp-champ span')!.textContent!)![0])).toEqual(['1 pt,', '1 pto.,', '1 pt,']);
+    expect(['en', 'es', 'cat'].map(l => /\b1 pt\S*/.exec(screens.hub(STRINGS[l as 'en'], one, undefined, { ...DEFAULTS }, () => false, { named: null, rival: go, change: go, qualify: go, race: go, back: go }).querySelector('.gp-champ span')!.textContent!)![0])).toEqual(['1 pt,', '1 pt,', '1 pt,']);
     // The place above is out of reach with a race to go, and the one behind is not.
     const late = eve(16, 'didcot', { you: 40, serra: 90, hauser: 33 });
     expect(fightOf(late)).toMatchObject({ place: 2, other: 'hauser', by: 7, sure: false });

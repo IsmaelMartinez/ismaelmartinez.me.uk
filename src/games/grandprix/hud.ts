@@ -1,5 +1,6 @@
 /** What the driver reads while driving. The DOM is built once; frames only change text and transforms that moved. */
-import { h, svg, outline, lapTime, delta, fill, isDark } from './dom';
+import { h, svg, outline, lapTime, delta, fill, isDark, num } from './dom';
+import type { Strings } from './strings';
 import { IDLE, REDLINE } from './car';
 import { gapTo } from './track';
 import { createTeller, type Kind, type Line, type More, type Tone } from './tell';
@@ -74,7 +75,7 @@ export interface Hud {
   sector(time: number, d: number | null): void;
   /** A figure in the place of the sector's time, and the time of a lap in the clock's. */
   note(text: string, tone: Tone, last?: number): void;
-  lap(time: number, kind: '' | 'good' | 'gold'): void;
+  lap(time: number, kind: '' | 'good' | 'gold' | 'lost'): void;
   /** Everything but the large words out of the picture, for the films. */
   film(on: boolean): void;
 }
@@ -96,8 +97,8 @@ const STANDS = 2.6;
 /** Seconds lost before the line that are worth telling of: a slower car than the one it is measured by loses two tenths there whatever is done. */
 const DAWDLED = 0.3;
 /** The parts of a visit as four small marks: green for as good as it gets, red for time thrown away. Shape says it as well as colour, or, where it is known, how much. */
-export const markChips = (T: Record<string, string>, { marks, cost }: Pick<Visit, 'marks' | 'cost'>): HTMLElement[] =>
-  ([marks.line !== 'bad' && (cost.way ?? 0) >= DAWDLED ? [T.wayIn, 'fair', cost.way] : [T.mLine, marks.line, cost.line], [T.mBox, marks.box, cost.box], [T.mAway, marks.away, 0], [T.mExit, marks.exit, 0]] as [string, Mark, number][]).filter(([, m]) => m).map(([name, m, by]) => h('span', { class: m }, m !== 'good' && by >= 0.05 ? null : h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, m !== 'good' && by >= 0.05 ? ` +${by.toFixed(1)}` : '', h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
+export const markChips = (T: Strings, { marks, cost }: Pick<Visit, 'marks' | 'cost'>): HTMLElement[] =>
+  ([marks.line !== 'bad' && (cost.way ?? 0) >= DAWDLED ? [T.wayIn, 'fair', cost.way] : [T.mLine, marks.line, cost.line], [T.mBox, marks.box, cost.box], [T.mAway, marks.away, 0], [T.mExit, marks.exit, 0]] as [string, Mark, number][]).filter(([, m]) => m).map(([name, m, by]) => h('span', { class: m }, m !== 'good' && by >= 0.05 ? null : h('i', { 'aria-hidden': 'true' }, { good: '\u2713', fair: '\u2013', bad: '\u2715', '': '' }[m]), name, m !== 'good' && by >= 0.05 ? ` +${num(T, by, 1)}` : '', h('small', { class: 'gp-said' }, `: ${{ good: T.mGood, fair: T.mFair, bad: T.mBad, '': '' }[m]}`)));
 
 /** Seconds of a race in which everybody is close and nobody has to be told, metres from middle to middle at which the glow begins and at which it is whole, with the other's nose level with the rear wheels, and how strong it is then. */
 const CROWDED = 5;
@@ -130,7 +131,7 @@ interface Row {
 }
 const nameOf = (name: string): string => name.split(' ').at(-1)!;
 
-export function createHud(T: Record<string, string>): Hud {
+export function createHud(T: Strings): Hud {
   const put = (e: Element, v: string): void => {
     if (e.textContent !== v) e.textContent = v;
   };
@@ -235,6 +236,8 @@ export function createHud(T: Record<string, string>): Hud {
   let beats = 0;
   let lit = -1;
   let [splitUntil, clockUntil] = [0, 0];
+  /** The lap that has been said to be void. */
+  let told = -1;
   let towed = 0;
   let coaxing = false;
   let clockNow = 0;
@@ -263,7 +266,7 @@ export function createHud(T: Record<string, string>): Hud {
   };
   /** A tyre, a wing or a spanner, for where there is no room for the word. */
   const icon = (name: string): SVGElement => sign(name === T.tyres || name === T.wheel ? TYRE : name === T.engine ? 'M21 7a6 6 0 0 1-8 6l-7 8-3-3 8-7a6 6 0 0 1 7-8l-4 4 3 3z' : 'M2 6h3v4h14V6h3v12h-3v-4H5v4H2z');
-  const what = (p: string): string => ((WHEELS as readonly string[]).includes(p) ? T.wheel : T[p]);
+  const what = (p: string): string => ((WHEELS as readonly string[]).includes(p) ? T.wheel : T[p as keyof Strings]);
   /** The way to the marks and the time spent on them. */
   const boxed = (s: Session): void => {
     const me = s.cars[s.player];
@@ -284,7 +287,7 @@ export function createHud(T: Record<string, string>): Hud {
       const taken = way.by >= 0;
       // Standing behind a team mate there are no metres to count, only the seconds until they go.
       const work = taken && me.vx < 0.4 ? s.cars[way.by].pit : null;
-      const metres = work ? (work.phase === 'stop' ? `${work.left.toFixed(1)} s` : '') : `${Math.max(0, way.togo).toFixed(way.togo < 10 ? 1 : 0)} m`;
+      const metres = work ? (work.phase === 'stop' ? `${num(T, work.left, 1)} s` : '') : `${num(T, Math.max(0, way.togo), way.togo < 10 ? 1 : 0)} m`;
       const waits = !taken && !way.line && me.vx < 0.4 && way.togo > short;
       // Over the whole card, because their eyes are on the crew.
       const now = calls(s, way);
@@ -293,7 +296,7 @@ export function createHud(T: Record<string, string>): Hud {
       if (landed === undefined) tappedAt = -9;
       else if (tappedAt < 0) tappedAt = clockNow;
       const lands = landed !== undefined && clockNow - tappedAt < TAPPED;
-      put(far, now ? T.brakeNow : lands ? `${landed < 0 ? '\u2212' : '+'}${Math.abs(landed).toFixed(1)} m` : metres);
+      put(far, now ? T.brakeNow : lands ? `${landed < 0 ? '\u2212' : '+'}${num(T, Math.abs(landed), 1)} m` : metres);
       teller.hold('wait', taken ? fill(T.boxTaken, { name: surname(way.by) }) : waits ? T.rollOn : '', { tone: 'bad' });
       teller.hold('tip', taken || waits || now || !taught || takenOn(me.pit) ? '' : way.line ? T.lineTip : helped(s) ? T.tapTip : T.markTip);
       gauge.classList.toggle('now', now);
@@ -314,9 +317,9 @@ export function createHud(T: Record<string, string>): Hud {
       at = p.off;
       const told = p.total - p.left < TOLD;
       // Up from nought, as on television: what is counted down to is the board, and that is there to be seen.
-      put(far, crewTime(p).toFixed(1));
-      const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: Math.abs(p.off).toFixed(1) })}${p.late > 0.05 ? `: +${(p.late - (p.fine ?? 0)).toFixed(1)} s` : ''}`;
-      const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${(p.gain ?? 0).toFixed(1)} s` : Math.abs(p.off) <= good ? `${T.goodStop}: ${missed}` : missed;
+      put(far, num(T, crewTime(p), 1));
+      const missed = `${fill(p.off > 0 ? T.stopLong : T.stopShort, { m: num(T, Math.abs(p.off), 1) })}${p.late > 0.05 ? `: +${num(T, p.late - (p.fine ?? 0), 1)} s` : ''}`;
+      const how = p.given ? '' : Math.abs(p.off) <= perfect ? `${T.perfectStop}: \u2212${num(T, p.gain ?? 0, 1)} s` : Math.abs(p.off) <= good ? `${T.goodStop}: ${missed}` : missed;
       const sleeps = revsOf(me) < 0.15;
       teller.hold('wait', p.held ? fill(T.held, { name: surname(p.wait!.by) }) : '', { tone: 'bad' });
       teller.hold('tip', told ? how : leaves && p.left < REVS ? (s.thumbs ? T.tapBoost : sleeps ? fill(T.revTip, { key: gas }) : T.startTip) : '', { tone: !told ? '' : Math.abs(p.off) > good ? 'bad' : 'good' });
@@ -401,7 +404,7 @@ export function createHud(T: Record<string, string>): Hud {
   /** Another car for the same piece of road is the one thing about the others that is worth a word. */
   const fight = (s: Session): void => {
     const d = s.phase === 'live' && s.duel?.road ? s.duel : null;
-    teller.hold('duel', d ? fill(d.first ? T.roadFirst : T.roadSecond, { name: nameOf(s.cars[d.car].entry.driver.name) }) : '', d ? { tone: d.first ? '' : 'good', figure: Math.abs(d.by) < 1 ? `${Math.abs(d.by).toFixed(1)} s` : '' } : {});
+    teller.hold('duel', d ? fill(d.first ? T.roadFirst : T.roadSecond, { name: nameOf(s.cars[d.car].entry.driver.name) }) : '', d ? { tone: d.first ? '' : 'good', figure: Math.abs(d.by) < 1 ? `${num(T, Math.abs(d.by), 1)} s` : '' } : {});
   };
   /** The one line. It is written anew only when it is another one. */
   const speak = (): void => {
@@ -423,6 +426,7 @@ export function createHud(T: Record<string, string>): Hud {
       put(big, '');
       lights.clear();
       splitUntil = clockUntil = 0;
+      told = -1;
       put(split, '');
       split.className = '';
       slow = fast = 0;
@@ -453,11 +457,17 @@ export function createHud(T: Record<string, string>): Hud {
       tag.hidden = !s.pits || drill;
       const { d, box } = outline(s.track.id);
       const size = Math.max(...box.split(' ').slice(2).map(Number));
-      const map = svg('svg', { viewBox: box },
+      const map = svg('svg', { viewBox: box, 'aria-hidden': 'true' },
         svg('path', { d, fill: 'none', stroke: 'rgb(0 0 0 / .55)', 'stroke-width': size * 0.05, 'stroke-linejoin': 'round' }),
         svg('path', { d, fill: 'none', stroke: '#f5f2e9', 'stroke-width': size * 0.024, 'stroke-linejoin': 'round' }));
-      dots = s.cars.map((c, k) => svg('circle', { r: size * (k === s.player ? 0.045 : 0.026), fill: k === s.player ? '#ffd21f' : k === rival ? '#ff3a2e' : TEAMS[c.entry.team].base, stroke: '#111216', 'stroke-width': size * 0.008 }));
-      map.append(...dots.filter((_, k) => k !== s.player), dots[s.player]);
+      // Told apart by shape and not by colour alone: the player's has a ring round it, and the rival's is a diamond.
+      const dot = (r: number, fill: string, stroke = '#111216', width = 0.008): SVGElement => svg('circle', { r: size * r, fill, stroke, 'stroke-width': size * width });
+      const q = size * 0.042;
+      dots = s.cars.map((c, k) => (k === s.player ? svg('g', {}, dot(0.062, 'none', '#111216', 0.03), dot(0.062, 'none', '#f5f2e9', 0.014), dot(0.032, '#ffd21f'))
+        : k === rival ? svg('path', { d: `M0 ${-q}L${q} 0 0 ${q} ${-q} 0Z`, fill: '#ff3a2e', stroke: '#111216', 'stroke-width': size * 0.008 })
+          : dot(0.026, TEAMS[c.entry.team].base)));
+      // The rival over the rest of them, and the player over all.
+      map.append(...dots.filter((_, k) => k !== s.player && k !== rival), ...(rival < 0 ? [] : [dots[rival]]), dots[s.player]);
       mini.replaceChildren(map);
     },
     aim: list,
@@ -509,14 +519,19 @@ export function createHud(T: Record<string, string>): Hud {
 
       // At practice the only clock is the one of the visit.
       const running = drill ? (s.visit ? Math.max(0, s.time - s.visit.from) : 0) : me.lap >= 0 && s.phase === 'live' ? s.time - me.lapStart : me.finished ? me.lastLap : 0;
+      // A lap that will not count says so where it is being timed, from the moment it is lost, and in a word the once.
+      const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
+      if (lost && told !== me.lap) {
+        told = me.lap;
+        this.note(T.lapVoid, 'bad');
+      }
       if (quick && now >= clockUntil) {
         put(clock, running > 0 ? clockOf(running) : '');
-        // A lap that will not count says so where it is being timed, and from the moment it is lost.
-        const lost = s.mode === 'trial' && !drill && me.lap >= 0 && !s.cleanLap ? 'lost' : '';
         if (clock.className !== lost) clock.className = lost;
       }
       if (quick && now >= splitUntil) {
-        if (live !== null) {
+        // How far up or down a void lap is says nothing.
+        if (live !== null && !lost) {
           put(split, `${live < 0 ? '\u2212' : '+'}${Math.abs(live).toFixed(2)}`);
           split.className = live < 0 ? 'good' : 'bad';
         } else if (split.textContent) split.textContent = '';

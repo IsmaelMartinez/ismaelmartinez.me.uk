@@ -1,23 +1,23 @@
 /** The screens between the driving. Each is a function from what it shows to an element; the flow lives in `game.ts`. */
-import { h, svg, circuitMap, delta, fill, lapTime, pips, type Child } from './dom';
+import { h, svg, circuitMap, delta, fill, lapTime, num, pips, type Child } from './dom';
 import { CIRCUITS, SEASON, type CircuitId } from './circuits';
 import { TEAMS, TEAM_IDS, PLAYER, NAME_MOST, cleanName, shortOf, type Driver, type TeamId } from './teams';
 import { flagOf, NATION_IDS, regionOf } from './nations';
 import { bestOf, canClimb, canDrop, circuitOf, clinches, decides, DEFENCE, driverById, fightOf, harder, honours, lifetime, rivalChoices, RIVAL_TARGET, seasonOver, stakeOf, standings, startOf, type Career, type Fight, type RoundResult } from './season';
 import { CIRCUIT_DATA } from './circuits.data';
-import { MEDALS, type Medal } from './medals';
+import { aimAt, MEDALS, type Medal } from './medals';
 import { markChips } from './hud';
-import type { Places, Settings } from './records';
+import { handheld, type Places, type Settings } from './records';
 import { pitWindow } from './stops';
 import { PARTS, type Part } from './showcase';
 import { against, figure, TRAITS, traitOf, type Trait } from './traits';
 import { ENGINE_CREDIT } from './engines';
 import { GO_CREDIT } from './pitsound';
 import { MUSIC_CREDITS } from './soundtrack';
-import { PAD, PAD_NAMES, padName, type Action } from './input';
+import { keyName, MENU, PAD, PAD_NAMES, padName, type Action } from './input';
 import noticesUrl from './NOTICES.txt?url';
 import carsUrl from './assets/cars.webp?url';
-import { LEVELS, type Difficulty, type Visit } from './race';
+import { LEVELS, POINTS, type Difficulty, type Visit } from './race';
 import type { Strings } from './strings';
 
 type Go = () => void;
@@ -38,7 +38,7 @@ const whoButton = (T: Strings, s: Settings, go: Go): HTMLElement => h('button', 
  * Who is driving: a name, which nobody has to give, and a flag. Each is kept as it is chosen, so the only way on from here is back.
  * What is typed goes into the page as text and nowhere else.
  */
-export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go): HTMLElement {
+export function who(T: Strings, s: Settings, lang: string, change: () => void, back: Go, typing = false): HTMLElement {
   const field = h('input', { type: 'text', class: 'gp-name', autocomplete: 'nickname', autocapitalize: 'words', spellcheck: 'false', enterkeyhint: 'done', maxlength: NAME_MOST, placeholder: T.unnamed, value: s.name });
   const tower = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   const tell = (): void => {
@@ -59,6 +59,10 @@ export function who(T: Strings, s: Settings, lang: string, change: () => void, b
     tell();
   } }, flagIcon(id), name));
   tell();
+  const chosen = buttons[all.findIndex(([id]) => id === s.nation)];
+  // A keyboard has the name to type; a pad or a thumb has only the flag to choose, and a thumb is not to be met by a keyboard of its own.
+  (typing ? field : chosen)?.setAttribute('data-first', '');
+  requestAnimationFrame(() => chosen?.scrollIntoView?.({ block: 'nearest' }));
   return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.whoTitle),
     h('label', { class: 'gp-naming' }, h('span', {}, T.yourName), field), h('p', { class: 'gp-note' }, fill(T.nameNote, { n: NAME_MOST })), tower,
     h('h3', {}, T.nationality), h('div', { class: 'gp-nations', role: 'group', 'aria-label': T.nationality }, buttons),
@@ -72,6 +76,8 @@ export const button = (label: string, go: Go, cls = '', note = ''): HTMLButtonEl
   h('button', { type: 'button', class: `gp-btn ${cls}`, onclick: go }, label, note ? h('small', {}, note) : null);
 
 const screen = (cls: string, ...kids: Child[]): HTMLElement => h('section', { class: `gp-screen ${cls}` }, kids);
+/** One that stops whatever was going on to ask or tell something, which a screen reader calls by that name. */
+const dialog = (role: 'dialog' | 'alertdialog', el: HTMLElement): HTMLElement => (el.setAttribute('role', role), el);
 const chip = (team: TeamId): HTMLElement => h('span', { class: 'gp-chip', style: `background:linear-gradient(90deg, ${TEAMS[team].base} 60%, ${TEAMS[team].second} 60%)` });
 
 /** Where the sound and full-screen buttons go on a screen that carries them. */
@@ -129,7 +135,7 @@ export function loading(title: string): { el: HTMLElement; set(f: number): void;
 
 /** A circuit that could not be fetched: another go, or the way out. */
 export function lost(T: Strings, retry: Go | null, quit: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), foot(button(T.toMenu, quit, retry ? 'back' : 'main back'), [], retry && button(T.tryAgain, retry, 'main'))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, T.loadFailed), foot(button(T.toMenu, quit, retry ? 'back' : 'main back'), [], retry && button(T.tryAgain, retry, 'main')))));
 }
 
 export interface Actions {
@@ -143,7 +149,7 @@ export interface Actions {
 }
 /** The game itself could not be fetched. */
 export function unfetched(T: Strings, retry: Go, arcade?: string): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.gameFailed), button(T.tryAgain, retry, 'main'), wayOut(T, arcade)));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel', style: 'max-width:620px' }, h('h2', { style: 'font-size:40px' }, T.gameFailed), button(T.tryAgain, retry, 'main'), wayOut(T, arcade))));
 }
 
 /** The way back to the site the game stands on, when it stands on one. */
@@ -159,21 +165,24 @@ export function title(T: Strings, career: Career | null, level: Difficulty, tall
   const of = SEASON.length;
   const all = career && lifetime(career);
   const record: Fact[] = career && all ? ([[T.titles, career.titles], [T.wins, all.wins], [T.podiums, all.podiums], [T.poles, all.poles]] as [string, number][]).filter(([, v]) => v).map(([k, v]) => [k, String(v)]) : [];
-  return screen('gp-title gp-shade', corner(),
+  const el = screen('gp-title gp-shade', corner(),
     h('div', {}, h('h1', { class: 'gp-logo' }, h('span', {}, 'Super'), h('span', {}, 'Paddock')), record.length ? h('div', { class: 'gp-record' }, facts(record)) : h('p', { class: 'gp-sub' }, T.tagline), wayOut(T, arcade)),
     h('nav', { class: 'gp-menu' }, button(T.trial, a.trial, '', tally.medals ? fill(T.medalsN, { n: tally.medals, of }) : ''), button(T.single, a.single, '', tally.won ? fill(T.winsN, { n: tally.won, of }) : '')),
     foot(null, [button(T.how, a.how), button(T.options, a.options), button(T.drillGo, a.drill), career ? button(T.newSeason, a.fresh) : null],
       !career ? button(T.newSeason, a.fresh, 'main') : seasonOver(career) ? button(T.seasonEnded, a.season, 'main') : button(T.carryOn, a.season, 'main', `${career.round + 1}/${of} \u00b7 ${T[level]}`)));
+  // The logo is two words in two pieces, which would be read as one.
+  el.setAttribute('aria-label', 'Super Paddock');
+  return el;
 }
 
 /** For a race that another window has left behind: there is nothing to do but go and see where the season has got to. */
 export function moved(T: Strings, go: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel', role: 'alert' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back'))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, T.movedOn), foot(null, [], button(T.next, go, 'main back')))));
 }
 
 /** The safe answer is the way back, and the one the keyboard stands on. */
 export function ask(text: string, yes: string, no: string, onYes: Go, onNo: Go): HTMLElement {
-  return screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, text), foot(button(no, onNo, 'back'), [], button(yes, onYes))));
+  return dialog('alertdialog', screen('gp-solid', h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:40px' }, text), foot(button(no, onNo, 'back'), [], button(yes, onYes)))));
 }
 
 const head = (big: Child, small: Child | Child[] = '', right: Child = null): HTMLElement => h('header', { class: 'gp-head' }, h('div', {}, h('h2', {}, big), small ? h('p', {}, small) : null), right);
@@ -311,7 +320,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const record = lifetime(c);
   const past = ([[T.titles, c.titles], [T.wins, record.wins], [T.podiums, record.podiums], [T.poles, record.poles], [T.defended, c.defended ?? 0]] as [string, number][]).filter(([, v]) => v).map(([k, v]): Fact => [k, k === T.defended && (c.run ?? 0) > 1 ? fill(T.inRow, { n: c.run! }) : String(v)]);
   return screen('gp-solid', h('div', { class: 'gp-panel gp-hub' },
-    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${(trackLength(id) / 1000).toFixed(2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, circuitMap(id, 'gp-map'), myCar(T, mine, T.theCars, a.cars!))),
+    head(placeOf(T, id), h('span', {}, fill(T.round, { n: c.round + 1, of: SEASON.length }), h('span', { class: 'more' }, ` \u00b7 ${num(T, trackLength(id) / 1000, 2)} km${best ? ` \u00b7 ${T.yourBest} ${lapTime(best)}` : ''}`)), h('div', { class: 'gp-seatnow' }, circuitMap(id, 'gp-map'), myCar(T, mine, T.theCars, a.cars!))),
     h('div', { class: 'gp-cols' }, duel,
       h('div', { class: 'gp-col' }, c.rival ? null : table_, raceOptions(T, set, () => {
         a.change();
@@ -385,7 +394,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
     const say = !settled ? stake(T, c, rival, score)
       : seat ? fill(seat.up ? T.seatUp : T.seatDown, { team: TEAMS[seat.to].name })
         : round.bonus ? fill(T.duelHeld, { n: round.bonus }) : fill(T.duelKept, { team: TEAMS[c.seats[PLAYER.id]].name });
-    news.push(h('div', { class: `gp-duel ${round.duel}` }, h('strong', {}, (after.apart ?? Infinity) < CLOSE ? fill(round.duel === 'won' ? T.duelWonBy : T.duelLostBy, { name: surname(rival), by: after.apart!.toFixed(1) }) : fill(round.duel === 'won' ? T.duelWon : T.duelLost, { name })),
+    news.push(h('div', { class: `gp-duel ${round.duel}` }, h('strong', {}, (after.apart ?? Infinity) < CLOSE ? fill(round.duel === 'won' ? T.duelWonBy : T.duelLostBy, { name: surname(rival), by: num(T, after.apart!, 1) }) : fill(round.duel === 'won' ? T.duelWon : T.duelLost, { name })),
       pips(score, RIVAL_TARGET), h('p', {}, [score && !settled ? fill(score > 0 ? T.duelUp : T.duelDown, { n: Math.abs(score) }) : '', say].filter(Boolean).join('. '))));
   }
   const now = c && standing(T, c);
@@ -393,7 +402,7 @@ export function results(T: Strings, id: CircuitId, rows: Row[], rival: string | 
   const moved = now && was && now.fight.points ? was.place - now.fight.place : 0;
   const line = now && h('p', { class: 'gp-fight' }, h('strong', {}, now.title), moved ? h('i', { class: moved > 0 ? 'up' : 'down' }, `${moved > 0 ? '\u25b2' : '\u25bc'}${Math.abs(moved)}`) : null, h('span', {}, now.line));
   // What brings somebody back for another go stands right under the place, where it is read: below the table it was under the buttons.
-  const told = [`${placeOf(T, id)} \u00b7 ${T.difficulty}: ${T[after.level]}`, ...[short && short.s < NEARLY ? fill(T.shortOf, { s: short.s.toFixed(1), name: short.name }) : '', better ? fill(T.bestRace, { s: better.toFixed(1) }) : ''].filter(Boolean).flatMap(q => ['\u00a0\u00b7 ', h('strong', {}, q)])];
+  const told = [`${placeOf(T, id)} \u00b7 ${T.difficulty}: ${T[after.level]}`, ...[short && short.s < NEARLY ? fill(T.shortOf, { s: num(T, short.s, 1), name: short.name }) : '', better ? fill(T.bestRace, { s: num(T, better, 1) }) : ''].filter(Boolean).flatMap(q => ['\u00a0\u00b7 ', h('strong', {}, q)])];
   return screen('gp-side', h('div', { class: 'gp-panel' },
     head(n === 1 ? T.won : n <= 3 ? T.podium : fill(T.finished, { n }), told), news.length ? h('div', { class: 'gp-newsrow' }, news) : null, line, field(T, rows, rival),
     h('div', { class: 'gp-tail' }, stops.length ? h('div', { class: 'gp-stops' }, facts(stops), after.visit ? h('p', { class: 'gp-marks' }, markChips(T, after.visit)) : null) : null, notes.map(q => h('p', { class: 'gp-note' }, q))), foot(...buttons)));
@@ -413,12 +422,12 @@ export interface Drilled {
   won: Medal | null;
 }
 /** The medals in a row, each as wide as the time there is to it, and where on it this go came out. */
-function ladder(names: Record<Medal, string>, last: [string, number] | null, times: Record<Medal, number>, time: number | null): HTMLElement {
+function ladder(names: Record<Medal, string>, last: [string, number] | null, times: Record<Medal, number>, time: number | null, said: (t: number) => string): HTMLElement {
   const steps: [string, string, number][] = [...[...MEDALS].reverse().map(([m]) => [m, names[m], times[m]] as [string, string, number]), ...(last ? [['flawless', ...last] as [string, string, number]] : [])];
   const n = time === null ? -1 : steps.filter(([, , at]) => time <= at).length - 1;
   const [from, to] = [steps[Math.max(0, n)][2], steps[n + 1]?.[2] ?? steps[n < 0 ? 0 : n][2] - 0.3];
   const at = time === null ? 0 : n < 0 ? 0 : n + Math.min(1, (from - time) / (from - to));
-  return h('div', { class: 'gp-ladder' }, steps.map(([cls, name, t], k) => h('p', { class: `gp-medal ${cls} ${k <= n ? 'won' : ''}` }, h('span', {}, name), h('b', {}, t.toFixed(2)))),
+  return h('div', { class: 'gp-ladder' }, steps.map(([cls, name, t], k) => h('p', { class: `gp-medal ${cls} ${k <= n ? 'won' : ''}` }, h('span', {}, name), h('b', {}, said(t)))),
     time === null ? null : h('i', { 'aria-hidden': 'true', style: `left:${((at / steps.length) * 100).toFixed(1)}%` }));
 }
 /** What came of one go at the pit stop. The way to another is the first thing on it, so that one key is enough. */
@@ -433,18 +442,48 @@ export function drilled(T: Strings, id: CircuitId, d: Drilled, again: Go, other:
   const near = next ? [times[next[0]], names[next[0]]] as const : top && v && v.time > flawless + 0.004 ? [flawless, T.flawless] as const : null;
   const off = (q: number, k: number): HTMLElement | null => {
     const by = parts ? Math.round((q - parts[k]) * 100) / 100 : 0;
-    return parts ? h('small', { class: by <= 0 ? 'up' : '' }, by < 0 ? `\u2212${(-by).toFixed(2)}` : by ? `+${by.toFixed(2)}` : '=') : null;
+    return parts ? h('small', { class: by <= 0 ? 'up' : '' }, by < 0 ? `\u2212${num(T, -by, 2)}` : by ? `+${num(T, by, 2)}` : '=') : null;
   };
   const sum = v?.plain && parts ? v.parts.reduce((a, q, k) => a + Math.min(q, parts[k]), 0) : null;
   const by = v?.plain && had !== null ? v.time - had : null;
   return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
-    head(v ? `${v.time.toFixed(2)} s` : T.drillLost, `${placeOf(T, id)} \u00b7 ${T.drill}`, by === null ? null : h('p', { class: `gp-big ${by < 0 ? 'up' : ''}` }, `${by < 0 ? '\u2212' : '+'}${Math.abs(by).toFixed(2)}`)),
+    head(v ? `${num(T, v.time, 2)} s` : T.drillLost, `${placeOf(T, id)} \u00b7 ${T.drill}`, by === null ? null : h('p', { class: `gp-big ${by < 0 ? 'up' : ''}` }, `${by < 0 ? '\u2212' : '+'}${num(T, Math.abs(by), 2)}`)),
     v ? h('div', { class: 'gp-tally' }, v.plain && v.time <= flawless + 0.004 ? h('p', { class: 'gp-medal flawless won' }, T.flawless) : medal ? h('p', { class: `gp-medal ${medal} won` }, names[medal]) : null, h('div', { class: 'gp-marks' }, markChips(T, v))) : null,
-    ladder(names, top ? [T.flawless, flawless] : null, times, v ? v.time : null),
-    near ? h('p', { class: 'gp-ahead' }, fill(T.forMedal, { s: (v!.time - near[0]).toFixed(2), medal: near[1].toLowerCase() })) : null,
-    v ? h('dl', { class: 'gp-parts' }, ([T.wayIn, T.crewDid, T.wayOut]).map((name, k) => h('div', {}, h('dt', {}, name), h('dd', {}, v.parts[k].toFixed(2), off(v.parts[k], k))))) : null,
-    best !== null ? facts([[T.yourBest, `${best.toFixed(2)} s`], ...(sum !== null && sum < best - 0.004 ? [[T.bestParts, `${sum.toFixed(2)} s`]] as [string, string][] : [])]) : null,
+    ladder(names, top ? [T.flawless, flawless] : null, times, v ? v.time : null, t => num(T, t, 2)),
+    near ? h('p', { class: 'gp-ahead' }, fill(T.forMedal, { s: num(T, v!.time - near[0], 2), medal: near[1].toLowerCase() })) : null,
+    v ? h('dl', { class: 'gp-parts' }, ([T.wayIn, T.crewDid, T.wayOut]).map((name, k) => h('div', {}, h('dt', {}, name), h('dd', {}, num(T, v.parts[k], 2), off(v.parts[k], k))))) : null,
+    best !== null ? facts([[T.yourBest, `${num(T, best, 2)} s`], ...(sum !== null && sum < best - 0.004 ? [[T.bestParts, `${num(T, sum, 2)} s`]] as [string, string][] : [])]) : null,
     foot(button(T.back, back, 'back'), [button(T.toCircuits, other)], button(T.again, again, 'main'))));
+}
+
+export interface Outing {
+  laps: number;
+  voided: number;
+  /** The best that counted this time out, and the best there is by now. */
+  lap: number | null;
+  best: number | null;
+  /** The best there was before. */
+  had: number | null;
+  medal: Medal | null;
+  times: Record<Medal, number>;
+}
+/** What came of a time attack, on the way out of it. */
+export function outing(T: Strings, id: CircuitId, o: Outing, again: Go, other: Go, back: Go): HTMLElement {
+  const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
+  const { medal: next, own } = aimAt(o.times, o.best);
+  const gain = o.lap !== null && o.had !== null && o.lap < o.had ? o.had - o.lap : null;
+  // One's own best where bronze is a long way off; the gap to the next medal; and with nothing left to take, one's own again.
+  const ahead = [
+    o.best === null ? T.lapNever : own ? fill(T.beatOwn, { time: lapTime(o.best) }) : null,
+    o.best !== null && next ? fill(T.forMedal, { s: num(T, o.best - o.times[next], 2), medal: names[next].toLowerCase() }) : null
+  ];
+  return screen('gp-side gp-drill', h('div', { class: 'gp-panel' },
+    head(o.lap === null ? T.lapNone : lapTime(o.lap), `${placeOf(T, id)} \u00b7 ${T.trial}`, gain === null ? null : h('p', { class: 'gp-big up' }, `\u2212${gain.toFixed(2)}`)),
+    o.medal ? h('div', { class: 'gp-tally' }, h('p', { class: `gp-medal ${o.medal} won` }, names[o.medal])) : null,
+    ladder(names, null, o.times, o.best, lapTime),
+    ahead.map(line => line && h('p', { class: 'gp-ahead' }, line)),
+    facts([[T.lapsDriven, o.voided ? `${o.laps} (${fill(T.lapsVoid, { n: o.voided })})` : String(o.laps)], ...(o.best !== null ? [[T.yourBest, lapTime(o.best)]] as [string, string][] : [])]),
+    foot(button(T.toMenu, back, 'back'), [button(T.toCircuits, other)], button(T.again, again, 'main'))));
 }
 
 /** `level` is what the season was raced at. */
@@ -470,7 +509,7 @@ const scene = (T: Strings, hands: Hands, cls: string, ...kids: Child[]): HTMLEle
   h('section', { class: `gp-screen gp-scene ${cls}` }, h('div', { class: 'gp-lower' }, kids), h('button', { type: 'button', class: 'gp-on' }, { touch: T.tap, pad: T.anyButton, keys: T.anyKey }[hands]));
 
 /** Over the car as it comes to its board: nothing but the way on, since all there is to say has been said. */
-export const homeCard = (T: Strings, hands: Hands): HTMLElement => scene(T, hands, 'gp-home');
+export const homeCard = (T: Strings, hands: Hands): HTMLElement => scene(T, hands, 'gp-home', h('h2', { class: 'gp-said' }, T.wayHome));
 
 /** The first three, in the order they stand on the steps. */
 export function podiumCard(T: Strings, id: CircuitId, first: { id: string; team: TeamId }[], hands: Hands): HTMLElement {
@@ -648,7 +687,7 @@ const METALS = ['gold', 'silver', 'bronze'];
 export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: CircuitId, look: (id: CircuitId) => void, go: (id: CircuitId) => void, back: Go): HTMLElement {
   const names: Record<Medal, string> = { gold: T.medalGold, silver: T.medalSilver, bronze: T.medalBronze };
   const { best, finish, won, times, race, car } = shelf;
-  const put_ = (v: number): string => (shelf.drill ? `${v.toFixed(2)} s` : lapTime(v));
+  const put_ = (v: number): string => (shelf.drill ? `${num(T, v, 2)} s` : lapTime(v));
   let now = chosen;
   const map = h('div', { class: 'gp-plan' });
   const name = h('h3');
@@ -664,12 +703,12 @@ export function circuits(T: Strings, title_: string, shelf: Shelf, chosen: Circu
     name.textContent = placeOf(T, id);
     const at = finish[id];
     info.replaceChildren(facts([
-      [T.length, `${(trackLength(id) / 1000).toFixed(2)} km`, 'least'],
+      [T.length, `${num(T, trackLength(id) / 1000, 2)} km`, 'least'],
       ...(shelf.wet ? [[T.weather, shelf.wet(id) ? T.wet : T.dry, 'sky']] as Fact[] : []),
       ...(!times && at ? [[T.bestFinish, placed(at, shelf.places?.[id]), 'place']] as Fact[] : []),
       // A record there is none of yet is only worth a line where it is what one has come for.
       ...(best[id] || times ? [[T.yourBest, best[id] ? put_(best[id]) : '\u2013']] as Fact[] : []),
-      ...(shelf.stops?.[id] ? [[T.bestStop, `${shelf.stops[id].toFixed(2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));
+      ...(shelf.stops?.[id] ? [[T.bestStop, `${num(T, shelf.stops[id], 2)} s`, 'least']] as Fact[] : [])]), ...(news = race ? stopNews(T, race.set, planOf(T, race.set.toll, race.set.laps)) : []));
     if (drill) drill.hidden = !news.length;
     if (!times) return;
     const put = (list: Record<Medal, number> | null): void => prizes.replaceChildren(...MEDALS.map(([m]) => h('p', { class: `gp-medal ${m} ${won[id] === m ? 'won' : ''}` }, names[m], h('b', {}, list ? put_(list[m]) : '\u2026'))));
@@ -769,6 +808,8 @@ export function options(T: Strings, s: Settings, change: () => void, back: Go, r
   const help = group(T.groupHelp, now, flag(T.line, 'line'), aid(T.autoBrake, 'autoBrake'), aid(T.steady, 'steady'), flag(T.autoGas, 'autoGas'), flag(T.apexes, 'apexes'), pick(T.gears, 'manual', [[false, T.auto], [true, T.manual]]));
   const look = group(T.groupLook, now, pick(T.view, 'view', [['chase', T.chase], ['low', T.lowView], ['pod', T.pod], ['cockpit', T.cockpit]]), pick(T.quality, 'quality', [['auto', T.autoLevel], ['low', T.low], ['medium', T.medium], ['high', T.high]]),
     flag(T.rear, 'rear'), flag(T.shine, 'shine'));
+  // The keyboard begins at the first setting, not at the button for the next song. From a race it begins at the way back to it.
+  if (!resume) race.querySelector('[aria-pressed=true]')?.setAttribute('data-first', '');
   return screen('gp-solid', h('div', { class: 'gp-panel' }, head(T.options, '', corner()), jukebox(), who ? whoButton(T, s, who) : null,
     h('div', { class: 'gp-groups' }, resume ? [help, look, race] : [race, help, look]),
     foot(button(T.back, back, 'back'), [], resume && button(T.resume, resume, 'main'))));
@@ -802,26 +843,30 @@ export const wantsHome = (nav: Pick<Navigator, 'userAgent'> & { standalone?: boo
 /** `on` is where somebody who has read it goes next. */
 export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; go: Go; drill: Go }): HTMLElement {
   const keys: [string, string][] = [
-    [`\u2190 \u2192 ${T.orWord} A D`, T.kSteer], [`\u2191 ${T.orWord} W`, T.kGas], [`\u2193 ${T.orWord} S`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], ['T', T.kPit], ['Q E', T.kGears], ['C', T.kView], ['B', T.kBehind], ['R', T.kReset], ['Esc', T.kPause]
+    [`\u2190 \u2192 ${T.orWord} ${keyName('KeyA')} ${keyName('KeyD')}`, T.kSteer], [`\u2191 ${T.orWord} ${keyName('KeyW')}`, T.kGas], [`\u2193 ${T.orWord} ${keyName('KeyS')}`, T.kBrake], [`${T.space} ${T.orWord} Shift`, T.kBoost], [keyName('KeyT'), T.kPit], [`${keyName('KeyQ')} ${keyName('KeyE')}`, T.kGears], [keyName('KeyC'), T.kView], [keyName('KeyB'), T.kBehind], [keyName('KeyR'), T.kReset], ['Esc', T.kPause]
   ];
   const names = (a: Action): string => PAD[a].map(k => PAD_NAMES[k]).join(' ');
   const buttons: [string, string][] = [
-    [`${T.leftStick}, ${names('left')} ${names('right')}`, T.kSteer], [names('gas'), T.kGas], [names('brake'), T.kBrake], [names('boost'), T.kBoost], [`${T.dpad} ${names('pit')}`, T.kPit],
+    [T.leftStick, T.kSteer], [`${T.dpad} ${names('left')} ${names('right')}`, T.kSteer], [names('gas'), T.kGas], [names('brake'), T.kBrake], [names('boost'), T.kBoost], [`${T.dpad} ${names('pit')}`, T.kPit],
     [`${names('down')} ${names('up')}`, T.kGears], [names('view'), T.kView], [`${names('behind')}, ${T.rightStick} \u2193`, T.kBehind], [names('restart'), T.kReset], [names('pause'), T.kPause]
   ];
   const listed = (list: [string, string][]): HTMLElement => h('dl', { class: 'gp-keys' }, list.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const board = listed(keys);
-  const pad = listed(buttons);
+  // The menus' own four are said once underneath: they are not what anybody drives with.
+  const menus = fill(T.padMenus, { a: PAD_NAMES[MENU.pick], b: PAD_NAMES[MENU.back], lb: PAD_NAMES[MENU.before], rb: PAD_NAMES[MENU.after] });
+  const pad = h('div', {}, listed(buttons), h('p', { class: 'gp-note' }, menus));
+  // A phone that has never had a key pressed on it is not told what its keys do.
+  const typed = hands === 'keys' || !handheld();
   const more = (name: string, ...kids: Child[]): HTMLElement => h('details', { class: 'gp-more' }, h('summary', {}, name), kids);
   const card = (kind: 'boost' | 'slide' | 'pits', name: string, text: string): HTMLElement => h('div', { class: 'gp-lesson' }, lesson(kind), h('h3', {}, name), h('p', {}, text));
-  const pit = hands === 'keys' ? 'T' : hands === 'pad' ? padName('pit') : T.btnPit;
+  const pit = hands === 'keys' ? keyName('KeyT') : hands === 'pad' ? fill(T.padPit, { sign: padName('pit') }) : T.btnPit;
   return screen('gp-solid', h('div', { class: 'gp-panel gp-how' }, head(T.how),
     h('div', { class: 'gp-lead' }, h('div', { class: 'gp-col' }, hands === 'touch' ? thumbs(T) : hands === 'pad' ? pad : board),
       h('div', { class: 'gp-lessons' }, card('boost', T.kBoost, T.boostNote), card('slide', T.howSlides, T.slideShort), card('pits', T.howPits, fill(T.pitsShort, { key: pit })))),
     wantsHome() && h('p', { class: 'gp-note' }, T.homeScreen),
     h('div', { class: 'gp-col', style: 'gap:6px' },
-      more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote)), more(T.howPits, h('p', {}, `${fill(T.pitsNote, { key: pit })} ${T.seasonStops}`)), more(T.howSlides, h('p', {}, T.slideNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
-      more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),
+      more(T.howStart, h('p', {}, T.howStartNote)), more(T.howDuel, h('p', {}, T.howDuelNote), h('p', {}, T.startsNote), h('p', {}, fill(T.pointsNote, { points: POINTS.join(', ') }))), more(T.howPits, h('p', {}, `${fill(T.pitsNote, { key: pit })} ${T.seasonStops}`), h('p', {}, T.softNote)), more(T.howSlides, h('p', {}, T.slideNote)), more(T.howCuts, h('p', {}, T.cutNote)), more(T.howWet, h('p', {}, T.wetNote)), more(T.toll, h('p', {}, T.damageNote)),
+      more(T.howControls, hands === 'keys' ? h('p', {}, T.touchNote) : typed && board, hands === 'pad' ? h('p', {}, T.touchNote) : pad)),
     h('div', { class: 'gp-credits' }, h('h3', {}, T.credits), h('p', {}, h('a', { href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, T.mapCredit)),
       h('details', {}, h('summary', {}, `${T.musicCredit}: ${fill(T.musicList, { n: MUSIC_CREDITS.flatMap(q => q.titles).length, m: MUSIC_CREDITS.length })}`),
         MUSIC_CREDITS.map(({ name, link, licence: [terms, text], titles }) => h('p', {}, `“${titles.join('”, “')}” `, h('a', { href: link, target: '_blank', rel: 'noopener' }, `${name} (${new URL(link).host.replace('www.', '')})`), ', ', h('a', { href: text, target: '_blank', rel: 'noopener' }, terms))), h('p', {}, T.musicCut)),
@@ -831,9 +876,9 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
     foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
 }
 
-export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go): HTMLElement {
-  return screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
-    foot(button(T.quit, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main'))));
+export function pause(T: Strings, note: string, live: boolean, resume: Go, restart: Go, opts: Go, quit: Go, photo?: Go, leave = T.quit): HTMLElement {
+  return dialog('dialog', screen('gp-shade', corner(), h('div', { class: 'gp-panel' }, h('h2', { style: 'font-size:clamp(40px, 10vmin, 72px)' }, T.paused), note ? h('p', { class: 'gp-note' }, note) : null, jukebox(),
+    foot(button(leave, quit), [live ? button(T.restart, restart) : null, button(T.options, opts), photo ? button(T.photo, photo) : null], button(T.resume, resume, 'main')))));
 }
 /** Over a race that is held: nothing but the row at the foot, and the picture to take hold of. */
 export function photo(T: Strings, fov: number, [least, most]: readonly [number, number], o: { lens(fov: number): void; save: Go; back: Go }): { el: HTMLElement; view: HTMLElement; saved(): void; set(fov: number): void } {
@@ -844,7 +889,7 @@ export function photo(T: Strings, fov: number, [least, most]: readonly [number, 
   const set = (v: number): void => void (slide.value = String(least + most - v));
   set(fov);
   return {
-    el: screen('gp-photo', view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
+    el: screen('gp-photo', h('h2', { class: 'gp-said' }, T.photo), view, foot(button(T.back, o.back, 'back'), [h('label', { class: 'gp-lens' }, h('span', {}, T.lens), slide)], save)), view,
     set,
     saved() {
       save.textContent = T.photoSaved;

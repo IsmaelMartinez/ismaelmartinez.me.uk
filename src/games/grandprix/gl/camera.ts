@@ -110,6 +110,8 @@ export function shotOf(take: Exclude<Take, 'own'>, tall: boolean, plan: Plan, tu
 /** Seconds after the flag for which the player is ridden with, whatever place it was, and how near another car may be to that without being in the way of it, m. */
 export const HOMEWARD = 2.5;
 const RIDDEN = 7;
+/** Where between its slow and its fast width the view is held for whoever has asked for less motion. */
+const CALM_WIDE = 0.4;
 /**
  * The pictures of the way home for whoever is on the podium: the car as it comes, the driver from as near as one gets, low beside him or over the
  * nose, and low behind the rear wheel with the road before him. `as` how far round from the nose it stands and how much further it goes, how far
@@ -234,6 +236,8 @@ export interface Rig {
   /** How far the jacks have the car off the ground, for whoever is sitting in it. */
   lift: number;
   kick(force: number): void;
+  /** Less motion has been asked for: set before the frame, and may change at any of them. */
+  calm: boolean;
   /** Follow the car; `behind` looks over the shoulder. */
   follow(t: Track, c: Racer, dt: number, behind: boolean): void;
   /**
@@ -287,6 +291,8 @@ export const wakeOf = (camera: THREE.Camera): number => whose.get(camera)?.tow ?
 const ALONE: readonly Beat[] = [{ at: 0, as: 'comes' }];
 
 export function createRig(): Rig {
+  /** Whether less motion has been asked for. Then nothing here shakes, swings or breathes, and the films stand still. */
+  let calm = false;
   const beside = createBeside(BESIDE.seen);
   let filmed: PitStop | null = null;
   /** Which of `TURNS` this one has. */
@@ -370,6 +376,14 @@ export function createRig(): Rig {
       shown = n;
     },
     lift: 0,
+    get calm() {
+      return calm;
+    },
+    set calm(on) {
+      // A picture that flies or rides is over at once for somebody who has just asked for calm.
+      if (on && !calm && spot.shot > 1) spot.s = -1;
+      calm = on;
+    },
     kick(force) {
       // The swing of it is worked out by whoever knows where the car is; only a little is left to tremble.
       shake = Math.min(1, shake + force * 0.12);
@@ -425,10 +439,11 @@ export function createRig(): Rig {
       heading += turn * (m.lag ? 1 - Math.exp(-dt * (4.6 / m.lag)) : 1);
       if (!m.lag) heading = c.a;
       slope += (t.grade[c.place.i] - slope) * (1 - Math.exp(-dt * 7));
-      const want = m.fov[0] + (m.fov[1] - m.fov[0]) * pace ** 1.7 + (c.boosting ? 7 : 0);
+      // One view at every speed for whoever is calm, part way between the slow one and the fast.
+      const want = calm ? m.fov[0] + (m.fov[1] - m.fov[0]) * CALM_WIDE : m.fov[0] + (m.fov[1] - m.fov[0]) * pace ** 1.7 + (c.boosting ? 7 : 0);
       zoom += (want - zoom) * (fresh ? 1 : 1 - Math.exp(-dt * (c.boosting && want > zoom ? 9 : pushed < 6 && want < zoom ? 3 : 4)));
-      squat += (clamp(c.ax * 0.016, -0.75, 0.3) - squat) * (1 - Math.exp(-dt * 5));
-      sway += (clamp(c.ay * 0.0011, -0.05, 0.05) - sway) * (1 - Math.exp(-dt * 6));
+      squat += ((calm ? 0 : clamp(c.ax * 0.016, -0.75, 0.3)) - squat) * (1 - Math.exp(-dt * 5));
+      sway += (clamp(c.ay * 0.0011, -0.05, 0.05) * (calm ? 0.25 : 1) - sway) * (1 - Math.exp(-dt * 6));
       shake *= Math.exp(-dt * 5);
       fresh = false;
       const p = c.pit;
@@ -443,10 +458,10 @@ export function createRig(): Rig {
         if (!away) shake = Math.max(shake, 0.25);
         away += dt;
       } else away = 9;
-      const slack = (smooth(0, 3.5, gone) + 0.5 * smooth(0.5, 4, gone)) * (1 - smooth(12, 50, gone)) + 0.7 * (smooth(0, 0.36, away) - smooth(1, 2.4, away));
+      const slack = calm ? 0 : (smooth(0, 3.5, gone) + 0.5 * smooth(0.5, 4, gone)) * (1 - smooth(12, 50, gone)) + 0.7 * (smooth(0, 0.36, away) - smooth(1, 2.4, away));
       // In the seat every wheel and either jack is felt, a few millimetres of it, down and towards where it is done.
       for (const n of [0, 1]) nudge[n] *= Math.exp(-dt * 13);
-      if (p?.phase === 'stop' && !m.lag) {
+      if (p?.phase === 'stop' && !m.lag && !calm) {
         const e = workClock(p);
         for (const q of knocks(p, c.health, pitSide(t))) if (q.at > sat && q.at <= e && e - sat < 0.5) {
           const much = NUDGE * THUMPS[q.noise]! * q.level;
@@ -456,9 +471,9 @@ export function createRig(): Rig {
         sat = e;
       } else sat = 99;
       // The last moments of it the head comes down and nearer, and is then left behind.
-      const crouch = p?.phase === 'stop' && !p.held ? 1 - smooth(0, 0.34, p.left) : p?.phase === 'out' ? 1 - smooth(0.05, 0.5, away) : 0;
+      const crouch = calm ? 0 : p?.phase === 'stop' && !p.held ? 1 - smooth(0, 0.34, p.left) : p?.phase === 'out' ? 1 - smooth(0.05, 0.5, away) : 0;
       // And all through the count the picture closes in on the board, and lets go with the car.
-      const leans = (p?.phase === 'stop' ? 1 - smooth(0.05, 1.15, p.left) : p?.phase === 'out' ? 1 - smooth(0.04, 0.4, away) : 0) * (camera.aspect < 0.75 ? 0.35 : 1);
+      const leans = calm ? 0 : (p?.phase === 'stop' ? 1 - smooth(0.05, 1.15, p.left) : p?.phase === 'out' ? 1 - smooth(0.04, 0.4, away) : 0) * (camera.aspect < 0.75 ? 0.35 : 1);
       // From the seat the board goes up out of sight, unless the head goes with it.
       const chin = m.lag || behind ? 0 : p?.phase === 'stop' ? 1 - smooth(0.42, 1.2, p.left) : p?.phase === 'out' ? 1 - smooth(2, 22, gone) : 0;
       opening += (near - opening) * (1 - Math.exp(-dt * 5));
@@ -476,16 +491,16 @@ export function createRig(): Rig {
       // A phone held upright sees too little to the sides for that to show anything.
       const glances = m.lag && !behind && camera.aspect >= 0.75 ? beside.much : 0;
       const steps = glances ? glances * roomBeside(t, c, m.back, beside.side === 1 ? -1 : 1) * beside.side : 0;
-      const back = m.lag ? to(m.back + squat, OPEN.back) + slack - (0.45 * crouch + 0.8 * leans) * o + 0.8 * tall + 2.6 * wide + STEPS.back * glances + 0.32 * pushAt(pushed) : m.back;
+      const back = m.lag ? to(m.back + squat, OPEN.back) + slack - (0.45 * crouch + 0.8 * leans) * o + 0.8 * tall + 2.6 * wide + STEPS.back * glances + (calm ? 0 : 0.32 * pushAt(pushed)) : m.back;
       const fx = Math.cos(a);
       const fz = Math.sin(a);
       // In the seat grass shakes the whole car, eye and all: only a little of it is left between the two, or the wheel jumps about in the picture.
       const buzz = pace ** 3 * 0.006 + (kerbOf(c) ? 0.004 : c.surface === 'road' ? 0 : c.surface === 'paving' ? 0.008 : 0.04) * (m.lag ? 1 : 0.35) * clamp(c.vx / 30, 0, 1) + shake * 0.12;
-      const jx = Math.sin(clock * 71) * buzz;
-      const rib = thump(blocks) * clamp(c.vx / 25, 0, 1);
-      const jy = Math.sin(clock * 93 + 1.7) * buzz + 0.006 * rib;
+      const jx = calm ? 0 : Math.sin(clock * 71) * buzz;
+      const rib = calm ? 0 : thump(blocks) * clamp(c.vx / 25, 0, 1);
+      const jy = calm ? 0 : Math.sin(clock * 93 + 1.7) * buzz + 0.006 * rib;
       // Away from the blow, the eye and what it looks at alike, so that it is the whole picture that is knocked aside; less of it in the seat, where a head is held.
-      const swing = blowAt(blow.age) * blow.force * (m.lag ? 1 : behind ? 0 : 0.35);
+      const swing = calm ? 0 : blowAt(blow.age) * blow.force * (m.lag ? 1 : behind ? 0 : 0.35);
       const [along, over] = [0.12 * swing * blow.way[0], 0.12 * swing * blow.way[1]];
       const px = c.x - fx * back - fz * (jx + nudge[1] - steps);
       const pz = c.z - fz * back + fx * (jx + nudge[1] - steps);
@@ -510,7 +525,7 @@ export function createRig(): Rig {
       // A phone held upright has more height than it needs, and half of it was sky: the road has the most of it, but for the box, which has framings of its own.
       if (m.lag && !behind && camera.aspect < 0.75) camera.rotateX(-DIPS * (1 - o) - 0.07 * wide);
       // What is done behind the driver is a glance in the mirror on that side, by as much as a helmet turns between its pads.
-      if (rig.view === 'cockpit' && !behind && p?.phase === 'stop') camera.rotateY(-GLANCE * pitSide(t) * glanceOf(workClock(p), p.total - p.late, planOf(c.health, pitSide(t) < 0)));
+      if (!calm && rig.view === 'cockpit' && !behind && p?.phase === 'stop') camera.rotateY(-GLANCE * pitSide(t) * glanceOf(workClock(p), p.total - p.late, planOf(c.health, pitSide(t) < 0)));
       // Held upright a phone sees so little to the sides that the car would run under the pedals.
       lens((to(zoom, OPEN.fov) - 6 * leans * o) * (m.lag && camera.aspect < 0.75 ? 1.28 - 0.09 * wide : 1), m.lag ? 0.5 : 0.1);
     },
@@ -537,8 +552,8 @@ export function createRig(): Rig {
         // Nor beside a wall that closes in before the picture is over, or it is a glimpse.
         const room = free && roomOn(t, c, free, c.vx * RIDE) ? free : 0;
         do spot.shot = home ? (spot.shot + 1) % 3 : FILM[(FILM.indexOf(spot.shot as 0) + 1) % FILM.length];
-        // Not with somebody else in the way of it.
-        while (spot.shot === LEVEL && !room);
+        // Not with somebody else in the way of it. For whoever is calm, only the cameras that stand beside the road.
+        while ((spot.shot === LEVEL && !room) || (calm && spot.shot > 1));
         spot.age = 0;
         spot.s = (c.place.s + (spot.shot === 0 ? clamp(c.vx * 2.4, 40, 170) : spot.shot === 1 ? clamp(c.vx * 1.3, 25, 90) : 0)) % L;
         const place = (): 1 | -1 => {
@@ -561,13 +576,20 @@ export function createRig(): Rig {
           if (home && between(t, spot.s, spot.d, c, cars)) return true;
           return rig.leafy(t.x[i] - t.tz[i] * spot.d, t.z[i] + t.tx[i] * spot.d);
         };
+        const first = spot.s;
         for (let k = 0; spot.shot < 2 && hidden(); k++) {
           if (k < 10) spot.s = (spot.s + 7) % L;
+          // For whoever is calm it is never the air, which goes round: back towards the car, and if all of it is overgrown a branch in the picture is the lesser evil.
+          else if (calm && k < 16) spot.s = (first + L - 7 * (k - 9)) % L;
+          else if (calm) break;
           else spot.shot = 2;
           side = place();
         }
-        // A tunnel has nothing to be seen of it from a scaffold or from the air but its lining and its roof: there the camera rides along.
-        if (spot.shot === 1 ? roofed(t, c.place.s, gapTo(c.place.s, spot.s, L) + GONE_BY) : spot.shot === 2 && roofed(t, c.place.s, c.vx * IN_THE_AIR)) spot.shot = ABOARD;
+        // A tunnel has nothing to be seen of it from a scaffold or from the air but its lining and its roof: there the camera rides along, or for whoever is calm stands low by the wall.
+        if (spot.shot === 1 ? roofed(t, c.place.s, gapTo(c.place.s, spot.s, L) + GONE_BY) : spot.shot === 2 && roofed(t, c.place.s, c.vx * IN_THE_AIR)) {
+          spot.shot = calm ? 0 : ABOARD;
+          if (calm) side = place();
+        }
         spot.h = spot.shot === 0 ? 1.1 : 6.5;
         if (spot.shot === 2) spot.d = side;
         if (spot.shot === LEVEL) spot.d = room;
@@ -605,7 +627,7 @@ export function createRig(): Rig {
       camera.position.set(t.x[i] - t.tz[i] * spot.d, groundY(t, spot.s, clamp(spot.d, -t.wallL[i], t.wallR[i])) + spot.h, t.z[i] + t.tx[i] * spot.d);
       camera.lookAt(at.set(c.x, c.y + 0.12, c.z));
       const want = clamp((Math.atan(ROOM / Math.max(4, camera.position.distanceTo(at))) * 2 * 180) / Math.PI, LONGEST, 50);
-      zoom = cut ? want : zoom + (want - zoom) * (1 - Math.exp(-dt * 5));
+      zoom = cut ? want : calm ? zoom : zoom + (want - zoom) * (1 - Math.exp(-dt * 5));
       lens(zoom, 1);
       return cut;
     },
@@ -640,7 +662,9 @@ export function createRig(): Rig {
       shake *= Math.exp(-dt * 5);
       clock += dt;
       camera.up.set(0, 1, 0);
-      const jolt = shake * 0.14 * Math.sin(clock * 88);
+      const jolt = calm ? 0 : shake * 0.14 * Math.sin(clock * 88);
+      // Nor does it creep in on the car as the work goes on.
+      if (calm) u = 0;
       put(camera.position, [shot.from[0] + shot.by[0] * u, shot.from[1] + shot.by[1] * u + jolt, shot.from[2] + shot.by[2] * u]);
       camera.lookAt(put(at, shot.to));
       // Lower in the picture, and the more so on a phone, where the card takes more of the top of it.
@@ -689,11 +713,11 @@ export function createRig(): Rig {
       camera.up.set(0, 1, 0);
       // Held upright, a phone has him from side to side as a wide screen does from top to bottom.
       const upright = camera.aspect < 0.75 ? 1.25 : 1;
-      const gone = Math.min(1, (u - plan[now].at) / 7);
+      const gone = calm ? 0 : Math.min(1, (u - plan[now].at) / 7);
       if (as === 'wall') {
         // It does not follow the car, which is by in no time: it is of the people. Held upright it has no room for both, so it comes round to them from the car.
         const s = WALL_AT - 0.6;
-        const swing = Math.min(1, (u - plan[now].at) / 0.55);
+        const swing = calm ? 1 : Math.min(1, (u - plan[now].at) / 0.55);
         const d = pitSide(t) * (pitWall(t, WALL_AT) - (camera.aspect < 0.75 ? 4.6 * (1 - swing * swing * (3 - 2 * swing)) : AT_WALL.by));
         camera.position.copy(spotted);
         camera.lookAt(at.set(sampleAt(t, t.x, s) - sampleAt(t, t.tz, s) * d, groundY(t, s, d) + 2.05, sampleAt(t, t.z, s) + sampleAt(t, t.tx, s) * d));
@@ -706,7 +730,7 @@ export function createRig(): Rig {
         camera.lookAt(at.set(c.x, c.y + up, c.z));
         // Drawn in while they are far off.
         const lies = Math.hypot(c.x - spotted.x, c.z - spotted.z);
-        lens(Math.min(as === 'post' ? POSTED.fov : FACING.fov, (as === 'post' ? 420 : 210) / Math.max(6, lies) + 6.5) * upright, 0.3);
+        lens(calm && !cut ? camera.fov : Math.min(as === 'post' ? POSTED.fov : FACING.fov, (as === 'post' ? 420 : 210) / Math.max(6, lies) + 6.5) * upright, 0.3);
         return cut;
       }
       // From behind it comes round with the road, or the wing is before his head in the first bend.
@@ -741,7 +765,7 @@ export function createRig(): Rig {
     garage(c, u, pits) {
       const cut = cutOf(u) !== picture;
       picture = cutOf(u);
-      rig.pose(c, seatLook(u, camera.aspect), pits);
+      rig.pose(c, seatLook(u, camera.aspect, calm), pits);
       return cut;
     },
     pose(c, look, pits) {
@@ -762,7 +786,7 @@ export function createRig(): Rig {
       const along = Math.atan2(t.tz[c.place.i], t.tx[c.place.i]);
       if (now >= 0) {
         const first = cars.find(o => o.position === 1) ?? c;
-        const q = (u - (OPENING[now - 1] ?? 0)) / (OPENING[now] - (OPENING[now - 1] ?? 0));
+        const q = calm ? 0 : (u - (OPENING[now - 1] ?? 0)) / (OPENING[now] - (OPENING[now - 1] ?? 0));
         // Its middle, for one that stands on the left and one on the right.
         const inward = (o: Racer): 1 | -1 => (o.place.d > 0 ? -1 : 1);
         if (now === 0) {
@@ -788,6 +812,8 @@ export function createRig(): Rig {
       // Round the outside of the player's car, where nobody is parked, and home to the driving seat.
       fresh = true;
       rig.follow(t, c, 0, false);
+      // No swing round the car: straight to the seat.
+      if (calm) return cut;
       const home = camera.fov;
       goal.copy(camera.position);
       aim.copy(camera.quaternion);

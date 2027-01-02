@@ -140,7 +140,7 @@ describe('a tab out of sight', () => {
 
   it('does not hold on to the graphics for a podium nobody is watching', async () => {
     window.dispatchEvent(new Event('blur'));
-    press(T.quit);
+    press(T.quitTrial);
     await vi.advanceTimersByTimeAsync(500);
     press(T.single);
     root().querySelector<HTMLElement>('.gp-mycar')!.click();

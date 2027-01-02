@@ -5,7 +5,8 @@ import type { Racer } from '../race';
 import { attend } from './camera';
 import { BOX, boxAt, fromLine, laneOf, laneOffset, lanePace, lanePath, PAVED, pitSide, pitWall, writtenAt } from '../pits';
 import { TEAMS } from '../teams';
-import { DS, groundY, PITS_END, sampleAt, waterAt, wrap, type Track } from '../track';
+import { DS, groundY, PITS_END, sampleAt, waterAt, wrap, type Track, driedAt, DRYING } from '../track';
+import { rubberOn } from '../trackside';
 import { bares, BOX as SPARES, lands, LID, lidSide, UNDONE, workClock } from '../change';
 import { kerbOf } from '../feel';
 import { steps, touches } from '../ride';
@@ -65,7 +66,7 @@ export interface Fx {
   /** Coloured smoke let off among the people in a stand, a few seconds of it from one place: `drift` is the way it goes. */
   flare(p: readonly number[], drift: readonly number[], colour: readonly number[], dt: number): void;
   /** Per frame: emits for the cars, then moves everything. `seated` is the view from the cockpit, which nothing outside gets into. */
-  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean, there?: (k: number) => boolean): void;
+  update(cars: Racer[], player: number, dt: number, camera: THREE.PerspectiveCamera, aid: boolean, seated?: boolean, there?: (k: number) => boolean, dried?: number): void;
   clear(): void;
   dispose(): void;
 }
@@ -493,7 +494,7 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
       emit(x, y, z, thin ? size * 1.2 : size, r * k, g * k, b * k, thin ? a * 1.45 : a, vx + (Math.random() - 0.5) * 2.4, 0.5 + Math.random() * 1.4, vz + (Math.random() - 0.5) * 2.4, 0,
         kind === 'wake' ? 0.85 + Math.random() * 0.4 : water ? 0.75 + Math.random() * 0.5 : kind === 'dust' ? 1.3 + Math.random() * 1.6 : kind === 'tyre' ? 0.9 + Math.random() * 1.1 : 0.7 + Math.random() * 0.9, water ? 2 : kind === 'dust' || kind === 'tyre' ? 3 : 1);
     },
-    update(cars, player, dt, camera, aid, seated = false, there = () => true) {
+    update(cars, player, dt, camera, aid, seated = false, there = () => true, dried = 0) {
       air.uniforms.wrap.value = seated ? 0 : 0.4;
       const eye = camera.position;
       const me = cars[player];
@@ -577,21 +578,23 @@ export function createFx(t: Track, sky: SkyRig, density: number): Fx {
             }
           } else {
             if (wet && c.vx > (c.pit ? 5 : 12) && w > 1) {
+              // On a line that has dried there is less for this wheel to throw up.
+              const damp = dried ? 1 - 0.7 * driedAt(t, rubberOn(t), c.place.s, c.place.d + s * DRYING.track, dried) : 1;
               // The one or two the player is right behind trail a wall of it: thick and not many, since a phone pays for every pixel of each, and those nobody is following have less.
               const led = !mine && dist < 48 && (c.x - me.x) * Math.cos(me.a) + (c.z - me.z) * Math.sin(me.a) > 6;
-              for (let n = count(42 * clamp(c.vx / 60, 0.2, 1.2) * (led ? 0.95 : mine ? 1.2 : dist < 48 ? 0.9 : 0.8)); n > 0; n--) {
+              for (let n = count(42 * damp * clamp(c.vx / 60, 0.2, 1.2) * (led ? 0.95 : mine ? 1.2 : dist < 48 ? 0.9 : 0.8)); n > 0; n--) {
                 // Off the back of the tread, anywhere from the road to the top of it, and still small there.
                 const q = back();
                 const b = 0.22 + Math.random() * 0.2;
                 fx.puff(x - cos * b - wx * q, c.y + 0.12 + Math.random() * (led ? 0.5 : 0.34), z - sin * b - wz * q, led ? 'wake' : 'spray', wx * (led ? 0.5 : 0.42), wz * (led ? 0.5 : 0.42), led ? 0.85 : 0.45);
               }
               // And drops, flung up off it where they can be made out.
-              if (dist < 26) for (let n = count(60 * clamp(c.vx / 50, 0.2, 1)); n > 0; n--) {
+              if (dist < 26) for (let n = count(60 * damp * clamp(c.vx / 50, 0.2, 1)); n > 0; n--) {
                 const q = back();
                 fx.chip(x - cos * 0.28 - wx * q, c.y + 0.2 + Math.random() * 0.4, z - sin * 0.28 - wz * q, 'drop', wx * (0.5 + Math.random() * 0.3) - sin * (Math.random() - 0.5) * 3, wz * (0.5 + Math.random() * 0.3) + cos * (Math.random() - 0.5) * 3);
               }
               // Through a puddle it goes up in a sheet to either side.
-              if (waterAt(t, c.place.i, c.place.d) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
+              if (waterAt(t, c.place.s, c.place.d, driedAt(t, rubberOn(t), c.place.s, c.place.d, dried)) > 0.3 && c.vx > 25 && chance(130)) fx.puff(x - sin * s * 0.5, c.y + 0.3, z + cos * s * 0.5, 'splash', wx * 0.55 - sin * s * 6, wz * 0.55 + cos * s * 6, 0.55);
             }
             // A tyre sliding over a wet road shoves the water aside.
             if (wet && loose > 0.25 && speed > 8) for (let n = count(55 * loose); n > 0; n--) {

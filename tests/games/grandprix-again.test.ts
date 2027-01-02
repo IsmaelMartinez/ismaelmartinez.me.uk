@@ -213,11 +213,11 @@ describe('what a race leaves behind', () => {
   it('says who was next and by how little, in every language, and not when it was far', () => {
     for (const T of Object.values(STRINGS)) {
       const page = (s: number, better = 0): string => screens.results(T, 'monza', [{ id: 'keller', team: 'emerald', value: '' }, { id: 'you', team: 'faenza', value: '' }], null, null, null, [null, [], null], { level: 'pro', short: { s, name: 'Keller' }, better }).querySelector('.gp-head')!.textContent!;
-      expect(page(0.4)).toContain('0.4');
+      expect(page(0.4)).toContain(`0${T.point}4`);
       expect(page(0.4)).toContain('Keller');
       expect(page(31)).not.toContain('Keller');
       // In sight above the table and not under the buttons.
-      expect(page(31, 1.8)).toContain('1.8');
+      expect(page(31, 1.8)).toContain(`1${T.point}8`);
     }
   });
 });

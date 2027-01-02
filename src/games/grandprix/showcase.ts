@@ -305,9 +305,10 @@ export const cutOf = (u: number): number => {
   return k < 0 ? CUTS.length : k;
 };
 const TITLED: Room = { top: 0.04, foot: 0.24 };
-export function seatLook(u: number, aspect: number): Look {
+export function seatLook(u: number, aspect: number, calm = false): Look {
   const k = cutOf(u);
-  const own = u - (CUTS[k - 1]?.until ?? 0);
+  // Nothing drifts or goes round for whoever is calm: each picture stands as it began.
+  const own = calm ? 0 : u - (CUTS[k - 1]?.until ?? 0);
   // Held upright, the card is taller, with its words over its bars.
   const room = aspect < 0.9 ? { top: 0.04, foot: 0.3 } : TITLED;
   if (k < CUTS.length) {

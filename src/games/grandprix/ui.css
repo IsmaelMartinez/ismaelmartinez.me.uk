@@ -57,6 +57,7 @@
 /* Over a picture the backing dies away at its ends, or it would show as a box. */
 .gp-side .gp-row { background: none; } /* A ground of its own, for a page that is longer than the window, that is gone again by where the page is clear. */ .gp-side .gp-row::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16 / .97) 16px); mask: linear-gradient(90deg, #000 70%, transparent); }
 @media (max-height: 640px), (max-width: 760px) { .gp-side .gp-row { background: linear-gradient(rgb(12 13 16 / 0), rgb(12 13 16) 14px); } .gp-side .gp-row::before { content: none; } }
+/* Never narrower than its longest word. */ .gp-row > .gp-btn { min-width: min-content; }
 .gp-row > * { flex: 0 1 200px; line-height: 1.05; } .gp-row > .way { flex: 0 0 var(--way, clamp(200px, 34%, 380px)); margin-left: auto; min-height: 54px; flex-wrap: wrap; gap: 0 12px; align-content: center; }
 .gp-title small { white-space: nowrap; } .gp-menu .gp-btn { flex-wrap: wrap; gap: 0 10px; align-content: center; }
 .gp-map { width: 100%; height: 30vh; overflow: visible; }
@@ -144,7 +145,7 @@
 /* While it is on its way only its shape, the way round that the car itself will stand; its portrait is for where there never is one. */ .gp-drawn:not(.gp-plain) .gp-view .gp-car { transform: scaleX(-1); filter: brightness(0); } .gp-drawn:not(.gp-plain)::before { background: radial-gradient(60vmax 34vmax at 38% 46%, #3b414d, #06070a); }
 .gp-photo { overflow: hidden; background: none; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); } .gp-photo > .gp-row { grid-row: 2; position: relative; bottom: auto; background: linear-gradient(rgb(10 11 14 / 0), rgb(10 11 14 / .7)); margin: 0 calc(-1 * max(var(--pad), var(--nr))) calc(-1 * var(--low)) calc(-1 * max(var(--pad), var(--nl))); padding: 40px max(var(--pad), var(--nr)) var(--low) max(var(--pad), var(--nl)); }
 .gp-lens { display: flex; align-items: center; gap: 12px; min-height: 48px; flex: 0 1 340px; font-size: 20px; text-shadow: 0 1px 4px #000; } .gp-lens input { flex: 1; min-width: 60px; height: 44px; margin: 0; accent-color: var(--paper); cursor: pointer; }
-.gp-show > .gp-corner { position: absolute; right: max(var(--pad), var(--nr)); top: var(--pad); }
+.gp-show > .gp-corner { position: absolute; z-index: 1; right: max(var(--pad), var(--nr)); top: var(--pad); }
 .gp-deck { grid-row: 4; position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .gp-deck > .gp-row { background: none; padding-top: 0; }
 /* On to the next car, where a thumb already is. */
@@ -212,7 +213,8 @@
 .gp-scene ol { list-style: none; margin: 0 0 0 auto; padding: 0; display: flex; gap: clamp(8px, 1.6vmin, 16px); align-items: end; }
 .gp-scene li { display: flex; gap: .5em; align-items: center; padding: .3em .8em .35em .5em; background: rgb(14 15 19 / .8); font-size: clamp(17px, 3vmin, 26px); text-shadow: none; }
 .gp-scene li b { font-size: 1.8em; font-weight: 900; font-style: italic; line-height: 1; min-width: .8em; text-align: center; color: #e8b13c; } .gp-scene li.p2 b { color: #cdd3da; } .gp-scene li.p3 b { color: #dc905c; }
-.gp-scene li strong { display: block; font-weight: 800; line-height: 1.1; white-space: nowrap; } .gp-scene li small { display: block; font-size: max(16px, .78em); opacity: .85; white-space: nowrap; }
+/* A long name takes a second line before the card next to it takes its end. */
+.gp-scene li strong { display: block; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; } .gp-scene li small { display: block; font-size: max(16px, .78em); opacity: .85; }
 .gp-scene li.me { background: var(--hot); color: var(--ink); } .gp-scene li.me b { color: inherit; }
 .gp-on { position: absolute; right: clamp(16px, 4vmin, 48px); bottom: clamp(8px, 1.6vmin, 18px); border: 0; background: none; padding: 0; font-size: clamp(16px, 2.6vmin, 21px) !important; opacity: .85; animation: gp-late 1s 1.2s both; } .gp-on:focus-visible { outline: 0; }
 @keyframes gp-late { from { opacity: 0; } }
@@ -269,6 +271,7 @@
 .gp-rows .lit { color: var(--ink); } .gp-rows .lit.up { background: #62e48a; } .gp-rows .lit.down { background: #ff8a7a; }
 .gp-strip { display: none; } :is(.gp-at-side, .gp-at-tall) .gp-strip { display: block; } :is(.gp-at-side, .gp-at-tall) .gp-tower { display: none; }
 .gp-aims p { opacity: .85; } .gp-aims i { background: currentColor; color: inherit; } .gp-aims p:not(.gold, .silver, .bronze, .foe) i { background: none; }
+/* A phone's board has room for three rows, and against the clock one's own best makes four: the same room, closer set. */ :is(.gp-at-side, .gp-at-tall) .gp-aims:has(p:nth-child(4)) p { height: 1.125em; line-height: 1.125; }
 .gp-aims p.on { opacity: 1; background: rgb(14 15 19 / .92); box-shadow: inset 0 0 0 .12em currentColor; } .gp-aims i::first-letter { color: var(--ink); }
 .gp-aims .gold { color: #ffd21f; } .gp-aims .silver { color: #dfe3e8; } .gp-aims .bronze { color: #f0a26a; } .gp-aims .foe { background: rgb(196 28 20 / .88); } .gp-aims .foe i { background: none; }
 
@@ -301,7 +304,7 @@
 .gp-strip-car .boost.go i { background: #fff; } .gp-strip-car .boost.tow > div { box-shadow: 0 0 0 .17em #39b9ff; } .gp-strip-car .boost.lit.up > div { box-shadow: 0 0 0 .2em #fff; } .gp-strip-car .boost.lit.down > div { box-shadow: 0 0 0 .2em #ff4a38; }
 /* The one press that counts at the line, for as long as it does; and the bar nobody has tried yet. */
 .gp-strip-car .boost.line > div { box-shadow: 0 0 0 .25em var(--hot); } .gp-strip-car .boost.line kbd { background: var(--hot); } .gp-strip-car .boost.coax > div { animation: gp-ask-for .6s ease-in-out infinite alternate; }
-.gp-hud kbd { font: inherit; font-size: .85em; font-weight: 800; line-height: 1.1; padding: 0 .4em .05em; background: var(--paper); color: var(--ink); } .gp-hud kbd:empty { display: none; }
+.gp-hud kbd { font: inherit; font-size: max(10px, .85em); font-weight: 800; line-height: 1.1; padding: 0 .4em .05em; background: var(--paper); color: var(--ink); } .gp-hud kbd:empty { display: none; }
 /* Without a button for them the pits have a place at the end of the strip. */
 .gp-strip-car .tag { flex: none; width: 6.6em; padding: .4em .2em; display: flex; justify-content: center; align-items: center; gap: .35em; font-size: .95em; font-weight: 800; white-space: nowrap; opacity: .7; } .gp-touching .gp-strip-car .tag { display: none; }
 .gp-strip-car .tag.on { opacity: 1; background: var(--hot); color: var(--ink); } .gp-strip-car .tag.ask { opacity: 1; box-shadow: inset 0 0 0 .15em var(--hot); animation: gp-ask-for .8s ease-in-out infinite alternate; } .gp-strip-car .tag.soft { box-shadow: inset 0 0 0 .2em #ff4a38; }
@@ -329,6 +332,9 @@
 
 /* On the narrowest phones it keeps left of the buttons. */
 @media (max-width: 345px) and (orientation: portrait) { .gp-start { left: 10px; translate: none; } .gp-start .band { width: 15em; } }
+
+/* On a folded phone the mirror's place is too small for the card at its full size, and the corner beside it for the longest name of a session. */
+@media (max-width: 300px) { .gp-box.gp-box { gap: 0 .4em; padding-bottom: 0; } .gp-box.gp-box > b { font-size: 1.4em; } .gp-box.gp-box .band { height: .55em; } .gp-place.gp-place .gp-mode { font-size: 1.05em; } .gp-title > .gp-row > .gp-btn.gp-btn:not(.way) { padding-inline: 2px; font-size: 13px !important; } }
 
 /* The box, in the mirror's place: there is a wall behind it, and nobody to look back at. */
 .gp-box { display: grid; grid-template-columns: auto 1fr; align-items: center; align-content: center; gap: .25em .6em; padding: .1em .7em .45em; background: rgb(14 15 19 / .86); } .gp-box[hidden] { display: none; }
@@ -377,7 +383,8 @@
 .gp-boostb { right: var(--edge); bottom: calc(var(--foot) + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .78); border-radius: 50%; border-color: #39b9ff !important; }
 .gp-pitb { right: calc(var(--edge) + var(--b) + 34px); bottom: calc(var(--foot) + var(--b) * 1.45 + 30px); width: var(--b); height: calc(var(--b) * .6); border-radius: 12px; border-color: var(--hot) !important; }
 .gp-tools { display: flex; gap: 6px; }
-.gp-shade > .gp-corner { position: absolute; right: max(var(--pad), var(--nr)); top: var(--pad); }
+/* Over whatever comes after it on the page: the box of a slanted title and the dark behind a car's figures both took the press. */
+.gp-shade > .gp-corner { position: absolute; z-index: 1; right: max(var(--pad), var(--nr)); top: var(--pad); }
 .gp-tools button, .gp-hold { width: 48px; height: 48px; border: 0; background: rgb(24 26 31 / .92); padding: 0; display: grid; place-items: center; }
 .gp-tools button:hover, .gp-hold:hover { background: #3a3d45; }
 /* As large to press as a thumb is, and drawn smaller. */
@@ -428,7 +435,27 @@
   .gp-mycar { min-width: 0; min-height: 56px; font-size: 20px; gap: 4px; padding-right: 4px; } .gp-mycar .gp-car { width: 100px; padding-left: 5px; } .gp-mycar .gp-sign { width: 20px; } .gp-seatnow .gp-mycar .gp-car { width: 88px; }
   .gp-circuits { grid-template-columns: repeat(2, 1fr); } .gp-seatnow { gap: 10px; } .gp-seatnow .gp-mycar { padding: 0 4px 0 0; } .gp-seatnow .gp-mycar span { display: none; } .gp-seatnow .gp-map { width: 62px; height: 56px; } .gp-head .more { display: none; } .gp-extras .gp-btn { padding-inline: 9px; } .gp-extras .gp-btn small { font-size: 17px; letter-spacing: -.01em; }
   .gp-lower { flex-wrap: wrap; } .gp-scene ol { flex-direction: column; align-items: stretch; margin: 0; width: 100%; } .gp-scene li.p1 { order: -1; }
-  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; }
+  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; } .gp-call { flex: 1 1 100%; } .gp-crown .gp-call { flex: 0 1 auto; } /* The cup stays beside its words. */
+}
+/* A tablet held upright is too narrow for the words and three cards side by side: the cards have a row of their own, still in the order of the steps. */
+@media (orientation: portrait) and (min-width: 761px) {
+  .gp-lower { flex-wrap: wrap; } .gp-call { flex: 1 1 100%; } .gp-scene ol { width: 100%; margin: 0; } .gp-scene li { flex: 1 1 0; }
+  .gp-bars { width: 100%; margin: 0; } .gp-crown .gp-facts { margin: 0; } .gp-crown .gp-call { flex: 0 1 auto; }
+  /* Nor has the title's foot room for its four and the way on at their full size. */
+  .gp-title { --way: 220px; } .gp-title > .gp-row > .gp-btn:not(.way) { padding-inline: 9px; font-size: 19px !important; }
+}
+/* In the lowest windows the figures stand closer, or the arrow to the next car is on the last of them. */
+@media (min-aspect-ratio: 9/10) and (max-height: 370px) { .gp-spec { top: 60px; gap: 0; } .gp-spec .versus { margin: 0; } .gp-trait { line-height: 1; } }
+/* A folded phone, and the smallest of the old ones: the corner's buttons have a strip of their own over the title, the buttons at the foot are set smaller and take a second row only when they must, and a key has its meaning under it. */
+@media (max-width: 345px) {
+  .gp-screen:has(> .gp-corner) { padding-top: calc(var(--pad) + 54px); } .gp-photo { padding-top: var(--pad); }
+  .gp-row > .gp-btn:not(.way) { padding-inline: 4px; font-size: 15px !important; }
+  .gp-keys { grid-template-columns: minmax(0, 1fr); gap: 0; } .gp-keys dd { margin-bottom: 7px; }
+  .gp-head { flex-wrap: wrap; } .gp-table { font-size: 15px; } .gp-table td { padding-inline: 3px; } .gp-chip { margin-right: 4px; }
+  .gp-tune { flex-wrap: wrap; } .gp-tune p { flex-basis: 100%; } .gp-lens { order: -2; flex-basis: 100% !important; max-width: none !important; }
+  .gp-parts div { padding-inline: .3em; } .gp-parts dd { font-size: 20px; } .gp-parts small { display: block; margin: 0; }
+  .gp-offer { grid-template-columns: minmax(0, 1fr); } .gp-brief .gp-facts { gap: 2px 8px !important; } .gp-brief .gp-facts dd { font-size: 17px !important; }
+  .gp-trait span { white-space: normal !important; } .gp-trait em small { display: none; } .gp-spec { font-size: 15px; } .gp-hear { gap: 4px; } .gp-hear .gp-sign { width: 30px; height: 30px; }
 }
 @media (max-height: 640px), (max-width: 760px) {
   /* However little there is on a page, its foot is the foot of the screen. */

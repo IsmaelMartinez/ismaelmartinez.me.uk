@@ -219,6 +219,29 @@ describe('the films, calm', () => {
     expect(cuts).toBeGreaterThan(5);
   });
 
+  it('are over at once if they fly or ride as calm is asked for', () => {
+    const s = createSession(t, { mode: 'race', laps: 99, entries: entriesOf(newCareer()), difficulty: 'rookie', seed: 3, demo: true });
+    s.phase = 'live';
+    const rig = createRig();
+    const me = s.cars[s.player];
+    const step = (): boolean => (tickSession(s, { steer: 0, throttle: 0, brake: 0, boost: false }, DT), rig.tv(s.track, me, DT));
+    let asked = 0;
+    for (let f = 0, was = rig.camera.position.clone(); f < 60 * 60; f++) {
+      const moves = !step() && rig.camera.position.distanceTo(was) > 1e-6;
+      was.copy(rig.camera.position);
+      if (!moves) continue;
+      rig.calm = true;
+      expect(step()).toBe(true);
+      const at = rig.camera.position.clone();
+      step();
+      expect(rig.camera.position.distanceTo(at)).toBeLessThan(1e-9);
+      rig.calm = false;
+      was = rig.camera.position.clone();
+      asked++;
+    }
+    expect(asked).toBeGreaterThan(3);
+  });
+
   it('do not slide before the start, nor swing round the car', () => {
     const rig = createRig();
     rig.calm = true;

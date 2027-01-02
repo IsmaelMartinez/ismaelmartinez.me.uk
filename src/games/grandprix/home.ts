@@ -303,7 +303,7 @@ export function rideHome(t: Track, me: Racer, joy: Joy, luck: number, nth: numbe
   const begins = plan[0].as === 'wall' ? BEGINS[joy] : 0.7;
   const late = <T extends readonly number[]>(q: T): [number, number] => [q[0] - begins, q[1] - begins];
   const { acts, pose, at } = createGlad(luck, joy, nth, pitSide(t) > 0 ? -1 : 1, undefined, {
-    free: freeOf(way).map(late), whom: whom.filter(q => q.kind !== 'wall').map(q => ({ from: q.from - begins, to: q.to - begins, side: q.side }))
+    ends: LASTS[joy] - begins, free: freeOf(way).map(late), whom: whom.filter(q => q.kind !== 'wall').map(q => ({ from: q.from - begins, to: q.to - begins, side: q.side }))
   });
   const glad: Glad = { acts, pose, at: (since, free) => at(since - begins, free) };
   const side = pitSide(t);

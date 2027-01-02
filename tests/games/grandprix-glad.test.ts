@@ -1,5 +1,6 @@
 /** What the player does in the car after the flag: the programme by itself, and then on the arms of the car it is drawn with. */
 import * as THREE from 'three';
+import { LASTS } from '../../src/games/grandprix/home';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { boneOf, createFingers } from '../../src/games/grandprix/gl/fingers';
@@ -70,6 +71,13 @@ describe('a driver who is glad', () => {
         const { acts } = createGlad(seed, joy, 0, 0, undefined, { free });
         expect(acts.filter(a => a.what === 'arms').length, `${joy} ${seed} ${JSON.stringify(free)}`).toBe(times);
       }
+    }
+  });
+  it('is over before the pictures of it are, however late the road is straight', () => {
+    for (const joy of [3, 2, 1, 0, -1] as const) for (const ends of [LASTS[joy] - 1.4, LASTS[joy] - 0.7]) for (let seed = 0; seed < 200; seed++) for (const free of [undefined, [[2, 30]], [[3, 9]], [[4, 9]]] as [number, number][][]) {
+      const { acts } = createGlad(seed, joy, seed, 0, undefined, { ends, free });
+      expect(acts.length).toBeGreaterThan(0);
+      expect(acts[acts.length - 1].to, `${joy} ${ends} ${seed} ${free}`).toBeLessThanOrEqual(ends);
     }
   });
   it('has no winner put one fist up in the car, which is what he does on the seat', () => {

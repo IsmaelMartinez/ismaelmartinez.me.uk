@@ -312,15 +312,17 @@ const QUIET = 2;
 /** How large it all is and how quick. */
 const SIZE: Record<Joy, number> = { [-1]: 0.35, 0: 0.5, 1: 0.7, 2: 1, 3: 1.05 };
 const PACE: Record<Joy, number> = { [-1]: 0.62, 0: 0.8, 1: 0.84, 2: 1, 3: 1.1 };
-/** What the road is like, for whoever has it before them: when the car needs no hand on the wheel, and whom there is to wave at, on which side, all in seconds from the first of it. */
-export interface Road { free?: readonly (readonly [number, number])[]; whom?: readonly { from: number; to: number; side: 1 | -1 }[] }
+/** What the road is like, for whoever has it before them: when the car needs no hand on the wheel, and whom there is to wave at, on which side, all in seconds from the first of it; and when nobody is looking any more, which whatever is begun has to be over by. */
+export interface Road { ends?: number; free?: readonly (readonly [number, number])[]; whom?: readonly { from: number; to: number; side: 1 | -1 }[] }
 /** The longest that both arms are up for, which is all that takes both hands; the latest they may go up and still be seen; and those that are for somebody. */
 const UPHELD = 2.1;
 const LATEST = 4.4;
+/** The longest any of it takes, both hands back on the wheel and all: what would be cut off in the middle is not begun. */
+const TAKES = 2.7;
 const FOR: readonly Act[] = ['wave', 'point', 'thanks'];
 
 /** `nth` is how many there have been before it: two in a row never begin alike. `stands` is the side of the road that most of the people are on, and `first` what it begins with. */
-export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 = 0, first: readonly Act[] = [FIRST[joy][nth % FIRST[joy].length]], { free, whom = [] }: Road = {}): Glad {
+export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 = 0, first: readonly Act[] = [FIRST[joy][nth % FIRST[joy].length]], { ends = Infinity, free, whom = [] }: Road = {}): Glad {
   const roll = dice(seed);
   const lines = [0, 1].map(() => Object.fromEntries(PARTS.map(k => [k, createLine(FREE[k], ...WEIGHT[k])])) as Record<keyof ArmPose, Line>);
   const pen: Pen = {
@@ -339,10 +341,11 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
   const others = shuffled(FIRST[joy], roll).filter(a => !first.includes(a));
   const deck = [...first, ...others].slice(0, MOST[joy]);
   for (let what of deck) {
+    if (acts.length && t + TAKES > ends) break;
     if (what === 'arms') {
       const when = room(t);
       // Nor both hands off the wheel where it has to be held, nor so late that nobody is looking.
-      if (when === undefined || when > LATEST) what = others.find(a => a !== 'arms' && !deck.includes(a))!;
+      if (when === undefined || when > LATEST || when + TAKES > ends) what = others.find(a => a !== 'arms' && !deck.includes(a))!;
       else t = when;
     }
     const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;

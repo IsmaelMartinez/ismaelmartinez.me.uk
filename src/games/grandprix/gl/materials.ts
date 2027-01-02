@@ -105,6 +105,8 @@ export const SHEEN = 0.5;
 /** A phone has no reflections, and its puddle is mostly this dark, which any deeper reads as paint. */
 export const DEEP = { full: 0.42, lite: 0.38 };
 export const GLEAM = 0.3;
+/** What the dried line is painted, near and far off: far off it loses the sky's glare as it pales and must be paler to show at all, and near to that would be whiter than any dry road. */
+export const DRIED = { near: 0.27, far: 0.46 };
 /** Where in a puddle's depth the pale edge of the sky lies, and how wide at the least, both as a share of the deepest. */
 export const RIM = { at: 0.26, wide: 0.22 };
 /** One of `track.ts`'s waves, in its own words. */
@@ -140,8 +142,8 @@ export const PUDDLES = /* glsl */ `${WATER}
         float deep = smoothstep(low, 0.8 + soft, puddle * (0.4 + 1.2 * mid));
         pool = max(pool, deep);
         tar *= 1.0 - wet_ * (0.45 + 0.25 * deep) * (1.0 - 0.8 * dry) * (1.0 - 0.75 * isPaint);
-        // Dry tarmac is a pale grey, even where the rubber lies black in the wet, and beside the rest that is what says a line is coming.
-        tar = mix(tar, vec3(0.46, 0.44, 0.41) * tone, wet_ * dry * (1.0 - deep) * (1.0 - isPaint));
+        // Dry tarmac is a warmer grey than wet, even where the rubber lies black, and beside the rest that is what says a line is coming. It dries in patches, by the road's grain.
+        tar = mix(tar, mix(${DRIED.near}, ${DRIED.far}, smoothstep(8.0, 45.0, vViewPosition.z)) * vec3(1.0, 0.96, 0.9) * tone, wet_ * dry * clamp(0.4 + 1.1 * mid, 0.6, 1.0) * (1.0 - deep) * (1.0 - isPaint));
         // The edge is where the water is shallow, so it is wide where the bank is gentle and narrow where it is steep. Never finer than a dot, only fainter
         // for being widened, or a puddle far off would crawl; and broken, or a pale line on a road is taken for paint.
         float rimWide = max(${RIM.wide}, soft * 2.0);
@@ -617,7 +619,7 @@ export function createSurfaces(assets: Assets, def: CircuitDef, local: Trackside
     // A dried line has next to nothing of the world upside down in it.
     s.fragmentShader = s.fragmentShader.replace('float shows = shineOn *', 'float shows = (1.0 - 0.9 * dry) * shineOn *');
     // After the reflection, or on `high` the sky in the water would wash out the mark: still water is darker to look into than the film round it.
-    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= 1.0 - ${lite ? DEEP.lite : DEEP.full} * deep * (1.0 - isPaint);\n      outgoingLight += ${vec3(sky.horizon)} * gleam;\n      #include <opaque_fragment>`);
+    if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight *= 1.0 - ${lite ? DEEP.lite : DEEP.full} * deep * (1.0 - isPaint);\n      outgoingLight += ${vec3(sky.horizon)} * gleam * (1.0 - 0.6 * smoothstep(0.2, 0.6, dot(normal, normalize(vViewPosition))));\n      #include <opaque_fragment>`);
   });
 
   // ---- the pits' ground ------------------------------------------------------------

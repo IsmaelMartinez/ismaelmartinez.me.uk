@@ -2,7 +2,7 @@
 /** The water a car can feel, which the game says to steer round: that it is marked for itself on the road, felt at the wheel, heard, and known of before the race. */
 import { describe, expect, it } from 'vitest';
 import type { GameAudio } from '../../src/games/engine/audio';
-import { DEEP, GLEAM, PUDDLES, SHEEN, WATER } from '../../src/games/grandprix/gl/materials';
+import { DEEP, DRIED, GLEAM, PUDDLES, SHEEN, WATER } from '../../src/games/grandprix/gl/materials';
 import source from '../../src/games/grandprix/gl/materials.ts?raw';
 import stage from '../../src/games/grandprix/gl/stage.ts?raw';
 import game from '../../src/games/grandprix/game.ts?raw';
@@ -136,6 +136,8 @@ describe('a puddle on the road', () => {
     expect(source).toMatch(/mirrored\(s\);[^]{0,900}replace\('#include <opaque_fragment>', `outgoingLight \*= 1\.0 - \$\{lite \? DEEP\.lite : DEEP\.full\} \* deep/);
     // Rain on it, and none of that at a speed at which a ring is elsewhere by the next picture.
     expect(PUDDLES).toMatch(/gleam \+= [^;]*ring \* deep[^;]*pace/);
+    // Looked down into, the edge gives back less of the sky, or from a camera overhead it is an outline drawn round the water.
+    expect(source).toContain('* gleam * (1.0 - 0.6 * smoothstep(0.2, 0.6, dot(normal, normalize(vViewPosition))));');
     // And a dried line throws little of the world back, and is no longer slick.
     expect(source).toContain("'float shows = (1.0 - 0.9 * dry) * shineOn *'");
     expect(source).toContain('${wet}.0 * (1.0 - dry));');
@@ -209,9 +211,11 @@ describe('the line that dries', () => {
     expect(dried).toBeLessThan(on * 0.6);
   });
 
-  it('is much paler than the wet road, or far off, where it loses its glare as well, nothing has changed', () => {
-    const grey = PUDDLES.match(/tar = mix\(tar, vec3\(([\d.]+), ([\d.]+), ([\d.]+)\) \* tone, wet_ \* dry/);
-    expect(Number(grey?.[1])).toBeGreaterThan(0.4);
+  it('is much paler far off than near, where so pale a grey is a stripe of white paint down the road', () => {
+    // Far off it loses the sky's glare as it pales, and at a quarter grey could not be seen from the seat; near to, half grey was whiter than any dry road.
+    expect(DRIED.far).toBeGreaterThan(0.4);
+    expect(DRIED.near).toBeLessThan(0.3);
+    expect(PUDDLES).toContain('tar = mix(tar, mix(0.27, 0.46, smoothstep(8.0, 45.0, vViewPosition.z))');
   });
 
   it('is handed on to the road and the spray from the race being driven', () => {

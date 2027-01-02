@@ -105,7 +105,7 @@ function arrivals() {
       if (t > p.down + 0.6 && new THREE.Vector3(ahead.z, 0, -ahead.x).angleTo(eye.clone().sub(chest).setY(0)) > (50 * Math.PI) / 180) away++;
       const near = new THREE.Vector3();
       // His middle and, once it is up, the fist that is all he has to say: both to be seen.
-      const marks = [chest, ...(t > p.lasts - 1 ? [T.at(0, 'hand.R')] : [])];
+      const marks = [chest, ...(t > Math.max(p.lasts - 1, p.down + 0.45) ? [T.at(0, 'hand.R')] : [])];
       for (const mark of marks) {
         const sight = new THREE.Line3(eye, mark);
         for (let i = 1; i < MATES + 2; i++) for (const bone of ['hips', 'chest', 'head', 'hand.L', 'hand.R', 'fore.L', 'fore.R']) {

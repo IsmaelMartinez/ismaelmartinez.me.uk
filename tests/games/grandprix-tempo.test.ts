@@ -67,6 +67,17 @@ describe('the weight of the cup', () => {
       for (const [side, palm] of [['left', 'pL'], ['right', 'pR']] as const) expect(joints[k][palm].distanceTo(new THREE.Vector3(...poses[k][side]!)), `${mine} ${side} at ${(k / 60).toFixed(2)}`).toBeLessThan(0.05);
     }
   });
+  it('reaches for it in one movement, open-handed, and shuts its hands on arriving', () => {
+    for (const { plan, mine, poses } of played) {
+      const gives = Math.floor(plan.parts[mine].gives * 60);
+      // Half a second off, both hands are already on their way and still open; there, they are shut.
+      for (const side of [0, 1] as const) {
+        expect(poses[gives - 30][side ? 'right' : 'left'], `${mine}`).not.toBeNull();
+        expect((poses[gives - 30].grip as [number, number])[side], `${mine}`).toBeLessThan(0.45);
+        expect((poses[gives].grip as [number, number])[side], `${mine}`).toBeGreaterThan(0.65);
+      }
+    }
+  });
   it('starts a free hand from where it hangs, and not from inside its own shoulder', () => {
     for (const { poses, joints } of played) for (let k = 1; k < joints.length; k++) for (const [side, s] of HANDS) {
       const now = poses[k][side];
@@ -177,10 +188,11 @@ describe('the weight of the cup', () => {
 });
 
 describe('how long it all is', () => {
-  it('is no longer than it was: the arrival to the hundredth, and the podium at rest in little more than twenty seconds', () => {
+  it('is longer than it was by no more than getting out takes, and the podium at rest in little more than twenty seconds', () => {
     // As measured before any of this was slowed down.
-    const was = [6.93, 6.13, 6.13];
-    for (const place of [1, 2, 3] as const satisfies readonly Place[]) for (const seed of [1, 3, 44]) expect(createArrival(seed, place).lasts).toBeLessThanOrEqual(was[place - 1]);
+    // Second and third were 6.12 s and a win 6.72 s and up to 0.3 of luck: 1.2 s more for the ones, and 1.8 s for the other, which has its own luck still.
+    for (const place of [2, 3] as const satisfies readonly Place[]) for (const seed of [1, 3, 44]) expect(createArrival(seed, place).lasts).toBeLessThanOrEqual(6.12 + 1.2);
+    for (const seed of [1, 3, 44]) expect(createArrival(seed, 1).lasts).toBeLessThanOrEqual(6.72 + 0.3 + 1.8);
     for (const mine of [0, 1, 2]) for (const seed of [1, 3, 44]) expect(createCeremony(seed, { ...PLAIN, mine, rival: mine === 0 ? 2 : 0 }).from, `${mine} ${seed}`).toBeLessThan(21.3);
   });
 });

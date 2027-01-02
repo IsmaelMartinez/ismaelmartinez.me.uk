@@ -656,10 +656,16 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     display: none;
   }
 
-  /* With the rules open on a phone on its side there is no card left over the button to ask it in. */
+  /* On a phone on its side there is little card over the buttons to ask it in, least of all with the rules open. */
   @media (orientation: landscape) and (max-height: 500px) {
-    #casks-root#casks-root #start-overlay:has(.how[open]) {
-      padding-top: 3.4rem;
+    #casks-root#casks-root .sure {
+      padding-block: 0.15rem 0.25rem;
+      font-size: 0.85rem;
+      line-height: 1.25;
+    }
+
+    #casks-root#casks-root #start-overlay .lead {
+      min-height: 3rem;
     }
   }
 
@@ -1929,32 +1935,35 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
       font-size: 0.74rem;
     }
 
-    /* Beside the picture and over the card or the verbs, which give it the room. */
-    #casks-root#casks-root:has(.adrift:not([hidden])) {
+    /* Over the foot of the title picture, where nothing is to be pressed: beside it, it would push a card's buttons out of sight. */
+    #casks-root#casks-root .adrift {
+      z-index: 2;
+      grid-area: 1 / 1 / -1 / 2;
+      align-self: end;
+      gap: 0.25rem 0.6rem;
+      padding: 0.25rem;
+      font-size: 0.75rem;
+    }
+
+    /* While he plays it stands beside the picture and over the verbs, which give it the room. */
+    #casks-root#casks-root:global(.is-playing):has(.adrift:not([hidden])) {
       grid-template-rows: auto auto minmax(0, 1fr) auto;
     }
 
-    #casks-root#casks-root:has(.adrift:not([hidden])) .game-area {
-      grid-row: 1 / 5;
-    }
-
     #casks-root#casks-root:global(.is-playing):has(.adrift:not([hidden])) .game-area {
-      grid-row-end: 4;
+      grid-row: 1 / 4;
     }
 
-    #casks-root#casks-root:has(.adrift:not([hidden])) .help {
+    #casks-root#casks-root:global(.is-playing):has(.adrift:not([hidden])) .help {
       grid-area: 4 / 1;
     }
 
-    #casks-root#casks-root:has(.adrift:not([hidden])) :is(.panel, .sheet) {
+    #casks-root#casks-root:global(.is-playing):has(.adrift:not([hidden])) .panel {
       grid-area: 3 / 2 / 5 / 3;
     }
 
-    #casks-root#casks-root .adrift {
+    #casks-root#casks-root:global(.is-playing) .adrift {
       grid-area: 2 / 2;
-      gap: 0.25rem;
-      padding: 0.25rem;
-      font-size: 0.75rem;
     }
 
     .adrift button {

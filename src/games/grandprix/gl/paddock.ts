@@ -11,7 +11,7 @@ import type { P3, Pose } from './figure';
 import { bayAt, BAY, DEEP, buildAwning, buildGarage, buildTenant, coloursOf, DARK, FLOOR, kitAt, RUBBER, screen, set, shutter, STEEL, TENANTS, type Built, type Kit, type Tenant } from './garage';
 import { lookOf, type Look, type Role } from './looks';
 import { lot } from '../claps';
-import { boxAt, PAVED, pitSide } from '../pits';
+import { BOX, boxAt, PAVED, pitSide } from '../pits';
 import { TEAM_IDS, type TeamId } from '../teams';
 import { DS, type Track } from '../track';
 import { clamp } from '../../engine/math';
@@ -128,7 +128,8 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     const i = n++;
     const p = spot(x, o, up);
     // Behind the player's car as the camera over the lane sees it. While it stands there they are not drawn, or it is lost among them.
-    const behind = cares && o > PAVED && Math.abs(x) < 3.5;
+    const behind = o > PAVED && Math.abs(x) < 3.5;
+    const box = kit.spot(0, BOX);
     // Out on the wall in the rain it is jackets.
     const own = lookOf(id, i + 3, role);
     const look = { ...own, ...(role === 'crew' ? { tied: false, shirt: false } : {}), ...wears, ...(t.def.wet && o < 1.5 ? { shirt: false, coat: true, pass: false } : {}) };
@@ -151,6 +152,9 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
     let ours = false;
     /** For how long it has stood there. */
     let stood = 0;
+    /** For how long it has been still in the box itself, and not in the lane beside it. */
+    let served = 0;
+    let gone = false;
     const at = new THREE.Vector3();
     const next = (far: number): void => {
       turns++;
@@ -176,10 +180,14 @@ function staffOf({ t, kit, k, id, paint, trim, shirt, inside, cares, mates }: Hi
         if (far < OURS && !ours) left = Math.min(left, 0.15 + 1.2 * lot(seed, 7));
         ours = far < OURS;
         stood = cares && ours && car.distanceTo(at) < 0.4 * dt ? stood + dt : Math.max(0, stood - 2 * dt);
+        const off = Math.hypot(car.x - box[0], car.z - box[2]);
+        served = off < 2.5 && car.distanceTo(at) < 0.4 * dt ? served + dt : 0;
         at.copy(car);
         if (left <= 0) next(far);
         Object.assign(pose, plain);
-        pose.absent = behind && stood > 0.2;
+        // Out of the picture until it has really gone.
+        gone = behind && (served > 0.2 || (gone && off < 9));
+        pose.absent = gone;
         now(pose, since, dt);
         let want = 0;
         const other = pal?.of[1 - as];

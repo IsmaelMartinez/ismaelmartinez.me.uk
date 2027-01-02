@@ -17,7 +17,7 @@ import { banks } from './cover';
 import { createTroupe, handOf, type Figure, type Pose } from './figure';
 import { guestsFor } from './guests';
 import type { Racer } from '../race';
-import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
+import { along, braces, comes, COVER, createRoom, CREW, gunOf, HUBS, isPushing, JACK, lets, LID, luckOf, moodOf, moved, NOSE, NOTHING, RATCHET, resting, runOf, scene, shoved, smooth, snagOf, stand, TAIL, tilt, walk, workClock, WATCH, VISOR, type Me, type P3, type Prop, type Scene, type Stop } from '../change';
 import { mendsAt } from '../story';
 import { planOf, WHEELS } from '../damage';
 import { boxAt, fromLine, laneOffset, pitSide, pitWall } from '../pits';
@@ -252,6 +252,8 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
     /** Where the hands of each and what he looks at are with the car where it stopped, and what the figures are told: one of each a man, written afresh every time. */
     const hands: [P3, P3, P3][] = men.map(() => [[0, 0, 0], [0, 0, 0], [0, 0, 0]]);
     const held: ReturnType<typeof gunOf>[] = [];
+    /** Who is to be seen. */
+    const out = men.map(() => false);
     const poses: Pose[] = men.map(() => ({ x: 0, y: 0, z: 0, a: 0, hip: 0, lean: 0, step: 0, run: 0, left: null, right: null, look: null, dt: 0, up: undefined, grip: undefined, faces: undefined, rests: 0, gun: undefined, absent: false }));
     const o: Stop = { e: -9, T: 9, plan: NOTHING, dx: 0, dz: 0, togo: 99, go: 1, held: false, now: Math.random() * 60 };
     let doing: 'home' | 'called' | 'stop' | 'gone' = 'home';
@@ -516,7 +518,10 @@ export function createCrews(t: Track, fleet: Fleet, figure: Figure, team: TeamId
           if (i === VISOR && wipes && pose.grip) pose.grip = [pose.grip[0], 0.08];
           pose.rests = m.rests;
           pose.gun = held[i] = gunOf(s, men, i, share[i][0], share[i][1]);
-          pose.absent = !comes(i, plan);
+          // Whoever has been out is seen until he is home again and the car is far off: the car is whole by then, and would want nobody.
+          if (comes(i, plan) || (!home && isPushing(o, i))) out[i] = true;
+          else if (doing === 'called' || (home && near > 80 && Math.hypot(m.x - s.asks[i].x, m.z - s.asks[i].z) < 0.1)) out[i] = false;
+          pose.absent = !out[i];
           people.pose(i, pose);
         });
         /** What is carried goes where its owner has got to. */

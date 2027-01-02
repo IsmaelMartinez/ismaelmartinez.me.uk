@@ -205,6 +205,7 @@
 .gp-lesson { background: rgb(245 242 233 / .09); padding-bottom: 12px; } .gp-lesson > :not(svg) { margin: 8px 14px 0; }
 .gp-lesson svg { display: block; width: 100%; background: #35522c; } .gp-lesson h3 { font-size: 26px; } .gp-lesson p { font-size: 18px; }
 .gp-more { background: rgb(245 242 233 / .09); } .gp-more summary { padding: 11px 16px; font-size: 21px; font-weight: 800; cursor: pointer; } .gp-more > :not(summary) { margin: 0 16px 14px; }
+/* The fold is named for its first setting, which need not say it again. */ .gp-more .gp-set:first-child > span { display: none; }
 .gp-credits { font-size: 16px; opacity: .75; } .gp-credits p { margin: 6px 0 0; } .gp-credits h3 { font-size: 18px; } .gp-credits a { color: inherit; }
 
 /* ---- the scenes that end a race ---- */

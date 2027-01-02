@@ -474,7 +474,9 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   /** Arrow keys walk the buttons by where they are on screen. */
   function moveFocus(code: string): void {
     if (parlour?.key(code)) return sound.tick();
-    const all = [...holder.querySelectorAll<HTMLElement>('button, summary, input[type=text], .gp-out')].filter(b => b.offsetParent && getComputedStyle(b).visibility !== 'hidden');
+    const all = [...holder.querySelectorAll<HTMLElement>('button, summary, input[type=text], .gp-out')]
+      // What lies in a fold that is shut has a box all the same, but will not be focused, and the arrows would stick at it.
+      .filter(b => b.offsetParent && getComputedStyle(b).visibility !== 'hidden' && !b.closest('details:not([open]) > :not(summary)'));
     const from = document.activeElement as HTMLElement | null;
     if (!from || !all.includes(from)) return void (all.find(b => b.classList.contains('main')) ?? all[0])?.focus();
     const a = from.getBoundingClientRect();

@@ -229,6 +229,8 @@ describe('the season’s page', () => {
     expect(shown()).toHaveLength(1);
     change.click();
     expect(shown().length).toBeGreaterThan(1);
+    // With them all up there is nothing left for the control to bring.
+    expect(change.hidden).toBe(true);
     shown()[1].click();
     expect(named).not.toBe(near);
     expect(shown().map(q => q.classList.contains('on'))).toEqual([true]);
@@ -236,7 +238,10 @@ describe('the season’s page', () => {
     shown()[0].click();
     el.querySelector<HTMLElement>('.gp-rivals .on')!.click();
     expect(named).toBeNull();
-    expect(shown()).toHaveLength(0);
+    // With nobody named they are all there to choose from, and the heading asks for one.
+    expect(shown().length).toBeGreaterThan(1);
+    expect(change.hidden).toBe(true);
+    expect(el.querySelector('.gp-pick h3')!.textContent).toBe(T.rivalPick);
     expect(el.querySelector('.gp-prize')!.textContent).toBe(T.noRival);
   });
   it('says what a change of level means once the season is on', () => {

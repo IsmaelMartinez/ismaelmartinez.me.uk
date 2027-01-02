@@ -266,14 +266,14 @@ describe('the setting for the music', () => {
     expect(createGameAudio({ tracks: [] }).isMusicMuted()).toBe(true);
   });
 
-  it('has its place in the options and on the pause menu', () => {
+  it('has its place in the options, and none on the pause menu', () => {
     const [T, go] = [STRINGS.en, () => {}];
     for (const el of [options(T, { ...DEFAULTS }, go, go), options(T, { ...DEFAULTS }, go, go, go)]) expect(el.querySelectorAll('.gp-music')).toHaveLength(1);
     // Nothing of it over a race that is held.
     expect(pause(T, '', true, go, go, go, go).querySelector('.gp-music')).toBeNull();
   });
 
-  it.each(Object.entries(STRINGS))('%s: says whether it is on and what is playing, and keeps up with the button in the corner', (_, T) => {
+  it.each(Object.entries(STRINGS))('%s: says what is playing, and keeps up with the button in the corner', (_, T) => {
     let on = true;
     let tune = TUNES.race[0];
     const box = createJukebox(T, { music: { now: () => tune, skip: () => void (tune = TUNES.race[5]) }, on: () => on });

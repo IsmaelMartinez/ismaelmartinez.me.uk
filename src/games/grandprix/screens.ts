@@ -279,27 +279,30 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   // The duel comes first: it is what the round is about. The nearest rival is named already, so that whoever just presses on has somebody to beat.
   const choices = rivalChoices(c);
   const prize = h('p', { class: 'gp-prize', 'aria-live': 'polite' });
-  // Only the one named is shown, until another is wanted.
-  let open = false;
-  const change = button(T.rivalChange, () => turn(!open), 'gp-change');
-  const turn = (to: boolean): void => {
-    open = to;
-    change.setAttribute('aria-expanded', String(open));
-    cards.forEach(o => (o.hidden = !open && !o.classList.contains('on')));
+  // Only the one named is shown, until another is wanted. With nobody named they are all there, to be chosen from.
+  const title_ = h('h3');
+  const change = button(T.rivalChange, () => {
+    turn(true);
+    // The button has gone from under the keyboard.
+    cards.find(o => o.classList.contains('on'))?.focus({ preventScroll: true });
+  }, 'gp-change');
+  const turn = (open: boolean): void => {
+    const named = cards.some(o => o.classList.contains('on'));
+    title_.textContent = named ? T.yourRival : T.rivalPick;
+    change.hidden = open || !named;
+    cards.forEach(o => (o.hidden = !change.hidden && !o.classList.contains('on')));
   };
   const cards = choices.map(rival => {
     const team = c.seats[rival];
     const lit = rival === a.named;
     const card = h('button', { type: 'button', class: `gp-card ${lit ? 'on' : ''}`, 'aria-pressed': String(lit) }, h('strong', {}, chip(team), driverById(rival).name), h('span', {}, `${TEAMS[team].name}${c.round && !canClimb(c) ? ` \u00b7 ${fill(T.ptsN, { n: c.points[rival] ?? 0 })}` : ''}`));
     card.addEventListener('click', () => {
-      if (!open) return turn(true);
+      if (!change.hidden) return turn(true);
       const on = !card.classList.contains('on');
       cards.forEach(o => (o.classList.toggle('on', on && o === card), o.setAttribute('aria-pressed', String(on && o === card))));
       a.rival(on ? rival : null);
       prize.textContent = on ? promise(T, c, rival) : T.noRival;
       turn(false);
-      // With nobody named the card has gone from under the keyboard.
-      if (!on) change.focus({ preventScroll: true });
     });
     return card;
   });
@@ -308,7 +311,7 @@ export function hub(T: Strings, c: Career, best: number | undefined, set: Settin
   const table_ = c.round ? championship(T, c) : c.last ? h('p', { class: 'gp-fight' }, fill(T.lastYear, { n: c.last[0], points: c.last[1] })) : null;
   const duel = c.rival
     ? h('div', { class: 'gp-col' }, h('div', { class: 'gp-duel' }, h('strong', {}, chip(c.seats[c.rival]), fill(T.rivalNow, { name: driverById(c.rival).name })), pips(c.duel, RIVAL_TARGET), h('p', {}, c.duel || decides(c) ? stake(T, c, c.rival, c.duel) : `${T.duelLevel}. ${promise(T, c, c.rival)}`)), table_)
-    : h('div', { class: 'gp-col gp-pick' }, h('h3', {}, a.named ? T.yourRival : T.rivalPick), prize, h('div', { class: 'gp-rivals' }, cards, change), table_);
+    : h('div', { class: 'gp-col gp-pick' }, title_, prize, h('div', { class: 'gp-rivals' }, cards, change), table_);
   const news = h('div', {});
   const said = h('p', { class: 'gp-note', 'aria-live': 'polite' });
   // Nobody can say they were not told once they have gone out to race.

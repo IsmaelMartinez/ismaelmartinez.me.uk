@@ -137,7 +137,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
 
   yield made;
   // ---- the steps ------------------------------------------------------------
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number): THREE.BufferGeometry => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
   const built = buildStage(dress, lite, floor);
   solid(built.solid, keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })));
   const red = keep(new THREE.MeshStandardMaterial({ color: dress.carpet, roughness: 0.92 }));
@@ -209,7 +208,6 @@ export function* podiumInParts(t: Track, figure: Figure, sun: THREE.Vector3, fie
   });
   const wall = keep(new THREE.MeshStandardMaterial({ map: board, roughness: 0.7 }));
   solid(built.walls, wall).castShadow = false;
-  const dark = keep(new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: 0.5, metalness: 0.5 }));
 
   yield made;
   // ---- cups and a wreath --------------------------------------------------------

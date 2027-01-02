@@ -75,6 +75,23 @@ export function lifts(row: Float32Array, by: number): void {
     row[AT.head + 3 + k] = front * c + up * s;
   }
 }
+/** Has the head go along with the chest, and no more than `much` of what it did in the recording: whoever that was had other things to look at, and no camera. */
+export function steadies(row: Float32Array, much: number): void {
+  const on = Math.atan2(row[AT.chest + 5], row[AT.chest + 3]);
+  const off = facesOf(row) - on;
+  const yaw = on + Math.atan2(Math.sin(off), Math.cos(off)) * much;
+  const pitch = Math.asin(clamp(row[AT.head + 4], -1, 1)) * much;
+  const [c, s, cp, sp] = [Math.cos(yaw), Math.sin(yaw), Math.cos(pitch), Math.sin(pitch)];
+  // How far it hung to one side, out to its right.
+  const roll = Math.asin(clamp(-row[AT.head] * Math.sin(facesOf(row)) + row[AT.head + 2] * Math.cos(facesOf(row)), -1, 1)) * much * 0.5;
+  const [cr, sr] = [Math.cos(roll), Math.sin(roll)];
+  row[AT.head] = -sp * c * cr - s * sr;
+  row[AT.head + 1] = cp * cr;
+  row[AT.head + 2] = -sp * s * cr + c * sr;
+  row[AT.head + 3] = cp * c;
+  row[AT.head + 4] = sp;
+  row[AT.head + 5] = cp * s;
+}
 /** Which way the head faces. */
 export const facesOf = (row: Float32Array): number => Math.atan2(row[AT.head + 5], row[AT.head + 3]);
 

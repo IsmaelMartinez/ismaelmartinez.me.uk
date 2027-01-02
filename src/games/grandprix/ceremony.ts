@@ -7,7 +7,7 @@
 import { clamp } from '../engine/math';
 import type { Hold, P3, Take } from './gl/figure';
 import { dice, shuffled } from './keys';
-import { AT, ARM, eased, facesOf, moment, turnHead, WIDE, type Recorded, type Takes } from './motion';
+import { AT, ARM, eased, facesOf, moment, steadies, turnHead, WIDE, type Recorded, type Takes } from './motion';
 
 /** Winner, second, third: where each step is, how high and how wide. */
 export const STEPS = [{ x: 0, h: 1.42, w: 1.9 }, { x: -1.95, h: 1.16, w: 2 }, { x: 1.95, h: 1, w: 2 }] as const;
@@ -15,7 +15,7 @@ export const DEEP = 1.5;
 /** The stairs: the winner's comes up from behind, the other two's from either side. How many risers and how deep each tread is. */
 export const STAIRS = [{ risers: 6, tread: 0.27 }, { risers: 5, tread: 0.27 }, { risers: 4, tread: 0.27 }] as const;
 /** How high each cup is, and how wide its foot is from the middle: the winner's and the two smaller ones. */
-export const CUPS = [{ tall: 0.56, foot: 0.19 }, { tall: 0.36, foot: 0.12 }, { tall: 0.36, foot: 0.12 }] as const;
+export const CUPS = [{ tall: 0.5, foot: 0.17 }, { tall: 0.36, foot: 0.12 }, { tall: 0.36, foot: 0.12 }] as const;
 
 export interface Story {
   /** Which of the three is the player, or -1. */
@@ -125,6 +125,8 @@ const TURNS = 0.75;
 /** How much of his talking somebody does just now: the one who began it first, and then the other. */
 const speaks = (c: Ceremony, n: number, u: number): boolean => c.talks.some(k => u > k.from + 0.5 && u < k.to - 0.3 && (u < (k.from + k.to) / 2 ? k.a : k.b) === n);
 
+/** How high the hips of somebody who just stands are, in lengths of his leg. */
+const KNEES = 0.985;
 const room = [0, 1, 2].map(() => new Float32Array(WIDE));
 /** Somebody on his step: what he wears of a recording, and his cup, whose foot is at `at`. What comes back is good until the next time. */
 export interface Winner { take: Take; cup: { at: P3; turn: number; tilt: number }; up: number; smile: number; open: number }
@@ -139,6 +141,9 @@ export function celebrates(c: Ceremony, takes: Takes, n: number, time: number): 
   const r = lifting && !n ? takes.lifts : takes.stands;
   const spot = { x: s.x, z: 0, a: way, flip: n === 2 };
   const row = moment(r, lifting && !n ? wound(u) : time + c.begins[n], spot, room[n]);
+  if (r === takes.stands) steadies(row, 0.4);
+  // And nobody goes as deep into his knees for a cup as for a bar with weights on it.
+  else row[AT.hips + 1] += (KNEES * r.legs - row[AT.hips + 1]) * 0.6;
   for (const k of c.talks) if ((k.a === n || k.b === n) && u > k.from && u < k.to) {
     const q = k.a === n ? k.b : k.a;
     const to = Math.atan2(0.15, STEPS[q].x - s.x) - facesOf(row);
@@ -158,7 +163,7 @@ export function celebrates(c: Ceremony, takes: Takes, n: number, time: number): 
   let tilt = 0;
   if (both) {
     // By its foot, from before the belly to over the helmet, and well ahead of that on the way past. A hand's breadth off the middle: nobody holds one dead centre.
-    at = put(0.05 * up, 0.92 + 0.98 * up, 0.36 - 0.24 * up + 0.14 * out);
+    at = put(0.05 * up, 0.8 + 1.1 * up, 0.36 - 0.24 * up + 0.14 * out);
     for (const k of [0, 1] as const) {
       const q = k ? -1 : 1;
       const wide = CUPS[0].foot + 0.035;

@@ -70,19 +70,19 @@ export function laid(p: Arrival, row: Float32Array, shoulder: P3, t: number): [H
   return HAND === (p.flip ? 1 : 0) ? [hold, null] : [null, hold];
 }
 /** The hand it was in the recording, and the shoulder it was laid on: 0 the left. */
-export const HAND = 1;
-export const SHOULDER = 0;
+export const HAND: number = 1;
+export const SHOULDER: number = 0;
 
 // ---- the pictures and the sounds ------------------------------------------------------
 
 export interface Shot { from: number; eye: P3; eye2: P3; at: P3; at2: P3; /** Half of how much of the car's length has to be in it, metres, and half its height. */ wide: number; tall: number }
-/** The two of them, and then all of it: the car, its board and everybody round him. Each is one slow move. */
+/** The two of them, and then all of it from straight across the lane, where neither of them stands in front of the other: the car, its board and everybody round him. Each is one slow move. */
 export const shotsOf = (p: Arrival): Shot[] => {
   const q = p.flip ? -1 : 1;
   const { x, z } = MEET;
   return [
     { from: 0, eye: [x + q * 0.62, 1.5, z + 1.95], eye2: [x + q * 0.5, 1.5, z + 1.8], at: [x, 1.27, z - 0.05], at2: [x, 1.3, z - 0.05], wide: 0.95, tall: 0.62 },
-    { from: 2.35, eye: [3.5, 1.5, 5.6], eye2: [3.15, 1.45, 5.3], at: [0.45, 0.95, 1], at2: [0.4, 0.98, 1], wide: 2.15, tall: 1.2 }
+    { from: 2.35, eye: [0.75, 1.5, 6.1], eye2: [0.6, 1.45, 5.8], at: [0.5, 0.98, 1], at2: [0.45, 1, 1], wide: 2.2, tall: 1.2 }
   ];
 };
 

@@ -305,8 +305,6 @@ export function jointsOf(a: ArmPose, wheel: V3 = WRIST, clear = true): { root: V
   bend(a, wheel, clear);
   return joints;
 }
-/** How many things are done on the way home: one, said and left alone, and for a title one more. */
-const MOST: Record<Joy, number> = { [-1]: 1, 0: 1, 1: 1, 2: 1, 3: 2 };
 /** The least that both hands are back on the wheel for before the next, seconds. */
 const QUIET = 2;
 /** How large it all is and how quick. */
@@ -339,7 +337,8 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
   const lets = (at: number): boolean => !free || free.some(([a, b]) => at >= a && at + UPHELD / pen.pace <= b);
   const room = (at: number): number | undefined => (lets(at) ? at : free!.find(([a, b]) => a >= at && b - a >= UPHELD / pen.pace)?.[0]);
   const others = shuffled(FIRST[joy], roll).filter(a => !first.includes(a));
-  const deck = [...first, ...others].slice(0, MOST[joy]);
+  // One thing is done on the way home, and then left alone.
+  const deck = [...first, ...others].slice(0, 1);
   for (let what of deck) {
     if (acts.length && t + TAKES > ends) break;
     if (what === 'arms') {

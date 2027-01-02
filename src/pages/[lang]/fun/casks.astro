@@ -656,6 +656,13 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
     display: none;
   }
 
+  /* With the rules open on a phone on its side there is no card left over the button to ask it in. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    #casks-root#casks-root #start-overlay:has(.how[open]) {
+      padding-top: 3.4rem;
+    }
+  }
+
   /* One thing at a time is said there. */
   #start-overlay:has(.sure:not(:empty)) .lead {
     visibility: hidden;
@@ -1312,6 +1319,24 @@ const island = JSON.stringify(written(lines)).replace(/</g, '\\u003c');
 
   #casks-root#casks-root :global(.full-btn svg) {
     flex: none;
+  }
+
+  /* A low window makes the picture narrow: the name and the button's words take two lines each, not the header two rows. */
+  @media (min-width: 601px) and (min-height: 501px) and (max-height: 760px) {
+    #casks-root#casks-root:not(:global(.is-full)) .game-header {
+      flex-wrap: nowrap;
+    }
+
+    #casks-root#casks-root:not(:global(.is-full)) h1 {
+      flex: 1 1 0;
+      min-width: 0;
+      font-size: 1.1rem;
+      line-height: 1.2;
+    }
+
+    #casks-root#casks-root:not(:global(.is-full)) :global(.full-btn)::after {
+      width: min-content;
+    }
   }
 
   /* Over the whole screen, with a mouse. */

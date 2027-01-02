@@ -417,6 +417,7 @@ export async function createWorld(t: Track, assets: Assets, mapped: Land, sky: S
   };
   const boardsTex = lettered(createBoards(`GRAN PREMI · ${def.name.toUpperCase()}`, def.name.toUpperCase(), HOUSES[t.id].band, HOUSES[t.id].ink));
   const mats = createSurfaces(assets, def, local, sky, map, land.sea !== null, boardsTex, lettered(createPitSigns(def)), quality.lite, !def.wet && land.ridge.length > 0);
+  mats.lap.value = t.length;
   /** A phone has half the rows of dots for the same picture, so a thing is as small in it at half the distance. */
   const coarser = quality.lite ? 0.5 : 1;
   /** Shapes that are drawn by fewer triangles from `out` metres on, and where each lot of them lies. */

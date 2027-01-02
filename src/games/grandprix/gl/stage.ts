@@ -144,7 +144,7 @@ export interface Stage {
   work: number;
   readonly strain: number;
   resize(w: number, h: number): void;
-  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean; laps?: number; /** Whether engines are running on the spot. */ hot?: boolean }): void;
+  frame(cars: Racer[], player: number, dt: number, o: { aid: boolean; rush: number; flash: number; fade: number; blur?: number; rear?: boolean; shine?: boolean; laps?: number; /** How far a wet line has dried; left out, as it was (a film or a photograph of the same race). */ dried?: number; /** Whether engines are running on the spot. */ hot?: boolean }): void;
   /** Where the people sit, for whoever plans the way home. */
   readonly seats: Float32Array;
   /** What is heard of the people in the stands where the car is, or the podium. */
@@ -318,6 +318,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
     if (crews) crews.group.visible = !from || (moves && crowded);
   };
   let time = 0;
+  /** How far the line has dried in what was last driven. */
+  let dried = 0;
   let glance = 0;
   let width = 1;
   let height = 1;
@@ -711,6 +713,8 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (!stage.world || !stage.fleet || !stage.fx || !sky) return;
       if (stale) apply();
       time += dt;
+      dried = o.dried ?? dried;
+      stage.world.surfaces.dried.value = dried;
       const eye = rig.camera.position;
       crews?.update(cars, dt, eye, o.laps);
       steps?.update(dt, eye);
@@ -731,7 +735,7 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       stage.world.update(time, rig.camera, 0.62 / Math.tan((rig.camera.fov * Math.PI) / 360), spot, Math.min(RUNGS[pace.rung].detail, detailFor(drawn * RUNGS[pace.rung].scale * 1.25)), drawn * RUNGS[pace.rung].scale);
       stage.fleet.views[player].head.visible = !rig.seated(me);
       if (pace.rung < RUNGS.length - 2) burn(dt, rig.camera);
-      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there);
+      stage.fx.update(cars, player, dt, rig.camera, o.aid, rig.seated(me), there, dried);
       // The shadow box leads the car, and moves in whole texels of the light's own plane so edges hold still.
       const step = 92 / q.shadow;
       if (standing) standing.box(spot, across, upward, sky.sun, step);

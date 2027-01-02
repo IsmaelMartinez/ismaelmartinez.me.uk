@@ -2247,7 +2247,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
     // At the box the gauge hangs where the mirror does.
     const called = Boolean(brakeFor(s));
     const mirror = settings.rear && me.pit?.phase !== 'stop' && !called && !run.over && !holder.firstElementChild;
-    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done' && !opens(run), rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine, laps: s.mode === 'race' && !demoing && !run.shown ? s.laps : 0, hot: s.phase === 'grid' });
+    stage.frame(s.cars, s.player, dt, { aid: settings.line && !demoing && s.phase !== 'done' && !opens(run), rush: clamp(me.vx / 90, 0, 1.2) * (me.boosting ? 1.5 : 1), flash, fade, blur, rear: mirror && run.intro <= 0 && s.phase !== 'done' && !demoing, shine: settings.shine, laps: s.mode === 'race' && !demoing && !run.shown ? s.laps : 0, dried: s.dried, hot: s.phase === 'grid' });
     root.classList.toggle('gp-rear', mirror && !hud.el.hidden && rig.view !== 'cockpit');
     root.classList.toggle('gp-served', me.pit?.phase === 'stop');
     root.classList.toggle('gp-crew', me.pit?.phase === 'stop' && me.pit.left > HOME);

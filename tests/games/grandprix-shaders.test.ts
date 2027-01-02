@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { inside } from '../../src/games/grandprix/gl/materials';
+import { DRYING } from '../../src/games/grandprix/track';
 
 const sources = import.meta.glob('../../src/games/grandprix/gl/*.ts', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
@@ -31,7 +32,7 @@ function values(edge: string): number[] {
   const choice = /^[^?]*\?([^:]*):(.*)$/.exec(edge);
   if (choice) return [...values(choice[1]), ...values(choice[2])];
   const plain = edge
-    .replace(/\$\{\(POOL \* ([\d.]+)\)\.toFixed\(2\)\}/g, '$1')
+    .replace(/\$\{DRYING\.(clear|wet)\.toFixed\(1\)\}/g, (_, k: 'clear' | 'wet') => String(DRYING[k]))
     .replace(/[a-zA-Z_][\w.]*/g, String(LENGTH))
     .trim();
   expect(plain).toMatch(/^[-+*/().\d\s]+$/);

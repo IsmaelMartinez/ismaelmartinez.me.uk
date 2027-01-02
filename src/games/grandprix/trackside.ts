@@ -116,6 +116,14 @@ export function rubberOf(t: Track, pace = speedProfile(t, BASE)): Float32Array {
   return eased.map(v => clamp(0.1 + (0.9 * v) / top, 0, 1));
 }
 
+const laidOn = new WeakMap<Track, Float32Array>();
+/** The same again for whoever asks at every step: worked out once for a circuit. */
+export function rubberOn(t: Track): Float32Array {
+  let laid = laidOn.get(t);
+  if (!laid) laidOn.set(t, (laid = rubberOf(t)));
+  return laid;
+}
+
 /** Metres of bare earth beside the road or the kerb: where nobody looks after it, and how much more where cars run over it. */
 export const BALD = { edge: 0.42, worn: 1.15 };
 

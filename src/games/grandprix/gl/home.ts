@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { APART, BOARD, createArrival, driverAt, HUB, marshalAt, MATES, mateAt, PODS, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Act, type Arrival, type Place } from '../arrival';
+import { APART, BOARD, createArrival, driverAt, HUB, marshalAt, MATES, mateAt, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Act, type Arrival, type Place } from '../arrival';
 import { boxAt, lanePath, pitSide } from '../pits';
 import type { Racer } from '../race';
 import { TEAM_IDS, TEAMS, type TeamId } from '../teams';
@@ -25,7 +25,7 @@ export const createHome = (...as: Parameters<typeof homeInParts>): Home => atOnc
 export function* homeInParts(t: Track, figure: Figure, field: Racer[], mine: number, top: readonly number[], seed: number, car: THREE.Object3D, helmet: Helmet | null): InParts<Home> {
   const team = field[mine].entry.team;
   const place = (top.indexOf(mine) + 1) as Place;
-  const plan = createArrival(seed, place, PODS[TEAM_IDS.indexOf(team)]);
+  const plan = createArrival(seed, place, TEAM_IDS.indexOf(team));
   const shots = shotsOf(plan);
   const side = pitSide(t);
   const u = boxAt(TEAMS[team].rank);

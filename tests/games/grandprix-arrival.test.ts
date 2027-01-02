@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, PODS, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place } from '../../src/games/grandprix/arrival';
+import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place } from '../../src/games/grandprix/arrival';
 import { createTroupe, loadShapes, WIDE, type Figure } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
@@ -49,7 +49,7 @@ function played(p: Arrival, say: Said): void {
 const cast: [string, Arrival][] = [];
 for (let k = 0; k < 24; k++) {
   const place = [1, 2, 1, 3][k % 4] as Place;
-  cast.push([`${k} place ${place}`, createArrival(k * 7919 + 3, place, PODS[k % 8])]);
+  cast.push([`${k} place ${place}`, createArrival(k * 7919 + 3, place, k % 8)]);
 }
 
 describe('the arrival', () => {

@@ -82,6 +82,8 @@ export interface Arrival {
   before: 'garages' | 'people';
   far: boolean;
   pod: number;
+  /** What the hand takes hold of behind his head. */
+  hoop: P3;
   mates: Mate[];
   /** When a hand comes down on the helmet or on a back. */
   thumps: number[];
@@ -100,7 +102,7 @@ const behind = (far: boolean, q: number, back: number, y: number): P3 => {
   return [DOWN.x - Math.sin(f) * q - Math.cos(f) * back, y, DOWN.z + Math.cos(f) * q - Math.sin(f) * back];
 };
 
-export function createArrival(seed: number, place: Place, pod: number = PODS[0]): Arrival {
+export function createArrival(seed: number, place: Place, car = 0): Arrival {
   const roll = dice(seed + 77);
   const win = place === 1;
   const stops = win ? 1.1 : 1.05;
@@ -111,7 +113,7 @@ export function createArrival(seed: number, place: Place, pod: number = PODS[0])
   const held = down + 0.3;
   const lasts = held + (win ? 1.2 : 0.95);
   const { x, z } = DOWN;
-  const p = pod;
+  const p = PODS[car];
   // Hips and the floor they are counted from: down in the seat, up on it, over to the side pod and off that on to the ground.
   const body = way([
     [0, 0.25, SEAT, 0, -0.05, -0.52, 0], [off + 0.12, 0.25, SEAT, 0, -0.05, -0.5, 0], [off + 0.5, 0.21, SEAT, 0, 0.32, -0.12, 0], [stands, 0.04, SEAT, 0, 0.92, 0.0, 0],
@@ -154,7 +156,7 @@ export function createArrival(seed: number, place: Place, pod: number = PODS[0])
   }
   thumps.sort((a, b) => a - b);
   const turns = roll() < 0.5 ? 1 : -1;
-  return { place, lasts, stops, off, stands, over, down, held, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far, pod: p, mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
+  return { place, lasts, stops, off, stands, over, down, held, up: UP[Math.floor(roll() * UP.length)], turns, before: roll() < 0.5 ? 'garages' : 'people', far, pod: p, hoop: HOOPS[car], mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
 }
 /** Seconds from one thump to the next: nobody keeps the time of another. */
 const beatOf = (m: Mate): number => 0.34 + 0.12 * lot(m.seed, 5);
@@ -201,6 +203,8 @@ export function stanceOf(p: Arrival, t: number): Stance {
 /** What the hands go by: the padded edge of the cockpit on the garages' side, and the lip of the air box over the roll hoop. */
 const RIM: P3 = [0.1, 0.635, 0.228];
 const HOOP: P3 = [-0.36, 0.935, -0.06];
+/** And on each team's car, in the order of `TEAM_IDS`, or the glove rests on air: one air box starts further back, and another is two ears with nothing between them. */
+export const HOOPS: readonly P3[] = [HOOP, HOOP, HOOP, [-0.4, 0.93, -0.06], [-0.4, 0.85, -0.16], HOOP, HOOP, HOOP];
 /** So many pumps of a fist, three tenths of a second each, and then no more: a fist that never stops is clockwork. */
 const pumps = (u: number, n: number): number => (u > 0 && u < n * 0.3 ? (1 - Math.cos((u / 0.3) * 2 * Math.PI)) / 2 : 0);
 
@@ -248,7 +252,7 @@ export function driverAt(p: Arrival, t: number): Act {
     const holds = smooth(p.over - 0.4, p.over, t);
     const gestures = swing(sides[0], other, smooth(up + 0.15, up + 0.65, t));
     // Let go, it comes round to the front before it is left to hang: dropped from behind him it jerks the back, and the head with it.
-    act.left = t < p.down - 0.26 ? swing(gestures, HOOP, holds) : t < p.down ? at(0.06, 0.34, -1, 0.14) : null;
+    act.left = t < p.down - 0.26 ? swing(gestures, p.hoop, holds) : t < p.down ? at(0.06, 0.34, -1, 0.14) : null;
     // And so does the other, or on its way up from out there it goes through whoever has just run in.
     if (t >= p.down - 0.26) act.right = null;
     act.grip = [holds ? 0.7 : 1, 1 - 0.55 * falls];

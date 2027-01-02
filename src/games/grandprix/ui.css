@@ -367,7 +367,7 @@
 .gp-touch > .on { background: rgb(245 242 233 / .3); }
 /* What a thumb is to do next, where the thumb is. */
 .gp-pitb { white-space: nowrap; } .gp-pitb:is(.soft, .called) { font-size: 16px !important; } .gp-now .gp-brake, .gp-leave .gp-boostb, .gp-line .gp-boostb, .gp-pitb.called, .gp-revs .gp-gas { background: var(--hot); color: var(--ink); border-color: var(--ink); text-shadow: none; transition: none; } .gp-revs .gp-gas { animation: gp-tap .45s ease-in-out infinite alternate; } @keyframes gp-tap { from { scale: .94; } to { scale: 1.05; } }
-/* Wanted, and slow about it: there is time. On the softer set its edge is red, as the tyre is. */
+/* Wanted, and slow about it: there is time. On the softer set its edge is red. */
 .gp-pitb.ask, .coax .gp-boostb { animation: gp-want .9s ease-in-out infinite alternate; } @keyframes gp-want { to { background: rgb(255 210 31 / .5); } } .coax .gp-boostb { animation-name: gp-spend; } @keyframes gp-spend { to { background: rgb(57 185 255 / .6); } } .gp-pitb.called.soft { padding: 0; border: 3px solid #ff4a38 !important; }
 /* All of the lower right corner is the pedals', out to the edges of the glass: which one a finger presses is worked out (thumbs.ts). */
 .gp-gas, .gp-brake { pointer-events: none !important; }

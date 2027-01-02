@@ -37,6 +37,12 @@ export const MIDDLE = 4.1;
 export const BOX = 8.7;
 export const LANE_HALF = 2.9;
 export const PAVED = 12.4;
+/**
+ * The ground of the pit lane and before the garages, from its first slab to its last: metres from the line, and beyond the
+ * wall. Nothing of it ever changes, so it is painted once, while the circuit loads, into one sheet that lies along it
+ * (`paintPits`), and what is drawn in a race only reads that. Each pixel of it once cost as much as four of the circuit's.
+ */
+export const LAID = { from: -120, to: 110, near: -0.3, far: 13.1, wide: 4096, tall: 512, low: 256 } as const;
 /** m/s: 100 km/h, brisker than the real thing so that a stop is never dull. */
 export const PIT_LIMIT = 28;
 /** How far before its box a car swings out of the lane, and how far after it is back. It is straight for the last of it. */

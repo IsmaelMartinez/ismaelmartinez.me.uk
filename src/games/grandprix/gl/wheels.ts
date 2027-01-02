@@ -48,7 +48,20 @@ export function sidewall(R: number, half: number): THREE.BufferGeometry {
   return g;
 }
 
-/** Paint on rubber: sharp when the wheel is still, drawn out along the turn as it gathers speed. The softer set is marked in red, with a ring round it. */
+/**
+ * How far a wheel is shown to turn in one picture, at the most. There are six spokes, so past half of their sixty degrees the eye reads them as going
+ * backwards, and at thirty pictures a second that began at 20 km/h. Held short of it, whatever the speed or the screen, and the speed is told by the blur.
+ */
+export const ROLL = 0.34;
+export const rolled = (v: number, R: number, dt: number): number => Math.max(-ROLL, Math.min(ROLL, (v * dt) / R));
+
+/**
+ * How long an arc the lettering is drawn out into, in half turns (the sheet goes round twice). Never so long that the two names meet: run together they
+ * are a pale ring painted on the wall, and say nothing of turning.
+ */
+export const SMEAR = { from: 0.12, by: 0.4, most: 0.2 };
+
+/** Paint on rubber: sharp when the wheel is still, drawn out along the turn as it gathers speed. */
 function sidewallInk(mats: Surfaces, map: THREE.Texture, rain: boolean): THREE.MeshStandardMaterial {
   const bare = new THREE.MeshStandardMaterial({ name: rain ? 'letters-rain' : 'letters', roughness: 0.62, side: THREE.DoubleSide, forceSinglePass: true });
   // Mud covers the lettering as it does the wall.
@@ -64,30 +77,26 @@ function sidewallInk(mats: Surfaces, map: THREE.Texture, rain: boolean): THREE.M
       .replace('#include <color_fragment>', /* glsl */ `#include <color_fragment>
         float cover = 0.0;
         if (vUv.y < 0.0) {
-          cover = -vUv.y * smoothstep(0.15, 0.5, spin);
-          diffuseColor.rgb = vec3(0.100, 0.098, 0.094);
+          // Where the spokes were: a veil, brighter in three places that are seen to go round.
+          float lobe = cos(vUv.x * ${(3 * Math.PI).toFixed(6)});
+          cover = -vUv.y * smoothstep(0.15, 0.5, spin) * (0.82 + 0.18 * lobe);
+          diffuseColor.rgb = vec3(0.100, 0.098, 0.094) * (1.15 + 1.0 * lobe);
         } else {
-          float reach = min(spin, 3.14159) / 3.14159;
+          float reach = clamp((spin - ${SMEAR.from}) * ${SMEAR.by}, 0.0, ${SMEAR.most});
           // Each tap covers its share of the smear, and none of the height.
           vec2 dx = dFdx(vUv), dy = dFdy(vUv);
           for (int k = 0; k < 16; k++) cover += textureGrad(ink, vUv + vec2(((float(k) + 0.5) / 16.0 - 0.5) * reach, 0.0), vec2(max(length(vec2(dx.x, dy.x)), reach / 16.0), 0.0), vec2(0.0, length(vec2(dx.y, dy.y)))).a;
-          cover *= 0.92 / 16.0;
-          vec3 mark = ${rain ? 'vec3(0.10, 0.34, 0.86)' : 'vec3(0.80, 0.72, 0.52)'};
-          if (vOwn.z > 0.5) {
-            // A ring along the outer edge, as sharp as the picture allows and never thinner than it can show.
-            float soft = max(length(vec2(dx.y, dy.y)), 0.01);
-            cover = max(cover, 0.96 * smoothstep(0.80 - soft, 0.80 + soft, vUv.y));
-            mark = vec3(0.86, 0.035, 0.022);
-          }
-          diffuseColor.rgb = mark * (0.82 + 0.3 * texture2D(detail, vUv * vec2(3.0, 0.6)).b);
+          // Nothing is written at the edges of the ring, where the sheet's last rows came through as a row of dots.
+          cover *= (0.94 - reach * 0.4) / 16.0 * smoothstep(0.04, 0.12, vUv.y);
+          diffuseColor.rgb = vec3(0.74, 0.74, 0.71);
         }`)
       .replace(OWN_ALPHA, 'gl_FragColor.a = cover;');
   };
   return m;
 }
 
-/** The maker's name, invented like the rest: tall letters set round the wall, a thin ring, and the small print. */
-function tyreLetters(rain: boolean): THREE.Texture {
+/** The maker's name, invented like the rest, and nothing else: tall white letters set round the wall, twice over. */
+function tyreLetters(): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 2048;
   c.height = 160;
@@ -96,23 +105,18 @@ function tyreLetters(rain: boolean): THREE.Texture {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   // Up on the sheet is out from the axle; half a turn of a wheel is fourteen times as long as the wall is high.
-  const word = (s: string, x: number, h: number, wide: number, gap: number): void => {
-    g.font = `900 ${h * 1.38}px "Arial Black", "Helvetica Neue", Impact, sans-serif`;
-    const all = [...s].map(q => g.measureText(q).width * wide + gap);
-    let at = x - all.reduce((a, b) => a + b, 0) / 2;
-    [...s].forEach((q, k) => {
-      g.save();
-      g.translate(at + all[k] / 2, 84);
-      g.scale(wide, 1);
-      g.fillText(q, 0, 4);
-      g.restore();
-      at += all[k];
-    });
-  };
-  word('CORDA', 560, 92, 1.45, 34);
-  word(rain ? 'PIOGGIA' : 'STRADALE', 1590, 46, 1.35, 16);
-  g.fillRect(1168, 80, 60, 7);
-  g.fillRect(1952, 80, 60, 7);
+  const [h, wide, gap] = [98, 1.5, 38];
+  g.font = `900 ${h * 1.38}px "Arial Black", "Helvetica Neue", Impact, sans-serif`;
+  const all = [...'CORDA'].map(q => g.measureText(q).width * wide + gap);
+  let at = 1024 - all.reduce((a, b) => a + b, 0) / 2;
+  [...'CORDA'].forEach((q, k) => {
+    g.save();
+    g.translate(at + all[k] / 2, 82);
+    g.scale(wide, 1);
+    g.fillText(q, 0, 4);
+    g.restore();
+    at += all[k];
+  });
   const t = painted(new THREE.CanvasTexture(c));
   t.wrapS = THREE.RepeatWrapping;
   t.anisotropy = 8;
@@ -123,8 +127,8 @@ function tyreLetters(rain: boolean): THREE.Texture {
 export const FRONT = { x: 1.42, z: 0.86, y: 0.325 };
 export const REAR = { x: -1.5, z: 0.8, y: 0.335 };
 
-/** What a wheel has of its own: its mud (`caked`), how far it turns while the shutter is open, whether it is of the softer set, and whether it is the player's own, which the blur of the road leaves alone. */
-export interface Turning { soil: THREE.Vector4; spin: number; soft: boolean; own: boolean }
+/** What a wheel has of its own: its mud (`caked`), how far it turns while the shutter is open, and whether it is the player's own, which the blur of the road leaves alone. */
+export interface Turning { soil: THREE.Vector4; spin: number; own: boolean }
 /** One that somebody carries: put it where the wheel is to be. */
 export type Carried = THREE.Object3D & { userData: Turning & { front: boolean } };
 
@@ -151,7 +155,7 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
   const group = new THREE.Group();
   const made: { dispose(): void }[] = [];
   const keep = <T extends { dispose(): void }>(o: T): T => (made.push(o), o);
-  const letters = keep(tyreLetters(rain));
+  const letters = keep(tyreLetters());
   const bare = (name: string, more = {}): THREE.MeshStandardMaterial => {
     const m = new THREE.MeshStandardMaterial({ name, vertexColors: true, side: THREE.DoubleSide });
     Object.assign(m.userData, { many: true, ...more });
@@ -202,7 +206,7 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
   // Within a wheel there is little of it to be seen, and a phone makes do with the lighter one from anywhere.
   const hubs = pair(at => lot(shapes.hubs[at], looks.hub, coarse ? 'lean' : 'real', false));
   const names = pair(at => lot(shapes.walls[at], looks.ink, 'real', false));
-  const put = (to: Lot, at: THREE.Matrix4, soil: THREE.Vector4 | null, spin: number, own: boolean, soft: boolean, heat: number): void => {
+  const put = (to: Lot, at: THREE.Matrix4, soil: THREE.Vector4 | null, spin: number, own: boolean, heat: number): void => {
     const k = to.mesh.count;
     if (k >= room) return;
     to.mesh.count++;
@@ -211,7 +215,6 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
     soil?.toArray(to.soil, k * 4);
     to.own[k * 4] = spin;
     to.own[k * 4 + 1] = Number(own) + (at.determinant() < 0 ? 2 : 0);
-    to.own[k * 4 + 2] = Number(soft);
     to.own[k * 4 + 3] = heat;
   };
   return {
@@ -221,10 +224,10 @@ export function createWheels(shapes: Pick<Shapes, 'wheels' | 'hubs' | 'walls'>, 
     },
     wheel(at, front, has, lean, named) {
       const axle = front ? 0 : 1;
-      put(wheels[lean && coarse ? 1 : 0][axle], at, has.soil, has.spin, has.own, has.soft, 0);
-      if (named) put(names[axle], at, has.soil, has.spin, has.own, has.soft, 0);
+      put(wheels[lean && coarse ? 1 : 0][axle], at, has.soil, has.spin, has.own, 0);
+      if (named) put(names[axle], at, has.soil, has.spin, has.own, 0);
     },
-    hub: (at, front, heat, own) => put(hubs[front ? 0 : 1], at, null, 0, own, false, heat),
+    hub: (at, front, heat, own) => put(hubs[front ? 0 : 1], at, null, 0, own, heat),
     dispose: () => retire(made)
   };
 }

@@ -167,18 +167,12 @@ if (abs(vMake - ${ROD}.0) < 0.5) { float dot_ = -(modelViewMatrix * vec4(positio
           float even = texture2D(detail, vec2(0.31, across * 0.55)).r * 0.5 + texture2D(detail, vec2(0.77, across * 1.3)).g * 0.5;
           float scrub = mix(even, texture2D(detail, at * vec2(0.35, 2.4)).r, still);
           float grain = mix(0.42, texture2D(detail, at * vec2(4.1, 3.7)).b, still);
-          float crumbs = still * smoothstep(0.50, 0.78, texture2D(detail, at * vec2(1.1, 1.3) + 0.37).b) * (0.25 + 0.75 * shoulder);
-          // Warm grey where it runs, paler where the shoulder has scrubbed, black in the sidewall.
-          vec3 run = vec3(0.90, 0.86, 0.815) * (0.68 + 0.62 * scrub) * (0.86 + 0.34 * grain) * (1.0 + 0.45 * band(abs(across), 0.80, 0.20)) * (1.0 - 0.30 * crumbs);
+          // A slick, and nothing on it that could be taken for a groove: warm grey where it runs, paler over the shoulder, black down the wall.
+          vec3 run = vec3(0.90, 0.86, 0.815) * (0.80 + 0.38 * scrub) * (0.90 + 0.24 * grain) * (1.0 + 0.32 * shoulder);
           diffuseColor.rgb *= mix(vec3(0.80), run, tread);
-          float wave = still * band(abs(across), 0.66, 0.30) * sin(across * 95.0 + scrub * 16.0 + sin(round * 7.0) * 1.5);
-          high = tread * (0.00007 * grain * still + 0.00035 * crumbs + 0.00008 * wave);
-          // Moulded rings, and the fine ribs that hide the scuffs.
-          float d = vQ.y;
-          high += (1.0 - tread) * (0.0011 * band(d, 0.0405, 0.0022) + 0.0009 * band(d, 0.0465, 0.0016) + 0.0014 * band(d, 0.1235, 0.0030) + 0.0008 * band(d, 0.1165, 0.0014)
-            + still * 0.00045 * smoothstep(0.0275, 0.030, d) * fall(0.036, 0.0385, d) * sin(round * 260.0));
+          high = tread * 0.00007 * grain * still;
           // Scrubbed matt where it meets the road, polished where the shoulder turns over; and rubber never goes quite black against the light.
-          finish = mix(0.76, mix(1.5, 1.0, shoulder) - 0.15 * scrub + 0.2 * crumbs, tread);
+          finish = mix(0.76, mix(1.5, 1.0, shoulder) - 0.15 * scrub, tread);
           fuzz = 1.6;
           ${rain ? /* glsl */ `
           // Cut for standing water: two channels round and one down the middle, and cuts that drive it out to either side.

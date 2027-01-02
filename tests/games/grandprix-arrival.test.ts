@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place } from '../../src/games/grandprix/arrival';
+import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place, stanceOf } from '../../src/games/grandprix/arrival';
 import { createTroupe, loadShapes, WIDE, type Figure } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
@@ -312,6 +312,15 @@ describe('getting out of the car', () => {
     for (const p of nine) {
       for (let t = p.stands + 0.6; t < p.goes; t += DT) expect(over(p, t, 'right') - over(p, t, 'left'), `place ${p.place} at ${t.toFixed(2)}`).toBeGreaterThan(0.15);
       expect(over(p, p.down - 0.3, 'right'), `place ${p.place}`).toBeLessThan(0.1);
+    }
+  });
+  it('takes it round from one side to the other and does not hang about, or he is a shop dummy', () => {
+    for (const p of nine) {
+      const ways: number[] = [];
+      for (let t = p.stands - 0.35; t < p.goes; t += DT) ways.push(driverAt(p, t).a - stanceOf(p, t).a);
+      expect(Math.max(...ways), `place ${p.place}`).toBeGreaterThan(0.18);
+      expect(Math.min(...ways), `place ${p.place}`).toBeLessThan(-0.18);
+      expect(p.goes - p.stands, `place ${p.place}`).toBeLessThanOrEqual(1.3);
     }
   });
   it('has the knees in it as the arm gets there, or only his arm is glad', () => {

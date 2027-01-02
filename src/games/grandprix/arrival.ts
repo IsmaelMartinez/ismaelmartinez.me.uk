@@ -111,7 +111,7 @@ export function createArrival(seed: number, place: Place, car = 0): Arrival {
   const off = stops + 0.75;
   // Nobody gets out of anything that tight in a hurry: up on his hands, one gesture, and out a limb at a time.
   const stands = off + (win ? 1.2 : 1.05);
-  const goes = stands + (win ? 1.35 + 0.3 * roll() : 0.9);
+  const goes = stands + (win ? 1.05 + 0.25 * roll() : 0.9);
   const over = goes + (win ? 0.6 : 0.55);
   const down = over + CLIMB.down;
   const held = down + (win ? 0.3 : 0.25);
@@ -239,9 +239,10 @@ export function driverAt(p: Arrival, t: number): Act {
     return act;
   }
   if (t < p.down) {
-    // A look to one side from up there, done with before he has to mind his feet.
-    act.a = s.a + 0.25 * p.turns * smooth(up + 0.4, up + 0.9, t) * (1 - smooth(p.goes - 0.4, p.goes + 0.1, t));
-    // One gesture, reached once, held and left once. What keeps it alive is the rest of him: the knees give as the arm gets there, and then he breathes.
+    // One side of the pit and then the other, done with before he has to mind his feet: a fist held up to one spot is a shop dummy.
+    const turn = 0.3 * smooth(up + 0.1, up + 0.55, t) - 0.6 * smooth(up + 0.7, p.goes - 0.1, t);
+    act.a = s.a + p.turns * turn * (1 - smooth(p.goes - 0.15, p.goes + 0.3, t));
+    // One gesture, reached once, held and left once. What keeps it alive is the rest of him: the knees give as the arm gets there, he breathes and he takes it round.
     const held = smooth(up + 0.5, up + 0.9, t) * (1 - smooth(p.goes - 0.2, p.goes, t));
     const give = 0.06 * Math.sin(Math.PI * clamp((t - up - 0.3) / 0.65, 0, 1));
     act.hip -= give + 0.018 * held * Math.sin((t - up) * 3.4);

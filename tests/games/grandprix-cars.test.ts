@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HOOPS } from '../../src/games/grandprix/arrival';
 import { COVER, LID, NOSE, STUB, TAIL } from '../../src/games/grandprix/change';
 import { LENS } from '../../src/games/grandprix/gl/cars';
 import { PIPES } from '../../src/games/grandprix/gl/fx';
@@ -222,6 +223,11 @@ describe.each(TEAM_IDS)('the car of %s', (id: TeamId) => {
     });
     expect([...found].sort()).toEqual([0, 1, 2, 3, 4]);
   });
+  it('has an air box where the driver puts his hand as he climbs out', () => {
+    // A palm's thickness and no more, or the glove rests on air.
+    expect(nearest(HOOPS[TEAM_IDS.indexOf(id)], faces(pieces(partsOf(id))))).toBeLessThan(0.035);
+  });
+
   it('breathes fire out of its own pipes, touches down with its own foot and has its lever where the hand goes', () => {
     const pipe = pieces([`body_${TEAMS[id].engine}`]).filter(p => p.stuff === 'pipe').flatMap(p => p.at);
     for (const [x, y, z] of PIPES[TEAMS[id].engine]) {

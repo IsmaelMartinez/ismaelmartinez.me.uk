@@ -224,6 +224,14 @@ describe('a pad in the real screens', () => {
     expect(root().querySelector('.gp-padline')).toBeNull();
   });
 
+  it('asks the browser what is printed on the keys, and names them so', async () => {
+    Object.defineProperty(navigator, 'keyboard', { configurable: true, value: { getLayoutMap: async () => new Map([['KeyW', 'z']]) } });
+    await boot();
+    press(T.how);
+    expect([...root().querySelectorAll('.gp-keys dt')].map(d => d.textContent)).toContain(`\u2191 ${T.orWord} Z`);
+    delete (navigator as { keyboard?: unknown }).keyboard;
+  });
+
   it('asks for a touch and for no key where there are thumbs', async () => {
     coarse = true;
     await boot();

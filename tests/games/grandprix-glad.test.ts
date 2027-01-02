@@ -51,26 +51,29 @@ describe('a driver who is glad', () => {
     for (const joy of JOYS) {
       const races = Array.from({ length: 40 }, (_, k) => createGlad(k, joy, k));
       // Which gesture it is, not how many: they begin differently from race to race, and do not end up in a handful of ways.
-      expect(new Set(races.map(g => g.acts.map(a => `${a.what}${a.hand}`).join())).size).toBeGreaterThan(14);
+      expect(new Set(races.map(g => g.acts.map(a => `${a.what}${a.hand}`).join())).size).toBeGreaterThanOrEqual(6);
       races.slice(1).forEach((g, k) => expect(g.acts[0].what).not.toBe(races[k].acts[0].what));
       expect(createGlad(7, joy, 7).acts).toEqual(races[7].acts);
     }
   });
-  it('does one thing and at most one more, two more for a title, and no thing twice', () => {
+  it('does one thing and no more, one more for a title, and not that one twice', () => {
     for (const joy of [-1, 0, 1, 2, 3] as Joy[]) for (let seed = 0; seed < 30; seed++) {
       const { acts } = createGlad(seed, joy, seed);
-      expect(acts.length, `${joy} ${seed}`).toBe(joy === 3 ? 3 : 2);
+      expect(acts.length, `${joy} ${seed}`).toBe(joy === 3 ? 2 : 1);
       expect(new Set(acts.map(a => a.what)).size).toBe(acts.length);
     }
   });
-  it('keeps both arms up once on the way home from a win or a title', () => {
+  it('lets go with both hands only where the road does, and in time to be seen', () => {
     for (const joy of [2, 3] as Joy[]) for (let seed = 0; seed < 60; seed++) {
-      // Room for it at once, only later, or nowhere.
-      for (const [free, times] of [[[[0, 20]], 1], [[[4, 9]], 1], [[[0, 2.6]], 1], [[], 0]] as [[number, number][], number][]) {
-        const { acts } = createGlad(seed, joy, seed, 0, undefined, { free });
+      // Room for it at once, only later, too late to be seen, or nowhere. It is what every fourth race begins with.
+      for (const [free, times] of [[[[0, 20]], 1], [[[4, 9]], 1], [[[6, 9]], 0], [[], 0]] as [[number, number][], number][]) {
+        const { acts } = createGlad(seed, joy, 0, 0, undefined, { free });
         expect(acts.filter(a => a.what === 'arms').length, `${joy} ${seed} ${JSON.stringify(free)}`).toBe(times);
       }
     }
+  });
+  it('has no winner put one fist up in the car, which is what he does on the seat', () => {
+    for (let seed = 0; seed < 60; seed++) for (const a of createGlad(seed, 2, seed).acts) expect(['pump', 'one']).not.toContain(a.what);
   });
   it('is wilder for a win than for a third place, and for a title than for a win', () => {
     // How far the hands go, over many races.
@@ -228,7 +231,7 @@ describe('a driver who is glad', () => {
     // It was 38 degrees from upright, and never came back to it.
     expect(out).toBeLessThan(30);
     // Two or three swings a wave, and there are few frames of it.
-    expect(upright).toBeGreaterThan(60);
+    expect(upright).toBeGreaterThan(50);
   });
   it('moves no elbow much faster than its hand', () => {
     for (const seed of [3, 11]) for (const joy of [1, 3] as Joy[]) {

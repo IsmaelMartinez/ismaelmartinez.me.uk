@@ -144,6 +144,20 @@ describe('what the three of them do', () => {
       }
     }
   });
+  it('does not have the player wave again who has just waved from the car', () => {
+    for (let seed = 0; seed < 20; seed++) for (const mine of [0, 1, 2]) {
+      const plan = createCeremony(seed, { ...PLAIN, mine, waved: true });
+      const p = plan.parts[mine];
+      // The hand is shut for a fist and open for a wave, as he comes up. A winner has had a fist up on the seat since, and waves.
+      expect(p.hands[1].grip.at(p.arrives), `${seed} ${mine}`)[mine ? 'toBeGreaterThan' : 'toBeLessThan'](mine ? 0.8 : 0.4);
+    }
+  });
+  it('has no fist up beside a cup', () => {
+    for (let seed = 0; seed < 40; seed++) for (const mine of [0, 1, 2]) {
+      const plan = createCeremony(seed, { ...PLAIN, mine });
+      for (const p of plan.parts) for (const f of p.hands) expect(f.much.at(plan.lifts[0] + 2.5), `${seed} ${mine}`).toBeLessThan(0.05);
+    }
+  });
   it('has one of the other two, at the most, lift a hand on the way up', () => {
     for (const plan of many) {
       const others = [0, 1, 2].filter(n => n !== plan.story.mine && ALL.some(t => t < plan.parts[n].gives - 1 && busy(plan, n, t)));

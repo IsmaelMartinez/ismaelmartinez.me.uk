@@ -50,7 +50,7 @@ export interface Glad {
   pose: GladPose;
 }
 
-export type Act = 'pump' | 'punch' | 'wave' | 'one' | 'arms' | 'point' | 'thanks' | 'shakes' | 'nods';
+export type Act = 'pump' | 'wave' | 'one' | 'arms' | 'point' | 'thanks' | 'shakes' | 'nods';
 
 type Go = Partial<Record<keyof ArmPose, number>>;
 interface Pen {
@@ -108,17 +108,6 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     p.nod.to(t + holds * 0.6, 0);
     p.tip.to(t + holds, 0);
     return home(p, h, t + holds);
-  },
-  /** Drawn back for a long time, thrown up once, and left there. */
-  punch(p, at, h) {
-    p.arm(h, at, { ...FIST, ...COCKED, x: 0.24, y: 0.76, z: 0.24, flex: 0.15 }, 9, 0.95);
-    p.nod.to(at + 0.05, -0.24, 8, 0.95);
-    const t = at + p.some(0.38, 0.55) / p.pace;
-    p.arm(h, t, { x: TOP.x, y: TOP.y + 0.01 * p.size, z: TOP.z, lift: 1, flex: -0.06 }, 16, 0.8);
-    p.nod.to(t + 0.03, 0.27, 13, 0.55);
-    const end = t + p.some(0.6, 0.9);
-    p.nod.to(end - 0.1, 0);
-    return home(p, h, end);
   },
   /** To the people on that side, from the elbow, the hand coming after it. */
   wave(p, at, h) {
@@ -224,15 +213,8 @@ const ACTS: Record<Act, (p: Pen, at: number, h: Hand) => number> = {
     return at + n * 0.36 + 0.1;
   }
 };
-/** What it begins with, one after another from race to race, and what may follow, each kept for whom it suits. */
-const FIRST: Record<Joy, readonly Act[]> = { [-1]: ['shakes', 'thanks', 'nods', 'wave'], 0: ['pump', 'wave', 'thanks', 'nods'], 1: ['pump', 'wave', 'one', 'point'], 2: ['pump', 'arms', 'punch', 'wave'], 3: ['arms', 'punch', 'pump', 'one'] };
-const REST: Record<Joy, readonly Act[]> = {
-  [-1]: ['thanks', 'shakes', 'nods', 'wave'],
-  0: ['wave', 'nods', 'pump', 'thanks'],
-  1: ['wave', 'one', 'pump', 'point', 'thanks'],
-  2: ['pump', 'wave', 'one', 'punch', 'point'],
-  3: ['pump', 'arms', 'one', 'punch', 'wave', 'point']
-};
+/** What it may be, one after another from race to race and each kept for whom it suits. None for a winner is one fist up: that is what he does on the seat. */
+const FIRST: Record<Joy, readonly Act[]> = { [-1]: ['shakes', 'thanks', 'nods', 'wave'], 0: ['pump', 'wave', 'thanks', 'nods'], 1: ['pump', 'wave', 'one', 'point'], 2: ['arms', 'wave', 'point', 'thanks'], 3: ['arms', 'one', 'wave', 'point'] };
 type V3 = [number, number, number];
 /** The arm as `createHands` in `gl/cockpit.ts` draws it, the joints of `scripts/grandprix/arms.py`: where it hangs from, and where its elbow and its wrist are with the hand on the wheel. */
 export const SHOULDER: V3 = [-0.135, 0.545, 0.178];
@@ -323,8 +305,8 @@ export function jointsOf(a: ArmPose, wheel: V3 = WRIST, clear = true): { root: V
   bend(a, wheel, clear);
   return joints;
 }
-/** How many things are done on the way home, at the most: one that says it and one more, or two more for a title. */
-const MOST: Record<Joy, number> = { [-1]: 2, 0: 2, 1: 2, 2: 2, 3: 3 };
+/** How many things are done on the way home: one, said and left alone, and for a title one more. */
+const MOST: Record<Joy, number> = { [-1]: 1, 0: 1, 1: 1, 2: 1, 3: 2 };
 /** The least that both hands are back on the wheel for before the next, seconds. */
 const QUIET = 2;
 /** How large it all is and how quick. */
@@ -332,9 +314,9 @@ const SIZE: Record<Joy, number> = { [-1]: 0.35, 0: 0.5, 1: 0.7, 2: 1, 3: 1.05 };
 const PACE: Record<Joy, number> = { [-1]: 0.62, 0: 0.8, 1: 0.84, 2: 1, 3: 1.1 };
 /** What the road is like, for whoever has it before them: when the car needs no hand on the wheel, and whom there is to wave at, on which side, all in seconds from the first of it. */
 export interface Road { free?: readonly (readonly [number, number])[]; whom?: readonly { from: number; to: number; side: 1 | -1 }[] }
-/** The longest that both arms are up for, which is all that takes both hands; by when a second thing can still be done after a first, and the latest it may begin; and those that are for somebody. */
+/** The longest that both arms are up for, which is all that takes both hands; the latest they may go up and still be seen; and those that are for somebody. */
 const UPHELD = 2.1;
-const [LATER, LATEST] = [3.6, 4.4];
+const LATEST = 4.4;
 const FOR: readonly Act[] = ['wave', 'point', 'thanks'];
 
 /** `nth` is how many there have been before it: two in a row never begin alike. `stands` is the side of the road that most of the people are on, and `first` what it begins with. */
@@ -354,19 +336,13 @@ export function createGlad(seed: number, joy: Joy, nth = 0, stands: -1 | 0 | 1 =
   /** Whether both hands can be off from then on, all through it, and the first time from `at` on that they can. */
   const lets = (at: number): boolean => !free || free.some(([a, b]) => at >= a && at + UPHELD / pen.pace <= b);
   const room = (at: number): number | undefined => (lets(at) ? at : free!.find(([a, b]) => a >= at && b - a >= UPHELD / pen.pace)?.[0]);
-  const rest = shuffled(REST[joy], roll);
-  let deck: Act[] = [...first, ...rest.filter(a => !first.includes(a))];
-  // What takes both hands is what a win is remembered by: there is one, wherever the road lets go of the wheel for long enough, and first if it will not later.
-  if (free && joy > 1 && !first.includes('arms')) {
-    const others = deck.filter(a => a !== 'arms');
-    deck = (room(LATER) ?? LATEST) < LATEST ? [others[0], 'arms', ...others.slice(1)] : ['arms', ...others];
-  }
-  deck = deck.slice(0, MOST[joy]);
+  const others = shuffled(FIRST[joy], roll).filter(a => !first.includes(a));
+  const deck = [...first, ...others].slice(0, MOST[joy]);
   for (let what of deck) {
     if (what === 'arms') {
       const when = room(t);
-      // Nor both hands off the wheel where it has to be held.
-      if (when === undefined) what = rest.find(a => a !== 'arms' && !deck.includes(a))!;
+      // Nor both hands off the wheel where it has to be held, nor so late that nobody is looking.
+      if (when === undefined || when > LATEST) what = others.find(a => a !== 'arms' && !deck.includes(a))!;
       else t = when;
     }
     const to = FOR.includes(what) ? whom.find(q => t + 0.5 > q.from && t + 0.9 < q.to) : undefined;

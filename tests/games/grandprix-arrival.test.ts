@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place, stanceOf } from '../../src/games/grandprix/arrival';
+import { teamCheers, createArrival, driverAt, engineAt, mateAt, marshalAt, MATES, noisesOf, rollsIn, shotsOf, stirsAt, viewAt, wheelAt, type Arrival, type Place, stanceOf } from '../../src/games/grandprix/arrival';
 import { createTroupe, loadShapes, WIDE, type Figure } from '../../src/games/grandprix/gl/figure';
 import { lookOf } from '../../src/games/grandprix/gl/looks';
 
@@ -329,13 +329,26 @@ describe('getting out of the car', () => {
 });
 
 describe('the ones who run in, and the one who waves the car in', () => {
+  it('have the team behind them glad as the car goes by, and quiet for the pictures', () => {
+    expect(teamCheers(true, 3, false)).toBe(true);
+    expect(teamCheers(true, 1, true)).toBe(false);
+    expect(teamCheers(true, 4, false)).toBe(false);
+    expect(teamCheers(false, 1, false)).toBe(false);
+  });
   const all = ([1, 2, 3] as const).flatMap(place => [1, 3, 44].map(seed => createArrival(seed, place)));
-  it('lay a hand on him and leave it there, or pat twice and stop, and the rest clap', () => {
+  it('lay a hand on him and leave it there, or pat twice and stop, and the rest clap, with no hand up by the helmet', () => {
     for (const p of all) {
-      expect(p.mates.map(m => m.deed).sort()).toEqual(['clap', 'clap', 'clap', 'hug', 'pat', 'thump']);
-      expect(p.thumps.length).toBeLessThanOrEqual(4);
+      expect(p.mates.map(m => m.deed).sort()).toEqual(['clap', 'clap', 'clap', 'hug', 'pat', 'stand']);
+      expect(p.thumps.length).toBeLessThanOrEqual(2);
+      // The helmet begins some 1.65 up: it is all one sees of him.
+      p.mates.forEach((m, n) => {
+        for (let t = m.comes + 0.25; t < p.lasts; t += DT) for (const side of ['left', 'right'] as const) expect(mateAt(p, n, t)[side]?.[1] ?? 0, `${m.deed} at ${t.toFixed(2)}`).toBeLessThan(1.65);
+      });
       p.mates.forEach((m, n) => {
         if (m.deed === 'clap') return;
+        if (m.deed === 'stand') expect(mateAt(p, n, p.lasts).left ?? mateAt(p, n, p.lasts).right).toBeNull();
+        // Nobody's two hands are both busy: one to a shoulder.
+        else for (let t = m.comes; t < p.lasts; t += DT) expect([mateAt(p, n, t).left, mateAt(p, n, t).right].filter(Boolean).length, `${m.deed} at ${t.toFixed(2)}`).toBe(1);
         // Two pats of 0.46 s at the slowest, and then it does not stir.
         const from = m.comes + 1.2;
         for (let t = from; t < from + 1; t += DT) for (const side of ['left', 'right'] as const) {

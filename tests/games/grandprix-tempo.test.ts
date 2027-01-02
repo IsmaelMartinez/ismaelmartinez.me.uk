@@ -90,9 +90,9 @@ describe('the weight of the cup', () => {
   it('has the winner press his cup up past his face, and bring it down no faster', () => {
     for (const { plan, mine, joints } of played) {
       if (mine) continue;
-      // The left is the one that never leaves the cup, and once it is up in that hand alone it has the stem, a hand's breadth above the ear.
-      const over = joints.map(j => j.wL.y - j.neck.y);
-      const top = plan.told.includes('lift one') ? 0.36 : 0.25;
+      // Over his own neck, and by his own height: the cup goes up by how tall he is, and this figure is drawn without it.
+      const over = joints.map(j => (j.wL.y - STEPS[0].h) / plan.story.tall[0] - (j.neck.y - STEPS[0].h));
+      const top = 0.245;
       let k = Math.floor(plan.lifts[0] * 60);
       while (over[k] < top) k++;
       let low = k;

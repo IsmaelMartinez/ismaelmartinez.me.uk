@@ -68,8 +68,8 @@ export const MATES = 6;
 
 /** Where the winner's one arm goes, once he stands on the seat: up ahead of him or out to the side, the elbow bent either way, or it is a drainpipe. */
 const UP = ['one', 'wide'] as const;
-/** What those who come running do when they are there: the first has his hands on the driver's shoulders, two pat him twice, and the rest clap. */
-type Deed = 'hug' | 'thump' | 'pat' | 'clap';
+/** What those who come running do when they are there: the first has his hands on the driver's shoulders, one pats him twice, and the other beside him only stands there, since hands clapping at his ear are hands at his helmet. Those further back clap. */
+type Deed = 'hug' | 'pat' | 'stand' | 'clap';
 
 export interface Mate { from: [number, number]; to: [number, number]; a: number; goes: number; comes: number; deed: Deed; seed: number }
 export interface Arrival {
@@ -88,7 +88,7 @@ export interface Arrival {
   /** What the hand takes hold of behind his head. */
   hoop: P3;
   mates: Mate[];
-  /** When a hand comes down on the helmet or on a back. */
+  /** When a hand comes down on a shoulder. */
   thumps: number[];
   ways: { body: (t: number) => number[]; feet: [(t: number) => number[], (t: number) => number[]] };
 }
@@ -148,7 +148,7 @@ export function createArrival(seed: number, place: Place, car = 0, tall = false)
   };
   const far = roll() < 0.5;
   const mates: Mate[] = [];
-  /** Which of the two beside him has the helmet; the other has a shoulder. */
+  /** Which of the two beside him has a shoulder. */
   const first = roll() < 0.5 ? 1 : 2;
   // Those who can touch the driver are the first three there.
   // Whoever is first is right behind, the next two off either shoulder and no nearer the camera than he is, or his one fist goes up inside them.
@@ -162,11 +162,11 @@ export function createArrival(seed: number, place: Place, car = 0, tall = false)
     const comes = held - 0.12 + late + 0.12 * roll();
     const from: [number, number] = [clamp(to * 1.9 + (roll() - 0.5) * 0.5, -2.2, 2.2) + (n === 5 ? 0.4 : 0), deep + 2.5 + 0.5 * roll()];
     const run = Math.hypot(from[0] - to, from[1] - deep);
-    const near = n === 0 ? 'hug' : n > 2 ? 'clap' : n === first ? 'thump' : 'pat';
+    const near = n === 0 ? 'hug' : n > 2 ? 'clap' : n === first ? 'pat' : 'stand';
     mates.push({ from, to: [to, deep], a, goes: comes - run / 2.6 - 0.25, comes, deed: near, seed: Math.floor(roll() * 1e4) });
   });
   const thumps: number[] = [];
-  for (const m of mates) if (m.deed === 'thump' || m.deed === 'pat') for (let k = 0; k < 2; k++) {
+  for (const m of mates) if (m.deed === 'pat') for (let k = 0; k < 2; k++) {
     const at = m.comes + 0.22 + beatOf(m) * (k + 0.5);
     if (at < lasts) thumps.push(at);
   }
@@ -174,7 +174,7 @@ export function createArrival(seed: number, place: Place, car = 0, tall = false)
   return { place, lasts, stops, off, stands, goes, over, down, held, skips, up: UP[Math.floor(roll() * UP.length)],
     before: roll() < 0.5 ? 'garages' : 'people', far, pod: p, hoop: HOOPS[car], mates, thumps, ways: { body, feet: [foot(-1), foot(1)] } };
 }
-/** Seconds from one thump to the next: nobody keeps the time of another. */
+/** Seconds from one pat to the next: nobody keeps the time of another. */
 const beatOf = (m: Mate): number => 0.34 + 0.12 * lot(m.seed, 5);
 
 // ---- the car --------------------------------------------------------------------
@@ -289,21 +289,10 @@ export function driverAt(p: Arrival, t: number): Act {
 
 // ---- those who come running ----------------------------------------------------------
 
-/** From one place to another: a target that jumps by less than a hand's breadth or two is taken for one that has moved, and the hand jumps with it. */
+/** From one place to another, and at the second once there. */
 const between = (a: P3 | null | undefined, b: P3 | null, f: number): P3 | null => (a && b && f < 1 ? [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] : b);
+/** Where one of those who run in is and what they do: no arms held out on the way, as the figure brings its one hand up by itself. */
 export function mateAt(p: Arrival, n: number, t: number): Act {
-  const act = does(p, n, t);
-  const { comes, deed } = p.mates[n];
-  if (deed === 'clap') return act;
-  // Out of the arms they ran in with, into what they do there.
-  const f = smooth(comes - 0.15, comes + 0.2, t);
-  if (f <= 0 || f >= 1) return act;
-  const [c, s] = [Math.cos(act.a), Math.sin(act.a)];
-  const out = (up: number, side: number): P3 => [act.x + c * 0.42 - s * side, act.y + up, act.z + s * 0.42 + c * side];
-  [act.left, act.right] = [between(out(1.4, -0.24), act.left, f), between(out(1.34, 0.24), act.right, f)];
-  return act;
-}
-function does(p: Arrival, n: number, t: number): Act {
   const m = p.mates[n];
   const f = smooth(m.goes, m.comes, t);
   const [x, z] = [m.from[0] + (m.to[0] - m.from[0]) * f, m.from[1] + (m.to[1] - m.from[1]) * f];
@@ -323,49 +312,44 @@ function does(p: Arrival, n: number, t: number): Act {
     return act;
   }
   if (t < m.comes - 0.15) {
-    // Hands out ahead of those who are going to lay them on him.
-    if (m.deed !== 'clap' && t > m.comes - 0.5) [act.left, act.right] = [by(0.42, 1.4, -0.24), by(0.42, 1.34, 0.24)];
     return act;
   }
   const u = t - m.comes;
-  const driver = stanceOf(p, t);
-  const head = driver.y + driver.hip + 0.88;
   switch (m.deed) {
     case 'hug': {
-      // From behind, a hand on each shoulder, and there they stay. Whoever was there before him, and did better, has one hand on him and no more.
-      act.right = behind(p.far, 0.2, 0.08, 1.48);
-      if (p.place === 1) act.left = behind(p.far, -0.2, 0.08, 1.46);
+      // From behind, one hand on the shoulder that nobody is patting, and there it stays.
+      if (p.mates[1].deed === 'pat') act.left = behind(p.far, -0.2, 0.08, 1.4);
+      else act.right = behind(p.far, 0.2, 0.08, 1.42);
       act.lean = 0.1;
       act.look = [DOWN.x, 1.7, DOWN.z];
       act.grip = 0.25;
       break;
     }
-    case 'thump':
     case 'pat': {
-      // A flat hand down on the helmet, or on the shoulder, twice, and left there.
+      // A flat hand down on the shoulder, twice, and left there.
       const v = (u - 0.22) / beatOf(m);
       const lifted = v < 0 ? 1 : v < 1.5 ? Math.abs(Math.cos(Math.PI * v)) : 0;
       const [tx, , tz] = behind(p.far, 0, 1, 0);
       // Which of the driver's sides he is on.
       const his = (x - DOWN.x) * -(tz - DOWN.z) + (z - DOWN.z) * (tx - DOWN.x) > 0 ? -1 : 1;
       const side = Math.sign(x - DOWN.x);
-      // On the helmet, on the side of it that is nearest to him.
-      const reach = 0.24 / Math.hypot(x - DOWN.x, z - DOWN.z);
-      const top: P3 = m.deed === 'thump' ? [DOWN.x + (x - DOWN.x) * reach, head - 0.06, DOWN.z + (z - DOWN.z) * reach] : behind(p.far, his * 0.2, 0.04, 1.52);
+      const top = behind(p.far, his * 0.2, 0.04, 1.44);
       // Lifted no further than an elbow will do by itself, or it is a drainpipe coming down.
-      const hand: P3 = [top[0] + side * 0.04 * lifted, top[1] + 0.09 * lifted, top[2]];
-      const other = behind(p.far, his * 0.17, 0.14, 1.2);
-      const right = c * (DOWN.z - z) - s * (DOWN.x - x) > 0;
-      [act.left, act.right] = right ? [other, hand] : [hand, other];
+      const hand: P3 = [top[0] + side * 0.04 * lifted, top[1] + 0.07 * lifted, top[2]];
+      // The one hand: the other has nothing to hold, and so hangs.
+      act[c * (DOWN.z - z) - s * (DOWN.x - x) > 0 ? 'right' : 'left'] = hand;
       act.grip = 0.1;
       act.look = [DOWN.x, 1.7, DOWN.z];
       break;
     }
-    default:
+    case 'clap':
       applauds();
   }
   return act;
 }
+
+/** Whether the team behind are glad with arms and all: as the car goes by them, and not once anything is being filmed, or they wave behind every picture of it. */
+export const teamCheers = (finished: boolean, place: number, filmed: boolean): boolean => finished && place <= 3 && !filmed;
 
 /** The marshal at the board: beckons the car in once, holds it there, and is out of its way before it is anywhere near. */
 export function marshalAt(p: Arrival, t: number): Act {

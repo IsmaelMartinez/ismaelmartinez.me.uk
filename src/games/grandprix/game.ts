@@ -1668,7 +1668,7 @@ export function initGrandPrix(root: HTMLElement, words: Strings, pilot?: (s: Ses
   }
   /** What is on the board behind them, by which chance it goes, and what it has to tell. */
   const feastOf = (r: Run, crowned: boolean): [title: string, seed: number, told: Partial<Story>] =>
-    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, crowned ? { ...r.told, title: true } : r.told!];
+    [crowned ? T.champion : screens.placeOf(T, r.id), r.luck, { ...r.told, waved: Boolean(r.home?.glad.acts.some(a => a.what === 'wave')), ...(crowned && { title: true }) }];
   /** The car comes to the board with its place on it, and whoever drove it climbs out. */
   function arrive(r: Run, top: number[], next: () => void): void {
     const { cars, player } = r.s;

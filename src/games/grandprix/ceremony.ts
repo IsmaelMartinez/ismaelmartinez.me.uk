@@ -36,10 +36,12 @@ export interface Story {
   gained: number;
   wet: boolean;
   title: boolean;
+  /** Whether the player has waved from the car on the way round. */
+  waved: boolean;
   /** How tall each of them is, one being the figure as modelled. */
   tall: readonly [number, number, number];
 }
-export const PLAIN: Story = { mine: -1, rival: -1, gap: 9, duel: 0, first: false, gained: 0, wet: false, title: false, tall: [1, 1, 1] };
+export const PLAIN: Story = { mine: -1, rival: -1, gap: 9, duel: 0, first: false, gained: 0, wet: false, title: false, waved: false, tall: [1, 1, 1] };
 
 /** What somebody makes of his place: beside himself, glad, quietly proud, worn out, or wishing he were elsewhere; and whoever has beaten the player and lets it be seen. */
 export type Temper = 'wild' | 'glad' | 'proud' | 'spent' | 'sulk' | 'crows';
@@ -88,8 +90,6 @@ interface Part {
   given: Ramp; gives: number;
   /** How far his cup is over his head, and how far it stands on the step; how far he is bent down. */
   up: Ramp; stood: Ramp; bent: Ramp;
-  /** The winner's alone: held up by its stem in one hand. */
-  single: Ramp;
   /** From when to when he has the bottle in his hands. */
   has: [number, number][]; takes: Ramp; opens: Ramp; pitch: Line;
   /** Whom he sprays, one after another, and how much of his aim is at them. */
@@ -197,7 +197,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
   const free = (): Free => ({ much: createRamp(), ahead: createLine(0.05, 11, 0.72), up: createLine(0.82, 12, 0.64), out: createLine(0.24, 11, 0.7), grip: createLine(0.75, 14, 1) });
   const parts = [0, 1, 2].map((n): Part => ({
     temper: tempers[n], arrives: 0, given: createRamp(), gives: 0,
-    up: createRamp(), stood: createRamp(), bent: createRamp(), single: createRamp(),
+    up: createRamp(), stood: createRamp(), bent: createRamp(),
     has: [], takes: createRamp(), opens: createRamp(), pitch: createLine(0.52, 7, 0.9), aims: [], aimed: createRamp(),
     // Up from behind, and up from either side, each of them facing the way he goes.
     x: createRamp([0, -3.2, 2.9][n]), z: createRamp(n ? 0 : -3), turn: createRamp([0, -Math.PI / 2, Math.PI / 2][n]),
@@ -280,7 +280,6 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
   };
   /** The whole of it for a hand that was doing nothing, and goes back to doing nothing. */
   const gesture = (n: number, h: 0 | 1, at: number, what: Move, held?: number): void => void parts[n].hands[h].much.to(move(n, h, at, what, held) + 0.2, PACE.arms, 0);
-  const outer = (n: number): 0 | 1 => (n === 1 ? 1 : 0);
 
   // ---- the beginning ------------------------------------------------------------
   const begins = (): number => {
@@ -301,8 +300,9 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       if (n) p.turn.to(p.arrives - 0.45, 0.6, 0);
       for (let k = Math.max(goes[n], 0) + 0.2; k < p.arrives; k += 0.4) hears(k, 'step', STEPS[n].x);
       stirs(Math.max(0, p.arrives - 0.7), p.arrives + 1.2, n ? 0.45 : 0.85);
-      // The player's is a wave, down again before he has a cup to think about: with nothing there at all he reads as a dummy.
-      if (n === mine) gesture(n, 1, p.arrives - 0.8, 'wave', 1.3);
+      // The player's is a wave, down again before he has a cup to think about: with nothing there at all he reads as a dummy. Not the same again so soon:
+      // one who waved from the car and did not stand up on it since has a fist for them.
+      if (n === mine) gesture(n, 1, p.arrives - 0.8, n && story.waved ? 'fist' : 'wave', 1.3);
       else if (n === greeter) gesture(n, 1, Math.max(0.1, p.arrives - 0.8), greets, 1.3);
     }
     c.roars.push(parts[0].arrives - 0.2);
@@ -333,8 +333,6 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     const ends = [0, 0, 0];
     const p = parts[0];
     ends[0] = t + some(3.1, 3.4) + Number(title) * 0.6;
-    const how = one(['both', 'one']);
-    c.told.push(`lift ${how}`);
     const from = t;
     // In to the chest, the legs give and drive it up, and then sag under the weight of it and stay so until it comes down. No bouncing.
     p.hip.to(from + 0.15, -0.07, 9, 1);
@@ -351,13 +349,6 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
     p.open.to(from + 0.2, 0.7);
     p.open.to(from + 1.6, 0.25);
     p.smile.to(from, 1);
-    if (how === 'one') {
-      p.single.to(from + 1.4, 1.2, 1);
-      p.single.to(ends[0] - 0.1, 0.8, 0);
-      // The other hand leaves the cup, and hangs unless it is wanted.
-      p.hands[1].much.to(from + 1.4, 1.8, 1);
-      p.hands[1].much.to(ends[0] - 0.6, PACE.arms, 0);
-    }
     for (const n of [1, 2] as const) {
       const sad = tempers[n] === 'sulk';
       const at = t + 0.4 + n * 0.3 + some(0, 0.2) + (sad ? 0.6 : 0);
@@ -369,12 +360,6 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
       parts[n].open.to(at + 0.2, n === 1 ? 0.15 : 0.6);
       parts[n].open.to(at + 1.4, 0.1);
     }
-    // One of them may have a single fist up beside the cups: whoever has a hand to spare, and is not sorry to be there.
-    const spare = [0, 1, 2].filter(n => (n > 0 || how === 'one') && tempers[n] !== 'sulk');
-    const fist = spare.length && roll() < 0.75 ? one(spare) : -1;
-    c.told.push(`fist ${fist}`);
-    if (fist === 0) move(0, 1, from + 1.5, 'fist', 1);
-    else if (fist > 0) gesture(fist, outer(fist) ? 0 : 1, from + 1.6, 'fist', 1);
     return ends;
   };
   /** From when on each of them has nothing to do any more. Nobody waits for the other two with his arms hanging. */
@@ -579,7 +564,6 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   // ---- the cup, in his own axes: to the left, up and ahead; first before his chest or over his head
   let at: P3;
   let tilt = 0;
-  const single = p.single.at(u);
   // The big one goes up and down on his left, so that his face is never behind it.
   if (n) {
     // It leaves the chest forwards, so that it does not brush past the face, and goes up in the outer hand with its foot swung in from the arm.
@@ -590,7 +574,7 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
   } else {
     // Pressed up in front, a little to his left and well ahead of the visor, and held a hand's breadth off centre: nobody holds a cup dead centre, and two arms that do are one arm and its reflection.
     const past = Math.max(0, Math.sin(Math.PI * up));
-    at = [0.32 * smooth(0, 0.5, past) + 0.2 * single + 0.07 * up * (1 - single), 0.9 + up * 0.99 + 0.02 * single, 0.42 + 0.08 * past - up * 0.22];
+    at = [0.32 * smooth(0, 0.5, past) + 0.07 * up, 0.9 + up * 0.99, 0.42 + 0.08 * past - up * 0.22];
     tilt = 0;
   }
   // What the knees give, the cup gives with them.
@@ -680,11 +664,10 @@ export function celebrates(c0: Ceremony, n: number, time: number): Winner {
     [left, right] = out > 0 ? [mine, back] : [back, mine];
     grip = out > 0 ? [0.85, loose] : [loose, 0.85];
   } else if (stood < 1) {
-    [left, right] = [put(...mix([at[0] + 0.185, at[1] + 0.03, at[2]], [at[0] + 0.05, at[1] + 0.13, at[2] + 0.01], single)), put(at[0] - 0.185, at[1] + 0.03, at[2])];
-    if (own[1].much > 0) right = freed(1, [at[0] - 0.185, at[1] + 0.03, at[2]]);
+    [left, right] = [put(at[0] + 0.185, at[1] + 0.03, at[2]), put(at[0] - 0.185, at[1] + 0.03, at[2])];
     const both = smooth(0, 0.6, stood);
     [left, right] = [mix(left, ears[0], both), mix(right, ears[1], both)];
-    grip = [0.62 + 0.3 * single, 0.62 + (own[1].grip - 0.62) * own[1].much];
+    grip = [0.62, 0.62];
   } else if (alone) {
     // Nothing in his hands, or on his way down for it with both of them.
     // On his way down or up, a hand hangs the further towards what it is for the deeper he is, and whatever it has in mind of its own sets off from there. Switched from the one to the other, it is there all at once.

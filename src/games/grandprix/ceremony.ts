@@ -66,9 +66,19 @@ export function pressed(r: Recorded, t: number): number {
     // Shoulder to wrist, by how steep the two halves of an arm are.
     const high = (k: number): number => [0, 1].reduce((sum, n) => sum + r.rows[k * WIDE + AT.arms + n * ARM + 1] * 0.29 + r.rows[k * WIDE + AT.arms + n * ARM + 4] * 0.25, 0);
     const [low, top] = [high(Math.round(LIFT.press * r.fps)), high(Math.round(LIFT.peak * r.fps))];
-    // It never comes down again on its way, as it did for a moment in the recording.
+    // It never comes down again on its way, as it did for a moment in the recording, and the last of it is no jerk: that bar was lighter than it looked.
     let most = 0;
-    list = Float32Array.from({ length: r.count }, (_, k) => (most = Math.max(most, clamp((high(k) - low) / (top - low), 0, 1))));
+    const rises = Array.from({ length: r.count }, (_, k) => (most = Math.max(most, clamp((high(k) - low) / (top - low), 0, 1))));
+    const SMOOTH = Math.round(0.22 * r.fps);
+    list = Float32Array.from(rises, (_, k) => {
+      let [sum, all] = [0, 0];
+      for (let q = -SMOOTH; q <= SMOOTH; q++) {
+        const much = SMOOTH + 1 - Math.abs(q);
+        sum += rises[clamp(k + q, 0, r.count - 1)] * much;
+        all += much;
+      }
+      return sum / all;
+    });
     highs.set(r, list);
   }
   const k = clamp(t * r.fps, 0, r.count - 1.001);
@@ -96,7 +106,7 @@ export function createCeremony(seed: number, story: Story = PLAIN): Ceremony {
   for (const [list, near] of [[c.shots.wide, 'close'], [c.shots.tall, own]] as const) [near, a, b].forEach((what, k) => list.push({ at: CUT + (k + 1) * LONGEST, what }));
   // Whoever stands beside the winner talks to him, and never past him to the other one. It is over before all this goes round.
   for (let q = CUT + some(0, 0.5); q < until - 5;) {
-    const long = Math.min(some(2.6, 4.2), until - 1 - q);
+    const long = Math.min(some(3.2, 4.4), until - 1 - q);
     const other = story.mine > 0 && roll() < 0.6 ? story.mine : roll() < 0.5 ? 1 : 2;
     const [from, to] = roll() < 0.5 ? [0, other] : [other, 0];
     c.talks.push({ a: from, b: to, from: q, to: q + long });
@@ -119,9 +129,9 @@ export function shotAt(c: Ceremony, time: number, tall: boolean): { what: View; 
 }
 
 /** How far round to somebody's side a head goes before the shoulders would have to come along. */
-const ROUND = 0.75;
+const ROUND = 1.05;
 /** From looking ahead to looking at somebody. */
-const TURNS = 0.75;
+const TURNS = 1.3;
 /** How much of his talking somebody does just now: the one who began it first, and then the other. */
 const speaks = (c: Ceremony, n: number, u: number): boolean => c.talks.some(k => u > k.from + 0.5 && u < k.to - 0.3 && (u < (k.from + k.to) / 2 ? k.a : k.b) === n);
 
@@ -146,9 +156,12 @@ export function celebrates(c: Ceremony, takes: Takes, n: number, time: number): 
   else row[AT.hips + 1] += (KNEES * r.legs - row[AT.hips + 1]) * 0.6;
   for (const k of c.talks) if ((k.a === n || k.b === n) && u > k.from && u < k.to) {
     const q = k.a === n ? k.b : k.a;
-    const to = Math.atan2(0.15, STEPS[q].x - s.x) - facesOf(row);
+    // As far as his neck goes round on the shoulders he has just now.
+    const on = Math.atan2(row[AT.chest + 5], row[AT.chest + 3]);
+    const to = Math.atan2(0.15, STEPS[q].x - s.x) - on;
+    const round = on + clamp(Math.atan2(Math.sin(to), Math.cos(to)), -ROUND, ROUND) - facesOf(row);
     const late = k.b === n ? 0.35 : 0;
-    turnHead(row, clamp(Math.atan2(Math.sin(to), Math.cos(to)), -ROUND, ROUND) * (eased(k.from + late, k.from + late + TURNS, u) - eased(k.to - TURNS, k.to, u)));
+    turnHead(row, Math.atan2(Math.sin(round), Math.cos(round)) * (eased(k.from + late, k.from + late + TURNS, u) - eased(k.to - TURNS, k.to, u)));
   }
   const up = lifting ? pressed(takes.lifts, wound(u - c.lifts[n])) : 0;
   const out = Math.sin(Math.PI * up);
@@ -162,8 +175,8 @@ export function celebrates(c: Ceremony, takes: Takes, n: number, time: number): 
   let at: P3;
   let tilt = 0;
   if (both) {
-    // By its foot, from before the belly to over the helmet, and well ahead of that on the way past. A hand's breadth off the middle: nobody holds one dead centre.
-    at = put(0.05 * up, 0.8 + 1.1 * up, 0.36 - 0.24 * up + 0.14 * out);
+    // By its foot, from before the belly to over the helmet, and clear of that on the way past. A hand's breadth off the middle: nobody holds one dead centre.
+    at = put(0.05 * up, 0.92 + 0.98 * up, 0.36 + 0.12 * Math.min(1, up * 12) - 0.37 * up ** 4);
     for (const k of [0, 1] as const) {
       const q = k ? -1 : 1;
       const wide = CUPS[0].foot + 0.035;

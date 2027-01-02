@@ -130,7 +130,10 @@ function cut(folder, { file, from, to, head, back, up = 0, round, at }) {
       if (k >= n) return row;
       // The end of it runs into the beginning, so that the last moment there is leads to the first.
       const f = (k / n) ** 2 * (3 - 2 * (k / n));
-      return row.map((v, q) => rows[end + k][q] + (v - rows[end + k][q]) * f);
+      const both = row.map((v, q) => rows[end + k][q] + (v - rows[end + k][q]) * f);
+      // Halfway from one way to another is a shorter one.
+      for (let q = 3; q < WIDE; q += 3) if (q < 45 || (q - 45) % 9 === 6) both.splice(q, 3, ...unit(both.slice(q, q + 3)));
+      return both;
     });
   }
   // Somebody by himself stands over his own middle and faces ahead.

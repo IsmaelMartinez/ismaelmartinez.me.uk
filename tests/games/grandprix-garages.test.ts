@@ -18,7 +18,7 @@ beforeAll(async () => {
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => pen, width: 1, height: 1 }) });
   const packed = readFileSync(new URL('../../src/games/grandprix/assets/crew.bin', import.meta.url)).toString('base64');
   const plain = new THREE.Texture();
-  figure = { ...(await loadShapes(`data:application/octet-stream;base64,${packed}`)), mask: plain, normal: plain, staff: plain, staffN: plain, faces: plain, headMask: plain, headN: plain, most: 1e9 };
+  figure = { ...(await loadShapes(`data:application/octet-stream;base64,${packed}`)), mask: plain, normal: plain, staff: plain, staffN: plain, faces: plain, headMask: plain, headN: plain, takes: {} as Figure['takes'], most: 1e9 };
 });
 
 const headingOf = (t: Track) => (i: number): number => Math.atan2(t.tz[((i % t.n) + t.n) % t.n], t.tx[((i % t.n) + t.n) % t.n]);

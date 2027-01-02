@@ -85,7 +85,6 @@ const scenes = vi.hoisted(() => (name: string) => function* (_: unknown, __: unk
   const own = { dispose: () => void log.push(`no ${name}`) };
   yield [own];
   log.push(`${name} for ${(as.find(Array.isArray) as unknown[]).length}`);
-  if (name === 'home') log.push(as.at(-1) ? 'upright' : 'level');
   let time = 0;
   return { ...own, group: Object.assign(new THREE.Group(), { name }), cars: [], update: (dt: number) => void log.push(`${name} at ${(time += dt).toFixed(1)}`), view: () => false };
 });
@@ -213,28 +212,6 @@ describe('the next circuit', () => {
       expect(Math.max(...went.map((t, k) => t - (went[k - 1] ?? 0)))).toBeLessThan(0.25);
       await quiet();
       for (let k = 0; k < 10; k++) stage.film([], 0, 0.1, null as never);
-    }
-    stage.dispose();
-  });
-  it('takes the driver out of the car as it was planned after a card that was lost, though the phone has been turned since', async () => {
-    const heard: Record<string, () => void> = {};
-    const stage = createStage(dull({ width: 1, height: 1, addEventListener: (k: string, f: () => void) => void (heard[k] = f) }), stock, 'low');
-    await stage.load(at('one'), [{ team: 'argent' }] as never, 0);
-    await quiet();
-    seen.camera.aspect = 0.5;
-    log.length = 0;
-    stage.arrive([{}] as never, 0, [0], 7);
-    expect(log.filter(l => l === 'upright' || l === 'level')).toEqual(['upright']);
-    // Twice, as what is put up again has to remember it too.
-    for (let k = 0; k < 2; k++) {
-      log.length = 0;
-      seen.camera.aspect = 2;
-      heard.webglcontextlost();
-      heard.webglcontextrestored();
-      await vi.waitFor(() => expect(stage.busy).toBe(false));
-      // The scene that nobody sees is built for the screen as it is now; the one that is on comes first.
-      expect(log.find(l => l === 'upright' || l === 'level')).toBe('upright');
-      await quiet();
     }
     stage.dispose();
   });

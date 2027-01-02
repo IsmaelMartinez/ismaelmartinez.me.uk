@@ -7,6 +7,9 @@
  */
 import { clamp } from '../engine/math';
 
+/** What the database asks to have said of it. */
+export const MOTION_CREDIT = 'The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.';
+
 /** Numbers to a moment, and where in it things are. */
 export const WIDE = 63;
 export const AT = { hips: 0, pelvis: 3, chest: 9, head: 15, arms: 21, legs: 45 } as const;

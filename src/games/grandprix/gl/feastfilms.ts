@@ -77,7 +77,7 @@ export function picture(c: Ceremony, u: number, time: number, aspect: number, st
       return shows([-1.8 + k * 2.3, h + 0.55 + 0.25 * k, 5.6 - k * 0.7], [-0.02, h + 1.22 - 0.1 * k, 0], 2.95, 1.3, 20, 60);
     }
     default: {
-      // One move in from the whole of it, the car in front and the steps still empty.
+      // One move in from the whole of it, the car in front.
       const near = 1 - Math.exp(-t / 1.6);
       const a = -0.5 + near * 0.35;
       const d = tall ? 12.4 - near * 1.9 : 15 - near * 4.4;

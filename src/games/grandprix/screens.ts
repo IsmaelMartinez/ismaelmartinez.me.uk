@@ -12,6 +12,7 @@ import { pitWindow } from './stops';
 import { PARTS, type Part } from './showcase';
 import { against, figure, TRAITS, traitOf, type Trait } from './traits';
 import { ENGINE_CREDIT } from './engines';
+import { MOTION_CREDIT } from './motion';
 import { GO_CREDIT } from './pitsound';
 import { MUSIC_CREDITS } from './soundtrack';
 import { keyName, MENU, PAD, PAD_NAMES, padName, type Action } from './input';
@@ -872,6 +873,7 @@ export function howTo(T: Strings, hands: Hands, back: Go, on?: { label: string; 
         MUSIC_CREDITS.map(({ name, link, licence: [terms, text], titles }) => h('p', {}, `“${titles.join('”, “')}” `, h('a', { href: link, target: '_blank', rel: 'noopener' }, `${name} (${new URL(link).host.replace('www.', '')})`), ', ', h('a', { href: text, target: '_blank', rel: 'noopener' }, terms))), h('p', {}, T.musicCut)),
       h('p', {}, `${T.engineCredit}: `, h('a', { href: ENGINE_CREDIT.source, target: '_blank', rel: 'noopener' }, `${ENGINE_CREDIT.text} (freesound.org)`), ', ', h('a', { href: ENGINE_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `; ${ENGINE_CREDIT.free}, ${T.engineFree}. ${T.engineCut}`),
       h('p', {}, `${T.voiceCredit}: `, h('a', { href: GO_CREDIT.source, target: '_blank', rel: 'noopener' }, `${GO_CREDIT.text} (freesound.org)`), ', ', h('a', { href: GO_CREDIT.licence, target: '_blank', rel: 'noopener' }, 'CC BY 4.0'), `. ${T.voiceCut}`),
+      h('p', {}, `${T.motionCredit}: ${MOTION_CREDIT}`),
       h('p', {}, h('a', { href: noticesUrl, target: '_blank', rel: 'noopener' }, T.allCredits))),
     foot(button(T.back, back, 'back'), [on && button(T.drillGo, on.drill)], on && button(on.label, on.go, 'main'))));
 }

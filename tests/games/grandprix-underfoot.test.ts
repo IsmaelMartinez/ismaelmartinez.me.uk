@@ -5,15 +5,15 @@ import { aboard, lies, seated, stand } from '../../src/games/grandprix/gl/cars';
 import { FRONT, REAR, ROLL, rolled, SMEAR } from '../../src/games/grandprix/gl/wheels';
 import { MIDDLE, pitSide, pitWall } from '../../src/games/grandprix/pits';
 import { buildTrack, DS, groundY, sampleAt, type Track } from '../../src/games/grandprix/track';
-import { drawnY, kerbCorner, kerbsOf, perch, SINK } from '../../src/games/grandprix/underfoot';
+import { drawnY, jacked, kerbCorner, kerbsOf, perch, SINK } from '../../src/games/grandprix/underfoot';
 
 /** Where `s` round and `d` across is on the map. */
 const placeAt = (t: Track, s: number, d: number): { x: number; z: number } => ({
   x: sampleAt(t, t.x, s) - sampleAt(t, t.tz, s) * d, z: sampleAt(t, t.z, s) + sampleAt(t, t.tx, s) * d
 });
 
-/** A car put `s` round and `d` across, heading along the road, with its wheels seated: how far each is above what is drawn there. */
-function clearances(t: Track, s: number, d: number): number[] {
+/** A car put `s` round and `d` across, heading along the road and its front wheels at `turn`, with its wheels seated: how far each is above what is drawn there. */
+function clearances(t: Track, s: number, d: number, turn = 0): number[] {
   const at = placeAt(t, s, d);
   const i = Math.floor(s / DS) % t.n;
   const root = new THREE.Object3D();
@@ -29,8 +29,8 @@ function clearances(t: Track, s: number, d: number): number[] {
     const spec = w < 2 ? FRONT : REAR;
     const half = w < 2 ? 0.16 : 0.225;
     const hub = new THREE.Vector3(spec.x, spec.y, w % 2 ? spec.z : -spec.z);
-    hub.y = seated(t, i, root, hub, half, spec.y, spec.y);
-    const [middle, out] = [hub.clone().applyMatrix4(root.matrixWorld), hub.clone().setZ(hub.z + half).applyMatrix4(root.matrixWorld)];
+    hub.y = seated(t, i, root, hub, half, spec.y, spec.y, w < 2 ? turn : 0);
+    const [middle, out] = [hub.clone().applyMatrix4(root.matrixWorld), hub.clone().add(new THREE.Vector3(w < 2 ? Math.sin(turn) * half : 0, 0, w < 2 ? Math.cos(turn) * half : half)).applyMatrix4(root.matrixWorld)];
     const axle = out.sub(middle).normalize();
     // The same tyre, felt for again from nothing: its hub should be where the seat put it.
     return middle.y - perch(t, i, middle.x, middle.z, axle.x, axle.y, axle.z, half, spec.y) - SINK;
@@ -51,6 +51,21 @@ describe('a wheel', () => {
       }
       expect(sunk).toBeGreaterThan(-0.012);
       expect(float).toBeLessThan(0.012);
+    }
+  });
+
+  it('is felt for the way it is steered, on the edge of a kerb above all', () => {
+    // Where turning takes the tyre's corner on to it or off.
+    for (const k of kerbsOf(spa)[1]) for (const d of [spa.half - 0.52, spa.half - 0.28, spa.half + 0.08]) for (const turn of [-0.42, 0.42]) {
+      for (const c of clearances(spa, (((k.a + k.b) / 2) % spa.n) * DS, d, turn)) expect(Math.abs(c + SINK)).toBeLessThan(0.0005);
+    }
+  });
+
+  it('finds the verge where it is drawn, up to the foot of the wall', () => {
+    for (let i = 7; i < spa.n; i += 61) for (const side of [-1, 1]) {
+      if (side === pitSide(spa)) continue;
+      const wall = side < 0 ? spa.wallL[i] : spa.wallR[i];
+      if (wall - spa.half > 3) expect(drawnY(spa, i * DS, side * (wall - 1e-4))).toBeCloseTo(side < 0 ? spa.wallYL[i] : spa.wallYR[i], 3);
     }
   });
 
@@ -118,6 +133,12 @@ describe('a wheel', () => {
       expect(root.worldToLocal(camera.position.clone()).distanceTo(new THREE.Vector3(-0.13, 0.8, 0))).toBeLessThan(1e-5);
       expect(camera.quaternion.angleTo(calm ? level : root.quaternion)).toBeLessThan(1e-3);
     }
+  });
+
+  it('and the jacks count for as much as they lift, with the paving under the car left to that', () => {
+    const root = new THREE.Object3D();
+    root.position.y = 50 + 0.034 + 0.1;
+    expect(jacked({ root, ride: new Float32Array([0.034, 0, 0]) }, 50)).toBeCloseTo(0.1, 5);
   });
 
   it('is held up by whatever is highest anywhere under its width', () => {

@@ -24,6 +24,8 @@ import staffNUrl from '../assets/staff-n.webp?url';
 import facesUrl from '../assets/faces.webp?url';
 import headUrl from '../assets/head.webp?url';
 import headNUrl from '../assets/head-n.webp?url';
+import takesUrl from '../assets/takes.bin?url';
+import { takesOf, type Takes, type TakesHead } from '../motion';
 
 const NAMES = ['hips', 'chest', 'head', 'upper.L', 'fore.L', 'hand.L', 'thigh.L', 'shin.L', 'foot.L', 'upper.R', 'fore.R', 'hand.R', 'thigh.R', 'shin.R', 'foot.R', 'grip.L', 'grip.R'] as const;
 type Name = (typeof NAMES)[number];
@@ -80,6 +82,8 @@ export interface Figure extends Shapes {
   went?: { how: number; at: number } | null;
   /** When the player came home among the first three, which they answer in the same way. */
   home?: { how: number; at: number } | null;
+  /** What people do who were recorded doing it. */
+  takes: Takes;
   /** What is looked through, so that those drawn in full are ones who can be seen. */
   view?: THREE.PerspectiveCamera;
 }
@@ -94,10 +98,14 @@ export async function loadFigure(): Promise<Figure> {
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const [shapes, mask, normal, staff, staffN, faces, headMask, headN] = await Promise.all([
-    loadShapes(figureUrl), sheet(maskUrl), sheet(normalUrl), sheet(staffUrl), sheet(staffNUrl), sheet(facesUrl, true), sheet(headUrl), sheet(headNUrl)
+  const [shapes, mask, normal, staff, staffN, faces, headMask, headN, takes] = await Promise.all([
+    loadShapes(figureUrl), sheet(maskUrl), sheet(normalUrl), sheet(staffUrl), sheet(staffNUrl), sheet(facesUrl, true), sheet(headUrl), sheet(headNUrl), loadTakes(takesUrl)
   ]);
-  return { ...shapes, mask, normal, staff, staffN, faces, headMask, headN, most: 1e9 };
+  return { ...shapes, mask, normal, staff, staffN, faces, headMask, headN, takes, most: 1e9 };
+}
+export async function loadTakes(url: string): Promise<Takes> {
+  const { head, data } = await loadPack<TakesHead>(url);
+  return takesOf(head, data.rows);
 }
 
 /** Made ready for the card once it is known how fine they have to be: where only a few are drawn in full, half as large. */
@@ -496,7 +504,21 @@ export interface Pose {
   rests?: number;
   /** Where the soles of his feet are, for whoever climbs on something: the left and the right, in the axes of the hands. Left out, they find their own place at the height of `y`, which with them is only what `hip` counts from. */
   feet?: readonly [P3, P3];
+  /** Recorded movement (`motion.ts`), worn as it is: of all the rest only `y`, `mood` and `dt` are asked for. */
+  take?: Take;
 }
+
+/** One moment of a recording, already where it belongs in the axes of the hands. */
+export interface Take {
+  row: Float32Array;
+  /** How long the legs of whoever was recorded are, hip to ankle. */
+  legs: number;
+  /** What the left and the right hand hold, if anything; else they do what was recorded. */
+  hold?: readonly [Hold | null, Hold | null];
+  grip?: readonly [number, number];
+}
+/** Where a wrist has to be and by how much of the way, which way the fingers lie, and the thumb; without one the palm is down. */
+export interface Hold { at: P3; much: number; along: P3; thumb?: P3 }
 
 export interface Troupe {
   mesh: THREE.Group;
@@ -2484,6 +2506,113 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
     v.a.copy(v.q).multiplyScalar(Math.cos(open)).addScaledVector(v.c, -q * Math.sin(open)).add(v.d);
     set(i, s.grip, v.d, v.a, v.o, size, size);
   };
+  const turnsBy = new THREE.Matrix4();
+  /** Lays the bones as they were recorded, with our own lengths, and the feet where they stood. Nothing in it remembers the picture before. */
+  const wears = (i: number, p: Pose, t: Take): void => {
+    const r = people[i];
+    const { tall, wide } = r;
+    const d = t.row;
+    const legs = (parts[SIDES[0].thigh].long + parts[SIDES[0].shin].long) * tall;
+    const by = legs / t.legs;
+    const get = (o: THREE.Vector3, k: number): THREE.Vector3 => o.set(d[k], d[k + 1], d[k + 2]);
+    /** How the trunk's bones lie at rest, turned as the recorded one is. */
+    const turned_ = (bone: number, up: number): void => {
+      get(v.up, up); get(v.f, up + 3);
+      unit(v.up); unit(across(v.f, v.up));
+      turnsBy.makeBasis(v.l.crossVectors(v.up, v.f), v.up, v.f);
+      const [a, b] = f.facts.bones[NAMES[bone]];
+      v.T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize().transformDirection(turnsBy);
+    };
+    v.H.set(d[0], p.y + ankle * tall + d[1] * by * 0.999, d[2]);
+    turned_(HIPS, 3);
+    const [lx, ly, lz] = [v.l.x, v.l.y, v.l.z];
+    F.set(v.f.x, 0, v.f.z).normalize();
+    S.set(F.z, 0, -F.x);
+    v.W.copy(v.H).addScaledVector(v.T, L.hips.long * tall);
+    set(i, HIPS, v.H, v.W, v.f, wide * (r.woman ? 1.03 : 1), tall);
+    turned_(CHEST, 9);
+    v.N.copy(v.W).addScaledVector(v.T, L.chest.long * tall);
+    chest.copy(set(i, CHEST, v.W, v.N, v.f, wide * (r.woman ? 0.92 : 1), tall));
+    unchest.copy(chest).invert();
+    unit(forth.setFromMatrixColumn(chest, 2));
+    unit(aloft.setFromMatrixColumn(chest, 1));
+    const big = (0.55 + 0.45 * tall) * (r.woman ? 0.965 : 1);
+    turned_(SKULL, 15);
+    v.a.copy(v.N).addScaledVector(v.T, L.head.long);
+    skull.copy(set(i, SKULL, v.N, v.a, v.f, big, big));
+    print(i * 3 + 2, v.H.x, p.y + LAID + 0.02, v.H.z, Math.atan2(F.z, F.x), 0.66, 0.56, 0.5, 0);
+    for (const s of SIDES) {
+      const { n } = s;
+      const q = n ? -1 : 1;
+      // ---- the leg: the foot where it was, and the knee on its own side of the line to it
+      const k = 45 + n * 9;
+      const slim = wide ** 0.7 * (r.woman ? 0.94 : 1);
+      v.a.copy(v.H).addScaledVector(v.c.set(lx, ly, lz), half * q * tall * wide);
+      v.b.set(d[k], p.y + ankle * tall + Math.max(0, d[k + 1]), d[k + 2]);
+      get(v.p, k + 6);
+      // A foot that stands lay a few degrees off in the recording.
+      const lay = -Math.asin(clamp(v.p.y, -1, 1));
+      const tip = Math.sign(lay) * Math.max(0, Math.abs(lay) - 0.1);
+      v.p.setY(0).normalize();
+      get(v.c, k + 3).addScaledVector(v.p, 0.03);
+      bendAt(v.d, v.a, v.b, parts[s.thigh].long * tall, parts[s.shin].long * tall, v.c);
+      tell(i, KNEES + n, between(v.e.subVectors(v.d, v.a), v.h.subVectors(v.b, v.d)));
+      tell(i, HIP + n, Math.PI - between(v.e, v.h.subVectors(v.W, v.H)));
+      v.e.subVectors(v.d, v.b);
+      set(i, s.thigh, v.a, v.d, square(v.h, v.e, v.a, v.d, F), slim, tall);
+      v.e.subVectors(v.d, v.a);
+      set(i, s.shin, v.d, v.b, square(v.h, unit(v.e).addScaledVector(v.p, 0.8), v.d, v.b, F), slim, tall);
+      const down = 0.42 + tip;
+      v.e.copy(v.p).multiplyScalar(Math.cos(down)).setY(-Math.sin(down)).add(v.b);
+      print(i * 3 + n, v.b.x + v.p.x * 0.07, p.y + LAID + 0.02, v.b.z + v.p.z * 0.07, Math.atan2(v.p.z, v.p.x), 0.3, 0.19, 0.95, Math.max(0, d[k + 1]));
+      set(i, s.foot, v.b, v.e, v.h.copy(v.p).multiplyScalar(Math.sin(down)).setY(Math.cos(down)), tall * (r.woman ? 0.94 : 1), tall);
+    }
+    for (const s of SIDES) {
+      const { n } = s;
+      const k = 21 + n * 12;
+      const one = parts[s.upper].long * tall;
+      const two = parts[s.fore].long * tall;
+      v.a.copy(parts[s.upper].from).applyMatrix4(chest);
+      get(v.c, k);
+      // An arm that hangs draws its shoulder in and down, and one over the head lifts it.
+      const hangs = ease(0.2, -0.8, v.c.y);
+      v.a.addScaledVector(S, -0.02 * (n ? -1 : 1) * tall * hangs).y -= 0.008 * tall * hangs;
+      v.d.copy(v.a).addScaledVector(unit(v.c), one);
+      v.b.copy(v.d).addScaledVector(unit(get(v.c, k + 3)), two);
+      const hold = t.hold?.[n];
+      if (hold) {
+        v.b.lerp(v.g.fromArray(hold.at), hold.much);
+        // Its elbow stays on the side of the arm that it was on.
+        v.c2.subVectors(v.d, v.a).addScaledVector(v.e.subVectors(v.b, v.a), -0.5);
+        bendAt(v.d, v.a, v.b, one, two, v.c2);
+      }
+      unit(get(v.q, k + 6));
+      get(v.o, k + 9);
+      if (hold) {
+        unit(v.q.lerp(v.g.fromArray(hold.along), hold.much));
+        v.o.lerp(hold.thumb ? v.g.fromArray(hold.thumb) : v.g.set(0, n ? 1 : -1, 0).cross(v.q), hold.much);
+      }
+      unit(across(v.o, v.q));
+      square(v.h, v.e.subVectors(v.a, v.d), v.d, v.b, F);
+      r.grip[n] = t.grip?.[n] ?? 0.6;
+      tell(i, GRIPS + n, r.grip[n]);
+      limb.n = n;
+      limb.q = n ? -1 : 1;
+      limb.size = 0.5 + 0.5 * tall * (r.woman ? 0.92 : 1);
+      lays(i, p, s);
+    }
+    at[i * 3] = v.H.x;
+    at[i * 3 + 1] = p.y;
+    at[i * 3 + 2] = v.H.z;
+    r.x = v.H.x;
+    r.z = v.H.z;
+    r.tail = Math.atan2(F.z, F.x);
+    now.busy = 0;
+    now.cheers = 0;
+    now.low = 0;
+    face(i, p);
+    r.fresh = false;
+  };
   const face = (i: number, p: Pose): void => {
     const r = people[i];
     const { dt, low, busy, cheers } = now;
@@ -2509,6 +2638,10 @@ export function createTroupe(f: Figure, count: number, shadows = true, mirrored 
       const r = people[i];
       const dt = now.dt = Math.min(0.1, p.dt ?? beat);
       r.clock += dt;
+      if (p.take) {
+        now.fresh = r.fresh;
+        return wears(i, p, p.take);
+      }
       const { tall } = r;
       const mx = p.x - r.x;
       const mz = p.z - r.z;

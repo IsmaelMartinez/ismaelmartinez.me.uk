@@ -1,49 +1,19 @@
 /**
- * What is heard at the podium from close by: feet on the steps, cups set down, corks, foam, the paper going up. When is the ceremony's to say
+ * What is heard at the podium from close by: the paper going up. When is the ceremony's to say
  * (`cues`), so that ear and eye have the one plan; the crowd and the music are not in here. Nothing in it has been heard by whoever wrote it, only measured.
  */
 import type { Cue } from './ceremony';
-import { bake, levelOf, RATE, struck, type Desk, type Noise } from './pitsound';
+import { RATE, struck } from './pitsound';
 import { clamp } from '../engine/math';
 
-type What = Cue['what'];
-const OWN: Partial<Record<What, { last: number; level: number; make: (d: Desk) => void }>> = {
-  // A pop with a hollow behind it.
-  cork: { last: 0.3, level: 0.95, make: d => {
-    d.ring(0, 410, 0.02, 1.6, 0.6);
-    d.ring(0.001, 190, 0.04, 1.2, 0.75);
-    d.puff(0, 1500, 0.7, 0.012, 1.8, 0.0006);
-    d.puff(0.012, 5200, 0.5, 0.07, 0.35, 0.004);
-  } },
-  // The rush of it, and what is left spitting.
-  fizz: { last: 2.6, level: 0.34, make: d => {
-    d.rush(0, 1.5, 3900, 0.5, 0.8);
-    d.rush(0.1, 2.3, 6400, 0.6, 0.45);
-    for (let t = 0.2; t < 2.3; t += d.some(0.02, 0.07)) d.puff(t, d.some(3000, 7000), 1.4, 0.008, d.some(0.1, 0.45), 0.003);
-  } },
-  // A hollow silver thing on a wooden step.
-  set: { last: 0.6, level: 0.5, make: d => {
-    d.ring(0, 142, 0.05, 1.1, 0.8);
-    d.puff(0, 620, 0.7, 0.02, 1, 0.001);
-    for (const [hz, l] of [[905, 0.5], [1490, 0.35], [2380, 0.22]]) d.ring(0.002, hz, 0.12, l);
-    d.ring(0.07, 150, 0.03, 0.4);
-  } },
-  // Two tubes of paper: a thump of air and then the rustle of it.
-  pop: { last: 1.6, level: 0.8, make: d => {
-    d.ring(0, 74, 0.1, 1.7, 0.6);
-    d.puff(0, 520, 0.5, 0.05, 2.2, 0.001);
-    d.puff(0.02, 2600, 0.5, 0.25, 0.8, 0.02);
-    for (let t = 0.15; t < 1.4; t += d.some(0.01, 0.04)) d.puff(t, d.some(3500, 8000), 1.2, 0.01, d.some(0.03, 0.16) * (1.5 - t), 0.004);
-  } }
-};
-/** These it has in common with the pits. */
-const COMMON: Partial<Record<What, Noise>> = { step: 'step' };
-export const HEARD = [...Object.keys(OWN), ...Object.keys(COMMON)] as What[];
-/** One of them as it is played, as loud as it can be. Pure. */
-export function noiseOf(what: What): Float32Array<ArrayBuffer> {
-  const own = OWN[what];
-  return own ? struck(own.last, own.make, 700 + HEARD.indexOf(what)) : bake(COMMON[what]!);
-}
+/** Two tubes of paper: a thump of air and then the rustle of it. Pure. */
+export const popped = (): Float32Array<ArrayBuffer> => struck(1.6, d => {
+  d.ring(0, 74, 0.1, 1.7, 0.6);
+  d.puff(0, 520, 0.5, 0.05, 2.2, 0.001);
+  d.puff(0.02, 2600, 0.5, 0.25, 0.8, 0.02);
+  for (let t = 0.15; t < 1.4; t += d.some(0.01, 0.04)) d.puff(t, d.some(3500, 8000), 1.2, 0.01, d.some(0.03, 0.16) * (1.5 - t), 0.004);
+}, 703);
+const LEVEL = 0.8;
 /** What begins after `from` and no later than `to`: each of them once, however long a frame was. */
 export const between = (cues: readonly Cue[], from: number, to: number): readonly Cue[] => cues.filter(q => q.at > from && q.at <= to);
 
@@ -53,35 +23,32 @@ export interface FeastSound {
   cut(): void;
 }
 export function createFeastSound(ctx: BaseAudioContext, out: AudioNode): FeastSound {
-  const shelf = new Map<What, AudioBuffer>();
+  let shelf: AudioBuffer | null = null;
   const desk = ctx.createGain();
   desk.connect(out);
   let was = 0;
-  const get = (what: What): AudioBuffer => {
-    let b = shelf.get(what);
-    if (!b) {
-      const data = noiseOf(what);
-      b = ctx.createBuffer(1, data.length, RATE);
-      b.copyToChannel(data, 0);
-      shelf.set(what, b);
+  const get = (): AudioBuffer => {
+    if (!shelf) {
+      const data = popped();
+      shelf = ctx.createBuffer(1, data.length, RATE);
+      shelf.copyToChannel(data, 0);
     }
-    return b;
+    return shelf;
   };
   return {
     update(cues, time, level) {
       desk.gain.setTargetAtTime(1, ctx.currentTime, 0.02);
       if (time < was) was = 0;
-      // Made one a frame while they are still on the stairs.
-      const next = HEARD.find(q => !shelf.has(q));
-      if (next) get(next);
+      // Made before it is wanted.
+      get();
       if (time - was < 0.5) for (const q of between(cues, was, time)) {
         const source = ctx.createBufferSource();
-        source.buffer = get(q.what);
+        source.buffer = get();
         // No two of a kind alike, and each as it was if the same scene is seen again.
         const luck = Math.abs(Math.sin(q.at * 91.7)) % 1;
         source.playbackRate.value = 0.94 + 0.12 * luck;
         const gain = ctx.createGain();
-        gain.gain.value = level * 1.5 * (OWN[q.what]?.level ?? 0.5 * levelOf(COMMON[q.what]!)) * (0.85 + 0.3 * luck);
+        gain.gain.value = level * 1.5 * LEVEL * (0.85 + 0.3 * luck);
         const place = ctx.createStereoPanner();
         place.pan.value = clamp(q.x / 5, -0.8, 0.8);
         source.connect(gain).connect(place).connect(desk);

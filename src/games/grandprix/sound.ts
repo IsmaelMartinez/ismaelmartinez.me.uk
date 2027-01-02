@@ -757,27 +757,9 @@ export function createRaceSound(audio: GameAudio, load: (url: string) => Promise
           // One of those out of a can, two notes that do not quite agree.
           for (const hz of [466, 554]) tone(hz, 0.75, L * 0.1, 'sawtooth', 0, 0.985);
           break;
-        case 'cut':
-          burst('lowpass', 240, 0.22, L * 1.1, 0.5);
-          break;
         case 'tick':
           // Hot metal, as it cools.
           tone(3100 + 500 * Math.random(), 0.03, L * 0.05, 'triangle');
-          break;
-        case 'click':
-          burst('highpass', 2600, 0.03, L * 0.8);
-          tone(1900, 0.03, L * 0.12);
-          break;
-        case 'clunk':
-          burst('bandpass', 520, 0.1, L * 1.4, 0.8);
-          tone(210, 0.07, L * 0.2, 'triangle');
-          break;
-        case 'boot':
-          burst('lowpass', 420, 0.09, L * 1.3, 0.6);
-          break;
-        case 'land':
-          burst('lowpass', 210, 0.16, L * 1.8, 0.6);
-          burst('bandpass', 1500, 0.07, L * 0.4);
           break;
         case 'slap':
           burst('bandpass', 900, 0.07, L * 1.3, 0.75);

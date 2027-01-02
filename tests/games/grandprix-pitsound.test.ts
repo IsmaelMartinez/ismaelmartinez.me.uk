@@ -868,6 +868,17 @@ function held(d: Float32Array, rate: number): number {
 
 it('has no made voice round the word: what calls a wing in and what is heard over the radio hold no note', () => {
   for (const n of ['here', 'radio'] as const) expect(held(bake(n), RATE), n).toBeLessThan(0.5);
+  // Air buries a throat's note but not where it sits: the button and the air of the radio have next to nothing down there.
+  const radio = bake('radio');
+  const k = 1 - Math.exp((-2 * Math.PI * 600) / RATE);
+  let x = 0, y = 0, low = 0, whole = 0;
+  for (const v of radio) {
+    x += (v - x) * k;
+    y += (x - y) * k;
+    low += y * y;
+    whole += v * v;
+  }
+  expect(low / whole, 'what of the radio lies where a voice does').toBeLessThan(0.02);
 });
 
 describe('the go', () => {

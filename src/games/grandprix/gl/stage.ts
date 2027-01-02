@@ -242,11 +242,11 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
   /** What a driver wears on foot is what was seen in the car. */
   const helmetOf = (k: number): Helmet | null => (stage.fleet ? helmetIn(stage.fleet.views[k].root) : null);
   const NOBODY = new Float32Array(0);
-  /** Puts that up. `hand` is the field as whoever asked for it has it: after a lost card it is given the cars of the new one, which goes on `since` seconds in, as the clock of it is theirs. */
-  const comesIn = (field: Racer[], who: number, top: number[], seed: number, hand: Racer[] = [], since = 0): { cars: Racer[]; plan: Arrival } => {
+  /** Puts that up. `hand` is the field as whoever asked for it has it: after a lost card it is given the cars of the new one, which goes on `since` seconds in, as the clock of it is theirs, and with it the shape of the screen it was planned for, whatever that has been turned to since. */
+  const comesIn = (field: Racer[], who: number, top: number[], seed: number, hand: Racer[] = [], since = 0, tall = upright()): { cars: Racer[]; plan: Arrival } => {
     stage.strike();
-    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed));
-    staged = at => void comesIn(field, who, top, seed, hand, at);
+    const it = rehearsal.take('home', field, ...homeFor(field, who, top, seed, tall));
+    staged = at => void comesIn(field, who, top, seed, hand, at, tall);
     steps = it;
     scene.add(it.group);
     stage.fx?.clear();
@@ -361,9 +361,11 @@ export function createStage(canvas: HTMLCanvasElement, stock: (sky: Sky) => Prom
       if (wanted()) pace.hold(false);
     }
   };
+  /** Whether the screen is a phone's, held upright. */
+  const upright = (): boolean => rig.camera.aspect < 0.75;
   /** What both scenes after the flag need to be built. */
-  const homeFor = (field: Racer[], who: number, top: number[], seed: number): [as: string, work: () => InParts<Home>] =>
-    [[who, ...top, seed, rig.camera.aspect < 0.75].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who), rig.camera.aspect < 0.75)];
+  const homeFor = (field: Racer[], who: number, top: number[], seed: number, tall = upright()): [as: string, work: () => InParts<Home>] =>
+    [[who, ...top, seed, tall].join(), () => homeInParts(track!, assets!.figure, field, who, top, seed, stage.fleet!.views[who].root, helmetOf(who), tall)];
   const podiumFor = (field: Racer[], who: number, top: number[], title: string, seed?: number, told?: Partial<Story>): [as: string, work: () => InParts<Podium>] =>
     [[who, ...top, title, seed, JSON.stringify(told)].join(), () => podiumInParts(track!, assets!.figure, sky!.sun, field, who, top, title, seed, told, helmetOf(who))];
   const rehearsal = createRehearsal((group, wanted) => {
